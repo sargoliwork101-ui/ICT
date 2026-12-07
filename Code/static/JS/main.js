@@ -91,7 +91,8 @@ function confirmDelete() {
             overlay.style.display = 'flex';
         }
 
-        fetch('/api/delete_db', {method:'POST'})
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        fetch('/api/delete_db', {method:'POST', headers: {'X-CSRF-Token': csrfToken}})
             .then(() => {
                 refreshData();
                 if(gridDet) gridDet.setGridOption('rowData', []);

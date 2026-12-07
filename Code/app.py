@@ -1,11 +1,13 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 17.3 (Stable & Debuggable)
+# Version: 27.7
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
 from flask import Flask, render_template, jsonify, request, Response
 import os
+import hmac
+import secrets
 import threading
 import webbrowser
 import time
@@ -14,6 +16,7 @@ from tkinter import filedialog
 import subprocess
 import multiprocessing
 import sys
+import urllib.parse
 
 # --- ایمپورت ماژول‌ها (حالت استاندارد) ---
 # بلوک try-except حذف شد تا اگر خطایی هست، نمایش داده شود
@@ -23,6 +26,25 @@ from api_routes import api_bp
 import comparator_engine
 
 app = Flask(__name__, template_folder='templates')
+
+# --- محافظ CSRF ---
+# توکن تصادفی در هر اجرای برنامه ساخته می‌شود؛ فقط همان صفحهٔ برنامه از آن خبر دارد.
+CSRF_TOKEN = secrets.token_urlsafe(32)
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+@app.before_request
+def csrf_origin_guard():
+    """لایه ۱: درخواست‌های تغییر‌دهنده فقط از مبدأ محلی (سایت خود برنامه) قبول می‌شوند."""
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        fetch_site = (request.headers.get("Sec-Fetch-Site") or "").lower()
+        if fetch_site and fetch_site not in ("same-origin", "same-site", "none"):
+            return jsonify({"error": "درخواست از مبدأ غیرمجاز رد شد"}), 403
+        source = request.headers.get("Origin") or request.headers.get("Referer")
+        if source:
+            host = (urllib.parse.urlparse(source).hostname or "").lower()
+            if host not in LOCAL_HOSTS:
+                return jsonify({"error": "درخواست از مبدأ غیرمجاز رد شد"}), 403
+    return None
 
 # اتصال به دیتابیس
 db = ICTDatabase()
@@ -73,7 +95,7 @@ load_saved_path()
 
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', csrf_token=CSRF_TOKEN)
 
 # --- مسیرهای ابزار مقایسه ---
 @app.route('/compare')
@@ -139,6 +161,10 @@ def open_file_on_host():
 
 @app.route('/api/delete_db', methods=['POST'])
 def delete_database():
+    # لایه ۲: حتی درخواست محلی هم باید توکن صفحه را همراه داشته باشد
+    token = request.headers.get('X-CSRF-Token') or ''
+    if not token or not hmac.compare_digest(token, CSRF_TOKEN):
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
     try:
         with db_lock: db.clear_all()
         return jsonify({'status': 'cleared'})

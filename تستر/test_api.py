@@ -83,6 +83,14 @@ def seeded_report_ids(filename):
         old, lambda: [r["id"] for r in ICTDatabase().get_reports_for_api({"filename": filename})])
 
 
+def _get_csrf_token(client):
+    """توکن CSRF را از meta tag صفحه اصلی استخراج می‌کند."""
+    import re
+    resp = client.get("/")
+    match = re.search(rb'name="csrf-token"\s+content="([^"]+)"', resp.data)
+    return match.group(1).decode("utf-8") if match else None
+
+
 REPO_ROOT = os.path.abspath(os.path.join(TESTER_DIR, ".."))
 
 
@@ -271,7 +279,9 @@ class TestApi(unittest.TestCase):
 
     def test_delete_db_clears_data(self):
         filename = seed_unique_report("deleteme")
-        resp = self.client.post("/api/delete_db")
+        token = _get_csrf_token(self.client)
+        self.assertIsNotNone(token)
+        resp = self.client.post("/api/delete_db", headers={"X-CSRF-Token": token})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json().get("status"), "cleared")
         stats = self.client.get(f"/api/stats?filename={filename}").get_json()

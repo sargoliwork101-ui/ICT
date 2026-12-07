@@ -21,7 +21,7 @@ python -m unittest discover -s تستر -p "test_*.py" -v
 pytest تستر/ -v
 ```
 
-آخرین وضعیت: **۱۳۱ تست — همه پاس**.
+آخرین وضعیت: **۱۴۰ تست — همه پاس**.
 
 ## فایل‌ها
 
@@ -35,6 +35,7 @@ pytest تستر/ -v
 | `test_writer.py` | درج دسته‌ای، اسکیما (جداول و ایندکس‌ها)، migration idempotent |
 | `test_optimizer.py` | بهینه‌ساز آماری: Parse مقدار، Tukey، حدود نامتقارن، CPK، get_optimization_data |
 | `test_scan_engine.py` | موتور اسکن: وضعیت، write_buffer، خط لوله parse→store، پوشه خالی |
+| `test_security.py` | محافظ CSRF (لایه مبدأ + توکن برای delete_db)، ۹ تست امنیتی |
 | `test_api.py` | همه endpointها (صفحات، stats، reports، details، charts، export CSV، compare، delete_db، optimizer) |
 | `test_frontend_static.py` | وجود فایل‌های کلیدی، عدم وجود CDN در تمپلیت‌ها، دارایی‌های آفلاین، سینتکس JS با node، پترن‌های نمونه |
 | `test_docs.py` | نگهبان اسناد: وجود قانون‌های ۱ تا ۸ در قوانین_کار و بخش‌های هیستوری |
