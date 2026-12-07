@@ -1,0 +1,174 @@
+# -------------------------------------------------------------------
+# Project: ICT Analyzer Pro (Web Edition)
+# Version: 17.3 (Stable & Debuggable)
+# Description: Main Entry Point
+# -------------------------------------------------------------------
+
+from flask import Flask, render_template, jsonify, request, Response
+import os
+import threading
+import webbrowser
+import time
+import tkinter as tk
+from tkinter import filedialog
+import subprocess
+import multiprocessing
+import sys
+
+# --- ایمپورت ماژول‌ها (حالت استاندارد) ---
+# بلوک try-except حذف شد تا اگر خطایی هست، نمایش داده شود
+from database_manager import ICTDatabase
+import scan_engine
+from api_routes import api_bp
+import comparator_engine
+
+app = Flask(__name__, template_folder='templates')
+
+# اتصال به دیتابیس
+db = ICTDatabase()
+
+# ثبت مسیرهای API جدا شده
+app.register_blueprint(api_bp, url_prefix='/api')
+
+# --- مکانیزم خاموشی خودکار (Heartbeat) ---
+LAST_HEARTBEAT = 0
+SHUTDOWN_TIMEOUT = 70 
+
+def monitor_shutdown():
+    """نظارت بر وضعیت مرورگر برای بستن سرور در صورت عدم فعالیت"""
+    global LAST_HEARTBEAT
+    time.sleep(10) # مهلت اولیه برای لود شدن صفحه
+    if LAST_HEARTBEAT == 0:
+        LAST_HEARTBEAT = time.time()
+    
+    while True:
+        if time.time() - LAST_HEARTBEAT > SHUTDOWN_TIMEOUT:
+            os._exit(0)
+        time.sleep(5) 
+
+@app.route('/api/heartbeat', methods=['POST'])
+def heartbeat():
+    global LAST_HEARTBEAT
+    LAST_HEARTBEAT = time.time()
+    return jsonify({'status': 'alive'})
+
+# --- مدیریت پوشه‌ها (وضعیت در سطح برنامه) ---
+TRACKED_FOLDERS = []
+db_lock = threading.Lock()
+
+def load_saved_path():
+    try:
+        saved_path = db.get_config('last_path')
+        if saved_path and os.path.exists(saved_path):
+            TRACKED_FOLDERS.clear()
+            TRACKED_FOLDERS.append(saved_path)
+    except Exception as e:
+        print(f"Error loading path: {e}")
+
+load_saved_path()
+
+# --------------------------------------------------------------
+# System Routes
+# --------------------------------------------------------------
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+# --- مسیرهای ابزار مقایسه ---
+@app.route('/compare')
+def compare_page():
+    return render_template('compare.html')
+
+@app.route('/api/compare_files', methods=['POST'])
+def api_compare_files():
+    try:
+        if 'old_file' not in request.files or 'new_file' not in request.files:
+            return jsonify({'error': 'هر دو فایل باید ارسال شوند'}), 400
+            
+        old_file = request.files['old_file']
+        new_file = request.files['new_file']
+        
+        # دریافت لیست ستون‌های نادیده گرفته شده از سمت کلاینت
+        ignored_str = request.form.get('ignored_columns', '')
+        # تبدیل رشته به لیست و حذف فاصله‌های اضافی
+        ignored_list = [x.strip() for x in ignored_str.split(',') if x.strip()]
+        
+        # خواندن محتوای فایل‌ها
+        old_content = old_file.read().decode('utf-8', errors='ignore')
+        new_content = new_file.read().decode('utf-8', errors='ignore')
+        
+        # ارسال به انجین مقایسه
+        result = comparator_engine.compare_patterns(old_content, new_content, ignored_list)
+        return jsonify(result)
+        
+    except Exception as e:
+        print(f"Compare Error: {e}") # چاپ خطا برای دیباگ
+        return jsonify({'error': str(e)}), 500
+
+# --- سایر مسیرهای سیستمی (اسکن، فایل، دیتابیس) ---
+
+@app.route('/api/scan/start', methods=['POST'])
+def start_scan():
+    if not TRACKED_FOLDERS: 
+        return jsonify({'error': 'No folder'}), 400
+    
+    # فراخوانی موتور اسکن از ماژول جداگانه
+    success = scan_engine.start_scan_thread(TRACKED_FOLDERS)
+    
+    if not success:
+        return jsonify({'error': 'Busy'}), 400
+    return jsonify({'status': 'started'})
+
+@app.route('/api/scan/status', methods=['GET'])
+def get_scan_status():
+    return jsonify(scan_engine.get_scan_status())
+
+@app.route('/api/open_file', methods=['POST'])
+def open_file_on_host():
+    try:
+        data = request.json
+        filepath = data.get('filepath')
+        if filepath and os.path.exists(filepath):
+            abs_path = os.path.abspath(filepath)
+            if os.name == 'nt': os.startfile(abs_path)
+            elif os.name == 'posix': subprocess.call(('open', abs_path))
+            return jsonify({'status': 'opened'})
+        return jsonify({'error': 'File not found'}), 404
+    except Exception as e: return jsonify({'error': str(e)}), 500
+
+@app.route('/api/delete_db', methods=['POST'])
+def delete_database():
+    try:
+        with db_lock: db.clear_all()
+        return jsonify({'status': 'cleared'})
+    except Exception as e: return jsonify({'error': str(e)}), 500
+
+@app.route('/api/choose_folder_dialog', methods=['GET'])
+def choose_folder_dialog():
+    try:
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+        path = filedialog.askdirectory()
+        root.destroy()
+        if path:
+            norm_path = os.path.normpath(path)
+            TRACKED_FOLDERS.clear()
+            TRACKED_FOLDERS.append(norm_path)
+            db.set_config('last_path', norm_path)
+            return jsonify({'path': norm_path, 'folders': TRACKED_FOLDERS})
+        return jsonify({'path': None})
+    except: return jsonify({'error': 'Dialog failed'}), 500
+
+@app.route('/api/get_active_path', methods=['GET'])
+def get_active_path():
+    path = TRACKED_FOLDERS[0] if TRACKED_FOLDERS else db.get_config('last_path')
+    if path and not TRACKED_FOLDERS: TRACKED_FOLDERS.append(path)
+    return jsonify({'path': path})
+
+if __name__ == '__main__':
+    multiprocessing.freeze_support()
+    threading.Thread(target=monitor_shutdown, daemon=True).start()
+    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:5000")).start()
+    app.run(debug=False, use_reloader=False)

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مقایسه هوشمند پترن‌ها</title>
+    
+    
+    
+    <!-- لینک به استایل اصلی (برای متغیرهای رنگ و فونت) -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <!-- لینک به استایل اختصاصی ابزار مقایسه -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/compare.css') }}">
+    <link rel="stylesheet" href="/static/offline-assets/fonts/vazirmatn/vazirmatn.css">
+    <link rel="stylesheet" href="/static/offline-assets/font-awesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/offline-assets/ag-grid.min.css">
+    <link rel="stylesheet" href="/static/offline-assets/ag-theme-alpine.min.css">
+    <script src="/static/offline-assets/ag-grid-community.min.js"></script>
+    <script src="/static/offline-assets/chart.min.js"></script>
+    <script src="/static/offline-assets/chartjs-plugin-datalabels.min.js"></script>
+</head>
+<body>
+
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <span style="font-weight: bold; color: var(--primary); font-size: 16px;">
+                <i class="fa-solid fa-code-compare"></i> ابزار مقایسه هوشمند پترن
+            </span>
+        </div>
+        <div class="toolbar-group">
+            <span id="statusMsg" style="color: var(--text-muted); font-size: 11px;">آماده برای مقایسه</span>
+        </div>
+    </div>
+
+    <div class="compare-wrapper">
+        
+        <div class="upload-section">
+            <div class="file-box" id="boxOld">
+                <i class="fa-solid fa-file-invoice"></i>
+                <h3>فایل پترن قدیمی</h3>
+                <p>اینجا رها کنید</p>
+                <div class="file-name" id="nameOld"></div>
+                <input type="file" id="fileOld" accept=".txt,.csv">
+            </div>
+
+            <div style="display: flex; align-items: center; justify-content: center;">
+                <i class="fa-solid fa-arrow-left" style="font-size: 18px; color: var(--text-muted);"></i>
+            </div>
+
+            <div class="file-box" id="boxNew">
+                <i class="fa-solid fa-file-circle-check"></i>
+                <h3>فایل پترن جدید</h3>
+                <p>اینجا رها کنید</p>
+                <div class="file-name" id="nameNew"></div>
+                <input type="file" id="fileNew" accept=".txt,.csv">
+            </div>
+        </div>
+
+        <div id="colSelector" class="columns-selector">
+            <div style="color: var(--primary); font-size: 12px; margin-bottom: 4px; font-weight: bold;">
+                <i class="fa-solid fa-filter"></i> فیلتر ستون‌ها (تیک موارد مورد نیاز برای مقایسه را بزنید)
+            </div>
+            <div class="col-checkbox-group" id="colCheckboxes">
+                <!-- چک باکس‌ها توسط JS ساخته می‌شوند -->
+            </div>
+        </div>
+
+        <div class="action-bar">
+            <button class="btn btn-primary" onclick="startComparison()" id="btnCompare" style="font-size: 13px; padding: 6px 25px;">
+                <i class="fa-solid fa-magnifying-glass-chart"></i> شروع تحلیل و مقایسه
+            </button>
+        </div>
+
+        <div class="results-container">
+            <div style="padding: 8px 12px; border-bottom: 1px solid rgba(0, 242, 255, 0.2); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.4);">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-weight: bold; color: var(--primary); text-shadow: 0 0 5px rgba(0,242,255,0.5); font-size: 13px;"><i class="fa-solid fa-list-check"></i> نتایج تحلیل</span>
+                    <span id="summaryText" style="color: #fff; font-size: 12px;"></span>
+                </div>
+                <!-- دکمه پرینت با استایل استاندارد -->
+                <button class="btn btn-primary btn-sm btn-print" onclick="window.print()" title="چاپ جدول">
+                    <i class="fa-solid fa-print"></i> پرینت
+                </button>
+            </div>
+            
+            <div class="table-scroll">
+                <table class="diff-table" id="diffTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 80px;">Status</th>
+                            <th>Device</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <!-- کلاس جدید برای استایل‌دهی خاص -->
+                            <td colspan="3" class="empty-state-msg">
+                                <i class="fa-solid fa-file-arrow-up" style="font-size: 24px; margin-bottom: 10px; opacity: 0.7;"></i>
+                                <br>
+                                فایل‌ها را بارگذاری کرده و دکمه مقایسه را بزنید.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="{{ url_for('static', filename='js/compare.js') }}"></script>
+</body>
+</html>

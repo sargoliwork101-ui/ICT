@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICT Analyzer Pro v1</title>
+    
+    <!-- Libraries -->
+    <script src="/static/offline-assets/chart.min.js"></script>
+    <script src="/static/offline-assets/chartjs-plugin-datalabels.min.js"></script>
+    
+    <link rel="stylesheet" href="/static/offline-assets/fonts/vazirmatn/vazirmatn.css">
+    <link rel="stylesheet" href="/static/offline-assets/font-awesome/css/all.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/optimizer.css') }}">
+
+
+
+    <link rel="stylesheet" href="/static/offline-assets/ag-grid.min.css">
+    <link rel="stylesheet" href="/static/offline-assets/ag-theme-alpine.min.css">
+    <script src="/static/offline-assets/ag-grid-community.min.js"></script>
+</head>
+<body>
+
+    <!-- Blocking Overlay -->
+    <div id="blockingOverlay" class="blocking-overlay">
+        <div class="loading-text">در حال بروزرسانی دیتابیس...</div>
+        <div class="progress-container-neon">
+            <div class="progress-bar-neon" id="progressBar">
+                <div class="progress-stripes"></div>
+            </div>
+        </div>
+        <div class="loading-sub" id="blockingSub">لطفاً صبر کنید...</div>
+    </div>
+
+    <!-- Legacy Modal -->
+    <div id="customModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span id="modalTitle">عنوان</span>
+                <i class="fa-solid fa-xmark close-btn" onclick="closeModal()"></i>
+            </div>
+            <div class="modal-body" id="modalBody">...</div>
+            <div class="modal-footer" id="modalFooter"></div>
+        </div>
+    </div>
+
+    <!-- NEW: Center Trend Modal -->
+    <div id="trendModalOverlay" class="trend-modal-overlay" onclick="closeTrendModal(event)">
+        <div class="trend-modal" onclick="event.stopPropagation()">
+            <div class="trend-modal-header">
+                <span class="trend-modal-title" id="trendTitle">Trend Analysis</span>
+                <i class="fa-solid fa-xmark close-btn" onclick="closeTrendModal()"></i>
+            </div>
+            <div class="trend-modal-body">
+                <div style="height: 100%; width: 100%;">
+                    <canvas id="centerTrendChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Side Panel -->
+    <div id="sidePanelOverlay" class="side-panel-overlay" onclick="closeSidePanel()"></div>
+    <div id="sidePanel" class="side-panel">
+        <div class="side-panel-header">
+            <span id="sidePanelTitle">عنوان پنل</span>
+            <i class="fa-solid fa-xmark close-btn" onclick="closeSidePanel()"></i>
+        </div>
+        <div class="side-panel-body" id="sidePanelBody"></div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <div class="db-menu" id="dbMenu">
+                <button class="btn btn-dark" onclick="addFolder()"><i class="fa-solid fa-folder-open"></i> Add Folder</button>
+                <button class="btn btn-primary" onclick="confirmSync()"><i class="fa-solid fa-sync"></i> Sync DB</button>
+                <button class="btn btn-danger" onclick="confirmDelete()"><i class="fa-solid fa-trash"></i> Wipe DB</button>
+                <a href="/compare" target="_blank" class="btn btn-warning" style="text-decoration: none;">
+                    <i class="fa-solid fa-code-compare"></i> Compare Patterns
+                </a>
+                <div id="pathDisplay" class="path-display"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-container">
+        <div class="stats-row">
+            <div class="stat-card">
+                <span class="stat-title">Total</span>
+                <span class="stat-val" id="lbl-total">0</span>
+            </div>
+            <div class="stat-card c-green">
+                <span class="stat-title">Passed</span>
+                <span class="stat-val" id="lbl-pass" style="color: var(--success)">0</span>
+            </div>
+            <div class="stat-card c-red">
+                <span class="stat-title">Failed</span>
+                <span class="stat-val" id="lbl-fail" style="color: var(--danger)">0</span>
+            </div>
+            <div class="stat-card c-yellow">
+                <span class="stat-title">Yield</span>
+                <span class="stat-val" id="lbl-yield" style="color: var(--warning)">0%</span>
+            </div>
+            <div class="stat-card c-red">
+                <span class="stat-title">Fail Rate</span>
+                <span class="stat-val" id="lbl-rate" style="color: var(--danger)">0%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="filter-container" id="filter-bar">
+        <div class="filter-section">
+            <div class="filter-label"><i class="fa-regular fa-clock"></i> Time</div>
+            <input type="text" class="filter-input" id="date_from" placeholder="From Date" style="text-align: center;">
+            <input type="text" class="filter-input" id="time_from" placeholder="From Time" style="text-align: center;">
+            <input type="text" class="filter-input" id="date_to" placeholder="To Date" style="text-align: center;">
+            <input type="text" class="filter-input" id="time_to" placeholder="To Time" style="text-align: center;">
+        </div>
+        <div class="filter-section">
+            <div class="filter-label"><i class="fa-solid fa-file-lines"></i> Report</div>
+            <input type="text" class="filter-input" id="f_name" placeholder="Filename..." style="text-align: center;">
+            <input type="text" class="filter-input" id="f_status" placeholder="Status..." style="text-align: center;">
+            <input type="text" class="filter-input" id="f_count" placeholder="Errors..." style="text-align: center;">
+        </div>
+        <div class="filter-section" style="flex-wrap: nowrap; gap: 2px; padding-left: 4px; padding-right: 4px; flex-grow: 2;">
+            <div class="filter-label" style="margin-right: 2px;"><i class="fa-solid fa-microchip"></i></div>
+            <input type="text" class="filter-input" id="f_device" placeholder="Dev" style="padding: 0 2px; min-width: 35px; text-align:center;">
+            <input type="text" class="filter-input" id="f_type" placeholder="Typ" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_step" placeholder="Stp" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ideal" placeholder="Idl" style="padding: 0 2px; min-width: 35px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ch_plus" placeholder="CH+" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ch_minus" placeholder="CH-" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_t_plus" placeholder="T+" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_t_minus" placeholder="T-" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_meas" placeholder="Mes" style="padding: 0 2px; min-width: 35px; text-align:center;">
+            <input type="text" class="filter-input" id="f_error" placeholder="Err" style="padding: 0 2px; min-width: 30px; text-align:center;">
+            <input type="text" class="filter-input" id="f_result" placeholder="Res" style="padding: 0 2px; min-width: 30px; text-align:center;">
+        </div>
+        <div class="filter-section" style="flex-grow: 0; background: transparent; border: none; padding: 0 4px;">
+            <button class="btn btn-primary btn-icon" id="btnSearch" title="Search" onclick="refreshData()" style="width:32px; height:32px;"><i class="fa-solid fa-search"></i></button>
+            <button class="btn btn-danger btn-icon" title="Clear Filters" onclick="clearFilters()" style="width:32px; height:32px;"><i class="fa-solid fa-eraser"></i></button>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+        <div class="tab active" onclick="setTab('data')">Data View</div>
+        <div class="tab" onclick="setTab('charts')">Analytics Dashboard</div>
+        <div class="tab" onclick="setTab('optimizer')">Pattern Optimizer</div>
+        <div class="tab" onclick="setTab('maintenance')">Maintenance</div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+        <div id="view-data" class="view active">
+            <div style="display: flex; height: 100%; gap: 15px;">
+                <div class="grid-wrapper" style="flex: 4;">
+                    <div class="grid-header-bar">
+                        <span>Reports List</span>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-dark btn-clear-grid" onclick="clearReportsGridFilters()" title="Clear Grid Filters"><i class="fa-solid fa-filter-circle-xmark"></i></button>
+                            <button class="btn btn-dark" onclick="exportReportsCSV()" title="Export Reports CSV"><i class="fa-solid fa-file-export"></i></button>
+                        </div>
+                    </div>
+                    <div class="ag-theme-alpine-dark" id="gridReports"></div>
+                </div>
+                <div class="grid-wrapper" style="flex: 6;">
+                    <div class="grid-header-bar">
+                        <span>Component Details</span>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn btn-dark btn-clear-grid" onclick="clearDetailsGridFilters()" title="Clear Grid Filters"><i class="fa-solid fa-filter-circle-xmark"></i></button>
+                            <button class="btn btn-dark" onclick="exportDetailsCSV()" title="Export Details CSV"><i class="fa-solid fa-file-export"></i></button>
+                        </div>
+                    </div>
+                    <div class="ag-theme-alpine-dark" id="gridDetails"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-charts" class="view" style="overflow-y: auto;">
+            {% include 'components/dashboard.html' %}
+        </div>
+
+        <div id="view-optimizer" class="view">
+            <!-- نوار ابزار جدید با استایل یکپارچه -->
+            <div class="optimizer-toolbar">
+                
+                <!-- کنترل جدید برای انتخاب روش نمونه‌گیری -->
+                <div class="opt-control-group">
+                    <span class="opt-label"><i class="fa-solid fa-shuffle"></i> Sampling:</span>
+                    <select id="opt_sampling" class="opt-select" style="min-width: 110px;">
+                        <option value="newest" selected>Newest</option>
+                        <option value="random">Random</option>
+                        <option value="oldest">Oldest</option>
+                    </select>
+                </div>
+
+                <div class="opt-control-group">
+                    <span class="opt-label"><i class="fa-solid fa-bullseye"></i> Target σ:</span>
+                    <select id="opt_sigma" class="opt-select" style="min-width: 90px;">
+                        <option value="3">3σ</option>
+                        <option value="4" selected>4σ</option>
+                        <option value="5">5σ</option>
+                        <option value="6">6σ</option>
+                    </select>
+                </div>
+
+                <div class="opt-control-group">
+                    <span class="opt-label"><i class="fa-solid fa-filter"></i> IQR Low (x):</span>
+                    <input type="number" id="opt_iqr_low" class="opt-input" value="1.5" step="0.1" min="0" style="width: 60px;" title="Multiplier for Lower Fence">
+                </div>
+
+                <div class="opt-control-group">
+                    <span class="opt-label"><i class="fa-solid fa-filter"></i> IQR High (x):</span>
+                    <input type="number" id="opt_iqr_high" class="opt-input" value="1.5" step="0.1" min="0" style="width: 60px;" title="Multiplier for Upper Fence">
+                </div>
+
+                <div class="opt-control-group">
+                    <span class="opt-label"><i class="fa-solid fa-layer-group"></i> Max:</span>
+                    <input type="number" id="opt_max_samples" class="opt-input" value="100000" min="1000" step="1000" style="width: 80px;">
+                </div>
+
+                <button class="btn btn-primary" id="btnAnalyze" onclick="runOptimizerAnalysis()">
+                    <i class="fa-solid fa-bolt"></i> Run Analysis
+                </button>
+                
+                <div class="opt-progress-container" id="optProgress">
+                    <div class="opt-progress-bar" id="optProgressBar"></div>
+                </div>
+            </div>
+
+            <div class="grid-wrapper" style="height: calc(100% - 70px);">
+                <div class="grid-header-bar">
+                    <span>Optimization Results</span>
+                    <button class="btn btn-dark" onclick="if(gridOpt) gridOpt.exportDataAsCsv({fileName:'Optimizer_Export.csv'})">
+                        <i class="fa-solid fa-file-csv"></i> Export
+                    </button>
+                </div>
+                <div class="ag-theme-alpine-dark" id="gridOptimizer" style="height: 100%; width: 100%;"></div>
+            </div>
+        </div>
+
+        <div id="view-maintenance" class="view" style="overflow-y: auto;">
+            {% include 'components/maintenance.html' %}
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/maintenance.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/optimizer.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

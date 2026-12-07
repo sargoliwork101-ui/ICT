@@ -1,0 +1,271 @@
+/* -------------------------------------------------------------------
+   Project: ICT Analyzer Pro
+   Module: Optimizer Module Styles (Clean Professional Dark Mode)
+   Version: 27.2
+   Description: استایل‌های اختصاصی پنل بهینه‌سازی و جدول‌ها
+   ------------------------------------------------------------------- */
+
+/* --- نوار ابزار (Toolbar) --- */
+.optimizer-toolbar {
+    background: rgba(15, 23, 42, 0.95);
+    padding: 10px 20px;
+    border-radius: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    margin-bottom: 15px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 15px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* --- دکمه‌های نوار ابزار --- */
+.optimizer-toolbar .btn {
+    background: rgba(15, 23, 42, 0.8) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: #94a3b8 !important;
+    border-radius: 12px !important;
+    padding: 8px 20px !important;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2) !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.optimizer-toolbar .btn:hover {
+    transform: translateY(-2px);
+    background: rgba(30, 41, 59, 1) !important;
+}
+
+/* حالت خاص برای دکمه Run Analysis */
+.optimizer-toolbar .btn-primary {
+    border-color: rgba(0, 242, 255, 0.5) !important;
+    color: #00f2ff !important;
+}
+
+.optimizer-toolbar .btn-primary:hover {
+    box-shadow: 0 0 15px rgba(0, 242, 255, 0.3), inset 0 0 10px rgba(0, 242, 255, 0.05) !important;
+    text-shadow: 0 0 8px rgba(0, 242, 255, 0.4);
+}
+
+.optimizer-toolbar .btn-primary:disabled {
+    opacity: 0.7;
+    cursor: wait;
+    transform: none;
+    box-shadow: none !important;
+}
+
+/* --- ورودی‌ها و انتخابگرها --- */
+.opt-control-group {
+    display: flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.03);
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.opt-label {
+    color: #94a3b8;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-right: 8px;
+    white-space: nowrap;
+}
+
+.opt-input,
+.opt-select {
+    background-color: #0f172a;
+    border: 1px solid #475569;
+    color: #f1f5f9;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-family: 'Vazirmatn', sans-serif;
+    font-size: 0.85rem;
+    transition: all 0.2s ease-in-out;
+    outline: none;
+    height: 36px;
+    line-height: 34px;
+    box-sizing: border-box;
+    vertical-align: middle;
+}
+
+.opt-select {
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2394a3b8'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 16px;
+    padding-right: 30px;
+}
+
+.opt-input:focus,
+.opt-select:focus {
+    border-color: #00f2ff;
+    box-shadow: 0 0 0 2px rgba(0, 242, 255, 0.1);
+}
+
+/* --- سفارشی‌سازی جدول Ag-Grid --- */
+.ag-theme-alpine-dark {
+    --ag-header-height: 35px;
+    --ag-header-foreground-color: #e2e8f0;
+    --ag-header-background-color: #1e293b;
+    --ag-odd-row-background-color: #0f172a;
+    --ag-background-color: #0f172a;
+    --ag-border-color: #334155;
+    --ag-row-border-color: #1e293b;
+    font-family: 'Consolas', 'Vazirmatn', sans-serif !important;
+    height: 100%;
+    width: 100%;
+}
+
+.ag-header-cell-label {
+    font-weight: 600;
+    font-size: 12px;
+    justify-content: center;
+}
+
+/* گروه‌بندی هدرها */
+.header-group-blue  { border-bottom: 3px solid #60a5fa !important; background: transparent !important; }
+.header-group-green { border-bottom: 3px solid #4ade80 !important; background: transparent !important; }
+.header-group-pink  { border-bottom: 3px solid #f472b6 !important; background: transparent !important; }
+
+/* استایل سلول‌ها */
+.ag-cell {
+    font-size: 13px;
+    line-height: 40px !important;
+    display: flex;
+    align-items: center;
+}
+
+.cell-blue  { background-color: rgba(59, 130, 246, 0.05) !important; color: #bfdbfe !important; }
+.cell-green { background-color: rgba(34, 197, 94, 0.05) !important;  color: #86efac !important; }
+.cell-pink  { background-color: rgba(236, 72, 153, 0.05) !important; color: #fbcfe8 !important; font-weight: 500; }
+
+.font-bold-num {
+    font-family: 'Consolas', monospace;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+/* بج‌های وضعیت */
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: inline-block;
+    text-align: center;
+    min-width: 60px;
+}
+
+.status-stable   { background-color: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+.status-high-var { background-color: rgba(244, 63, 94, 0.15);  color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+.status-low-data { background-color: rgba(251, 191, 36, 0.15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.3); }
+
+.ag-range-selected:not(.ag-cell-range-chart-category) {
+    background-color: rgba(59, 130, 246, 0.2) !important;
+    border: 1px solid rgba(59, 130, 246, 0.4) !important;
+}
+
+/* --- تولتیپ --- */
+.ag-tooltip {
+    background-color: #1e293b !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: #f1f5f9 !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+    font-size: 0.85rem !important;
+    direction: rtl !important;
+    text-align: right !important;
+    padding: 8px 12px !important;
+    border-radius: 6px !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5) !important;
+    opacity: 0.98 !important;
+    z-index: 9999 !important;
+    line-height: 1.6 !important;
+    white-space: pre-wrap !important;
+}
+
+/* --- مودال Trend --- */
+.trend-modal-overlay {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(4px);
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s ease, visibility 0.3s;
+    visibility: hidden;
+}
+
+.trend-modal-overlay.active {
+    display: flex;
+    opacity: 1;
+    visibility: visible;
+}
+
+.trend-modal {
+    background: #1e293b;
+    width: 85%;
+    max-width: 900px;
+    height: 500px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: scale(0.95);
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trend-modal-overlay.active .trend-modal {
+    transform: scale(1);
+}
+
+.trend-modal-header {
+    padding: 12px 20px;
+    background: rgba(0, 0, 0, 0.2);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.trend-modal-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #f1f5f9;
+    letter-spacing: 0.5px;
+}
+
+.trend-modal-body {
+    flex: 1;
+    padding: 10px;
+    position: relative;
+    background-color: #0f172a;
+}
+
+.close-btn {
+    cursor: pointer;
+    color: #94a3b8;
+    font-size: 1.2rem;
+    transition: color 0.2s, transform 0.2s;
+    padding: 4px;
+}
+
+.close-btn:hover {
+    color: #ef4444;
+    transform: rotate(90deg);
+}
