@@ -100,26 +100,54 @@ class TestParseIctFile(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             parse_ict_file("/nonexistent/path.txt")
 
-    def test_iso_date_format(self):
-        content = (
-            "Date: 2025-12-01\nTime: 10:00:00\nStatus: PASS\n"
+    def _content_with_date(self, date_str):
+        return (
+            f"Date: {date_str}\nTime: 10:00:00\nStatus: PASS\n"
             "Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n"
             "1 B1 R R1 10K 123 124 A1 20 20 20 10K 0.1 PASS\n"
         )
-        data = parse_ict_file(self._write(content))
-        self.assertEqual(data["date"], "2025-12-01")
 
-    def test_slash_date_is_day_first(self):
-        # رفتار فعلی کد: تاریخ با / به‌صورت روز/ماه پارس می‌شود؛
-        # "12/01/2025" → 2025-01-12 (یعنی ۱۲ ژانویه)، نه ۱ دسامبر.
-        # این تست رفتار فعلی را ثبت می‌کند تا تغییر آن در آینده آگاهانه باشد.
-        content = (
-            "Date: 12/01/2025\nTime: 10:00:00\nStatus: PASS\n"
-            "Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n"
-            "1 B1 R R1 10K 123 124 A1 20 20 20 10K 0.1 PASS\n"
-        )
-        data = parse_ict_file(self._write(content))
-        self.assertEqual(data["date"], "2025-01-12")
+    def _date_of(self, date_str):
+        data = parse_ict_file(self._write(self._content_with_date(date_str)))
+        return data["date"]
+
+    def test_iso_date_format(self):
+        self.assertEqual(self._date_of("2025-12-01"), "2025-12-01")
+
+    def test_us_date_format_default(self):
+        # US با سال چهار رقمی: پیش‌فرض ماه/روز (تصمیم برای B3)
+        self.assertEqual(self._date_of("12/01/2025"), "2025-12-01")
+
+    def test_us_date_format_unambiguous(self):
+        # عدد دوم بزرگ‌تر از ۱۲ → قطعاً ماه US است
+        self.assertEqual(self._date_of("01/25/2025"), "2025-01-25")
+
+    def test_day_first_date_format_unambiguous(self):
+        # عدد اول بزرگ‌تر از ۱۲ → قطعاً روز است
+        self.assertEqual(self._date_of("25/12/2025"), "2025-12-25")
+
+    def test_slash_variants_year_order(self):
+        self.assertEqual(self._date_of("2025/12/01"), "2025-12-01")
+        self.assertEqual(self._date_of("2025.12.01"), "2025-12-01")
+
+    def test_dot_and_dash_numeric(self):
+        self.assertEqual(self._date_of("25.01.2025"), "2025-01-25")   # day-first
+        self.assertEqual(self._date_of("25-01-2025"), "2025-01-25")   # day-first
+        self.assertEqual(self._date_of("01-25-2025"), "2025-01-25")   # US unambiguous
+        self.assertEqual(self._date_of("12.01.2025"), "2025-12-01")   # US default
+
+    def test_two_digit_year(self):
+        self.assertEqual(self._date_of("12/01/25"), "2025-12-01")
+
+    def test_month_name_formats(self):
+        self.assertEqual(self._date_of("01 Dec 2025"), "2025-12-01")
+        self.assertEqual(self._date_of("1 December 2025"), "2025-12-01")
+        self.assertEqual(self._date_of("Dec 01, 2025"), "2025-12-01")
+        self.assertEqual(self._date_of("01-Dec-2025"), "2025-12-01")
+
+    def test_unparseable_date_stored_raw(self):
+        # تاریخ ناشناس → متن خام ذخیره می‌شود (رفتار fallback)
+        self.assertEqual(self._date_of("NotADate"), "NotADate")
 
     def test_latin1_file(self):
         fd, path = tempfile.mkstemp(suffix=".txt")
