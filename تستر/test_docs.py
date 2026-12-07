@@ -27,13 +27,13 @@ class TestHistoryDoc(unittest.TestCase):
 
 
 class TestWorkRulesDoc(unittest.TestCase):
-    def test_all_eight_rules_present(self):
+    def test_all_ten_rules_present(self):
         content = read_repo_file("قوانین_کار.md")
-        for i, header in enumerate([
-            "قانون ۱", "قانون ۲", "قانون ۳", "قانون ۴",
-            "قانون ۵", "قانون ۶", "قانون ۷", "قانون ۸",
-        ], start=1):
-            self.assertIn(header, content, f"قانون {i} در قوانین_کار.md نیست")
+        for header in [
+            "قانون ۱", "قانون ۲", "قانون ۳", "قانون ۴", "قانون ۵",
+            "قانون ۶", "قانون ۷", "قانون ۸", "قانون ۹", "قانون ۱۰",
+        ]:
+            self.assertIn(header, content, f"{header} در قوانین_کار.md نیست")
 
     def test_rules_reference_history_and_tester(self):
         content = read_repo_file("قوانین_کار.md")
@@ -43,7 +43,7 @@ class TestWorkRulesDoc(unittest.TestCase):
 
     def test_checklist_covers_all_rules(self):
         content = read_repo_file("قوانین_کار.md")
-        for persian_num in ["۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸"]:
+        for persian_num in ["۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۱۰"]:
             self.assertIn(f"قانون {persian_num}", content)
 
 
