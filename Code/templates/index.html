@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
-    <title>ICT Analyzer Pro v1</title>
+    <title>ICT Analyzer Pro</title>
     
     <!-- Libraries -->
     <script src="/static/offline-assets/chart.min.js"></script>
@@ -71,6 +71,33 @@
             <i class="fa-solid fa-xmark close-btn" onclick="closeSidePanel()"></i>
         </div>
         <div class="side-panel-body" id="sidePanelBody"></div>
+    </div>
+
+    <!-- Help Button (Floating, subtle) -->
+    <button id="helpButton" class="help-fab" title="راهنما (F1)" onclick="openHelp()" aria-label="راهنمای برنامه">
+        <i class="fa-regular fa-circle-question"></i>
+    </button>
+
+    <!-- Help Overlay -->
+    <div id="helpOverlay" class="help-overlay" dir="rtl" role="dialog" aria-modal="true" aria-label="راهنمای برنامه">
+        <div class="help-panel">
+            <div class="help-header">
+                <div class="help-title"><i class="fa-solid fa-book-open-reader"></i> راهنمای ICT Analyzer Pro</div>
+                <div class="help-search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input id="helpSearch" type="text" placeholder="جستجو در راهنما..." autocomplete="off">
+                </div>
+                <i class="fa-solid fa-xmark close-btn help-close" onclick="closeHelp()" title="بستن (Esc)"></i>
+            </div>
+            <div class="help-body">
+                <aside class="help-sidebar" id="helpSidebar"></aside>
+                <main class="help-content" id="helpContent"></main>
+            </div>
+            <div class="help-footer">
+                <span>ICT Analyzer Pro — کاملاً آفلاین</span>
+                <span id="helpSearchInfo"></span>
+            </div>
+        </div>
     </div>
 
     <!-- Toolbar -->
@@ -256,5 +283,6 @@
     <script src="{{ url_for('static', filename='js/maintenance.js') }}"></script>
     <script src="{{ url_for('static', filename='js/optimizer.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/help.js') }}"></script>
 </body>
 </html>

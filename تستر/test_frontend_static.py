@@ -125,5 +125,32 @@ class TestPatternSamples(unittest.TestCase):
             self.assertGreater(os.path.getsize(path), 10, path)
 
 
+class TestHelpPage(unittest.TestCase):
+    """صفحهٔ راهنمای برنامه (بازشدن با F1) — وجود فایل‌ها و اتصال‌ها"""
+
+    def test_help_js_exists(self):
+        self.assertTrue(os.path.isfile(repo_path("Code", "static", "JS", "help.js")),
+                        "help.js موجود نیست")
+
+    def test_index_includes_help(self):
+        html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
+        self.assertIn('id="helpOverlay"', html, "مودال راهنما در index.html نیست")
+        self.assertIn("js/help.js", html, "اسکریپت help.js در index.html لود نشده")
+        self.assertIn('id="helpButton"', html, "آیکون کوچک راهنما در نوار ابزار نیست")
+        self.assertIn('helpSearch', html, "باکس جستجو در راهنما نیست")
+
+    def test_help_js_has_f1_escape_and_sections(self):
+        js = open(repo_path("Code", "static", "JS", "help.js"), encoding="utf-8").read()
+        self.assertIn("F1", js, "کلید F1 در help.js پیاده نشده")
+        self.assertIn("helpSections", js, "بخش‌های راهنما در help.js نیست")
+
+    def test_help_js_syntax_node(self):
+        js_path = repo_path("Code", "static", "JS", "help.js")
+        if shutil.which("node") and os.path.isfile(js_path):
+            result = subprocess.run(["node", "--check", js_path],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, f"خطای سینتکس help.js: {result.stderr}")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
