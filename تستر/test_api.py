@@ -26,9 +26,15 @@ os.environ["APPDATA"] = _tmp
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Code"))
 
-import app as app_module  # noqa: E402
+try:
+    import app as app_module  # noqa: E402
+    FLASK_AVAILABLE = True
+except ModuleNotFoundError:
+    app_module = None
+    FLASK_AVAILABLE = False
 
 
+@unittest.skipUnless(FLASK_AVAILABLE, "Flask نصب نیست — نصب آن برای اجرای این تست لازم است")
 class TestApi(unittest.TestCase):
     def setUp(self):
         app_module.app.config["TESTING"] = True
