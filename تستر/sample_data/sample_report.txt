@@ -1,0 +1,7 @@
+Date: 2025-12-01
+Time: 14:30:00
+Status: PASS
+Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result
+1 B1 R R1 10K 123 124 A1 20 20 20 10.02K 0.2 PASS
+2 B1 R R2 4.7K 123 124 A1 20 20 20 4.68K 0.4 PASS
+3 B1 C C1 100n 123 124 A1 20 20 20 99n 1.0 PASS
