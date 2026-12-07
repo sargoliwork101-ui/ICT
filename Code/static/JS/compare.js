@@ -2,6 +2,15 @@
 // Module: Pattern Compare Frontend Logic (Preserve Order + Column Selection)
 // -------------------------------------------------------------------
 
+// خنثی‌سازی متنِ آمده از فایل (جلوگیری از XSS)
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     setupFileInput('boxOld', 'fileOld', 'nameOld');
     setupFileInput('boxNew', 'fileNew', 'nameNew');
@@ -67,9 +76,9 @@ function generateColumnCheckboxes(headers) {
         label.className = `col-checkbox-label ${isChecked ? 'checked' : ''}`;
         
         label.innerHTML = `
-            <input type="checkbox" value="${header}" ${isChecked ? 'checked' : ''} style="display:none">
+            <input type="checkbox" value="${escapeHtml(header)}" ${isChecked ? 'checked' : ''} style="display:none">
             <i class="fa-regular ${isChecked ? 'fa-square-check' : 'fa-square'}"></i>
-            <span>${header}</span>
+            <span>${escapeHtml(header)}</span>
         `;
         
         const input = label.querySelector('input');
@@ -141,7 +150,7 @@ async function startComparison() {
         
         if (result.error) {
             msg.innerText = 'خطا: ' + result.error;
-            tableBody.innerHTML = `<tr><td colspan="100" style="color:var(--danger); text-align:center;">${result.error}</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="100" style="color:var(--danger); text-align:center;">${escapeHtml(result.error)}</td></tr>`;
             return;
         }
 
@@ -185,7 +194,7 @@ function renderFullRowResults(data, thead, tbody, summary) {
 
     let headHtml = '';
     displayColumns.forEach(col => {
-        headHtml += `<th>${col}</th>`;
+        headHtml += `<th>${escapeHtml(col)}</th>`;
     });
     thead.innerHTML = headHtml;
 
@@ -224,7 +233,7 @@ function renderFullRowResults(data, thead, tbody, summary) {
                 }
                 if (col === 'Device') cellClass += ' cell-device';
 
-                bodyHtml += `<td class="${cellClass}">${cellValue}</td>`;
+                bodyHtml += `<td class="${cellClass}">${escapeHtml(cellValue)}</td>`;
             }
         });
 
