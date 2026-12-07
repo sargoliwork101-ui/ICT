@@ -1,0 +1,385 @@
+/* -------------------------------------------------------------------
+   Module: Compare Tool Styles (Clean & Dashed Edition)
+   Description: Specific styles for the Pattern Comparison Tool
+   ------------------------------------------------------------------- */
+
+.compare-wrapper {
+    padding: 20px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border_box;
+    font-family: 'Vazirmatn', sans-serif;
+}
+
+/* --- بخش آپلود فایل --- */
+.upload-section {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 20px;
+    justify-content: center;
+}
+
+.file-box {
+    flex: 1;
+    background: rgba(30, 41, 59, 0.4);
+    border: 2px dashed rgba(56, 189, 248, 0.4);
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+    transition: all 0.3s ease;
+    position: relative;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.file-box:hover {
+    background: rgba(30, 41, 59, 0.7);
+    border-color: var(--primary);
+    transform: translateY(-2px);
+}
+
+.file-box.dragover {
+    background: rgba(30, 41, 59, 0.9) !important;
+    border-color: var(--success) !important;
+    transform: scale(1.02);
+}
+
+.file-box i { 
+    font-size: 32px; 
+    margin-bottom: 10px; 
+    color: rgba(148, 163, 184, 0.8); 
+    transition: color 0.3s; 
+}
+.file-box:hover i { color: var(--primary); }
+
+.file-box h3 { margin: 0 0 5px 0; color: #e2e8f0; font-size: 14px; font-weight: 500; }
+.file-box p { margin: 0; color: #94a3b8; font-size: 11px; }
+
+.file-box input[type="file"] {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    opacity: 0; cursor: pointer;
+}
+
+.file-name {
+    margin-top: 8px; 
+    color: var(--success); 
+    font-weight: bold; 
+    font-family: 'Consolas', sans-serif;
+    display: none; 
+    font-size: 12px;
+}
+
+/* --- فیلتر ستون‌ها --- */
+.columns-selector {
+    background: rgba(15, 23, 42, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 15px;
+    display: none; 
+    text-align: center;
+}
+
+.col-checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    margin-top: 8px;
+    direction: ltr;
+}
+
+.col-checkbox-label {
+    background: rgba(255, 255, 255, 0.03);
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    font-size: 11px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+    color: #94a3b8;
+}
+
+.col-checkbox-label:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+.col-checkbox-label.checked {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.3);
+    color: #38bdf8;
+}
+
+.action-bar { text-align: center; margin-bottom: 15px; }
+
+.results-container {
+    flex: 1;
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.table-scroll {
+    overflow-x: auto;
+    overflow-y: auto;
+    flex: 1;
+    padding-bottom: 5px; 
+}
+
+/* اسکرول بار */
+.table-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.table-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+.table-scroll::-webkit-scrollbar-thumb { 
+    background: rgba(71, 85, 105, 0.6); 
+    border-radius: 4px; 
+}
+.table-scroll::-webkit-scrollbar-thumb:hover { background: rgba(71, 85, 105, 0.9); }
+
+/* --- استایل جدول (Clean Modern) --- */
+.diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    min-width: 800px;
+    direction: ltr;
+}
+
+.diff-table thead {
+    position: sticky; top: 0; z-index: 10;
+}
+
+.diff-table th {
+    background: rgba(30, 41, 59, 0.95);
+    padding: 12px 15px;
+    text-align: left;
+    color: #e2e8f0;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 2px solid rgba(56, 189, 248, 0.5);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.diff-table td {
+    padding: 10px 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    text-align: left;
+    font-family: 'Consolas', monospace;
+    white-space: nowrap;
+}
+
+.diff-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+/* --- متن راهنمای وسط صفحه --- */
+.empty-state-msg {
+    text-align: center !important; /* حتماً وسط باشد */
+    height: 400px; 
+    vertical-align: middle !important;
+    font-family: 'Vazirmatn', sans-serif !important;
+    direction: rtl !important;
+    font-size: 18px;
+    font-weight: 400;
+    color: rgba(148, 163, 184, 0.7) !important;
+    letter-spacing: 0;
+}
+
+.empty-state-msg i {
+    display: block;
+    font-size: 48px;
+    margin-bottom: 20px;
+    color: rgba(148, 163, 184, 0.3);
+    margin-left: auto;
+    margin-right: auto;
+    /* انیمیشن ملایم برای جذب توجه */
+    animation: pulse-icon 2s infinite ease-in-out;
+}
+
+@keyframes pulse-icon {
+    0% { transform: scale(1); opacity: 0.3; }
+    50% { transform: scale(1.1); opacity: 0.5; }
+    100% { transform: scale(1); opacity: 0.3; }
+}
+
+/* --- بج‌ها و رنگ‌بندی وضعیت‌ها --- */
+.status-badge { 
+    padding: 3px 8px; 
+    border-radius: 4px; 
+    font-size: 10px; 
+    font-weight: bold; 
+    text-transform: uppercase;
+}
+
+.st-modified { background: rgba(234, 179, 8, 0.15); color: #facc15; }
+.st-added { background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+.st-removed { background: rgba(244, 63, 94, 0.15); color: #fb7185; }
+
+.row-added { background: rgba(34, 197, 94, 0.05); }
+.row-removed { 
+    background: rgba(244, 63, 94, 0.05); 
+    text-decoration: line-through; 
+    opacity: 0.7; 
+}
+
+.cell-changed {
+    background: rgba(234, 179, 8, 0.1);
+    color: #facc15 !important;
+    border: 1px solid rgba(234, 179, 8, 0.3) !important;
+    font-weight: bold;
+    border-radius: 4px;
+}
+
+.cell-device { 
+    font-weight: bold; 
+    color: #fff !important; 
+    background: rgba(255,255,255,0.03);
+}
+
+/* --- اصلاح دکمه پرینت مشابه بقیه پروژه --- */
+.btn-print {
+    background: rgba(15, 23, 42, 0.8) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    color: #94a3b8 !important;
+    transition: all 0.3s ease !important;
+}
+
+.btn-print:hover {
+    border-color: var(--primary) !important;
+    color: var(--primary) !important;
+    background: rgba(30, 41, 59, 1) !important;
+    box-shadow: 0 0 15px rgba(0, 242, 255, 0.3) !important;
+}
+
+/* =========================================
+   استایل‌های پرینت حرفه‌ای (گزارش رسمی)
+   ========================================= */
+@media print {
+    @page {
+        size: landscape;
+        margin: 1.5cm;
+    }
+
+    body {
+        background: #fff !important;
+        color: #000 !important;
+        font-family: 'Segoe UI', Arial, sans-serif !important;
+        font-size: 10pt;
+    }
+
+    /* حذف تمام المان‌های اضافی رابط کاربری */
+    .toolbar, .upload-section, .columns-selector, .action-bar, .btn-print, .file-name, .empty-state-msg {
+        display: none !important;
+    }
+
+    .compare-wrapper {
+        padding: 0;
+        height: auto;
+        display: block;
+    }
+
+    .results-container {
+        background: #fff !important;
+        border: none !important;
+        border-radius: 0;
+        overflow: visible !important;
+        display: block;
+        box-shadow: none !important;
+    }
+
+    .table-scroll {
+        overflow: visible !important;
+        height: auto !important;
+        width: 100% !important;
+    }
+
+    /* استایل جدول رسمی */
+    .diff-table {
+        width: 100%;
+        border-collapse: collapse;
+        border: 1.5px solid #000 !important;
+        font-size: 9pt;
+        direction: ltr;
+        color: #000 !important;
+    }
+
+    .diff-table thead {
+        display: table-header-group;
+        background: #f0f0f0 !important;
+    }
+
+    .diff-table th {
+        background-color: #f0f0f0 !important;
+        color: #000 !important;
+        border: 1px solid #000 !important;
+        padding: 8px;
+        text-align: left;
+        font-weight: bold;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .diff-table td {
+        color: #000 !important;
+        border: 1px solid #ccc !important;
+        padding: 6px;
+        text-align: left;
+        white-space: normal !important;
+    }
+
+    /* استایل ردیف‌ها بدون مصرف جوهر اضافی */
+    .row-added {
+        background-color: #f9fff9 !important;
+        font-style: italic;
+        -webkit-print-color-adjust: exact;
+    }
+    
+    .row-removed {
+        background-color: #fff9f9 !important;
+        text-decoration: line-through;
+        color: #888 !important;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .cell-changed {
+        background-color: #fffde6 !important;
+        font-weight: bold;
+        border: 1.5px solid #000 !important;
+        color: #000 !important;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .cell-device {
+        font-weight: bold;
+        background-color: #fafafa !important;
+        color: #000 !important;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .status-badge {
+        border: 1px solid #000;
+        background: #fff !important;
+        color: #000 !important;
+        padding: 2px 5px;
+        font-size: 8pt;
+    }
+
+    #summaryText {
+        color: #000 !important;
+        display: block !important;
+        margin-bottom: 15px;
+        font-weight: bold;
+        font-size: 14pt;
+        text-align: center;
+        border-bottom: 2px solid #000;
+        padding-bottom: 10px;
+    }
+}
