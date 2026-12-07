@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.12
+# Version: 27.13
 # Description: Facade Class combining all DB Modules
 # -------------------------------------------------------------------
 

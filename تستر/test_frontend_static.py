@@ -42,6 +42,7 @@ class TestProjectFilesExist(unittest.TestCase):
             "Code/templates/index.html", "Code/templates/compare.html",
             "Code/templates/components/dashboard.html",
             "Code/templates/components/maintenance.html",
+            "Code/templates/components/help.html",
             "Pattern/pat1.txt", "Pattern/pat2.txt",
             "تستر/README.md", "تستر/run_all_tests.py",
         ]
@@ -126,23 +127,37 @@ class TestPatternSamples(unittest.TestCase):
 
 
 class TestHelpPage(unittest.TestCase):
-    """صفحهٔ راهنمای برنامه (بازشدن با F1) — وجود فایل‌ها و اتصال‌ها"""
+    """صفحهٔ راهنمای برنامه (بازشدن با F1) — فایل‌ها، اتصال‌ها و بهبودها"""
 
     def test_help_js_exists(self):
         self.assertTrue(os.path.isfile(repo_path("Code", "static", "JS", "help.js")),
                         "help.js موجود نیست")
 
+    def test_help_overlay_in_shared_include(self):
+        path = repo_path("Code", "templates", "components", "help.html")
+        self.assertTrue(os.path.isfile(path), "فایل include راهنما (components/help.html) موجود نیست")
+        inc = open(path, encoding="utf-8").read()
+        for marker in ['id="helpOverlay"', 'id="helpButton"', 'helpSearch',
+                       'helpSidebar', 'helpContent', 'help-print', 'helpSearchInfo']:
+            self.assertIn(marker, inc, f"{marker} در components/help.html نیست")
+
     def test_index_includes_help(self):
         html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
-        self.assertIn('id="helpOverlay"', html, "مودال راهنما در index.html نیست")
+        self.assertIn("components/help.html", html, "index.html include راهنما را لود نمی‌کند")
         self.assertIn("js/help.js", html, "اسکریپت help.js در index.html لود نشده")
-        self.assertIn('id="helpButton"', html, "آیکون کوچک راهنما در نوار ابزار نیست")
-        self.assertIn('helpSearch', html, "باکس جستجو در راهنما نیست")
+        self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحه تزریق نمی‌شود")
 
-    def test_help_js_has_f1_escape_and_sections(self):
+    def test_compare_page_includes_help(self):
+        html = open(repo_path("Code", "templates", "compare.html"), encoding="utf-8").read()
+        self.assertIn("components/help.html", html, "صفحهٔ مقایسه include راهنما را لود نمی‌کند")
+        self.assertIn("js/help.js", html, "اسکریپت help.js در compare.html لود نشده")
+        self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحهٔ مقایسه تزریق نمی‌شود")
+
+    def test_help_js_has_f1_escape_and_features(self):
         js = open(repo_path("Code", "static", "JS", "help.js"), encoding="utf-8").read()
-        self.assertIn("F1", js, "کلید F1 در help.js پیاده نشده")
-        self.assertIn("helpSections", js, "بخش‌های راهنما در help.js نیست")
+        for marker in ["F1", "helpSections", "help-mark",
+                       "ICT_APP_VERSION", "localStorage", "activeHelpSectionId"]:
+            self.assertIn(marker, js, f"{marker} در help.js پیاده نشده")
 
     def test_help_js_syntax_node(self):
         js_path = repo_path("Code", "static", "JS", "help.js")
@@ -150,6 +165,17 @@ class TestHelpPage(unittest.TestCase):
             result = subprocess.run(["node", "--check", js_path],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, f"خطای سینتکس help.js: {result.stderr}")
+
+    def test_app_passes_app_version_to_templates(self):
+        src = open(repo_path("Code", "app.py"), encoding="utf-8").read()
+        self.assertIn("APP_VERSION", src, "ثابت APP_VERSION در app.py نیست")
+        self.assertGreaterEqual(src.count("app_version=APP_VERSION"), 2,
+                                "هر دو render_template باید app_version بدهند")
+
+    def test_help_styles(self):
+        css = open(repo_path("Code", "static", "CSS", "style.css"), encoding="utf-8").read()
+        for marker in ["help-fab", "help-mark", "@media print", "body.help-open"]:
+            self.assertIn(marker, css, f"{marker} در style.css نیست")
 
 
 if __name__ == "__main__":

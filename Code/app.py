@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.12
+# Version: 27.13
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
@@ -93,14 +93,17 @@ load_saved_path()
 # System Routes
 # --------------------------------------------------------------
 
+# نسخهٔ برنامه — هماهنگ با هِدر «# Version:» همین فایل و همهٔ فایل‌های نسخه‌دار (قانون ۱۰)
+APP_VERSION = "27.13"
+
 @app.route('/')
 def index():
-    return render_template('index.html', csrf_token=CSRF_TOKEN)
+    return render_template('index.html', csrf_token=CSRF_TOKEN, app_version=APP_VERSION)
 
 # --- مسیرهای ابزار مقایسه ---
 @app.route('/compare')
 def compare_page():
-    return render_template('compare.html')
+    return render_template('compare.html', app_version=APP_VERSION)
 
 @app.route('/api/compare_files', methods=['POST'])
 def api_compare_files():

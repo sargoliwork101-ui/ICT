@@ -1,7 +1,7 @@
 /* -------------------------------------------------------------------
    Project: ICT Analyzer Pro
    Module: In-App User Guide (Help)
-   Version: 27.12
+   Version: 27.13
    Description: راهنمای کامل برنامه — بازشدن با F1 یا دکمهٔ «؟» نوار ابزار
    ------------------------------------------------------------------- */
 
@@ -143,6 +143,7 @@ const helpSections = [
 <li>اسکن و آرشیو خودکار گزارش‌های تست و آمار کیفیت (Yield)</li>
 <li>داشبورد تحلیلی، بهینه‌ساز حد تست، سلامت پوگوپین‌ها و مقایسهٔ پترن</li>
 <li>عملکرد کاملاً آفلاین؛ خروجی اجرایی ویندوز (<code>.exe</code>)</li>
+<li>نسخهٔ فعلی برنامه: <b>%%ICT_APP_VERSION%%</b></li>
 </ul>
 <div class="help-note">تاریخچهٔ تغییرات و نسخهٔ برنامه در فایل <code>هیستوری.md</code> همین مخزن ثبت می‌شود.</div>`
     }
@@ -153,6 +154,23 @@ const HELP_OVERLAY_ID = 'helpOverlay';
 function escapeHelpHtml(value) {
     return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function highlightHelpHtml(html, query) {
+    const q = (query || '').trim();
+    if (!q) return html;
+    const re = new RegExp('(' + escapeRegExp(q) + ')', 'gi');
+    return String(html).split(/(<[^>]+>)/g).map((part, i) => (i % 2 === 1
+        ? part
+        : part.replace(re, '<mark class="help-mark">$1</mark>'))).join('');
+}
+
+function helpAppVersion() {
+    return (typeof window !== 'undefined' && window.ICT_APP_VERSION) ? String(window.ICT_APP_VERSION) : 'نسخهٔ نامشخص';
 }
 
 function helpSectionMatches(section, query) {
@@ -185,25 +203,54 @@ function renderHelpContent(query) {
     const info = document.getElementById('helpSearchInfo');
     if (!content) return;
     const q = (query || '').trim().toLowerCase();
+    const version = escapeHelpHtml(helpAppVersion());
     const matches = helpSections.filter(s => helpSectionMatches(s, q));
     if (matches.length === 0) {
         content.innerHTML = '<div class="help-empty"><i class="fa-solid fa-magnifying-glass"></i><p>نتیجه‌ای برای این جستجو یافت نشد.</p></div>';
     } else {
         content.innerHTML = matches.map(s => `
             <section class="help-section" data-id="${escapeHelpHtml(s.id)}">
-                <h3><i class="fa-solid ${s.icon}"></i> ${escapeHelpHtml(s.title)}</h3>
-                ${s.html}
+                <h3><i class="fa-solid ${s.icon}"></i> ${highlightHelpHtml(escapeHelpHtml(s.title), q)}</h3>
+                ${highlightHelpHtml(s.html.replaceAll('%%ICT_APP_VERSION%%', version), q)}
             </section>`).join('');
     }
     if (info) info.innerText = q ? `${matches.length} بخش یافت شد` : '';
     renderHelpSidebar(matches.length ? matches[0].id : null, q);
 }
 
-function openHelp() {
+function activeHelpSectionId() {
+    try {
+        const path = (window.location && window.location.pathname) || '';
+        if (path.indexOf('/compare') !== -1) return 'compare';
+        const active = document.querySelector('.view.active');
+        const id = active ? active.id : '';
+        const map = {
+            'view-data': 'data-view',
+            'view-charts': 'charts',
+            'view-optimizer': 'optimizer',
+            'view-maintenance': 'maintenance'
+        };
+        return map[id] || 'quick-start';
+    } catch (err) {
+        return 'quick-start';
+    }
+}
+
+function openHelp(sectionId) {
     const overlay = document.getElementById(HELP_OVERLAY_ID);
     if (!overlay) return;
     overlay.classList.add('active');
+    document.body.classList.add('help-open');
     renderHelpContent('');
+    const targetId = sectionId || activeHelpSectionId();
+    const target = overlay.querySelector('.help-content [data-id="' + targetId + '"]');
+    if (target) target.scrollIntoView({ block: 'start' });
+    const sidebar = document.getElementById('helpSidebar');
+    if (sidebar) {
+        sidebar.querySelectorAll('.help-side-item').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-id') === targetId);
+        });
+    }
     const search = document.getElementById('helpSearch');
     if (search) { search.value = ''; setTimeout(() => search.focus(), 60); }
 }
@@ -211,6 +258,7 @@ function openHelp() {
 function closeHelp() {
     const overlay = document.getElementById(HELP_OVERLAY_ID);
     if (overlay) overlay.classList.remove('active');
+    document.body.classList.remove('help-open');
 }
 
 function toggleHelp() {
@@ -226,6 +274,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const search = document.getElementById('helpSearch');
     if (search) search.addEventListener('input', (e) => renderHelpContent(e.target.value));
+    try {
+        if (!localStorage.getItem('ict-help-seen')) {
+            localStorage.setItem('ict-help-seen', '1');
+            openHelp('quick-start');
+        }
+    } catch (err) { /* ذخیره‌سازی مرورگر در دسترس نیست */ }
 });
 
 document.addEventListener('keydown', (e) => {

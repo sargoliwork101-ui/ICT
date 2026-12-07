@@ -108,6 +108,9 @@
 
     </div>
 
+    {% include 'components/help.html' %}
+    <script>window.ICT_APP_VERSION = {{ app_version | tojson }};</script>
+    <script src="{{ url_for('static', filename='js/help.js') }}"></script>
     <script src="{{ url_for('static', filename='js/compare.js') }}"></script>
 </body>
 </html>

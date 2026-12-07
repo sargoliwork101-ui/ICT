@@ -729,3 +729,61 @@ body {
     .help-sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-left: none; border-bottom: 1px solid rgba(56, 189, 248, 0.15); }
     .help-side-item span { display: none; }
 }
+
+
+/* دکمهٔ چاپ راهنما */
+.help-print {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 15px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: color .15s ease, background .15s ease;
+}
+.help-print:hover { color: var(--text-main); background: rgba(56, 189, 248, 0.1); }
+
+/* هایلایت عبارت جستجو */
+.help-mark {
+    background: rgba(255, 204, 0, 0.35);
+    color: #fde68a;
+    border-radius: 3px;
+    padding: 0 2px;
+}
+
+/* چاپ راهنما — فقط وقتی راهنما باز است (بدنه کلاس help-open دارد) */
+@media print {
+    body.help-open > *:not(#helpOverlay) { display: none !important; }
+    body.help-open #helpOverlay {
+        display: block !important;
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+    }
+    body.help-open .help-panel {
+        width: 100% !important;
+        height: auto !important;
+        max-height: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        background: #fff !important;
+        overflow: visible !important;
+    }
+    body.help-open .help-header,
+    body.help-open .help-sidebar,
+    body.help-open .help-footer,
+    body.help-open .help-fab { display: none !important; }
+    body.help-open .help-body { display: block !important; overflow: visible !important; }
+    body.help-open .help-content {
+        overflow: visible !important;
+        color: #000 !important;
+        padding: 0 !important;
+    }
+    body.help-open .help-section { break-inside: avoid-page; border-bottom: 1px solid #ddd; }
+    body.help-open .help-section h3 { color: #000 !important; }
+    body.help-open .help-section code,
+    body.help-open .help-section kbd,
+    body.help-open .help-empty { background: #f5f5f5 !important; color: #000 !important; }
+    body.help-open .help-mark { background: #ffe58f !important; color: #000 !important; }
+}
