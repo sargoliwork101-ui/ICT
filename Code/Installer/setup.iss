@@ -2,7 +2,7 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "ICT Analyzer Pro"
-#define MyAppVersion "27.10"
+#define MyAppVersion "27.11"
 #define MyAppPublisher "ICT Team"
 #define MyAppExeName "ICT Analyzer Pro.exe"
 #define MyAppIcon "app_icon.ico"

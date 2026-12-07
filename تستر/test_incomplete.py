@@ -122,6 +122,16 @@ class TestPendingLifecycle(unittest.TestCase):
         self.assertEqual(result["discarded"], 1)
         self.assertEqual(scan_engine.get_pending_incomplete(), [])
 
+    def test_insert_ready_report_duplicate_returns_duplicates(self):
+        # تأیید کاربر روی گزارشی که همزمان جای دیگری ثبت شده → رد تکراری، نه دوباره‌درج
+        ok_row = make_row("1", "R1", "PASS", 0.5)
+        report = make_report("dup_ready.txt", "PASS", "2025-12-07", "12:00:00", [ok_row])
+        first = self.db.insert_ready_report(report, [ok_row])
+        second = self.db.insert_ready_report(report, [ok_row])
+        self.assertEqual(first["inserted"], 1)
+        self.assertEqual(second["duplicates"], 1)
+        self.assertEqual(second["inserted"], 0)
+
     def test_discard_invalid_index_raises(self):
         self._seed_pending()
         with self.assertRaises(ValueError):

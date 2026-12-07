@@ -105,12 +105,13 @@ class DatabaseWriter:
                             continue
 
                         inserted = self._insert_one_report(cursor, report_data, ok_rows)
+                        conn.commit()  # هر گزارش جدا: شکست یک گزارش بقیه را و خودش را نیمه‌کاره نمی‌گذارد
                         if inserted:
                             inserted_count += 1
                     except Exception:
+                        conn.rollback()  # هدرِ نیمه‌کاره برمی‌گردد؛ سربرگ یتیم ممکن نیست
                         # یک گزارش مشکل‌دار نباید بقیهٔ دسته را خراب کند
                         continue
-                conn.commit()
         except Exception as e: print(f"DB Error: {e}")
         return inserted_count
 

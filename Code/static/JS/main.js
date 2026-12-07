@@ -22,10 +22,10 @@ function escapeHtmlLocal(v) {
 function _csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
-let incompleteWizard = { index: 0, inserted: 0, discarded: 0 };
+let incompleteWizard = { index: 0, inserted: 0, discarded: 0, duplicates: 0 };
 
 function openIncompleteWizard() {
-    incompleteWizard = { index: 0, inserted: 0, discarded: 0 };
+    incompleteWizard = { index: 0, inserted: 0, discarded: 0, duplicates: 0 };
     showIncompleteStep();
 }
 
@@ -35,7 +35,7 @@ function showIncompleteStep() {
         if (reports.length === 0) {
             closeModal();
             refreshData();
-            showModal('پایان عملیات', `رسیدگی به گزارش‌های ناقص تمام شد.<br>ثبت‌شده: ${incompleteWizard.inserted} | رد شده: ${incompleteWizard.discarded}`, 'alert');
+            showModal('پایان عملیات', `رسیدگی به گزارش‌های ناقص تمام شد.<br>گزارش‌های ثبت‌شده: ${incompleteWizard.inserted} | تکراری (قبلاً ثبت شده): ${incompleteWizard.duplicates} | رد شده: ${incompleteWizard.discarded}`, 'alert');
             return;
         }
         if (incompleteWizard.index >= reports.length) incompleteWizard.index = reports.length - 1;
@@ -107,7 +107,7 @@ function actOnIncomplete(action, index) {
         body: JSON.stringify(payload)
     }).then(r => r.json()).then(res => {
         if (res.error) { showModal('خطا', res.error, 'alert'); return; }
-        if (action === 'confirm') incompleteWizard.inserted += (res.inserted || 0);
+        if (action === 'confirm') { incompleteWizard.inserted += (res.inserted || 0); incompleteWizard.duplicates += (res.duplicates || 0); }
         else incompleteWizard.discarded += (res.discarded || 0);
         if (index === null || index === undefined) incompleteWizard.index = 0;
         showIncompleteStep();

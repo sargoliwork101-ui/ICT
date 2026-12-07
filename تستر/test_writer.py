@@ -106,6 +106,24 @@ class TestInsertBatch(unittest.TestCase):
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["total_rows"], 0)
 
+    def test_mid_report_failure_rolls_back_header(self):
+        """اگر وسط درج یک گزارش خطایی بخورد، هدرِ همان گزارش هم برمی‌گردد — سربرگ یتیم ممکن نیست"""
+        import database_modules.writer as writer_module
+        rows = [make_row("1", "R1", "PASS", 0.5)]
+        batch = [(make_report("atomic.txt", "PASS", "2025-12-03", "09:00:00", rows), rows)]
+        original = writer_module._row_to_tuple
+
+        def boom(r, report_id):
+            raise RuntimeError("شبیه‌سازی شکست در میانهٔ درج")
+
+        writer_module._row_to_tuple = boom
+        try:
+            inserted = self.db.insert_batch_transactions(batch)
+        finally:
+            writer_module._row_to_tuple = original
+        self.assertEqual(inserted, 0)
+        self.assertEqual(self.db.get_reports_count({}), 0)  # هدر برگشته؛ یتیم نماند
+
     def test_clear_all(self):
         rows = [make_row("1", "R1", "PASS", 0.5)]
         batch = [(make_report("x.txt", "PASS", "2025-12-03", "08:00:00", rows), rows)]

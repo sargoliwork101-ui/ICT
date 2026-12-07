@@ -176,7 +176,8 @@ def confirm_incomplete():
         except (TypeError, ValueError):
             return jsonify({'error': 'index نامعتبر است'}), 400
     try:
-        result = scan_engine.confirm_pending_incomplete(index=index)
+        with db_lock:
+            result = scan_engine.confirm_pending_incomplete(index=index)
     except ValueError:
         return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 400
     return jsonify({'status': 'ok', **result})
