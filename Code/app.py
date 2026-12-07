@@ -146,6 +146,59 @@ def start_scan():
 def get_scan_status():
     return jsonify(scan_engine.get_scan_status())
 
+@app.route('/api/scan/incomplete', methods=['GET'])
+def scan_incomplete_list():
+    """خلاصهٔ گزارش‌های ناقص در انتظار تأیید کاربر"""
+    return jsonify({'reports': scan_engine.get_pending_incomplete()})
+
+@app.route('/api/scan/incomplete/<int:index>', methods=['GET'])
+def scan_incomplete_detail(index):
+    """جزئیات یک گزارش ناقص: کدام خط، کدام فیلد، چه مقداری و چرا ناقص است"""
+    detail = scan_engine.get_pending_incomplete_detail(index)
+    if detail is None:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 404
+    return jsonify(detail)
+
+def _csrf_ok():
+    token = request.headers.get('X-CSRF-Token') or ''
+    return bool(token) and hmac.compare_digest(token, CSRF_TOKEN)
+
+@app.route('/api/scan/confirm_incomplete', methods=['POST'])
+def confirm_incomplete():
+    # لایه ۲: فقط با توکن صفحهٔ برنامه
+    if not _csrf_ok():
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
+    data = request.get_json(silent=True) or {}
+    index = data.get('index')
+    if index is not None:
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'index نامعتبر است'}), 400
+    try:
+        result = scan_engine.confirm_pending_incomplete(index=index)
+    except ValueError:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 400
+    return jsonify({'status': 'ok', **result})
+
+@app.route('/api/scan/discard_incomplete', methods=['POST'])
+def discard_incomplete():
+    # لایه ۲: فقط با توکن صفحهٔ برنامه
+    if not _csrf_ok():
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
+    data = request.get_json(silent=True) or {}
+    index = data.get('index')
+    if index is not None:
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'index نامعتبر است'}), 400
+    try:
+        result = scan_engine.discard_pending_incomplete(index=index)
+    except ValueError:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 400
+    return jsonify({'status': 'ok', **result})
+
 @app.route('/api/open_file', methods=['POST'])
 def open_file_on_host():
     try:

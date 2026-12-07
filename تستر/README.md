@@ -21,7 +21,7 @@ python -m unittest discover -s تستر -p "test_*.py" -v
 pytest تستر/ -v
 ```
 
-آخرین وضعیت: **۱۵۵ تست — همه پاس**.
+آخرین وضعیت: **۱۶۹ تست — همه پاس**.
 
 ## فایل‌ها
 
@@ -32,12 +32,13 @@ pytest تستر/ -v
 | `test_database.py` | دیتابیس: درج، تکراری‌نشدن، آمار، گزارش‌ها، clear، نمودارهای دیتابیس خالی |
 | `test_analytics.py` | نمودارها و آمار داشبورد روی داده کاشته‌شده (top failures، error dist، پین‌ها…) |
 | `test_reader.py` | همه فیلترها (تاریخ/وضعیت/نام/نتیجه/عدد با مقایسه)، صفحه‌بندی و مرتب‌سازی |
-| `test_writer.py` | درج دسته‌ای، اسکیما (جداول و ایندکس‌ها)، migration idempotent |
+| `test_writer.py` | درج دسته‌ای، اسکیما (جداول و ایندکس‌ها)، migration idempotent، نگه‌داشتن گزارش‌های ناقص (B4) |
 | `test_optimizer.py` | بهینه‌ساز آماری: Parse مقدار، Tukey، حدود نامتقارن، CPK، get_optimization_data |
 | `test_scan_engine.py` | موتور اسکن: وضعیت، write_buffer، خط لوله parse→store، پوشه خالی |
 | `test_security.py` | محافظ CSRF (لایه مبدأ + توکن برای delete_db)، ۹ تست امنیتی |
 | `test_compare_xss.py` | خنثی‌سازی متنِ فایل در صفحهٔ مقایسه (escapeHtml) — رفع B2 |
-| `test_api.py` | همه endpointها (صفحات، stats، reports، details، charts، export CSV، compare، delete_db، optimizer) |
+| `test_api.py` | همه endpointها (صفحات، stats، reports، details، charts، export CSV، compare، delete_db، optimizer، تأیید/رد گزارش ناقص) |
+| `test_incomplete.py` | جریان «گزارش ناقص» (B4): نگه‌داشتن، جزئیات ایرادها، تأیید/رد تکی و کلی |
 | `test_frontend_static.py` | وجود فایل‌های کلیدی، عدم وجود CDN در تمپلیت‌ها، دارایی‌های آفلاین، سینتکس JS با node، پترن‌های نمونه |
 | `test_docs.py` | نگهبان اسناد: وجود قانون‌های ۱ تا ۸ در قوانین_کار و بخش‌های هیستوری |
 | `run_all_tests.py` | اجرای یکجای همه تست‌ها با گزارش فارسی |
@@ -58,5 +59,5 @@ pytest تستر/ -v
 
 1. **`api_routes.py` → `/api/optimizer/analyze` بدون پارامتر**: `get_filters_from_req()` مقدار `sampling_mode` را `None` می‌گذارد و در `get_optimization_data` فراخوانی `None.lower()` خطا می‌دهد؛ route آن را می‌گیرد و `{'error': ...}` برمی‌گرداند.
 2. **`api_routes.py` → `/api/optimizer/trend`**: تابع `db.get_trend_data` در هیچ ماژولی تعریف نشده است؛ فراخوانی آن `AttributeError` می‌دهد (روی صفحه ارور ۵۰۰).
-3. **`database_modules/writer.py` → `insert_batch_transactions`**: سربرگ گزارش قبل از ساخت ردیف‌ها درج و شمرده می‌شود؛ اگر ساخت ردیف‌ها اکسپشن بدهد، سربرگ یتیم با صفر ردیف باقی می‌ماند.
-4. **فرمت تاریخ `MM/DD/YYYY`** در پارسر به‌صورت روز/ماه (یعنی `12/01/2025` → `2025-01-12`) تفسیر می‌شود؛ برای تطابق با انتظار US باید تصمیم گرفته شود.
+3. ~~سربرگ یتیم در `insert_batch_transactions`~~ — **رفع شد در نسخه 27.10** (B4): ردیف‌ها قبل از سربرگ ساخته و در یک تراکنش ثبت می‌شوند؛ گزارش‌های ناقص در لیست «در انتظار تأیید شما» نگه‌داشته می‌شوند و فقط بعد از تأیید کاربر (دانه‌دانه یا یکجا) با ردیف‌های سالم ثبت می‌شوند.
+4. ~~فرمت تاریخ `MM/DD/YYYY`~~ — **رفع شد در نسخه 27.9** (B3): همه فرمت‌های استاندارد تاریخ پشتیبانی می‌شوند.

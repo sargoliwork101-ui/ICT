@@ -18,24 +18,105 @@ SCAN_STATUS = {
     'total_files': 0,
     'processed_files': 0,
     'new_files': 0,
-    'message': 'آماده'
+    'message': 'آماده',
+    'incomplete_reports': []
 }
+
+# لیست گزارش‌های ناقص در حافظه (تا کاربر در پایان اسکن تصمیم بگیرد)
+PENDING_INCOMPLETE = []
+
+def get_pending_incomplete():
+    """خلاصهٔ گزارش‌های ناقص در انتظار تأیید کاربر"""
+    summaries = []
+    for p in PENDING_INCOMPLETE:
+        rd = p.get("report_data", {})
+        summaries.append({
+            "filename": rd.get("filename"),
+            "filepath": rd.get("filepath"),
+            "date": rd.get("date"),
+            "time": rd.get("time"),
+            "status": rd.get("status"),
+            "total_rows": p.get("total_rows", 0),
+            "ok_rows": p.get("ok_rows", 0),
+            "rejected_rows": p.get("total_rows", 0) - p.get("ok_rows", 0),
+        })
+    return summaries
+
+def get_pending_incomplete_detail(index):
+    """جزئیات یک گزارش ناقص (جدول ایرادها برای نمایش به کاربر)؛ None اگر بازه اشتباه باشد"""
+    if index is None or index < 0 or index >= len(PENDING_INCOMPLETE):
+        return None
+    p = PENDING_INCOMPLETE[index]
+    rd = p.get("report_data", {})
+    return {
+        "index": index,
+        "filename": rd.get("filename"),
+        "filepath": rd.get("filepath"),
+        "date": rd.get("date"),
+        "time": rd.get("time"),
+        "status": rd.get("status"),
+        "total_rows": p.get("total_rows", 0),
+        "ok_rows": p.get("ok_rows", 0),
+        "rejected_rows": p.get("total_rows", 0) - p.get("ok_rows", 0),
+        "issues": p.get("issues", []),
+    }
+
+def _refresh_pending_status():
+    SCAN_STATUS['incomplete_reports'] = get_pending_incomplete()
+
+def confirm_pending_incomplete(index=None, db=None):
+    """
+    ثبت گزارش‌های ناقص بعد از تأیید کاربر.
+    index: شماره یک گزارش برای تأیید تکی؛ None یعنی همه.
+    خروجی: {inserted, skipped_empty, duplicates}
+    """
+    if index is not None and (index < 0 or index >= len(PENDING_INCOMPLETE)):
+        raise ValueError("index out of range")
+    if db is None:
+        db = ICTDatabase()
+    items = list(PENDING_INCOMPLETE) if index is None else [PENDING_INCOMPLETE[index]]
+    inserted = skipped_empty = duplicates = 0
+    for p in items:
+        res = db.insert_ready_report(p.get("report_data", {}), p.get("rows", []))
+        inserted += res.get("inserted", 0)
+        skipped_empty += res.get("skipped_empty", 0)
+        duplicates += res.get("duplicates", 0)
+    if index is None:
+        PENDING_INCOMPLETE.clear()
+    else:
+        PENDING_INCOMPLETE.pop(index)
+    SCAN_STATUS['new_files'] = SCAN_STATUS.get('new_files', 0) + inserted
+    _refresh_pending_status()
+    return {"inserted": inserted, "skipped_empty": skipped_empty, "duplicates": duplicates}
+
+def discard_pending_incomplete(index=None):
+    """رد گزارش‌های ناقص (ثبت نمی‌شوند)."""
+    if index is not None and (index < 0 or index >= len(PENDING_INCOMPLETE)):
+        raise ValueError("index out of range")
+    discarded = len(PENDING_INCOMPLETE) if index is None else 1
+    if index is None:
+        PENDING_INCOMPLETE.clear()
+    else:
+        PENDING_INCOMPLETE.pop(index)
+    _refresh_pending_status()
+    return {"discarded": discarded}
+
 
 def get_scan_status():
     """بازگرداندن وضعیت فعلی اسکن به API"""
     return SCAN_STATUS
 
-def write_buffer_to_db(buffer, local_db):
-    """نوشتن دسته‌ای داده‌ها در دیتابیس"""
+def write_buffer_to_db(buffer, local_db, incomplete_out=None):
+    """نوشتن دسته‌ای داده‌ها در دیتابیس (گزارش‌های ناقص در incomplete_out نگه‌داشته می‌شوند)"""
     if not buffer: return 0
     try:
-        count = local_db.insert_batch_transactions(buffer)
+        count = local_db.insert_batch_transactions(buffer, incomplete_out=incomplete_out)
         return count
     except Exception as e:
         print(f"Write DB Error: {e}")
         return 0
 
-def dedicated_writer_worker(result_queue, counter_queue):
+def dedicated_writer_worker(result_queue, counter_queue, pending_list=None):
     """کارگر مخصوص نوشتن در دیتابیس"""
     local_db = ICTDatabase()
     buffer = []
@@ -47,13 +128,13 @@ def dedicated_writer_worker(result_queue, counter_queue):
             
             if item == "DONE":
                 if buffer:
-                    c = write_buffer_to_db(buffer, local_db)
+                    c = write_buffer_to_db(buffer, local_db, incomplete_out=pending_list)
                     counter_queue.put(c)
                 break
             
             buffer.append(item)
             if len(buffer) >= BUFFER_SIZE:
-                c = write_buffer_to_db(buffer, local_db)
+                c = write_buffer_to_db(buffer, local_db, incomplete_out=pending_list)
                 counter_queue.put(c)
                 buffer = []
                 
@@ -62,7 +143,7 @@ def dedicated_writer_worker(result_queue, counter_queue):
         except Exception:
             continue
 
-def dynamic_worker(file_queue, result_queue, counter_queue, can_shift):
+def dynamic_worker(file_queue, result_queue, counter_queue, can_shift, pending_list=None):
     """کارگر پویا (قابلیت تغییر نقش بین پارسر و رایتر)"""
     local_db = ICTDatabase() if can_shift else None
     buffer = []
@@ -82,7 +163,7 @@ def dynamic_worker(file_queue, result_queue, counter_queue, can_shift):
                         break
                 
                 if buffer:
-                    c = write_buffer_to_db(buffer, local_db)
+                    c = write_buffer_to_db(buffer, local_db, incomplete_out=pending_list)
                     counter_queue.put(c)
                     buffer = []
                     continue 
@@ -111,6 +192,9 @@ def orchestrate_scan(tracked_folders):
     """مدیریت ارکستراسیون کارگرها و فرآیند اسکن"""
     global SCAN_STATUS
     
+    PENDING_INCOMPLETE.clear()
+    SCAN_STATUS['incomplete_reports'] = []
+
     files_to_parse = []
     for folder in tracked_folders:
         for r, _, fls in os.walk(folder):
@@ -126,6 +210,7 @@ def orchestrate_scan(tracked_folders):
         return
 
     m = multiprocessing.Manager()
+    pending_list = m.list()
     file_queue = m.Queue()
     for f in files_to_parse:
         file_queue.put(f)
@@ -144,19 +229,19 @@ def orchestrate_scan(tracked_folders):
     
     # شروع رایترها
     for _ in range(num_writers):
-        p = multiprocessing.Process(target=dedicated_writer_worker, args=(result_queue, counter_queue))
+        p = multiprocessing.Process(target=dedicated_writer_worker, args=(result_queue, counter_queue, pending_list))
         p.start()
         processes.append(p)
         
     # شروع شیفترها (پویا)
     for _ in range(num_shifters):
-        p = multiprocessing.Process(target=dynamic_worker, args=(file_queue, result_queue, counter_queue, True))
+        p = multiprocessing.Process(target=dynamic_worker, args=(file_queue, result_queue, counter_queue, True, pending_list))
         p.start()
         processes.append(p)
         
     # شروع پارسرهای خالص
     for _ in range(num_parsers - num_shifters):
-        p = multiprocessing.Process(target=dynamic_worker, args=(file_queue, result_queue, counter_queue, False))
+        p = multiprocessing.Process(target=dynamic_worker, args=(file_queue, result_queue, counter_queue, False, pending_list))
         p.start()
         processes.append(p)
 
@@ -188,6 +273,14 @@ def orchestrate_scan(tracked_folders):
 
     for p in processes:
         p.join()
+
+    try:
+        drained = list(pending_list)
+    except Exception:
+        drained = []
+    PENDING_INCOMPLETE.clear()
+    PENDING_INCOMPLETE.extend(drained)
+    _refresh_pending_status()
     
     while not counter_queue.empty():
         try:
@@ -198,6 +291,8 @@ def orchestrate_scan(tracked_folders):
         SCAN_STATUS['message'] = 'هیچ فایل جدیدی اضافه نشد (همه تکراری بودند).'
     else:
         SCAN_STATUS['message'] = f'عملیات تمام شد. {SCAN_STATUS["new_files"]} فایل جدید اضافه شد.'
+    if PENDING_INCOMPLETE:
+        SCAN_STATUS['message'] += f' | {len(PENDING_INCOMPLETE)} گزارش ناقص منتظر تأیید شما است.'
     
     SCAN_STATUS['is_scanning'] = False
 
@@ -211,7 +306,8 @@ def start_scan_thread(tracked_folders):
         'message': 'در حال آماده‌سازی و تخصیص هوشمند منابع (70/30)...', 
         'processed_files': 0, 
         'total_files': 0,
-        'new_files': 0 
+        'new_files': 0,
+        'incomplete_reports': []
     })
     
     threading.Thread(target=orchestrate_scan, args=(tracked_folders,), daemon=True).start()

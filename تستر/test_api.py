@@ -275,6 +275,60 @@ class TestApi(unittest.TestCase):
         devices = {d["device"] for d in data["diffs"]}
         self.assertEqual(devices, {"R1", "R3", "R4"})
 
+    # --- گزارش‌های ناقص (B4) ---
+
+    def _seed_incomplete_pending(self, tag):
+        """یک گزارش ناقص در صف انتظار سرور می‌نشاند و filename آن را برمی‌گرداند."""
+        import scan_engine
+        from helpers import make_temp_db
+        _seed_counter[0] += 1
+        filename = f"{tag}_{_seed_counter[0]}.txt"
+        rows = [make_row("1", "R1", "PASS", 0.5), make_row("3", "Q2", "FAIL", "??")]
+        report = make_report(filename, "FAIL", "2025-12-07", "09:30:00", rows)
+        pending = []
+        tmp_db = make_temp_db()  # فقط برای تبدیل دسته به فرم «گزارش ناقص»
+        tmp_db.insert_batch_transactions([(report, rows)], incomplete_out=pending)
+        scan_engine.PENDING_INCOMPLETE.extend(pending)
+        self.addCleanup(lambda: scan_engine.PENDING_INCOMPLETE.clear())
+        return filename
+
+    def test_confirm_incomplete_requires_csrf(self):
+        resp = self.client.post("/api/scan/confirm_incomplete", json={})
+        self.assertEqual(resp.status_code, 403)
+
+    def test_discard_incomplete_requires_csrf(self):
+        resp = self.client.post("/api/scan/discard_incomplete", json={})
+        self.assertEqual(resp.status_code, 403)
+
+    def test_confirm_incomplete_single(self):
+        self._seed_incomplete_pending("b4confirm")
+        token = _get_csrf_token(self.client)
+        resp = self.client.post("/api/scan/confirm_incomplete",
+                                json={"index": 0},
+                                headers={"X-CSRF-Token": token})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json().get("inserted"), 1)
+        # صف خالی شد و گزارش با ردیف‌های سالم در دیتابیس اپ ثبت شد
+        reports = self.client.get("/api/scan/incomplete").get_json().get("reports")
+        self.assertEqual(reports, [])
+
+    def test_confirm_incomplete_all_and_discard(self):
+        self._seed_incomplete_pending("b4all1")
+        self._seed_incomplete_pending("b4all2")
+        token = _get_csrf_token(self.client)
+        resp = self.client.post("/api/scan/confirm_incomplete",
+                                json={},
+                                headers={"X-CSRF-Token": token})
+        self.assertEqual(resp.get_json().get("inserted"), 2)
+
+        self._seed_incomplete_pending("b4disc")
+        resp = self.client.post("/api/scan/discard_incomplete",
+                                json={},
+                                headers={"X-CSRF-Token": token})
+        self.assertEqual(resp.get_json().get("discarded"), 1)
+        reports = self.client.get("/api/scan/incomplete").get_json().get("reports")
+        self.assertEqual(reports, [])
+
     # --- حذف دیتابیس ---
 
     def test_delete_db_clears_data(self):

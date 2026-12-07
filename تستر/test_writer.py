@@ -36,16 +36,11 @@ class TestInsertBatch(unittest.TestCase):
         self.assertEqual(self.db.insert_batch_transactions(batch), 0)
         self.assertEqual(self.db.get_reports_count({}), 1)
 
-    def test_bad_report_does_not_break_batch(self):
+    def test_bad_report_held_incomplete_not_inserted(self):
         """
-        رفتار فعلی کد (باگ شناخته‌شده در writer.py):
-        INSERT گزارش و شمارش inserted_count قبل از ساخت row_batch انجام می‌شود؛
-        اگر ردیف خراب باشد، اکسپشن گرفته می‌شود ولی سربرگ گزارش از قبل
-        درج و شمارش شده باقی می‌ماند (سربرگ یتیم با صفر ردیف).
-
-        این تست رفتار فعلی را ثبت می‌کند. وقتی کد اصلی اصلاح شد
-        (row_batch قبل از درج ساخته و اکسپشن کل گزارش را رد کند)،
-        این تست را به انتظار سالم برگردانید: inserted == 1.
+        رفتار سالم (یافته B4): اگر ردیف خراب داشته باشد، گزارش کلاً شمرده/درج نمی‌شود؛
+        به‌جایش در خروجی «گزارش‌های ناقص» نگه‌داشته می‌شود تا کاربر تصمیم بگیرد.
+        سربرگ یتیم با صفر ردیف دیگر نباید بماند.
         """
         good_rows = [make_row("1", "R1", "PASS", 0.5)]
         bad_rows = [make_row("1", "R2", "PASS", 0.5)]
@@ -54,11 +49,62 @@ class TestInsertBatch(unittest.TestCase):
             (make_report("good.txt", "PASS", "2025-12-03", "08:00:00", good_rows), good_rows),
             (make_report("bad.txt", "PASS", "2025-12-03", "09:00:00", bad_rows), bad_rows),
         ]
-        inserted = self.db.insert_batch_transactions(batch)
-        self.assertEqual(inserted, 2)  # باگ: گزارش خراب هم شمرده می‌شود
+        pending = []
+        inserted = self.db.insert_batch_transactions(batch, incomplete_out=pending)
+        self.assertEqual(inserted, 1)  # فقط گزارش سالم
         reports = {r["filename"]: r for r in self.db.get_reports_for_api({})}
-        self.assertEqual(len(self.db.get_tests_for_report(reports["good.txt"]["id"])), 1)
-        self.assertEqual(self.db.get_tests_for_report(reports["bad.txt"]["id"]), [])  # سربرگ یتیم
+        self.assertIn("good.txt", reports)
+        self.assertNotIn("bad.txt", reports)              # سربرگ یتیم نمی‌ماند
+        self.assertEqual(self.db.get_reports_count({}), 1)
+        self.assertEqual(len(pending), 1)                 # گزارش خراب معطل تأیید کاربر است
+        item = pending[0]
+        self.assertEqual(item["report_data"]["filename"], "bad.txt")
+        self.assertEqual(item["total_rows"], 1)
+        self.assertEqual(item["ok_rows"], 0)
+        self.assertTrue(any(i["field"] == "Error" for i in item["issues"]))
+
+    def test_mixed_bad_row_report_held_with_details(self):
+        """گزارش با یک ردیف خراب و یک ردیف سالم → ردیف سالم نگه داشته می‌شود، ایراد دقیق ثبت می‌شود"""
+        ok_row = make_row("1", "R1", "PASS", 0.5)
+        bad_row = make_row("7", "C9", "FAIL", "ناخوانا")   # Error رشتهٔ اعداد نیست
+        rows = [ok_row, bad_row]
+        pending = []
+        inserted = self.db.insert_batch_transactions(
+            [(make_report("mix.txt", "PASS", "2025-12-03", "09:00:00", rows), rows)],
+            incomplete_out=pending)
+        self.assertEqual(inserted, 0)  # گزارش ناقص به‌طور خودکار ثبت نمی‌شود
+        reports = {r["filename"] for r in self.db.get_reports_for_api({})}
+        self.assertNotIn("mix.txt", reports)
+        self.assertEqual(len(pending), 1)
+        item = pending[0]
+        self.assertEqual(item["ok_rows"], 1)
+        self.assertEqual(len(item["rows"]), 1)            # ردیف سالم نگه داشته می‌شود
+        self.assertEqual(len(item["issues"]), 1)
+        issue = item["issues"][0]
+        self.assertEqual(issue["step"], "7")
+        self.assertEqual(issue["device"], "C9")
+        self.assertEqual(issue["field"], "Error")
+        self.assertEqual(issue["reason"], "عدد نیست")
+
+    def test_all_good_with_pending_collector_inserts_normally(self):
+        rows = [make_row("1", "R1", "PASS", 0.5)]
+        pending = []
+        inserted = self.db.insert_batch_transactions(
+            [(make_report("fine.txt", "PASS", "2025-12-03", "08:00:00", rows), rows)],
+            incomplete_out=pending)
+        self.assertEqual(inserted, 1)
+        self.assertEqual(pending, [])
+
+    def test_empty_rows_report_held_incomplete(self):
+        """گزارش بدون ردیف → شمرده/درج نمی‌شود و به لیست ناقص‌ها می‌رود"""
+        pending = []
+        inserted = self.db.insert_batch_transactions(
+            [(make_report("empty.txt", "PASS", "2025-12-03", "08:00:00", []), [])],
+            incomplete_out=pending)
+        self.assertEqual(inserted, 0)
+        self.assertEqual(self.db.get_reports_count({}), 0)
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["total_rows"], 0)
 
     def test_clear_all(self):
         rows = [make_row("1", "R1", "PASS", 0.5)]
