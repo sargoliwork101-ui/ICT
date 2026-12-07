@@ -1,0 +1,129 @@
+# -*- coding: utf-8 -*-
+"""
+تست فایل‌های ایستا (فرانت‌اند، بیلد، مخزن) — بدون مرورگر
+- وجود همه فایل‌های کلیدی پروژه
+- عدم وجود لینک CDN در تمپلیت‌ها (برنامه باید کاملاً آفلاین باشد)
+- وجود و غیرخالی بودن دارایی‌های آفلاین
+- سینتکس JS با node --check
+- فایل‌های پترن نمونه با پارسر مقایسه خوانده می‌شوند
+
+اجرا: python -m unittest تستر.test_frontend_static -v
+"""
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Code"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from comparator_engine import parse_pattern_content
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def repo_path(*parts):
+    return os.path.join(REPO_ROOT, *parts)
+
+
+class TestProjectFilesExist(unittest.TestCase):
+    def test_key_files(self):
+        files = [
+            "README.md", "هیستوری.md", "قوانین_کار.md", ".gitignore",
+            "Code/app.py", "Code/api_routes.py", "Code/scan_engine.py",
+            "Code/file_parser.py", "Code/comparator_engine.py",
+            "Code/database_manager.py",
+            "Code/database_modules/core.py", "Code/database_modules/writer.py",
+            "Code/database_modules/reader.py", "Code/database_modules/analytics.py",
+            "Code/database_modules/optimizer.py",
+            "Code/build_exe.py", "Code/fix.py", "Code/app_icon.ico",
+            "Code/ICT Analyzer Pro.spec", "Code/Installer/setup.iss",
+            "Code/templates/index.html", "Code/templates/compare.html",
+            "Code/templates/components/dashboard.html",
+            "Code/templates/components/maintenance.html",
+            "Pattern/pat1.txt", "Pattern/pat2.txt",
+            "تستر/README.md", "تستر/run_all_tests.py",
+        ]
+        for f in files:
+            self.assertTrue(os.path.isfile(repo_path(f)), f"فایل مفقود: {f}")
+
+
+class TestNoCdnInTemplates(unittest.TestCase):
+    CDN_MARKERS = [
+        "cdn.jsdelivr", "cdnjs.cloudflare", "fonts.googleapis",
+        "unpkg.com", "maxcdn.bootstrapcdn", "ajax.googleapis",
+    ]
+
+    def test_templates_have_no_cdn(self):
+        template_dir = repo_path("Code", "templates")
+        html_files = []
+        for root, _, names in os.walk(template_dir):
+            for n in names:
+                if n.endswith(".html"):
+                    html_files.append(os.path.join(root, n))
+        self.assertTrue(html_files)
+        for path in html_files:
+            with open(path, encoding="utf-8", errors="ignore") as f:
+                content = f.read().lower()
+            for marker in self.CDN_MARKERS:
+                self.assertNotIn(marker, content, f"{marker} در {path} یافت شد")
+
+
+class TestOfflineAssets(unittest.TestCase):
+    def test_assets_nonempty(self):
+        assets = [
+            "Code/static/offline-assets/ag-grid-community.min.js",
+            "Code/static/offline-assets/ag-grid.min.css",
+            "Code/static/offline-assets/chart.min.js",
+            "Code/static/offline-assets/chartjs-plugin-datalabels.min.js",
+            "Code/static/offline-assets/font-awesome/css/all.min.css",
+            "Code/static/offline-assets/fonts/vazirmatn/vazirmatn.css",
+            "Code/static/offline-assets/fonts/vazirmatn/Vazirmatn-Regular.woff2",
+        ]
+        for a in assets:
+            path = repo_path(a)
+            self.assertTrue(os.path.isfile(path), a)
+            self.assertGreater(os.path.getsize(path), 500, f"{a} خیلی کوچک است")
+
+    def test_static_css_js_exist(self):
+        for f in os.listdir(repo_path("Code", "static", "CSS")):
+            if f.endswith(".css"):
+                self.assertGreater(os.path.getsize(repo_path("Code", "static", "CSS", f)), 100, f)
+        for f in os.listdir(repo_path("Code", "static", "JS")):
+            if f.endswith(".js"):
+                self.assertGreater(os.path.getsize(repo_path("Code", "static", "JS", f)), 100, f)
+
+
+@unittest.skipUnless(shutil.which("node"), "node در دسترس نیست — تست سینتکس JS رد شد")
+class TestJsSyntax(unittest.TestCase):
+    def test_js_files_parse(self):
+        js_dir = repo_path("Code", "static", "JS")
+        js_files = [f for f in os.listdir(js_dir) if f.endswith(".js")]
+        self.assertTrue(js_files)
+        for f in js_files:
+            path = os.path.join(js_dir, f)
+            result = subprocess.run(["node", "--check", path],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, f"خطای سینتکس در {f}: {result.stderr}")
+
+
+class TestPatternSamples(unittest.TestCase):
+    def test_pattern_files_parse(self):
+        for name in ("pat1.txt", "pat2.txt"):
+            with open(repo_path("Pattern", name), encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+            patterns, headers = parse_pattern_content(content)
+            self.assertIsNotNone(patterns, name)
+            self.assertGreater(len(patterns), 500, name)
+
+    def test_sample_data_files(self):
+        for f in ("sample_report.txt", "sample_report_fail.txt",
+                  "sample_pattern_old.txt", "sample_pattern_new.txt"):
+            path = repo_path("تستر", "sample_data", f)
+            self.assertTrue(os.path.isfile(path), path)
+            self.assertGreater(os.path.getsize(path), 10, path)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

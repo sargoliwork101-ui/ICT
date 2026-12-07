@@ -38,6 +38,22 @@ class TestConvertToNumeric(unittest.TestCase):
         self.assertEqual(convert_to_numeric(None), 0.0)
         self.assertEqual(convert_to_numeric("abc"), 0.0)
 
+    def test_ohms_suffix(self):
+        self.assertEqual(convert_to_numeric("10ohms"), 10.0)
+        self.assertEqual(convert_to_numeric("4.7k ohm"), 4700.0)
+
+    def test_case_insensitive(self):
+        self.assertAlmostEqual(convert_to_numeric("10k"), 10000.0)
+        self.assertAlmostEqual(convert_to_numeric("10K"), 10000.0)
+        self.assertAlmostEqual(convert_to_numeric("2G"), 2e9)
+
+    def test_milli_vs_mega(self):
+        self.assertAlmostEqual(convert_to_numeric("4.7M"), 4.7e-3)   # m تنها = میلی
+        self.assertAlmostEqual(convert_to_numeric("4.7meg"), 4.7e6)  # meg = مگا
+
+    def test_negative_value(self):
+        self.assertAlmostEqual(convert_to_numeric("-3k"), -3000.0)
+
 
 class TestParseIctFile(unittest.TestCase):
     def _write(self, content):
@@ -83,6 +99,50 @@ class TestParseIctFile(unittest.TestCase):
         # رفتار فعلی کد: FileNotFoundError پرتاب می‌شود (فقط UnicodeDecodeError گرفته می‌شود)
         with self.assertRaises(FileNotFoundError):
             parse_ict_file("/nonexistent/path.txt")
+
+    def test_iso_date_format(self):
+        content = (
+            "Date: 2025-12-01\nTime: 10:00:00\nStatus: PASS\n"
+            "Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n"
+            "1 B1 R R1 10K 123 124 A1 20 20 20 10K 0.1 PASS\n"
+        )
+        data = parse_ict_file(self._write(content))
+        self.assertEqual(data["date"], "2025-12-01")
+
+    def test_slash_date_is_day_first(self):
+        # رفتار فعلی کد: تاریخ با / به‌صورت روز/ماه پارس می‌شود؛
+        # "12/01/2025" → 2025-01-12 (یعنی ۱۲ ژانویه)، نه ۱ دسامبر.
+        # این تست رفتار فعلی را ثبت می‌کند تا تغییر آن در آینده آگاهانه باشد.
+        content = (
+            "Date: 12/01/2025\nTime: 10:00:00\nStatus: PASS\n"
+            "Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n"
+            "1 B1 R R1 10K 123 124 A1 20 20 20 10K 0.1 PASS\n"
+        )
+        data = parse_ict_file(self._write(content))
+        self.assertEqual(data["date"], "2025-01-12")
+
+    def test_latin1_file(self):
+        fd, path = tempfile.mkstemp(suffix=".txt")
+        with os.fdopen(fd, "wb") as f:
+            f.write("Date: 2025-12-01\nTime: 10:00:00\nStatus: PASS\n".encode("latin-1"))
+            f.write("Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n".encode("latin-1"))
+            f.write("1 B1 R R\xd61 10K 123 124 A1 20 20 20 10K 0.1 PASS\n".encode("latin-1"))
+        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
+        data = parse_ict_file(path)
+        self.assertIsNotNone(data)
+        self.assertEqual(len(data["rows"]), 1)
+
+    def test_rows_only_with_14_columns(self):
+        # ردیف با ۱۳ ستون (بدون T+ دوم) نادیده گرفته می‌شود — رفتار فعلی کد
+        content = (
+            "Date: 2025-12-01\nTime: 10:00:00\nStatus: PASS\n"
+            "Step Board Type Device Ideal CH+ CH- LC STD T+ T- Meas Error% Result\n"
+            "1 B1 R R1 10K 123 124 A1 20 20 10K 0.2 PASS\n"      # 13 ستون
+            "2 B1 R R2 10K 123 124 A1 20 20 20 10K 0.2 PASS\n"    # 14 ستون
+        )
+        data = parse_ict_file(self._write(content))
+        self.assertEqual(len(data["rows"]), 1)
+        self.assertEqual(data["rows"][0]["Device"], "R2")
 
     def test_empty_file_returns_none(self):
         self.assertIsNone(parse_ict_file(self._write("")))

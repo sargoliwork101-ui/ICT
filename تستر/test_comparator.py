@@ -70,6 +70,34 @@ class TestComparePatterns(unittest.TestCase):
             # اگر اکسپشن داد هم قابل قبول است (فقط نباید کرش غیرمنتظره بدهد)
             self.assertTrue(True)
 
+    def test_utf8_bom(self):
+        patterns, headers = parse_pattern_content("\ufeff" + OLD)
+        self.assertIsNotNone(patterns)
+        self.assertEqual(len(patterns), 3)
+
+    def test_crlf_line_endings(self):
+        crlf_old = OLD.replace("\n", "\r\n")
+        crlf_new = NEW.replace("\n", "\r\n")
+        result = compare_patterns(crlf_old, crlf_new)
+        self.assertTrue(result.get("success"))
+        devices = {d["device"] for d in result["diffs"]}
+        self.assertEqual(devices, {"R1", "R3", "R4"})
+
+    def test_summary_shape(self):
+        result = compare_patterns(OLD, NEW)
+        self.assertIn("summary", result)
+        self.assertIn("diffs", result)
+        for key in ("old_count", "new_count", "total_changes"):
+            self.assertIn(key, result["summary"])
+
+    def test_ignore_all_content_columns_keeps_device(self):
+        # حتی اگر همه ستون‌ها به‌جز Device نادیده گرفته شوند، مقایسه بر اساس Device انجام می‌شود
+        cols = [h for h in OLD.splitlines()[0].split(",") if h != "Device"]
+        result = compare_patterns(OLD, NEW, ignored_columns=cols)
+        devices = {d["device"] for d in result["diffs"]}
+        # فقط اضافه/حذف شدن دیده می‌شود، نه تغییر مقدار
+        self.assertEqual(devices, {"R3", "R4"})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

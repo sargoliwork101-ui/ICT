@@ -45,6 +45,38 @@ class TestScanStatus(unittest.TestCase):
         self.assertEqual(count, 1)
 
 
+class TestParseAndStorePipeline(unittest.TestCase):
+    """
+    شبیه‌سازی کاری که کارگرهای اسکن انجام می‌دهند (بدون multiprocessing):
+    parse_ict_file روی فایل‌های نمونه ← write_buffer_to_db ← دیتابیس.
+    اسکن واقعی با multiprocessing در این محیط قابل اجرا نیست (Manager قفل می‌شود)؛
+    بنابراین خط لوله را مستقیم و قطعی تست می‌کنیم. روی ویندوز باید با پوشه واقعی هم تست شود.
+    """
+
+    def test_full_pipeline_from_sample_files(self):
+        from file_parser import parse_ict_file
+        sample_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample_data")
+        db = make_temp_db()
+
+        buffer = []
+        for name in ("sample_report.txt", "sample_report_fail.txt"):
+            report = parse_ict_file(os.path.join(sample_dir, name))
+            self.assertIsNotNone(report)
+            buffer.append((report, report["rows"]))
+
+        inserted = scan_engine.write_buffer_to_db(buffer, db)
+        self.assertEqual(inserted, 2)
+
+        stats = db.get_dashboard_stats({})
+        self.assertEqual(stats["total"], 2)
+        self.assertEqual(stats["passed"], 1)
+        self.assertEqual(stats["failed"], 1)
+
+        details = db.get_tests_for_report(
+            db.get_reports_for_api({"filename": "sample_report_fail"})[0]["id"])
+        self.assertEqual(len(details), 3)
+
+
 class TestOrchestrateScanEmpty(unittest.TestCase):
     def test_empty_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
