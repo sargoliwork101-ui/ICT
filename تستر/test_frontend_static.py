@@ -10,6 +10,7 @@
 اجرا: python -m unittest تستر.test_frontend_static -v
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -195,6 +196,20 @@ class TestDashboardLayout(unittest.TestCase):
         panel_start = html.rfind('<div class="chart-panel"', 0, err)
         self.assertIn('1 / -1', html[panel_start:err],
                       "«توزیع درصد خطا» باید تمام‌عرض (grid-column: 1 / -1) باشد")
+
+
+class TestStatCardsCompact(unittest.TestCase):
+    """کارت‌های آماری بالا (Total/Passed/...) باید جمع‌وجور باشند (ارتفاع ≤ ۶۲px)"""
+
+    def test_stat_card_height_is_compact(self):
+        css = open(repo_path("Code", "static", "CSS", "style.css"), encoding="utf-8").read()
+        match = re.search(r"\.stat-card\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(match, "بلاک .stat-card در style.css پیدا نشد")
+        block = match.group(1)
+        hm = re.search(r"height:\s*(\d+)px", block)
+        self.assertIsNotNone(hm, "height برای .stat-card تعریف نشده")
+        self.assertLessEqual(int(hm.group(1)), 62,
+                             "ارتفاع کارت‌ها نباید بزرگتر از ۶۲px باشد (فشرده‌تر شده‌اند)")
 
 
 if __name__ == "__main__":
