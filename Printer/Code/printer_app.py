@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.23.0
+# Version: 1.23.1
 # -------------------------------------------------------------------
 
 import os
@@ -46,8 +46,8 @@ class PrinterApp:
         self.is_admin = role == "admin"
 
         root.title(f"{config.APP_NAME} v{config.APP_VERSION}")
-        root.geometry("900x660")
-        root.minsize(760, 600)
+        root.geometry("1180x700")
+        root.minsize(980, 640)
         root.configure(bg=_BG)
 
         self.history = PrintHistory(config.DB_PATH)
@@ -160,32 +160,12 @@ class PrinterApp:
                                     relief="flat", bg="#e5e7eb", fg=_TEXT,
                                     font=("Vazirmatn", 9), cursor="hand2")
         self.btn_driver.pack(side="right", padx=(0, 4))
-        frm_offset = tk.LabelFrame(row1, text=" جایگاه لیبل روی ریبون (میلی‌متر) — مثبت X=راست، مثبت Y=بالا "
-                                              + ("" if self.is_admin else _LOCK_NOTE),
-                                    bg=_CARD, padx=8, pady=8)
-        frm_offset.pack(side="right", padx=(0, 7))
-        self.var_off_x = tk.StringVar(value="0")
-        self.var_off_y = tk.StringVar(value="0")
-        tk.Label(frm_offset, text="افقی X:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="right")
-        self.ent_off_x = tk.Entry(frm_offset, textvariable=self.var_off_x, width=6,
-                                  font=("Vazirmatn", 10), relief="flat", justify="center",
-                                  highlightthickness=1, highlightbackground="#d1d5db")
-        self.ent_off_x.pack(side="right", ipady=3, padx=(0, 8))
-        tk.Label(frm_offset, text="عمودی Y:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="right")
-        self.ent_off_y = tk.Entry(frm_offset, textvariable=self.var_off_y, width=6,
-                                  font=("Vazirmatn", 10), relief="flat", justify="center",
-                                  highlightthickness=1, highlightbackground="#d1d5db")
-        self.ent_off_y.pack(side="right", ipady=3, padx=(0, 8))
-        self.btn_preview = tk.Button(frm_offset, text="🎯 پیش‌نمایش", command=self.open_position_preview,
+        self.btn_preview = tk.Button(frm_printer, text="🎯 پیش‌نمایش", command=self.open_position_preview,
                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
                                      font=("Vazirmatn", 9, "bold"), cursor="hand2")
-        self.btn_preview.pack(side="right", padx=(0, 8))
-        self.btn_off_zero = tk.Button(frm_offset, text="صفر", command=self._zero_offsets,
-                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
-                                      font=("Vazirmatn", 9), cursor="hand2")
-        self.btn_off_zero.pack(side="right")
+        self.btn_preview.pack(side="right", padx=(0, 4))
+        self.var_off_x = tk.StringVar(value="0")
+        self.var_off_y = tk.StringVar(value="0")
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -279,9 +259,6 @@ class PrinterApp:
         self.ent_font_fail.config(state="disabled")
         self.btn_test_pass.config(state="disabled")
         self.btn_test_fail.config(state="disabled")
-        self.ent_off_x.config(state="disabled")
-        self.ent_off_y.config(state="disabled")
-        self.btn_off_zero.config(state="disabled")
         self.btn_preview.config(state="disabled")
 
 
@@ -1044,13 +1021,6 @@ class PrinterApp:
         win.geometry(f"+{x}+{y}")
 
     # ------------------------------------------------ جایگاه لیبل ---------
-    def _zero_offsets(self):
-        if not self.is_admin:
-            return self._admin_only("جایگاه لیبل")
-        self.var_off_x.set("0")
-        self.var_off_y.set("0")
-        self._sync_state_from_widgets()
-        self._set_status("جایگاه لیبل صفر شد", ok=True)
 
     # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):
