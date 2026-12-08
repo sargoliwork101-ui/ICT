@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.15.0
+# Version: 1.16.0
 # -------------------------------------------------------------------
 
 import os
@@ -607,12 +607,14 @@ class PrinterApp:
             else:
                 driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
             self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}", ok=True)
+            win.destroy()
 
         tk.Button(bar, text="ذخیره", command=save, relief="flat", bg=_BRAND, fg="white",
                   font=("Tahoma", 9, "bold"), cursor="hand2",
                   activebackground=_BRAND_DARK, activeforeground="white").pack(side="right")
         tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Tahoma", 9), cursor="hand2").pack(side="left")
+        self._center_on_root(win)
 
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
     def open_position_preview(self):
@@ -759,6 +761,7 @@ class PrinterApp:
                   font=("Tahoma", 9), cursor="hand2").pack(side="left")
 
         redraw()
+        self._center_on_root(win)
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
@@ -825,6 +828,7 @@ class PrinterApp:
                   cursor="hand2").pack(side="right", padx=6)
         tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Tahoma", 9), cursor="hand2").pack(side="left")
+        self._center_on_root(win)
 
     def _driver_action(self, action, name):
         try:
@@ -832,6 +836,16 @@ class PrinterApp:
         except RuntimeError as exc:
             messagebox.showerror("تنظیمات درایور", str(exc))
 
+
+    def _center_on_root(self, win):
+        """پنجرهٔ فرزند را وسط پنجرهٔ اصلی (نسبت به خودِ برنامه) قرار می‌دهد."""
+        win.update_idletasks()
+        rx, ry = self.root.winfo_x(), self.root.winfo_y()
+        rw, rh = self.root.winfo_width(), self.root.winfo_height()
+        ww, wh = win.winfo_reqwidth(), win.winfo_reqheight()
+        x = rx + max(0, (rw - ww) // 2)
+        y = ry + max(0, (rh - wh) // 2)
+        win.geometry(f"+{x}+{y}")
 
     # ------------------------------------------------ جایگاه لیبل ---------
     def _zero_offsets(self):
