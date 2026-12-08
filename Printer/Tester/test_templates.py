@@ -27,6 +27,20 @@ class TestRenderTemplate(unittest.TestCase):
         out = templates_text.render_template("[{serial}]", {"serial": ""})
         self.assertEqual(out, "[]")
 
+    def test_id_and_user_replaced_case_insensitive(self):
+        out = templates_text.render_template(
+            "{ID}/{user}/{Id}/{USER}", {"id": "UID-7", "user": "admin"})
+        self.assertEqual(out, "UID-7/admin/UID-7/admin")
+
+    def test_id_and_user_known(self):
+        known = templates_text.known_variables()
+        self.assertIn("id", known)
+        self.assertIn("user", known)
+
+    def test_id_and_user_empty_render_empty(self):
+        out = templates_text.render_template("[{id}][{user}]", {"id": "", "user": ""})
+        self.assertEqual(out, "[][]")
+
     def test_no_format_injection(self):
         # متن کاربر نباید بتواند چیزی را evaluate کند
         out = templates_text.render_template("{status.__class__}", {"status": "PASS"})

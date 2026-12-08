@@ -176,7 +176,7 @@ class PrinterApp:
                                          kind="fail", right=True)
 
         tk.Label(body,
-                 text="متغیرها:  {serial}   {date}   {time}   {status}   {filename}   —   حین چاپ جایگزین می‌شوند",
+                 text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  {user}   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
 
         # ردیف ۳: پایش
@@ -461,7 +461,8 @@ class PrinterApp:
         status = "PASS" if kind == "pass" else "FAIL"
         sample_ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
                       "time": now.strftime("%H:%M:%S"), "status": status,
-                      "filename": "sample_report.txt"}
+                      "filename": "sample_report.txt", "id": "123456",
+                      "user": self.username}
         text = templates_text.render_template(template, sample_ctx)
         try:
             printing.print_label(printer, text, box=(kind == "pass"),
@@ -779,7 +780,8 @@ class PrinterApp:
             status = "PASS" if kind == "pass" else "FAIL"
             ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
                    "time": now.strftime("%H:%M:%S"), "status": status,
-                   "filename": "sample_report.txt"}
+                   "filename": "sample_report.txt", "id": "123456",
+                   "user": self.username}
             return templates_text.render_template(tmpl or "", ctx)
 
         status_colors = {"ok": "#15803d", "tight": "#b45309", "overflow": "#b91c1c"}
@@ -1074,7 +1076,7 @@ class PrinterApp:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 self._off_x_mm, self._off_y_mm, self._font_px,
-                self._font_pass, self._font_fail, **self._paper_kwargs())
+                self._font_pass, self._font_fail, **self._paper_kwargs(), user=self.username)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -1118,7 +1120,7 @@ class PrinterApp:
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
                     pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px,
-                    self._font_pass, self._font_fail, **self._paper_kwargs())
+                    self._font_pass, self._font_fail, **self._paper_kwargs(), user=self.username)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(

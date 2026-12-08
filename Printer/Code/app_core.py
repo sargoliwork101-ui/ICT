@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.23.2
+# Version: 1.23.3
 # -------------------------------------------------------------------
 
 import templates_text
@@ -15,13 +15,15 @@ RESULT_ERROR = "error"
 RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود → هیچی چاپ نشد
 
 
-def build_context(parsed):
+def build_context(parsed, user=None):
     return {
         "serial": parsed.get("serial", ""),
         "date": parsed.get("date", ""),
         "time": parsed.get("time", ""),
         "status": parsed.get("status", ""),
         "filename": parsed.get("filename", ""),
+        "id": parsed.get("unique_id", "") or "",
+        "user": user or "",
     }
 
 
@@ -29,7 +31,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                    pass_font_px=None, fail_font_px=None,
                    printer_module=printing,
-                   paper_width_mm=None, paper_height_mm=None):
+                   paper_width_mm=None, paper_height_mm=None,
+                   user=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty
@@ -64,7 +67,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                              "متن چاپ این وضعیت خالی است — چیزی چاپ نشد")
         return RESULT_SKIPPED_EMPTY, parsed
 
-    text = templates_text.render_template(template, build_context(parsed))
+    text = templates_text.render_template(template, build_context(parsed, user))
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:

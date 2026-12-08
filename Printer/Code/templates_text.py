@@ -1,11 +1,14 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رندر متن‌های کاربر با متغیرهای مجاز ({serial}, {date}, {time}, …)
-# Version: 1.23.2
+# Version: 1.23.3
 # -------------------------------------------------------------------
 
-# متغیرهای مجاز — خارج از این‌ها دست نخورده باقی می‌ماند (بدون eval و بدون format خطرناک)
-ALLOWED_VARIABLES = ("serial", "date", "time", "status", "filename")
+import re
+
+# متغیرهای مجاز — خارج از این‌ها دست نخورده باقی می‌مانند (بدون eval و بدون format خطرناک)
+ALLOWED_VARIABLES = ("serial", "date", "time", "status", "filename", "id", "user")
+_VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
 def known_variables():
@@ -13,11 +16,24 @@ def known_variables():
 
 
 def render_template(template, context):
-    """جایگزینی {variable} های مجاز با مقادیر context؛ بقیهٔ کروشه‌ها دست‌نخورده می‌مانند."""
+    """جایگزینی {variable} های مجاز با مقادیر context؛ بقیهٔ کروشه‌ها دست‌نخورده می‌مانند.
+
+    به بزرگ/کوچک‌نویسی حساس نیست: {id} = {ID} = {Id}.
+    — id:   شناسهٔ یکتای گزارش (همان چیزی که ضدچاپ تکراری استفاده می‌کند)
+    — user: کاربری که وارد برنامه شده است (از نشست فعلی)
+    """
     if not template:
         return ""
-    out = str(template)
+    ctx = {}
     for key, value in (context or {}).items():
-        if key in ALLOWED_VARIABLES:
-            out = out.replace("{" + key + "}", "" if value is None else str(value))
-    return out
+        if isinstance(key, str):
+            ctx[key.lower()] = value
+
+    def _sub(match):
+        key = match.group(1).lower()
+        if key in ALLOWED_VARIABLES and key in ctx:
+            value = ctx[key]
+            return "" if value is None else str(value)
+        return match.group(0)
+
+    return _VAR_RE.sub(_sub, str(template))
