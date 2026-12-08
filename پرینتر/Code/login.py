@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.2.0
+# Version: 1.2.1
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -90,7 +90,7 @@ def run_login(db_path):
         password = var_pass.get()
         role = users.verify(username, password)
         if role is None:
-            lbl_error.config(text="نام کاربری یا رمز عبور اشتباه است.")
+            lbl_error.config(text="نام کاربری یا رمز عبور اشتباه است — چیدمان کیبورد (فارسی/انگلیسی) و Caps Lock را چک کنید.")
             ent_pass.delete(0, "end")
             ent_pass.focus_set()
             return
@@ -101,10 +101,6 @@ def run_login(db_path):
                     font=("Tahoma", 11, "bold"), relief="flat", cursor="hand2",
                     activebackground=_BRAND_DARK, activeforeground="white", width=28)
     btn.pack(ipady=6, pady=(4, 8))
-
-    tk.Label(inner,
-             text="پیش‌فرض اولین اجرا: admin / admin\nپس از اولین ورود، رمز را عوض کنید.",
-             bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="center").pack()
 
     ent_user.focus_set()
     ent_user.bind("<Return>", lambda e: ent_pass.focus_set())

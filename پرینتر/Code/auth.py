@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، رمزهای هش‌شده
-# Version: 1.2.0
+# Version: 1.2.1
 # -------------------------------------------------------------------
 
 import hashlib
@@ -80,6 +80,13 @@ class UserStore:
                 "UPDATE users SET salt=?, hash=? WHERE username=?",
                 (salt, _hash(new_password, salt), username))
         return cur.rowcount > 0
+
+    def reset_default_users(self):
+        """حذف همهٔ حساب‌ها و ساخت دوبارهٔ حساب‌های پیش‌فرض (admin/admin و operator/operator).
+        فقط برای حالت «رمز ادمین فراموش شده»؛ تاریخچهٔ چاپ دست‌نخورده می‌ماند."""
+        with _connect(self.db_path) as conn:
+            conn.execute("DELETE FROM users")
+        self.ensure_default_users()
 
     def list_users(self):
         with _connect(self.db_path) as conn:

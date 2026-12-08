@@ -41,6 +41,14 @@ class TestUserStore(unittest.TestCase):
         self.assertIsNone(self.users.verify("admin", "admin"))
         self.assertEqual(self.users.verify("admin", "s3cret!"), "admin")
 
+    def test_reset_default_users_restores_access(self):
+        # کاربر رمز ادمین را عوض می‌کند؛ بعد با «فراموشی رمز» کارت بازنشانی می‌شود
+        self.assertTrue(self.users.set_password("admin", "newpass99"))
+        self.assertIsNone(self.users.verify("admin", "admin"))
+        self.users.reset_default_users()
+        self.assertEqual(self.users.verify("admin", "admin"), "admin")
+        self.assertEqual(self.users.verify("operator", "operator"), "operator")
+
     def test_passwords_stored_hashed(self):
         import sqlite3
         conn = sqlite3.connect(self.db)
