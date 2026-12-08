@@ -1,0 +1,62 @@
+# -*- coding: utf-8 -*-
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+import helpers  # noqa: F401
+
+from watcher import FolderWatcher
+
+
+class TestFolderWatcher(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="ict_watch_")
+        self.watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def _write(self, name, data=b"x"):
+        path = os.path.join(self.folder, name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_new_file_becomes_ready_after_stable_polls(self):
+        path = self._write("a.txt", b"hello")
+        self.assertEqual(self.watcher.poll_once(), [])      # پایش ۱: شناسایی فایل جدید
+        self.assertEqual(self.watcher.poll_once(), [])      # پایش ۲: پایداری ۱
+        ready = self.watcher.poll_once()                     # پایش ۳: پایداری ۲ → آماده
+        self.assertEqual(ready, [path])
+        # بعد از آماده‌شدن، دوباره گزارش نمی‌شود
+        self.assertEqual(self.watcher.poll_once(), [])
+
+    def test_growing_file_not_ready_until_stable(self):
+        path = self._write("b.txt", b"partial")
+        self.watcher.poll_once()                       # پایش ۱: شناسایی
+        with open(path, "ab") as fh:
+            fh.write(b"-more-data")                    # فایل هنوز در حال نوشتن است
+        self.assertEqual(self.watcher.poll_once(), [])  # تغییر سایز → شمارنده از نو
+        self.assertEqual(self.watcher.poll_once(), [])  # پایداری ۱
+        self.assertEqual(self.watcher.poll_once(), [path])  # پایداری ۲ → آماده
+
+    def test_only_txt_files_are_watched(self):
+        self._write("ignore.csv", b"x")
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        self.assertEqual(self.watcher.poll_once(), [])
+
+    def test_deleted_file_forgotten(self):
+        path = self._write("c.txt", b"abc")
+        self.watcher.poll_once()
+        os.unlink(path)
+        self.assertEqual(self.watcher.poll_once(), [])
+        self.assertEqual(self.watcher._state, {})
+
+
+if __name__ == "__main__":
+    unittest.main()

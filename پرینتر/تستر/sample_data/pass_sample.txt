@@ -1,0 +1,9 @@
+Serial Number: 
+Date: 01/05/26
+Time: 07:28:43
+Status: PASS
+Step	Board	Type	Device	Ideal	CH+	CH-	LC	STD	T+	T-	Meas	Error%	Result
+1	1	R	RA1	4.7K	397	391	A1	4.573K	20	20	4.576K	0%	PASS
+2	1	R	RA2	4.7K	397	383	A1	4.671K	20	20	4.822K	3%	PASS
+3	1	C	C1	100n	397	381	A1	99n	20	20	99n	0%	PASS
+

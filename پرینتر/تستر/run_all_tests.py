@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اجرای همه تست‌های پرینتر با خروجی فارسی — بدون اینترنت و بدون پرینتر واقعی."""
+import subprocess
+import sys
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
+         "test_watcher.py", "test_app_core.py", "test_layout.py"]
+
+def main():
+    failed = 0
+    total = 0
+    for t in TESTS:
+        path = os.path.join(HERE, t)
+        print(f"\n=== {t} ===")
+        res = subprocess.run([sys.executable, "-m", "unittest", t.replace(".py", ""), "-v"],
+                             cwd=HERE, capture_output=True, text=True)
+        sys.stdout.write(res.stdout)
+        sys.stderr.write(res.stderr)
+        if res.returncode == 0:
+            line = [l for l in res.stderr.splitlines() if l.startswith("Ran ")]
+            if line:
+                total += int(line[0].split()[1])
+        else:
+            failed += 1
+            print(f"❌ {t} شکست خورد")
+    if failed:
+        print(f"\n❌ {failed} فایل تست شکست خورد (از {len(TESTS)})")
+        return 1
+    print(f"\n✅ همه تست‌ها پاس شدند ({total} تست)")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
