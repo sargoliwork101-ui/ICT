@@ -1,13 +1,13 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer — چاپ خودکار نتیجهٔ تست ICT روی پرینترهای ویندوز
 # Module: تنظیمات سراسری و مسیرهای برنامه
-# Version: 1.3.2
+# Version: 1.4.0
 # -------------------------------------------------------------------
 
 import os
 
 APP_NAME = "ICT Printer"
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.4.0"
 
 # پوشهٔ دادهٔ کاربر (ویندوز: %APPDATA%\ICTPrinter) — دیتابیس تاریخچه و تنظیمات
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ICTPrinter")

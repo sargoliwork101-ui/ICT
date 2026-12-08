@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.3.2
+# Version: 1.4.0
 # -------------------------------------------------------------------
 
 import os
@@ -134,7 +134,8 @@ class PrinterApp:
         self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
                                         state="readonly", font=("Tahoma", 9))
         self.cmb_printer.pack(side="right", fill="x", expand=True, padx=(0, 6))
-        self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
+        self.cmb_printer.bind("<<ComboboxSelected>>",
+                              lambda e: (self._sync_state_from_widgets(), self.refresh_location()))
         self.btn_refresh = tk.Button(frm_printer, text="تازه‌سازی", command=self.refresh_printers,
                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
                                      font=("Tahoma", 9), cursor="hand2")
@@ -143,6 +144,20 @@ class PrinterApp:
                                   relief="flat", bg="#e5e7eb", fg=_TEXT,
                                   font=("Tahoma", 9), cursor="hand2")
         self.btn_test.pack(side="right", padx=(0, 4))
+
+        loc_row = tk.Frame(frm_printer, bg=_CARD)
+        loc_row.pack(fill="x", pady=(8, 0))
+        tk.Label(loc_row, text="مکان پرینتر:", bg=_CARD, fg=_MUTED,
+                 font=("Tahoma", 9)).pack(side="right")
+        self.var_location = tk.StringVar()
+        self.ent_location = tk.Entry(loc_row, textvariable=self.var_location, font=("Tahoma", 9),
+                                     relief="flat", highlightthickness=1,
+                                     highlightbackground="#d1d5db")
+        self.ent_location.pack(side="right", fill="x", expand=True, padx=(0, 6), ipady=3)
+        self.btn_save_loc = tk.Button(loc_row, text="ذخیرهٔ مکان", command=self.save_location,
+                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                      font=("Tahoma", 9), cursor="hand2")
+        self.btn_save_loc.pack(side="right", padx=(0, 4))
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -211,6 +226,8 @@ class PrinterApp:
         self.txt_pass.config(state="disabled")
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
+        self.ent_location.config(state="disabled")
+        self.btn_save_loc.config(state="disabled")
 
     def _admin_only(self, what):
         messagebox.showinfo("فقط ادمین", f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید.")
@@ -324,6 +341,7 @@ class PrinterApp:
         elif names:
             self.var_printer.set(names[0])
         self._sync_state_from_widgets()
+        self.refresh_location()
 
     def test_print(self):
         if not self.is_admin:
@@ -337,6 +355,31 @@ class PrinterApp:
             messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.")
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
+
+    def refresh_location(self):
+        name = self.var_printer.get().strip()
+        if not name:
+            self.var_location.set("")
+            return
+        try:
+            info = printing.get_printer_info(name)
+            self.var_location.set(info.get("pLocation", ""))
+        except Exception:
+            self.var_location.set("")   # سیستم غیر ویندوزی یا خطای دسترسی — فقط خالی نشان بده
+
+    def save_location(self):
+        if not self.is_admin:
+            return self._admin_only("مکان پرینتر")
+        name = self.var_printer.get().strip()
+        if not name:
+            messagebox.showwarning("مکان پرینتر", "پرینتری انتخاب نشده است.")
+            return
+        try:
+            printing.set_printer_location(name, self.var_location.get())
+            self._set_status(f"مکان پرینتر «{name}» ذخیره شد", ok=True)
+            messagebox.showinfo("مکان پرینتر", "مکان پرینتر در ویندوز ذخیره شد.")
+        except Exception as exc:
+            messagebox.showerror("مکان پرینتر", str(exc))
 
     # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):

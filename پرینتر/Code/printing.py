@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.3.2
+# Version: 1.4.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -26,6 +26,42 @@ def list_windows_printers():
         return sorted({p["pPrinterName"] for p in printers})
     except Exception:
         return []
+
+
+def get_printer_info(printer_name):
+    """اطلاعات پرینتر (level 2) را برمی‌گرداند: نام، پورت، درایور، مکان و… — روی ویندوز."""
+    win32print, _, _ = _load_win32()
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+        try:
+            info = win32print.GetPrinter(handle, 2)
+            keys = ("pPrinterName", "pShareName", "pPortName",
+                    "pDriverName", "pLocation", "pComment", "pServerName")
+            return {k: (info.get(k) if info else "") or "" for k in keys}
+        finally:
+            win32print.ClosePrinter(handle)
+    except Exception as exc:
+        raise RuntimeError(f"خواندن اطلاعات پرینتر ناموفق بود: {exc}")
+
+
+def set_printer_location(printer_name, location):
+    """فیلد Location پرینتر را عوض می‌کند (نیازمند دسترسی کافی، معمولاً ادمین ویندوز)."""
+    win32print, _, _ = _load_win32()
+    location = (location or "").strip()
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+        try:
+            info = win32print.GetPrinter(handle, 2)
+            if not info:
+                raise RuntimeError("اطلاعات پرینتر خوانده نشد")
+            info = dict(info)
+            info["pLocation"] = location
+            win32print.SetPrinter(handle, 2, info, 0)
+        finally:
+            win32print.ClosePrinter(handle)
+    except Exception as exc:
+        raise RuntimeError(
+            f"تنظیم مکان پرینتر ناموفق بود (ممکن است به دسترسی ادمین ویندوز نیاز داشته باشید): {exc}")
 
 
 def get_default_printer():

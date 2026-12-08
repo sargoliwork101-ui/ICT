@@ -8,7 +8,8 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_watcher.py", "test_app_core.py", "test_layout.py",
-         "test_auth.py"]
+         "test_auth.py",
+         "test_printing_location.py"]
 
 def main():
     failed = 0
