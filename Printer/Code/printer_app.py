@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.21.0
+# Version: 1.22.0
 # -------------------------------------------------------------------
 
 import os
@@ -666,52 +666,133 @@ class PrinterApp:
 
         header = tk.Frame(win, bg=_CARD)
         header.pack(fill="x", padx=18, pady=(12, 4))
-        tk.Label(header, text="محتوای چاپی را با ماوس بکشید؛ جایگاه همان‌جا تنظیم می‌شود.",
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(anchor="e")
+        tk.Label(header, text="صفحهٔ سفید = ناحیهٔ چاپی چاپگر. محتوا را با ماوس بکشید؛ جایگاه همان‌جا تنظیم می‌شود.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right").pack(anchor="e")
         kind_row = tk.Frame(header, bg=_CARD)
         kind_row.pack(anchor="e", pady=(4, 0))
         var_kind = tk.StringVar(value="pass")
         from tkinter import font as _tkfont
 
-        scale = min(470.0 / paper_w, 320.0 / paper_h)
-        page_w_px, page_h_px = int(paper_w * scale), int(paper_h * scale)
-        origin_x, origin_y = 40, 40
-        dev_w = max(1, int(round(paper_w * printing.PX_PER_MM)))
-        dev_h = max(1, int(round(paper_h * printing.PX_PER_MM)))
-        disp_per_dev = scale / printing.PX_PER_MM   # پیکسل نمایش به ازای هر پیکسل دستگاه
+        # --- ابعاد پیش‌نمایش = ناحیهٔ چاپی واقعی چاپگر (اگر درایور بدهد؛ وگرنه تنظیمات) ---
+        printer_name = self.var_printer.get().strip()
+        try:
+            caps = printing.get_physical_caps(printer_name) if printer_name else None
+        except Exception:
+            caps = None
+        dpi_eff = 203
+        using_driver_area = False
+        if caps:
+            try:
+                dpi_eff = (caps.get("dpi") or (203, 203))[0] or 203
+                dev_w = max(1, int(caps["printable_px"][0]))
+                dev_h = max(1, int(caps["printable_px"][1]))
+                page_w_mm = max(2.0, caps["printable_px"][0] / dpi_eff * 25.4)
+                page_h_mm = max(2.0, caps["printable_px"][1] / dpi_eff * 25.4)
+                using_driver_area = True
+            except Exception:
+                caps = None
+        if not using_driver_area:
+            dev_w = max(1, int(round(paper_w * 8)))
+            dev_h = max(1, int(round(paper_h * 8)))
+            page_w_mm, page_h_mm = paper_w, paper_h
 
-        canvas = tk.Canvas(win, width=page_w_px + 80, height=page_h_px + 80,
+        scale = min(430.0 / page_w_mm, 300.0 / page_h_mm)
+        page_w_px, page_h_px = max(60, int(page_w_mm * scale)), max(60, int(page_h_mm * scale))
+        origin_x, origin_y = 30, 44
+        disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
+        mm_per_dev = page_w_mm / dev_w     # میلی‌متر به ازای هر پیکسل دستگاه
+
+        # بدنهٔ دوستونه: بوم سمت راست، پنل «آنچه درایور می‌فهمد» سمت چپ
+        body = tk.Frame(win, bg=_CARD)
+        body.pack(fill="both", expand=True, padx=14, pady=4)
+
+        canvas = tk.Canvas(body, width=page_w_px + 60, height=page_h_px + 96,
                            bg="#e8ecef", highlightthickness=0)
-        canvas.pack(padx=18, pady=6)
+        canvas.pack(side="right", padx=(6, 0))
         canvas.create_rectangle(origin_x, origin_y, origin_x + page_w_px, origin_y + page_h_px,
                                 fill="#ffffff", outline="#94a3b8", width=2, tags="page")
-        # گوشه‌ها (نشانهٔ برچسب واقعی)
-        canvas.create_text(origin_x + page_w_px // 2, origin_y - 14, text=f"{paper_w:g}×{paper_h:g} mm",
-                           fill="#64748b", font=("Vazirmatn", 8))
-        # ناحیهٔ چاپی واقعی چاپگر (از درایور؛ فقط اگر به قابلیت‌های فیزیکی رسیدیم و فرق داشت)
-        try:
-            _printer = self.var_printer.get().strip()
-            _caps = printing.get_physical_caps(_printer) if _printer else None
-        except Exception:
-            _caps = None
-        if _caps:
+        caption = (f"ناحیهٔ چاپی: {page_w_mm:.1f}×{page_h_mm:.1f} mm — از درایور"
+                   if using_driver_area else
+                   f"صفحه: {page_w_mm:.1f}×{page_h_mm:.1f} mm — از تنظیمات (درایور ابعاد را نداد)")
+        canvas.create_text(origin_x + page_w_px // 2, origin_y - 16, text=caption,
+                           fill="#64748b", font=("Vazirmatn", 8, "bold"))
+        if using_driver_area:
             try:
-                _dpi = (_caps.get("dpi") or (203, 203))[0] or 203
-                _ox_mm = _caps["physical_offset_px"][0] / _dpi * 25.4
-                _oy_mm = _caps["physical_offset_px"][1] / _dpi * 25.4
-                _pw_mm = _caps["printable_px"][0] / _dpi * 25.4
-                _ph_mm = _caps["printable_px"][1] / _dpi * 25.4
-                if (abs(_ox_mm) > 0.2 or abs(_oy_mm) > 0.2
-                        or abs(_pw_mm - paper_w) > 0.5 or abs(_ph_mm - paper_h) > 0.5):
-                    canvas.create_rectangle(origin_x + _ox_mm * scale, origin_y + _oy_mm * scale,
-                                            origin_x + (_ox_mm + _pw_mm) * scale,
-                                            origin_y + (_oy_mm + _ph_mm) * scale,
+                _dpi = dpi_eff
+                _ox_mm = caps["physical_offset_px"][0] / _dpi * 25.4
+                _oy_mm = caps["physical_offset_px"][1] / _dpi * 25.4
+                _pw_mm = caps["physical_px"][0] / _dpi * 25.4
+                _ph_mm = caps["physical_px"][1] / _dpi * 25.4
+                if abs(_ox_mm) > 0.2 or abs(_oy_mm) > 0.2 or abs(_pw_mm - page_w_mm) > 0.5 or abs(_ph_mm - page_h_mm) > 0.5:
+                    # لبهٔ فیزیکی لیبل نسبت به مبدأ (ناحیهٔ چاپی)
+                    canvas.create_rectangle(origin_x - _ox_mm * scale, origin_y - _oy_mm * scale,
+                                            origin_x + (_pw_mm - _ox_mm) * scale,
+                                            origin_y + (_ph_mm - _oy_mm) * scale,
                                             outline="#f59e0b", dash=(6, 4), width=1, tags="page")
-                    canvas.create_text(origin_x + 4, origin_y + page_h_px + 12,
-                                       text="کادر زرد = ناحیهٔ چاپی واقعی چاپگر (از درایور)",
+                    canvas.create_text(origin_x + 2, origin_y + page_h_px + 14,
+                                       text="کادر زرد خط‌چین = لبهٔ فیزیکی لیبل (از درایور)",
                                        anchor="w", fill="#b45309", font=("Vazirmatn", 8), tags="page")
             except Exception:
                 pass
+
+        # -------- پنل «آنچه درایور می‌فهمد» (DEVMODE + PHYSICAL) --------
+        side = tk.Frame(body, bg=_CARD, width=252)
+        side.pack(side="left", fill="y", padx=(0, 4))
+        tk.Label(side, text="🖨️ آنچه درایور می‌فهمد", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9, "bold")).pack(anchor="e")
+        info = tk.Text(side, width=36, height=17, font=("Vazirmatn", 8), relief="flat",
+                       bg="#fbfcfd", fg=_TEXT, highlightthickness=1,
+                       highlightbackground="#d1d5db", wrap="word", state="disabled")
+        info.pack(fill="both", expand=True, pady=(2, 4))
+
+        def refresh_driver_panel():
+            lines = []
+            try:
+                rows = printing.get_devmode_summary(printer_name) if printer_name else []
+                if rows:
+                    lines.append("— DEVMODE پیش‌فرض کاربر —")
+                    lines.extend(f"{k}: {v}" for k, v in rows)
+                else:
+                    lines.append("DEVMODE: خوانده نشد (ویندوز/مجوز)")
+            except Exception as exc:
+                lines.append(f"DEVMODE: خطا — {exc}")
+            lines.append("")
+            try:
+                ph = printing.get_physical_caps(printer_name) if printer_name else None
+                if ph:
+                    pwpx, phpx = ph["printable_px"]
+                    wmm, hmm = ph["printable_mm"]
+                    physw, physh = ph["physical_px"]
+                    ox, oy = ph["physical_offset_px"]
+                    dpix, dpiy = ph["dpi"]
+                    _d = dpix or 203
+                    lines.append("— ابعاد فیزیکی —")
+                    lines.append(f"صفحهٔ فیزیکی: {physw}×{physh}px "
+                                 f"({physw / _d * 25.4:.1f}×{physh / _d * 25.4:.1f}mm)")
+                    lines.append(f"ناحیهٔ چاپی: {pwpx}×{phpx}px ({wmm}×{hmm}mm)")
+                    lines.append(f"آفست فیزیکی: ({ox},{oy})px")
+                    lines.append(f"تفکیک: {dpix}×{dpiy} dpi")
+                else:
+                    lines.append("ابعاد فیزیکی: در دسترس نیست")
+            except Exception as exc:
+                lines.append(f"ابعاد فیزیکی: خطا — {exc}")
+            lines.append("")
+            lines.append("— چاپ با DEVMODE صریح —")
+            lines.append("هر job این ابعاد را با خودش می‌برد:")
+            lines.append(f"{page_w_mm:.1f}×{page_h_mm:.1f} mm")
+            lines.append("(از «⚙ تنظیمات»؛ مستقل از پیش‌فرض درایور)")
+            info.config(state="normal")
+            info.delete("1.0", "end")
+            info.insert("1.0", "\n".join(lines))
+            info.config(state="disabled")
+
+        refresh_driver_panel()
+        tk.Button(side, text="🔄 به‌روزرسانی", command=refresh_driver_panel,
+                  relief="flat", bg="#e5e7eb", fg=_TEXT, font=("Vazirmatn", 8),
+                  cursor="hand2").pack(anchor="e")
+        tk.Label(side, text="برای تغییر: «⚙ تنظیمات» یا Printing Preferences",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 7),
+                 wraplength=240, justify="right").pack(anchor="e", pady=(2, 0))
 
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
@@ -734,8 +815,9 @@ class PrinterApp:
             text = sample_text(kind)
             panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
             eff = printing.resolve_font_px(panel_font, self._font_px)
-            off_x_px = int(round(state["x"] * printing.PX_PER_MM))
-            off_y_px = -int(round(state["y"] * printing.PX_PER_MM))   # +Y = بالا
+            dev_per_mm = dev_w / page_w_mm
+            off_x_px = int(round(state["x"] * dev_per_mm))
+            off_y_px = -int(round(state["y"] * dev_per_mm))   # +Y = بالا
             k = disp_per_dev
             # اندازهٔ فونت روی محور نمایش: device_px × k؛ و چون tk اندازه را به «نقطه» می‌گیرد ÷(96/72)
             tk_size = max(8, int(round(eff * k * 72.0 / 96.0)))
@@ -775,7 +857,7 @@ class PrinterApp:
             btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
             wr = int(round(meas["width_ratio"] * 100))
             hr = int(round(meas["height_ratio"] * 100))
-            widest_mm = meas["max_line_width"] / printing.PX_PER_MM
+            widest_mm = meas["max_line_width"] * mm_per_dev
             stats.config(text=f"📏 فونت مؤثر {meas['font_height']}px — پهن‌ترین خط {widest_mm:.1f}mm — "
                               f"پر شدگی عرض {wr}٪ | ارتفاع {hr}٪ — {len(meas['lines'])} خط — {status_text[meas['status']]}",
                          fg=status_colors[meas["status"]])
