@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.7.0
+# Version: 1.8.0
 # -------------------------------------------------------------------
 
 import os
@@ -388,7 +388,9 @@ class PrinterApp:
             messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.\n"
                                                f"جایگاه استفاده‌شده: X={off_x}mm , Y={off_y}mm")
         except Exception as exc:
-            messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
+            messagebox.showerror("چاپ آزمایشی",
+                                 f"چاپ با خطا مواجه شد:\n{exc}\n\n"
+                                 f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}")
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):

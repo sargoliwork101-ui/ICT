@@ -1,13 +1,38 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.7.0
+# Version: 1.8.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
 PAGE_MARGIN_PX = 48
 FONT_HEIGHT_PX = 34
 LINE_SPACING_PX = 12
+
+import datetime
+import os
+import traceback
+
+
+def debug_log_path():
+    """مسیر فایل لاگ دیباگ چاپ (%APPDATA%\\ICTPrinter\\print_debug.log)."""
+    try:
+        import config
+        base = config.APP_DATA_DIR
+    except Exception:
+        base = os.path.expanduser("~")
+    return os.path.join(base, "print_debug.log")
+
+
+def debug_log(message):
+    """ثبت غیرمسدودکنندهٔ قدم‌های چاپ در فایل؛ هرگز استثنا پرتاب نمی‌کند."""
+    try:
+        path = debug_log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} | {message}\n")
+    except Exception:
+        pass
 
 
 def _load_win32():
@@ -144,13 +169,37 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
+    هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
+    try:
+        return _print_label_impl(printer_name, text, box, job_name,
+                                 offset_x_mm, offset_y_mm)
+    except Exception:
+        debug_log("JOB شکست خورد:\n" + traceback.format_exc())
+        raise
+
+
+def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
+                      offset_x_mm=0.0, offset_y_mm=0.0):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
-    win32print, win32ui, win32con = _load_win32()
+    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) job={job_name!r}")
+    try:
+        win32print, win32ui, win32con = _load_win32()
 
-    hDC = win32ui.CreateDC()
-    hDC.CreatePrinterDC(printer_name)
+        try:
+            default = win32print.GetDefaultPrinter()
+        except Exception:
+            default = "?"
+        if default and default != printer_name:
+            debug_log(f"هشدار: پرینتر پیش‌فرض ویندوز «{default}» است ولی به «{printer_name}» ارسال شد")
+
+        hDC = win32ui.CreateDC()
+        hDC.CreatePrinterDC(printer_name)
+        debug_log("CreatePrinterDC موفق")
+    except Exception:
+        debug_log("خطا در راه‌اندازی چاپ:\n" + traceback.format_exc())
+        raise
     try:
         HORZRES, VERTRES = 8, 10
         HORZSIZE, VERTSIZE = 4, 6
@@ -163,11 +212,14 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
             off_y_px = int(round(float(offset_y_mm) * page_h / page_h_mm)) if page_h_mm else 0
         except Exception:
             off_x_px = off_y_px = 0
+        debug_log(f"صفحه={page_w}x{page_h}px | آفست={off_x_px},{off_y_px}px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
         lay = layout_lines(text, box, page_w, page_h,
                            offset_x_px=off_x_px, offset_y_px=off_y_px)
 
         hDC.StartDoc(job_name)
+        debug_log("StartDoc موفق — کار در صف spool چاپ ویندوز قرار گرفت")
         hDC.StartPage()
+        debug_log("StartPage موفق")
         font = None
         pen = None
         try:
@@ -198,6 +250,7 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
             except Exception:
                 pass
         hDC.DeleteDC()
+    debug_log("JOB پایان یافت (موفق)")
 
 
 
