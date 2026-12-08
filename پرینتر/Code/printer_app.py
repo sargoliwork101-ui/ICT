@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — پایش پوشه، انتخاب پرینتر ویندوز، متن PASS/FAIL
-# Version: 1.0.0
+# Version: 1.0.1
 # -------------------------------------------------------------------
 
 import os
@@ -31,6 +31,13 @@ class PrinterApp:
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
+        # نسخه‌های سادهٔ متن/پرینتر برای استفاده از تردهای پس‌زمینه
+        # (tkinter thread-safe نیست؛ هر ترد فقط همین رشته‌ها را می‌خواند)
+        self._tmpl_pass = config.DEFAULT_PASS_TEMPLATE
+        self._tmpl_fail = config.DEFAULT_FAIL_TEMPLATE
+        self._printer_name = ""
+        self._folder = ""
+
 
         self._build_ui()
         self._load_settings()
@@ -54,6 +61,7 @@ class PrinterApp:
         frm_printer.pack(fill="x", **pad)
         self.var_printer = tk.StringVar()
         self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer, state="readonly")
+        self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
         self.cmb_printer.pack(side="right", fill="x", expand=True, padx=6, pady=6)
         tk.Button(frm_printer, text="تازه‌سازی لیست", command=self.refresh_printers).pack(side="right",
                                                                                          padx=6, pady=6)
@@ -96,7 +104,18 @@ class PrinterApp:
         frame.pack(side="right" if right else "left", fill="both", expand=True, padx=6)
         txt = tk.Text(frame, height=6, width=40, font=("Tahoma", 11))
         txt.pack(fill="both", expand=True, padx=6, pady=6)
+        txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
         return txt
+
+    def _sync_state_from_widgets(self):
+        # فقط روی ترد اصلی صدا زده می‌شود
+        try:
+            self._tmpl_pass = self.txt_pass.get("1.0", "end-1c")
+            self._tmpl_fail = self.txt_fail.get("1.0", "end-1c")
+            self._printer_name = self.var_printer.get().strip()
+            self._folder = self.var_folder.get().strip()
+        except tk.TclError:
+            pass
 
     # ------------------------------------------------ تنظیمات ----------
     def _load_settings(self):
@@ -105,10 +124,12 @@ class PrinterApp:
         self.refresh_printers(select=saved_printer)
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
+        self._sync_state_from_widgets()
         # ذخیرهٔ خودکار هنگام بستن برنامه
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def _save_settings(self):
+        self._sync_state_from_widgets()
         self.history.set_kv("folder", self.var_folder.get())
         self.history.set_kv("printer", self.var_printer.get())
         self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
@@ -133,6 +154,7 @@ class PrinterApp:
             self.var_printer.set(chosen)
         elif names:
             self.var_printer.set(names[0])
+        self._sync_state_from_widgets()
 
     def test_print(self):
         printer = self.var_printer.get().strip()
@@ -184,10 +206,12 @@ class PrinterApp:
         self._set_status("پایش متوقف است", ok=None)
 
     def _on_new_file(self, path):
+        printer = self._printer_name
+        pass_tmpl = self._tmpl_pass
+        fail_tmpl = self._tmpl_fail
         with self._print_lock:
             result, parsed = app_core.process_report(
-                path, self.history, self.var_printer.get().strip(),
-                self.txt_pass.get("1.0", "end-1c"), self.txt_fail.get("1.0", "end-1c"))
+                path, self.history, printer, pass_tmpl, fail_tmpl)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -209,6 +233,8 @@ class PrinterApp:
             return
         self._save_settings()
         printer = self.var_printer.get().strip()
+        pass_tmpl = self._tmpl_pass
+        fail_tmpl = self._tmpl_fail
         if not printer:
             messagebox.showwarning("پردازش فایل‌های موجود", "پرینتری انتخاب نشده است.")
             return
@@ -225,7 +251,7 @@ class PrinterApp:
                     continue
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
-                    self.txt_pass.get("1.0", "end-1c"), self.txt_fail.get("1.0", "end-1c"))
+                    pass_tmpl, fail_tmpl)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | ناموفق: {counts['failed']} | خطا: {counts['error']}", ok=counts["failed"] == 0),
