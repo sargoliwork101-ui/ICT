@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.20.1
+# Version: 1.21.0
 # -------------------------------------------------------------------
 
 import os
@@ -671,6 +671,7 @@ class PrinterApp:
         kind_row = tk.Frame(header, bg=_CARD)
         kind_row.pack(anchor="e", pady=(4, 0))
         var_kind = tk.StringVar(value="pass")
+        from tkinter import font as _tkfont
 
         scale = min(470.0 / paper_w, 320.0 / paper_h)
         page_w_px, page_h_px = int(paper_w * scale), int(paper_h * scale)
@@ -687,6 +688,30 @@ class PrinterApp:
         # گوشه‌ها (نشانهٔ برچسب واقعی)
         canvas.create_text(origin_x + page_w_px // 2, origin_y - 14, text=f"{paper_w:g}×{paper_h:g} mm",
                            fill="#64748b", font=("Vazirmatn", 8))
+        # ناحیهٔ چاپی واقعی چاپگر (از درایور؛ فقط اگر به قابلیت‌های فیزیکی رسیدیم و فرق داشت)
+        try:
+            _printer = self.var_printer.get().strip()
+            _caps = printing.get_physical_caps(_printer) if _printer else None
+        except Exception:
+            _caps = None
+        if _caps:
+            try:
+                _dpi = (_caps.get("dpi") or (203, 203))[0] or 203
+                _ox_mm = _caps["physical_offset_px"][0] / _dpi * 25.4
+                _oy_mm = _caps["physical_offset_px"][1] / _dpi * 25.4
+                _pw_mm = _caps["printable_px"][0] / _dpi * 25.4
+                _ph_mm = _caps["printable_px"][1] / _dpi * 25.4
+                if (abs(_ox_mm) > 0.2 or abs(_oy_mm) > 0.2
+                        or abs(_pw_mm - paper_w) > 0.5 or abs(_ph_mm - paper_h) > 0.5):
+                    canvas.create_rectangle(origin_x + _ox_mm * scale, origin_y + _oy_mm * scale,
+                                            origin_x + (_ox_mm + _pw_mm) * scale,
+                                            origin_y + (_oy_mm + _ph_mm) * scale,
+                                            outline="#f59e0b", dash=(6, 4), width=1, tags="page")
+                    canvas.create_text(origin_x + 4, origin_y + page_h_px + 12,
+                                       text="کادر زرد = ناحیهٔ چاپی واقعی چاپگر (از درایور)",
+                                       anchor="w", fill="#b45309", font=("Vazirmatn", 8), tags="page")
+            except Exception:
+                pass
 
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
@@ -705,19 +730,30 @@ class PrinterApp:
 
         def redraw():
             canvas.delete("content")
-            state["items"] = []
             kind = var_kind.get()
             text = sample_text(kind)
             panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
             eff = printing.resolve_font_px(panel_font, self._font_px)
             off_x_px = int(round(state["x"] * printing.PX_PER_MM))
             off_y_px = -int(round(state["y"] * printing.PX_PER_MM))   # +Y = بالا
+            k = disp_per_dev
+            # اندازهٔ فونت روی محور نمایش: device_px × k؛ و چون tk اندازه را به «نقطه» می‌گیرد ÷(96/72)
+            tk_size = max(8, int(round(eff * k * 72.0 / 96.0)))
+            try:
+                dfont = _tkfont.Font(family="Vazirmatn", size=tk_size, weight="bold")
+            except Exception:
+                dfont = None
+
+            def text_w_disp(t):
+                if dfont is not None:
+                    return dfont.measure(t)
+                return printing.estimate_text_width(t, eff) * k
+
             meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
                                            font_height=eff,
-                                           offset_x_px=off_x_px, offset_y_px=off_y_px)
+                                           offset_x_px=off_x_px, offset_y_px=off_y_px,
+                                           measure_fn=lambda t: max(1, int(text_w_disp(t) / k)))
             state["meas"] = meas
-            state["eff"] = eff
-            k = disp_per_dev
 
             def DX(v):
                 return origin_x + v * k
@@ -729,18 +765,19 @@ class PrinterApp:
                 x1, y1, x2, y2 = meas["box"]
                 canvas.create_rectangle(DX(x1), DY(y1), DX(x2), DY(y2),
                                         outline="#0f766e", dash=(4, 3), width=2, tags="content")
-            fnt = ("Vazirmatn", max(7, int(meas["font_height"] * k)), "bold")
-            for x, y, t, _w in meas["lines"]:
+            fnt = ("Vazirmatn", tk_size, "bold")
+            for x, y, t, w_dev in meas["lines"]:
+                line_ok = (x >= 0) and (x + w_dev <= dev_w)
                 canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
-                                   fill="#1f2937", font=fnt, tags="content")
+                                   fill="#1f2937" if line_ok else "#b91c1c",
+                                   font=fnt, tags="content")
             readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
             btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
             wr = int(round(meas["width_ratio"] * 100))
             hr = int(round(meas["height_ratio"] * 100))
             widest_mm = meas["max_line_width"] / printing.PX_PER_MM
-            stats.config(text=f"📏 فونت مؤثر {meas['font_height']}px — پر شدگی ناحیهٔ چاپی: عرض {wr}٪ "
-                              f"(پهن‌ترین خط {widest_mm:.1f}mm) | ارتفاع مصرفی {hr}٪ صفحه | "
-                              f"{len(meas['lines'])} خط — {status_text[meas['status']]}",
+            stats.config(text=f"📏 فونت مؤثر {meas['font_height']}px — پهن‌ترین خط {widest_mm:.1f}mm — "
+                              f"پر شدگی عرض {wr}٪ | ارتفاع {hr}٪ — {len(meas['lines'])} خط — {status_text[meas['status']]}",
                          fg=status_colors[meas["status"]])
 
         drag = {"start_xy": None, "start_off": None}
@@ -803,19 +840,6 @@ class PrinterApp:
                          justify="right", wraplength=500)
         stats.pack(anchor="e", padx=18, pady=(2, 0))
 
-        def auto_font():
-            kind = var_kind.get()
-            text = sample_text(kind)
-            off_x_px = int(round(state["x"] * printing.PX_PER_MM))
-            off_y_px = -int(round(state["y"] * printing.PX_PER_MM))
-            fit = printing.auto_fit_font(text, kind == "pass", dev_w, dev_h,
-                                         font_max=120, target_ratio=0.92,
-                                         offset_x_px=off_x_px, offset_y_px=off_y_px)
-            panel_var = self.var_font_pass if kind == "pass" else self.var_font_fail
-            panel_var.set(str(fit))
-            self._save_settings()
-            self._set_status(f"فونت خودکار کادر {kind.upper()}: {fit}px (در «فونت کادر» ذخیره شد — برای برگشت به عمومی، فیلد را خالی کنید)", ok=True)
-            redraw()
 
         bar = tk.Frame(win, bg=_CARD)
         bar.pack(fill="x", padx=18, pady=(8, 14))
@@ -824,7 +848,7 @@ class PrinterApp:
             state["x"] = state["y"] = 0.0
             redraw()
 
-        tk.Button(bar, text="💾 ثبت جایگاه", command=commit,
+        tk.Button(bar, text="💾 ثبت جایگاه", command=lambda: (commit(), win.destroy()),
                   relief="flat", bg="#15803d", fg="white", font=("Vazirmatn", 9, "bold"),
                   cursor="hand2", activebackground="#166534", activeforeground="white").pack(side="right")
         btn_print = tk.Button(bar, text="🖨 چاپ همین (PASS)",
@@ -832,8 +856,6 @@ class PrinterApp:
                               relief="flat", bg=_BRAND, fg="white", font=("Vazirmatn", 9, "bold"),
                               cursor="hand2")
         btn_print.pack(side="right", padx=6)
-        tk.Button(bar, text="✨ فونت خودکار", command=auto_font, relief="flat", bg="#e5e7eb", fg=_TEXT,
-                  font=("Vazirmatn", 9, "bold"), cursor="hand2").pack(side="right", padx=6)
         tk.Button(bar, text="صفر کردن", command=zero, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Vazirmatn", 9), cursor="hand2").pack(side="right", padx=6)
         def close():

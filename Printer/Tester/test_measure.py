@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
-# Module: تست‌های سنجش پر شدگی/خودکار فونت (measure_layout / auto_fit_font)
+# Module: تست‌های سنجش پر شدگی (measure_layout)
 # Version: 1.17.0
 # -------------------------------------------------------------------
 import os
@@ -80,28 +80,6 @@ class TestMeasureLayout(unittest.TestCase):
                                     font_height=20, measure_fn=lambda t: 1234)
         self.assertEqual(m["max_line_width"], 1234)
         self.assertTrue(all(w == 1234 for *_x, w in m["lines"]))
-
-
-class TestAutoFitFont(unittest.TestCase):
-    def test_returns_font_within_bounds(self):
-        f = printing.auto_fit_font("HI", True, PAGE_W_BIG, PAGE_H_BIG)
-        self.assertTrue(6 <= f <= 120)
-
-    def test_fitted_font_actually_fits(self):
-        text = "سریال: 123456\nتاریخ: 07/12/26\nنتیجه: PASS"
-        f = printing.auto_fit_font(text, True, PAGE_W, PAGE_H)
-        m = printing.measure_layout(text, True, PAGE_W, PAGE_H, font_height=f)
-        self.assertTrue(m["fits"])
-
-    def test_impossible_page_returns_font_min(self):
-        f = printing.auto_fit_font("متن خیلی خیلی خیلی طولانی که هرگز جا نمی‌شود حتی با کوچک‌ترین فونت",
-                                   True, 20, 20, font_min=6, font_max=120)
-        self.assertEqual(f, 6)
-
-    def test_monotonic_larger_text_gets_smaller_or_equal_font(self):
-        small = printing.auto_fit_font("HI", True, PAGE_W, PAGE_H)
-        big = printing.auto_fit_font("HI HI HI HI HI HI HI HI HI HI", True, PAGE_W, PAGE_H)
-        self.assertGreaterEqual(small, big)
 
 
 if __name__ == "__main__":

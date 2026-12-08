@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.20.1
+# Version: 1.21.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -340,37 +340,6 @@ def measure_layout(text, box, page_width_px, page_height_px,
             "off_left": off_left, "off_right": off_right,
             "off_top": off_top, "off_bottom": off_bottom,
             "fits": bool(fits), "status": status}
-
-
-def auto_fit_font(text, box, page_width_px, page_height_px,
-                  font_min=6, font_max=120, target_ratio=0.92,
-                  margin=PAGE_MARGIN_PX, spacing=LINE_SPACING_PX,
-                  offset_x_px=0, offset_y_px=0, measure_fn=None):
-    """بزرگ‌ترین فونتی که متن با آن داخل ناحیهٔ چاپی جا می‌شود را برمی‌گرداند (۶..۱۲۰).
-
-    اگر هیچ فونتی جا نشود، font_min برمی‌گردد (و fits=False در گزارش مشخص است).
-    """
-    font_min = max(1, int(font_min))
-    font_max = max(font_min, int(font_max))
-
-    def fits(f):
-        m = measure_layout(text, box, page_width_px, page_height_px,
-                           margin=margin, font_height=f, spacing=spacing,
-                           offset_x_px=offset_x_px, offset_y_px=offset_y_px,
-                           measure_fn=measure_fn)
-        return m["fits"] and m["width_ratio"] <= target_ratio
-
-    if not fits(font_min):
-        return font_min
-    lo, hi, best = font_min, font_max, font_min
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if fits(mid):
-            best = mid
-            lo = mid + 1
-        else:
-            hi = mid - 1
-    return best
 
 
 # -------------------------------------------------------------------
