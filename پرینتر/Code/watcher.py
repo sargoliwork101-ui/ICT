@@ -18,6 +18,7 @@ class FolderWatcher:
         self.stable_polls = max(1, int(stable_polls))
         self.on_ready = on_ready           # callback(path)
         self._state = {}                   # name -> [size, stable_count, path]
+        self._emitted = set()              # فایل‌های قبلاً گزارش‌شده: (name, size, mtime)
         self._stop = threading.Event()
         self._thread = None
 
@@ -41,8 +42,14 @@ class FolderWatcher:
         for name, entry in entries.items():
             seen.add(name)
             try:
-                size = entry.stat().st_size
+                st = entry.stat()
+                size = st.st_size
+                mtime = st.st_mtime
             except OSError:
+                continue
+            if (name, size, mtime) in self._emitted:
+                # این فایل قبلاً «آماده» اعلام شده؛ تا وقتی وجود دارد و سایزش
+                # عوض نشده دوباره گزارش نمی‌شود.
                 continue
             prev = self._state.get(name)
             if prev is None:
@@ -56,6 +63,7 @@ class FolderWatcher:
             self._state[name] = [size, count, path]
             if count >= self.stable_polls + 1:   # ۱ پایش اول + N پایش پایداری
                 ready.append(entry.path)
+                self._emitted.add((name, size, mtime))
                 del self._state[name]
         for name in list(self._state):
             if name not in seen:

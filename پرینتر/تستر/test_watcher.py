@@ -43,6 +43,27 @@ class TestFolderWatcher(unittest.TestCase):
         self.assertEqual(self.watcher.poll_once(), [])  # پایداری ۱
         self.assertEqual(self.watcher.poll_once(), [path])  # پایداری ۲ → آماده
 
+    def test_ready_file_never_re_emitted(self):
+        path = self._write("d.txt", b"stable-content")
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        ready = self.watcher.poll_once()
+        self.assertEqual(ready, [path])
+        # پایش‌های بعدی نباید دوباره آن را برگردانند
+        for _ in range(5):
+            self.assertEqual(self.watcher.poll_once(), [])
+
+    def test_modified_file_reported_again(self):
+        path = self._write("e.txt", b"v1")
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        self.assertEqual(self.watcher.poll_once(), [path])
+        with open(path, "wb") as fh:  # محتوای متفاوت با سایز متفاوت
+            fh.write(b"v2-longer-content")
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        self.assertEqual(self.watcher.poll_once(), [path])
+
     def test_only_txt_files_are_watched(self):
         self._write("ignore.csv", b"x")
         self.watcher.poll_once()
