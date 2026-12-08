@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.3.1
+# Version: 1.3.2
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -69,20 +69,51 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer"):
 
         hDC.StartDoc(job_name)
         hDC.StartPage()
+        font = None
+        pen = None
         try:
             font = win32ui.CreateFont({"name": "Tahoma", "height": -FONT_HEIGHT_PX,
                                        "weight": 700, "quality": 1})
             hDC.SelectObject(font)
             if lay["box"]:
-                x1, y1, x2, y2 = lay["box"]
-                pen = win32ui.CreatePen(0, 6, 0)
-                hDC.SelectObject(pen)
-                hDC.SelectStockObject(win32con.NULL_BRUSH)
-                hDC.Rectangle(x1, y1, x2, y2)
+                # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
+                try:
+                    x1, y1, x2, y2 = lay["box"]
+                    pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
+                    hDC.SelectObject(pen)
+                    hDC.Rectangle(x1, y1, x2, y2)
+                except Exception:
+                    pass
             for x, y, line in lay["lines"]:
                 hDC.TextOut(x, y, line)
         finally:
-            hDC.EndPage()
-        hDC.EndDoc()
+            try:
+                hDC.EndPage()
+            finally:
+                hDC.EndDoc()
     finally:
+        for obj in (pen, font):
+            try:
+                if obj is not None:
+                    obj.DeleteObject()
+            except Exception:
+                pass
         hDC.DeleteDC()
+
+
+# -------------------------------------------------------------------
+# سلف‌تست چاپ از خط فرمان:  python Code\printing.py "POSTEK C168/200S"
+# -------------------------------------------------------------------
+if __name__ == "__main__":
+    import sys
+    name = sys.argv[1] if len(sys.argv) > 1 else (get_default_printer() or "")
+    if not name:
+        print("پرینتری مشخص نشده و پیش‌فرضی هم یافت نشد.")
+        sys.exit(2)
+    print(f"در حال چاپ تست روی: {name}")
+    try:
+        print_label(name, "ICT Printer SELF-TEST\nچاپ آزمایشی موفق بود", box=True)
+        print("✅ دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.")
+    except Exception as exc:
+        print(f"❌ خطای چاپ: {exc}")
+        sys.exit(1)
