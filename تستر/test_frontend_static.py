@@ -196,6 +196,12 @@ class TestDashboardLayout(unittest.TestCase):
         panel_start = html.rfind('<div class="chart-panel"', 0, err)
         self.assertIn('1 / -1', html[panel_start:err],
                       "«توزیع درصد خطا» باید تمام‌عرض (grid-column: 1 / -1) باشد")
+        # «روزهای دارای بیشترین خرابی» باید تا آخرین ستون گرید کشیده شود (فضای خالی نماند)
+        days_start = html.rfind('<div class="chart-panel"', 0, days)
+        days_tag_end = html.index('>', days_start)
+        days_tag = html[days_start:days_tag_end]
+        self.assertIn('auto / -1', days_tag,
+                      "پنل «روزهای دارای بیشترین خرابی» باید تا انتهای گرید کشیده شود (grid-column: auto / -1)")
 
 
 class TestStatCardsCompact(unittest.TestCase):
