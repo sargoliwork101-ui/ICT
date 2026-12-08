@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.20.0
+# Version: 1.20.1
 # -------------------------------------------------------------------
 
 import os
@@ -13,10 +13,12 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import atexit
 import config
 import auth
 import login
 import printing
+import fonts
 import app_core
 import templates_text
 from watcher import FolderWatcher
@@ -1107,8 +1109,11 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--version":
         print(f"{config.APP_NAME} v{config.APP_VERSION}")
         return
-    fonts.register_fonts()
-    atexit.register(fonts.unregister_fonts)
+    try:
+        fonts.register_fonts()
+        atexit.register(fonts.unregister_fonts)
+    except Exception:
+        pass  # فونت باندل نبود/ثبت نشد → برنامه با فونت پیش‌فرض اجرا می‌شود
     if config.LOGIN_REQUIRED:
         creds = login.run_login(config.DB_PATH)
         if not creds:
