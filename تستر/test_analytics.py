@@ -9,7 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from helpers import make_temp_db, seed_analytics_db
+from helpers import make_temp_db, seed_analytics_db, make_report, make_row
 
 
 class TestDashboardStats(unittest.TestCase):
@@ -50,6 +50,23 @@ class TestChartQueries(unittest.TestCase):
     def test_date_fail_counts(self):
         result = self.db.get_date_fail_counts({})
         self.assertEqual(result, [{"date": "2025-12-01", "count": 1}])
+
+    def test_date_fail_counts_returns_top_10(self):
+        db = make_temp_db()
+        batch = []
+        for i in range(12):
+            day = f"2025-11-{i + 1:02d}"
+            rows = [make_row(str(j + 1), f"R{j + 1}", "FAIL", 1.0, rtype="R")
+                    for j in range(i + 1)]
+            batch.append((make_report(f"D{i + 1}.txt", "FAIL", day, "10:00:00", rows), rows))
+        db.insert_batch_transactions(batch)
+        result = db.get_date_fail_counts({})
+        self.assertEqual(len(result), 10, "باید ۱۰ روز دارای بیشترین خرابی برگردد")
+        counts = [r["count"] for r in result]
+        self.assertEqual(counts, sorted(counts, reverse=True), "ترتیب باید نزولی باشد")
+        days = [r["date"] for r in result]
+        self.assertNotIn("2025-11-01", days, "دو روز با کمترین خرابی باید حذف شوند")
+        self.assertNotIn("2025-11-02", days, "دو روز با کمترین خرابی باید حذف شوند")
 
     def test_daily_trend(self):
         result = self.db.get_daily_trend({})

@@ -84,7 +84,7 @@ class DatabaseAnalytics:
         with self.get_connection() as conn:
             where, params = self._build_filter_sql(filters)
             cursor = conn.cursor()
-            sql = f"SELECT report_date, COUNT(*) as fail_count FROM reports r WHERE {where} AND status='FAIL' GROUP BY report_date ORDER BY fail_count DESC LIMIT 5"
+            sql = f"SELECT report_date, COUNT(*) as fail_count FROM reports r WHERE {where} AND status='FAIL' GROUP BY report_date ORDER BY fail_count DESC LIMIT 10"
             cursor.execute(sql, params)
             return [{"date": r[0], "count": r[1]} for r in cursor.fetchall()]
 

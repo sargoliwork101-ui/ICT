@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-Web%20Framework-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57.svg)](https://www.sqlite.org/)
-[![Version](https://img.shields.io/badge/Version-27.20-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-27.21-green.svg)](#)
 [![Offline](https://img.shields.io/badge/Offline-Ready-orange.svg)](#)
 
 ---
@@ -69,7 +69,7 @@
 
 ### 🔒 امنیت و تست خودکار (از نسخه 27.7)
 - **محافظ CSRF دولایه:** درخواست‌های تغییر‌دهنده فقط از صفحهٔ خود برنامه قبول می‌شوند (چک `Sec-Fetch-Site`/`Origin`/`Referer`)؛ دستور حساس «پاک‌سازی دیتابیس» فقط با توکن تصادفی صادرشده در همان صفحه اجرا می‌شود.
-- **۱۸۴ تست خودکار** بدون نیاز به اینترنت: `python تستر/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
+- **۱۸۵ تست خودکار** بدون نیاز به اینترنت: `python تستر/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
 
 ---
 
@@ -129,7 +129,7 @@ ICT/
 ├── Pattern/                       # فایل‌های نمونه پترن برای تست مقایسه
 │   ├── pat1.txt
 │   └── pat2.txt
-├── تستر/                          # تست‌های خودکار برنامه (۱۸۴ تست) + داده نمونه
+├── تستر/                          # تست‌های خودکار برنامه (۱۸۵ تست) + داده نمونه
 ├── هیستوری.md                     # تاریخچهٔ همهٔ تغییرات با دلیل
 ├── قوانین_کار.md                  # قوانین الزامی برای مامورهای کدنویس
 ├── offline-assets/                # نسخه پشتیبان از دارایی‌های آفلاین
@@ -260,7 +260,7 @@ python fix.py
 
 ## 📝 نسخه
 
-- **نسخه فعلی:** 27.20 (یکسان در همه فایل‌های نسخه‌دار برنامه)
+- **نسخه فعلی:** 27.21 (یکسان در همه فایل‌های نسخه‌دار برنامه)
 - **وضعیت:** Stable & Debuggable
 - **امنیت:** محافظ CSRF دولایه فعال است (جزئیات در همین بخوانید «امنیت و تست خودکار»)
 
