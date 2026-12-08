@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.2.2
+# Version: 1.3.0
 # -------------------------------------------------------------------
 
 import os
@@ -94,7 +94,11 @@ class PrinterApp:
                  font=("Tahoma", 8)).pack(anchor="w")
         right = tk.Frame(banner, bg=_BRAND)
         right.pack(side="right", padx=18, pady=10)
-        tk.Label(right, text=f"{self.username}  ·  {ROLE_FA.get(self.role, self.role)}",
+        if config.LOGIN_REQUIRED:
+            chip = f"{self.username}  ·  {ROLE_FA.get(self.role, self.role)}"
+        else:
+            chip = "حالت کامل — بدون ورود"
+        tk.Label(right, text=chip,
                  bg=_BRAND, fg="#ccfbf1", font=("Tahoma", 9, "bold")).pack(side="right", padx=(10, 0))
         tk.Button(right, text="خروج", command=self.on_close, bg=_BRAND_DARK, fg="white",
                   font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
@@ -492,11 +496,16 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--version":
         print(f"{config.APP_NAME} v{config.APP_VERSION}")
         return
-    creds = login.run_login(config.DB_PATH)
-    if not creds:
-        return  # کاربر پنجرهٔ ورود را بست
+    if config.LOGIN_REQUIRED:
+        creds = login.run_login(config.DB_PATH)
+        if not creds:
+            return  # کاربر پنجرهٔ ورود را بست
+        username, role = creds["username"], creds["role"]
+    else:
+        # حالت کامل بدون ورود (موقتی — فعلاً به خواست صاحب پروژه)
+        username, role = "admin", "admin"
     root = tk.Tk()
-    PrinterApp(root, username=creds["username"], role=creds["role"])
+    PrinterApp(root, username=username, role=role)
     root.mainloop()
 
 
