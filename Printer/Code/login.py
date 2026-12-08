@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.25.0
+# Version: 1.26.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -15,13 +15,13 @@ try:
 except Exception:
     UI_FONT = "Vazirmatn"
 
-_BRAND = "#0f766e"       # سبزِ اصلی
-_BRAND_DARK = "#115e59"
-_BG = "#eef2f1"
-_CARD = "#ffffff"
-_TEXT = "#1f2937"
-_MUTED = "#6b7280"
-_ERROR = "#b91c1c"
+_BRAND = "#0d9488"       # سبزِ اصلی
+_BRAND_DARK = "#0f766e"
+_BG = "#0f1115"
+_CARD = "#1a1f27"
+_TEXT = "#e8eaed"
+_MUTED = "#9aa3af"
+_ERROR = "#f87171"
 
 
 def run_login(db_path):
@@ -66,7 +66,7 @@ def run_login(db_path):
     var_user = tk.StringVar()
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
                         width=30, relief="flat", highlightthickness=1,
-                        highlightbackground="#d1d5db", highlightcolor=_BRAND)
+                        highlightbackground="#39424f", highlightcolor=_BRAND)
     ent_user.pack(ipady=4, pady=(2, 10))
 
     tk.Label(inner, text="رمز عبور", bg=_CARD, fg=_MUTED,
@@ -74,7 +74,7 @@ def run_login(db_path):
     var_pass = tk.StringVar()
     ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Vazirmatn", 11),
                         width=30, show="●", relief="flat", highlightthickness=1,
-                        highlightbackground="#d1d5db", highlightcolor=_BRAND)
+                        highlightbackground="#39424f", highlightcolor=_BRAND)
     ent_pass.pack(ipady=4, pady=(2, 4))
 
     var_show = tk.BooleanVar(value=False)

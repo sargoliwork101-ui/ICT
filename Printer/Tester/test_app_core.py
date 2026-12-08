@@ -67,21 +67,21 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
-    def test_dedup_mode_none_prints_pass_every_time(self):
+    def test_dedup_parts_empty_prints_pass_every_time(self):
         fake = FakePrinterModule()
         r1, _ = process_report(self.pass_file, self.history, "PRN",
-                               "P", "F", printer_module=fake, dedup_mode="none")
+                               "P", "F", printer_module=fake, dedup_parts=[])
         r2, _ = process_report(self.pass_file, self.history, "PRN",
-                               "P", "F", printer_module=fake, dedup_mode="none")
+                               "P", "F", printer_module=fake, dedup_parts=[])
         self.assertEqual((r1, r2), ("printed", "printed"))
 
-    def test_dedup_mode_datetime_ignores_serial(self):
+    def test_dedup_parts_datetime_ignores_serial(self):
         fake = FakePrinterModule()
         # همان فایل (سریال SN یکسان) با حالت datetime: اولین‌بار چاپ، بار دوم رد
         r1, _ = process_report(self.pass_file, self.history, "PRN",
-                               "P", "F", printer_module=fake, dedup_mode="datetime")
+                               "P", "F", printer_module=fake, dedup_parts=["date", "time"])
         r2, _ = process_report(self.pass_file, self.history, "PRN",
-                               "P", "F", printer_module=fake, dedup_mode="datetime")
+                               "P", "F", printer_module=fake, dedup_parts=["date", "time"])
         self.assertEqual(r1, "printed")
         self.assertEqual(r2, "duplicate")
 

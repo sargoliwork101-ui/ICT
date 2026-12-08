@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: خواندن و پارس گزارش تست ICT (.txt)
-# Version: 1.25.0
+# Version: 1.26.0
 # -------------------------------------------------------------------
 
 def parse_ict_text(text):
@@ -56,15 +56,13 @@ def parse_ict_text(text):
     return result
 
 
-def build_unique_id(parsed, filename="", mode="auto"):
+def build_unique_id(parsed, filename="", parts=None):
     """شناسهٔ یکتای گزارش برای جلوگیری از چاپ تکراری.
 
-    mode:
-      auto            (پیش‌فرض) Serial Number پرشده → تاریخ+ساعت → نام فایل
-      serial_datetime Serial + تاریخ+ساعت (ترک volume بالاتر)
-      datetime        فقط تاریخ+ساعت
-      filename        فقط نام فایل
-      none            ضدتکرار اعمال نمی‌شود؛ شناسه فقط برای تاریخچه محاسبه می‌شود
+    parts: زیرمجموعه‌ای از ("serial", "date", "time", "filename").
+      - None (پیش‌فرض): سریال ← تاریخ+ساعت ← نام فایل (رفتار قدیمی)
+      - []          : ضدتکرار خاموش است؛ شناسه فقط برای نمایش/تاریخچه محاسبه می‌شود
+      - [..]        : ترکیبِ مقدارهای بخش‌های انتخاب‌شده (خالی‌ها نادیده گرفته می‌شوند)
     """
     serial = (parsed.get("serial") or "").strip()
     date = (parsed.get("date") or "").strip()
@@ -75,20 +73,15 @@ def build_unique_id(parsed, filename="", mode="auto"):
     def _auto():
         return serial or (dt or None) or (name or None)
 
-    if mode == "serial_datetime":
-        if serial and dt:
-            return f"{serial} | {dt}"
-        return serial or _auto()
-    if mode == "datetime":
-        return dt or _auto()
-    if mode == "filename":
-        return name or _auto()
-    if mode == "none":
+    if parts is None:
         return _auto()
-    return _auto()
+    values = {"serial": serial, "date": date, "time": time_, "filename": name}
+    chosen = [values[part] for part in ("serial", "date", "time", "filename")
+              if part in parts and values[part]]
+    return " | ".join(chosen) if chosen else _auto()
 
 
-def parse_report_file(path, unique_mode="auto"):
+def parse_report_file(path, unique_parts=None):
     """خواندن و پارس یک فایل گزارش از مسیر. BOM حذف می‌شود."""
     import os
     name = os.path.basename(path)
@@ -103,5 +96,5 @@ def parse_report_file(path, unique_mode="auto"):
     text = raw.decode("utf-8-sig", errors="replace")
     parsed = parse_ict_text(text)
     parsed["filename"] = name
-    parsed["unique_id"] = build_unique_id(parsed, name, unique_mode)
+    parsed["unique_id"] = build_unique_id(parsed, name, unique_parts)
     return parsed
