@@ -48,3 +48,21 @@ class TestBuildUserDevmode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFormatPhysicalCaps(unittest.TestCase):
+    def test_none_caps(self):
+        out = printing.format_physical_caps(None)
+        self.assertIn("در دسترس نیست", out)
+
+    def test_formats_values(self):
+        caps = {"printable_px": (320, 240), "printable_mm": (40, 30),
+                "physical_px": (320, 240), "physical_offset_px": (0, 0),
+                "dpi": (203, 203)}
+        out = printing.format_physical_caps(caps)
+        self.assertIn("320×240px", out)
+        self.assertIn("40×30mm", out)
+        self.assertIn("203dpi", out)
+
+    def test_format_handles_missing_keys(self):
+        self.assertIsInstance(printing.format_physical_caps({}), str)

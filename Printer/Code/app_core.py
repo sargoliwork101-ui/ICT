@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.19.0
+# Version: 1.20.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -28,7 +28,8 @@ def build_context(parsed):
 def process_report(path, history, printer_name, pass_template, fail_template,
                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                    pass_font_px=None, fail_font_px=None,
-                   printer_module=printing):
+                   printer_module=printing,
+                   paper_width_mm=None, paper_height_mm=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty
@@ -69,7 +70,9 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     try:
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
-                                   font_height_px=effective_font)
+                                   font_height_px=effective_font,
+                                   paper_width_mm=paper_width_mm,
+                                   paper_height_mm=paper_height_mm)
     except Exception as exc:
         history.record_event(uid, parsed["filename"], status,
                              RESULT_FAILED, printer_name, exc)

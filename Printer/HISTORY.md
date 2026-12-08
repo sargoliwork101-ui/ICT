@@ -1,5 +1,20 @@
 # هیستوری تغییرات — ICT Printer
 
+## §۲۷) چاپ با DEVMODE صریح (روش Word/Chromium) — نسخهٔ ۱.۲۰.۰ (۲۰۲۶-۱۲-۰۸)
+
+**درخواست صاحب پروژه:** «چطوری ورد میاد اندازشو درست میزنه و میگه؟ بگرد و روش به‌روز دنیا رو برای این کار پیدا کن و اجراش کن تا این مشکل پیش‌نمایش رو نداشته باشیم».
+
+**روش جهانی (منابع):** Chromium (`printing_context_win.cc`) — DEVMODE با `DocumentProperties` می‌سازد، `DM_PAPERSIZE|DM_PAPERWIDTH|DM_PAPERLENGTH` + `DMPAPER_USER` ست می‌کند و با `CreateDC(L"WINSPOOL", ...)` DC می‌سازد؛ نمونهٔ رسمی مایکروسافت/novaPDF همین الگو را دارد؛ یادداشت مهندسی Boxhero دربارهٔ «PHYSICALOFFSET — قبل از رسم کسر کنید» هم در نظر گرفته شد.
+
+**رفع:**
+1. `printing._build_custom_devmode_buffer` — با ctypes: `DocumentPropertiesW(0,hPrinter,name,NULL,NULL,0)` ← بافر ← `DM_OUT_DEFAULT` برای گرفتن DEVMODE واقعی کاربر (شامل فیلدهای خصوصی درایور) ← فقط ابعاد (DMPAPER_USER، دهم میلی‌متر) + Fields ← `DM_IN_BUFFER|DM_OUT_BUFFER` برای اعتبارسنجی/ادغام با درایور.
+2. `printing._create_dc_with_devmode` — `CreateDCW("WINSPOOL", name, NULL, buf)` و لایۀ PyCDC با `win32ui.CreateDCFromHandle`. اگر هر مرحله شکست بخورد، چاپ به `CreatePrinterDC` برمی‌گردد (هیچ‌وقت چاپ خراب نمی‌شود) و در log ثبت می‌شود.
+3. `print_label(..., paper_width_mm, paper_height_mm)` — از «⚙ تنظیمات» (kv `paper_*_mm`) تغذیه می‌شود؛ همهٔ call siteها (test_print، test_template_print، process_report) ابعاد را می‌فرستند. نتیجه: **پیش‌نمایش، خروجی و خودِ job هر سه همین ابعاد را می‌بینند — مستقل از وضعیت پیش‌فرض درایور.**
+4. `get_physical_caps`/`format_physical_caps` — ابعاد فیزیکی چاپگر (PHYSICALWIDTH/HEIGHT، PHYSICALOFFSETX/Y، DPI، ناحیهٔ چاپی mm/px)؛ در print_debug.log هر job ثبت می‌شود و در «⚙ تنظیمات» نمایش داده می‌شود.
+5. **تستر: ۱۰۲ تست — همه پاس** (fake چاپ تست به kwargs جدید مجهز شد؛ ۳ تست format_physical_caps). محدودیت: ctypes مسیر فقط روی ویندوز اجرا می‌شود؛ روی لینوکس تست نمی‌شود.
+
+---
+
 ## §۲۶) «چاپ همین» در پیش‌نمایش — چاپ همان که می‌بینی — نسخهٔ ۱.۱۹.۰ (۲۰۲۶-۱۲-۰۸)
 
 **درخواست صاحب پروژه:** «در پیش‌نمایش چرا متن چاپ آزمایشی چاپ میشه ولی من دارم روی متن پاس کار می‌کنم؟ باید همونی که می‌بینم چاپ بشه».

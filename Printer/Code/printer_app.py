@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.19.0
+# Version: 1.20.0
 # -------------------------------------------------------------------
 
 import os
@@ -283,6 +283,17 @@ class PrinterApp:
         self.btn_preview.config(state="disabled")
 
 
+    def _paper_kwargs(self):
+        """ابعاد لیبل از تنظیمات (میلی‌متر) به‌شکل kwargs برای print_label — در خطا خالی."""
+        try:
+            w = float(str(self.history.get_kv("paper_w_mm", "40")).replace("٫", ".").replace(",", "."))
+            h = float(str(self.history.get_kv("paper_h_mm", "30")).replace("٫", ".").replace(",", "."))
+            if 5 <= w <= 300 and 5 <= h <= 300:
+                return {"paper_width_mm": w, "paper_height_mm": h}
+        except (ValueError, TypeError):
+            pass
+        return {}
+
     def _admin_only(self, what):
         messagebox.showinfo("فقط ادمین", f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید.")
 
@@ -437,7 +448,8 @@ class PrinterApp:
         try:
             printing.print_label(printer, self._test_text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
-                                 font_height_px=self._font_px)
+                                 font_height_px=self._font_px,
+                                 **self._paper_kwargs())
             self._set_status(f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm Y={off_y}mm — فونت {self._font_px}px", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی",
@@ -476,7 +488,8 @@ class PrinterApp:
             printing.print_label(printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=eff_font,
-                                 job_name=f"ICT Printer {status} TEST")
+                                 job_name=f"ICT Printer {status} TEST",
+                                 **self._paper_kwargs())
             self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — جایگاه X={off_x}mm Y={off_y}mm", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ تست",
@@ -523,11 +536,18 @@ class PrinterApp:
         try:
             cur_printer = self.var_printer.get().strip()
             rows = dict(printing.get_devmode_summary(cur_printer)) if cur_printer else []
-            driver_hint.config(text=f"وضعیت فعلی درایور: فرم {rows.get('فرم پیش‌فرض', '?')} "
-                                     f"| عرض {rows.get('عرض کاغذ', '?')} "
-                                     f"| ارتفاع {rows.get('ارتفاع کاغذ', '?')}")
+            drv_txt = f"وضعیت فعلی درایور: فرم {rows.get('فرم پیش‌فرض', '?')} " \
+                      f"| عرض {rows.get('عرض کاغذ', '?')} " \
+                      f"| ارتفاع {rows.get('ارتفاع کاغذ', '?')}"
         except Exception:
-            driver_hint.config(text="وضعیت فعلی درایور: (خوانده نشد)")
+            drv_txt = "وضعیت فعلی درایور: (خوانده نشد)"
+        try:
+            phys_txt = printing.format_physical_caps(
+                printing.get_physical_caps(cur_printer) if cur_printer else None)
+        except Exception:
+            phys_txt = printing.format_physical_caps(None)
+        driver_hint.config(text=drv_txt + "\n" + phys_txt +
+                           "\n(از این پس خودِ job با DEVMODE همین ابعاد ارسال می‌شود — روش Word)")
 
         def _mm(text):
             raw = str(text or "").strip().replace("٬", "").replace(",", ".")
@@ -975,7 +995,7 @@ class PrinterApp:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 self._off_x_mm, self._off_y_mm, self._font_px,
-                self._font_pass, self._font_fail)
+                self._font_pass, self._font_fail, **self._paper_kwargs())
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -1019,7 +1039,7 @@ class PrinterApp:
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
                     pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px,
-                    self._font_pass, self._font_fail)
+                    self._font_pass, self._font_fail, **self._paper_kwargs())
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.19.0
+# Version: 1.20.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -13,6 +13,7 @@ PX_PER_MM = PRINT_DPI / 25.4
 
 import datetime
 import os
+import sys
 import traceback
 
 try:
@@ -64,6 +65,11 @@ def list_windows_printers():
 # -------------------------------------------------------------------
 # خلاصهٔ تنظیمات درایور (DEVMODE) و فرم‌ها — ریاضی/فرمت خالص برای تست
 # -------------------------------------------------------------------
+# GetDeviceCaps indexهای مربوط به ابعاد فیزیکی/ناحیهٔ چاپی
+LOGPIXELSX, LOGPIXELSY = 88, 90
+PHYSICALWIDTH, PHYSICALHEIGHT = 110, 111
+PHYSICALOFFSETX, PHYSICALOFFSETY = 112, 113
+
 _DM_FIELDS = [
     # (کلید DEVMODE, برچسب فارسی, نحوهٔ نمایش)
     ("FormName", "فرم پیش‌فرض", "str"),
@@ -367,24 +373,177 @@ def auto_fit_font(text, box, page_width_px, page_height_px,
     return best
 
 
+# -------------------------------------------------------------------
+# چاپ با DEVMODE صریح — روش برنامه‌های حرفه‌ای (Word/Chromium/novaPDF)
+# به‌جای تکیه بر پیش‌فرض درایور، خودِ job این DEVMODE را حمل می‌کند.
+# -------------------------------------------------------------------
+_DM_OUT_DEFAULT = 0x00000001
+_DM_OUT_BUFFER = 0x00000002
+_DM_IN_BUFFER = 0x00000008
+DM_PAPERSIZE = 0x00000002
+DM_PAPERLENGTH = 0x00000004
+DM_PAPERWIDTH = 0x00000008
+
+if sys.platform == "win32":
+    import ctypes as _ctypes
+    from ctypes import wintypes as _wintypes
+
+    class DEVMODEW(_ctypes.Structure):
+        _fields_ = [
+            ("dmDeviceName", _wintypes.WCHAR * 32),
+            ("dmSpecVersion", _wintypes.WORD),
+            ("dmDriverVersion", _wintypes.WORD),
+            ("dmSize", _wintypes.WORD),
+            ("dmDriverExtra", _wintypes.WORD),
+            ("dmFields", _wintypes.DWORD),
+            ("dmOrientation", _wintypes.SHORT),
+            ("dmPaperSize", _wintypes.SHORT),
+            ("dmPaperLength", _wintypes.SHORT),
+            ("dmPaperWidth", _wintypes.SHORT),
+            ("dmScale", _wintypes.SHORT),
+            ("dmCopies", _wintypes.SHORT),
+            ("dmDefaultSource", _wintypes.SHORT),
+            ("dmPrintQuality", _wintypes.SHORT),
+            ("dmColor", _wintypes.SHORT),
+            ("dmDuplex", _wintypes.SHORT),
+            ("dmYResolution", _wintypes.SHORT),
+            ("dmTTOption", _wintypes.SHORT),
+            ("dmCollate", _wintypes.SHORT),
+            ("dmFormName", _wintypes.WCHAR * 32),
+            ("dmLogPixels", _wintypes.WORD),
+            ("dmBitsPerPel", _wintypes.DWORD),
+            ("dmPelsWidth", _wintypes.DWORD),
+            ("dmPelsHeight", _wintypes.DWORD),
+            ("dmDisplayFlags", _wintypes.DWORD),
+            ("dmDisplayFrequency", _wintypes.DWORD),
+            ("dmICMMethod", _wintypes.DWORD),
+            ("dmICMIntent", _wintypes.DWORD),
+            ("dmMediaType", _wintypes.DWORD),
+            ("dmDitherType", _wintypes.DWORD),
+            ("dmReserved1", _wintypes.DWORD),
+            ("dmReserved2", _wintypes.DWORD),
+            ("dmPanningWidth", _wintypes.DWORD),
+            ("dmPanningHeight", _wintypes.DWORD),
+        ]
+
+
+def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
+    """DEVMODE واقعیِ کاربر را می‌گیرد و فقط ابعاد کاغذ را DMPAPER_USER می‌کند.
+
+    خروجی: (buffer, size_bytes). بافر را تا پایان عمرِ DC باید زنده نگه داشت.
+    روی خطا RuntimeError — فراخواننده معمولاً به CreatePrinterDC برمی‌گردد.
+    """
+    if sys.platform != "win32":
+        raise RuntimeError("DEVMODE صریح فقط روی ویندوز در دسترس است")
+    try:
+        w, h = float(width_mm), float(height_mm)
+    except (TypeError, ValueError):
+        raise ValueError("ابعاد لیبل باید عدد باشند (میلی‌متر)")
+    if not (5 <= w <= 300 and 5 <= h <= 300):
+        raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+    winspool = _ctypes.windll.winspool.drv
+    hPrinter = _wintypes.HANDLE()
+    if not winspool.OpenPrinterW(printer_name, _ctypes.byref(hPrinter), None):
+        raise RuntimeError(f"باز کردن پرینتر «{printer_name}» ناموفق بود")
+    try:
+        n = int(winspool.DocumentPropertiesW(0, hPrinter, printer_name, None, None, 0))
+        if n <= 0:
+            raise RuntimeError("DocumentProperties اندازهٔ بافر DEVMODE را نداد")
+        buf = (_ctypes.c_byte * n)()
+        if int(winspool.DocumentPropertiesW(0, hPrinter, printer_name, buf, None,
+                                            _DM_OUT_DEFAULT)) < 0:
+            raise RuntimeError("خواندن DEVMODE پیش‌فرض کاربر ناموفق بود")
+        dm = _ctypes.cast(buf, _ctypes.POINTER(DEVMODEW)).contents
+        if int(dm.dmSize) > n:
+            raise RuntimeError(f"dmSize ({dm.dmSize}) از اندازهٔ بافر ({n}) بزرگ‌تر است")
+        dm.dmFields = int(dm.dmFields) | DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
+        dm.dmPaperSize = DMPAPER_USER
+        dm.dmPaperLength = int(round(h * 10))   # دهم میلی‌متر
+        dm.dmPaperWidth = int(round(w * 10))
+        # اعتبارسنجی/ادغام با درایور — مانند نمونهٔ رسمی مایکروسافت
+        try:
+            winspool.DocumentPropertiesW(0, hPrinter, printer_name, buf, buf,
+                                          _DM_IN_BUFFER | _DM_OUT_BUFFER)
+        except Exception:
+            debug_log("هشدار: ادغام DEVMODE با درایور ناموفق بود؛ از بافر تنظیم‌شده استفاده می‌شود")
+        return buf, n
+    finally:
+        winspool.ClosePrinter(hPrinter)
+
+
+def _create_dc_with_devmode(printer_name, width_mm, height_mm):
+    """CDC با DEVMODE صریح می‌سازد (روش Word/Chromium). خروجی: (cdc, buffer)."""
+    buf, _n = _build_custom_devmode_buffer(printer_name, width_mm, height_mm)
+    gdi32 = _ctypes.windll.gdi32
+    hdc = gdi32.CreateDCW("WINSPOOL", printer_name, None, buf)
+    if not hdc:
+        raise RuntimeError("CreateDCW با DEVMODE صریح شکست خورد")
+    try:
+        win32print, win32ui, win32con = _load_win32()
+        cdc = win32ui.CreateDCFromHandle(hdc)
+        return cdc, buf
+    except Exception:
+        gdi32.DeleteDC(hdc)
+        raise
+
+
+def get_physical_caps(printer_name):
+    """ابعاد فیزیکی/ناحیهٔ چاپی را از درایور می‌خواند → dict یا None (بهترین تلاش، فقط ویندوز)."""
+    if sys.platform != "win32":
+        return None
+    try:
+        win32print, win32ui, win32con = _load_win32()
+        cdc = win32ui.CreateDC()
+        cdc.CreatePrinterDC(printer_name)
+        try:
+            return {
+                "printable_px": (cdc.GetDeviceCaps(8), cdc.GetDeviceCaps(10)),
+                "printable_mm": (cdc.GetDeviceCaps(4), cdc.GetDeviceCaps(6)),
+                "physical_px": (cdc.GetDeviceCaps(PHYSICALWIDTH), cdc.GetDeviceCaps(PHYSICALHEIGHT)),
+                "physical_offset_px": (cdc.GetDeviceCaps(PHYSICALOFFSETX), cdc.GetDeviceCaps(PHYSICALOFFSETY)),
+                "dpi": (cdc.GetDeviceCaps(LOGPIXELSX), cdc.GetDeviceCaps(LOGPIXELSY)),
+            }
+        finally:
+            cdc.DeleteDC()
+    except Exception:
+        return None
+
+
+def format_physical_caps(caps):
+    """format_physical_caps(dict|None) → رشتهٔ فارسی نمایش (خالص — قابل تست)."""
+    if not caps:
+        return "🖨️ ابعاد فیزیکی چاپگر: در دسترس نیست (ویندوز/درایور)"
+    pw, ph = caps.get("printable_px", (0, 0))
+    wmm, hmm = caps.get("printable_mm", (0, 0))
+    pwpx, phpx = caps.get("physical_px", (0, 0))
+    ox, oy = caps.get("physical_offset_px", (0, 0))
+    dpi_x, _ = caps.get("dpi", (0, 0))
+    return (f"🖨️ فیزیک چاپگر: صفحه {pwpx}×{phpx}px | ناحیهٔ چاپی {pw}×{ph}px ({wmm}×{hmm}mm) | "
+            f"آفست فیزیکی ({ox},{oy})px | {dpi_x}dpi")
+
+
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
-                offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None):
+                offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                paper_width_mm=None, paper_height_mm=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
     font_height_px: اندازهٔ فونت چاپ (پیش‌فرض FONT_HEIGHT_PX).
+    paper_width_mm / paper_height_mm: اگر داده شود، job با DEVMODE صریح (روش Word/Chromium) ارسال می‌شود.
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
-                                 offset_x_mm, offset_y_mm, font_height_px)
+                                 offset_x_mm, offset_y_mm, font_height_px,
+                                 paper_width_mm, paper_height_mm)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
 
 
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
-                      offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None):
+                      offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                      paper_width_mm=None, paper_height_mm=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
     if font_height_px is None:
@@ -402,9 +561,19 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         if default and default != printer_name:
             debug_log(f"هشدار: پرینتر پیش‌فرض ویندوز «{default}» است ولی به «{printer_name}» ارسال شد")
 
-        hDC = win32ui.CreateDC()
-        hDC.CreatePrinterDC(printer_name)
-        debug_log("CreatePrinterDC موفق")
+        hDC = None
+        devmode_keepalive = None
+        if paper_width_mm is not None and paper_height_mm is not None:
+            try:
+                hDC, devmode_keepalive = _create_dc_with_devmode(printer_name, paper_width_mm, paper_height_mm)
+                debug_log(f"CreateDC با DEVMODE صریح موفق — صفحه {paper_width_mm}×{paper_height_mm}mm (روش Word/Chromium)")
+            except Exception:
+                debug_log("DEVMODE صریح ناموفق بود — برگشت به CreatePrinterDC:\n" + traceback.format_exc())
+                hDC = None
+        if hDC is None:
+            hDC = win32ui.CreateDC()
+            hDC.CreatePrinterDC(printer_name)
+            debug_log("CreatePrinterDC (پیش‌فرض درایور) موفق")
     except Exception:
         debug_log("خطا در راه‌اندازی چاپ:\n" + traceback.format_exc())
         raise
@@ -413,6 +582,15 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         HORZSIZE, VERTSIZE = 4, 6
         page_w = hDC.GetDeviceCaps(HORZRES)
         page_h = hDC.GetDeviceCaps(VERTRES)
+        try:
+            phys_w = hDC.GetDeviceCaps(PHYSICALWIDTH)
+            phys_h = hDC.GetDeviceCaps(PHYSICALHEIGHT)
+            off_phys_x = hDC.GetDeviceCaps(PHYSICALOFFSETX)
+            off_phys_y = hDC.GetDeviceCaps(PHYSICALOFFSETY)
+            dpi_x = hDC.GetDeviceCaps(LOGPIXELSX)
+            debug_log(f"فیزیک: صفحه {phys_w}x{phys_h}px | آفست فیزیکی=({off_phys_x},{off_phys_y}) | DPI={dpi_x}")
+        except Exception:
+            debug_log("ابعاد فیزیکی خوانده نشد (نادیده گرفته شد)")
         try:
             page_w_mm = hDC.GetDeviceCaps(HORZSIZE)
             page_h_mm = hDC.GetDeviceCaps(VERTSIZE)
