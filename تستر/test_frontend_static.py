@@ -230,6 +230,27 @@ class TestFilterButtonsInline(unittest.TestCase):
         self.assertIn('flex-basis: 0', tag,
                       "سطر Dev…Res باید flex-basis: 0 داشته باشد تا دو آیکون به انتهای همان خط بچسبند")
 
+    def test_buttons_inside_dev_row_and_compact_inputs(self):
+        html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
+        res_idx = html.index('id="f_result"')
+        search_idx = html.index('id="btnSearch"')
+        tabs_idx = html.index('<!-- Tabs')
+        self.assertLess(res_idx, search_idx,
+                        "دکمهٔ جستجو باید داخل همان سطر Dev…Res باشد (بعد از فیلد Res)")
+        self.assertLess(search_idx, tabs_idx,
+                        "دکمهٔ جستجو باید داخل سطر فیلترها باشد، نه سطر جدا")
+        self.assertEqual(html.count('id="btnSearch"'), 1, "دکمهٔ جستجو تکراری است")
+        dev_start = html.rindex('<div class="filter-section"', 0, res_idx)
+        dev_end = html.index('</div>', res_idx)
+        dev_block = html[dev_start:dev_end]
+        self.assertIn('flex: 1 1 40px', dev_block, "کادرهای Dev…Res باید پایه flex کوچک (40px) داشته باشند")
+        self.assertIn('min-width: 26px', dev_block, "حداقل عرض کادرهای Dev…Res باید 26px باشد")
+        css = open(repo_path("Code", "static", "CSS", "style.css"), encoding="utf-8").read()
+        m = re.search(r"\.filter-input\s*\{([^}]*)\}", css)
+        self.assertIsNotNone(m)
+        self.assertIn('flex: 1 1 70px', m.group(1),
+                      "فیلترهای بزرگ (Time/Report) هم باید کوچکتر شوند (flex-basis: 70px)")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
