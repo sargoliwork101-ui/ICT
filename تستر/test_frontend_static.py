@@ -212,5 +212,18 @@ class TestStatCardsCompact(unittest.TestCase):
                              "ارتفاع کارت‌ها نباید بزرگتر از ۶۲px باشد (فشرده‌تر شده‌اند)")
 
 
+class TestFilterButtonsInline(unittest.TestCase):
+    """دکمه‌های جستجو/پاک‌کردن باید هم‌خط آخرین سطر فیلترها (Dev…Res) باشند"""
+
+    def test_device_row_uses_zero_flex_basis(self):
+        html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
+        idx = html.index('id="f_result"')
+        start = html.rfind('<div class="filter-section"', 0, idx)
+        end = html.index('>', start)
+        tag = html[start:end]
+        self.assertIn('flex-basis: 0', tag,
+                      "سطر Dev…Res باید flex-basis: 0 داشته باشد تا دو آیکون به انتهای همان خط بچسبند")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
