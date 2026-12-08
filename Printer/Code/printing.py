@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.17.0
+# Version: 1.18.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -14,6 +14,12 @@ PX_PER_MM = PRINT_DPI / 25.4
 import datetime
 import os
 import traceback
+
+try:
+    import fonts as _fonts_mod
+    PRINT_FONT = _fonts_mod.UI_FONT
+except Exception:
+    PRINT_FONT = "Vazirmatn"
 
 
 def debug_log_path():
@@ -245,7 +251,7 @@ def layout_lines(text, box, page_width_px, page_height_px,
 
 
 def estimate_text_width(text, font_px):
-    """برآورد عرض متن به پیکسل برای Tahoma بولد (بدون GDI؛ تخمینی ولی یکنوا در فونت).
+    """برآورد عرض متن به پیکسل برای Vazirmatn بولد (بدون GDI؛ تخمینی ولی یکنوا در فونت).
 
     اندازهٔ تقریباً دقیق فقط با GetTextExtent در ویندوز به‌دست می‌آید؛
     این تابع برای پیش‌نمایش/هشدار کافی است.
@@ -266,7 +272,7 @@ def estimate_text_width(text, font_px):
         elif ch.isdigit():
             width += 0.58
         elif 0x0600 <= o <= 0x06FF or 0x0750 <= o <= 0x077F or 0xFB50 <= o <= 0xFDFF:
-            width += 0.64   # حروف فارسی/عربی در Tahoma
+            width += 0.64   # حروف فارسی/عربی در Vazirmatn
         elif ch.isupper():
             width += 0.70
         else:
@@ -421,7 +427,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")
         font = None
         try:
-            font = win32ui.CreateFont({"name": "Tahoma", "height": -int(font_height_px),
+            font = win32ui.CreateFont({"name": PRINT_FONT, "height": -int(font_height_px),
                                        "weight": 700, "quality": 1})
             hDC.SelectObject(font)
         except Exception:

@@ -1,13 +1,19 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.17.0
+# Version: 1.18.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
 from tkinter import ttk
 
 import auth
+try:
+    import fonts
+    fonts.register_fonts()
+    UI_FONT = fonts.UI_FONT
+except Exception:
+    UI_FONT = "Vazirmatn"
 
 _BRAND = "#0f766e"       # سبزِ اصلی
 _BRAND_DARK = "#115e59"
@@ -43,9 +49,9 @@ def run_login(db_path):
     banner.pack(fill="x")
     banner.pack_propagate(False)
     tk.Label(banner, text="ICT Printer", bg=_BRAND, fg="white",
-             font=("Tahoma", 20, "bold")).pack(pady=(14, 0))
+             font=("Vazirmatn", 20, "bold")).pack(pady=(14, 0))
     tk.Label(banner, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BRAND, fg="#ccfbf1",
-             font=("Tahoma", 9)).pack()
+             font=("Vazirmatn", 9)).pack()
 
     card = tk.Frame(win, bg=_CARD)
     card.pack(fill="both", expand=True, padx=28, pady=18)
@@ -53,20 +59,20 @@ def run_login(db_path):
     inner.place(relx=0.5, rely=0.5, anchor="center")
 
     tk.Label(inner, text="ورود به برنامه", bg=_CARD, fg=_TEXT,
-             font=("Tahoma", 12, "bold")).pack(pady=(0, 12))
+             font=("Vazirmatn", 12, "bold")).pack(pady=(0, 12))
 
     tk.Label(inner, text="نام کاربری", bg=_CARD, fg=_MUTED,
-             font=("Tahoma", 9)).pack(anchor="e")
+             font=("Vazirmatn", 9)).pack(anchor="e")
     var_user = tk.StringVar()
-    ent_user = tk.Entry(inner, textvariable=var_user, font=("Tahoma", 11),
+    ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
                         width=30, relief="flat", highlightthickness=1,
                         highlightbackground="#d1d5db", highlightcolor=_BRAND)
     ent_user.pack(ipady=4, pady=(2, 10))
 
     tk.Label(inner, text="رمز عبور", bg=_CARD, fg=_MUTED,
-             font=("Tahoma", 9)).pack(anchor="e")
+             font=("Vazirmatn", 9)).pack(anchor="e")
     var_pass = tk.StringVar()
-    ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Tahoma", 11),
+    ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Vazirmatn", 11),
                         width=30, show="●", relief="flat", highlightthickness=1,
                         highlightbackground="#d1d5db", highlightcolor=_BRAND)
     ent_pass.pack(ipady=4, pady=(2, 4))
@@ -78,9 +84,9 @@ def run_login(db_path):
 
     tk.Checkbutton(inner, text="نمایش رمز", variable=var_show, command=toggle_show,
                    bg=_CARD, fg=_MUTED, activebackground=_CARD,
-                   font=("Tahoma", 8)).pack(anchor="e")
+                   font=("Vazirmatn", 8)).pack(anchor="e")
 
-    lbl_error = tk.Label(inner, text="", bg=_CARD, fg=_ERROR, font=("Tahoma", 9))
+    lbl_error = tk.Label(inner, text="", bg=_CARD, fg=_ERROR, font=("Vazirmatn", 9))
     lbl_error.pack(pady=(6, 0))
 
     users = auth.UserStore(db_path)
@@ -100,7 +106,7 @@ def run_login(db_path):
         win.destroy()
 
     btn = tk.Button(inner, text="ورود", command=submit, bg=_BRAND, fg="white",
-                    font=("Tahoma", 11, "bold"), relief="flat", cursor="hand2",
+                    font=("Vazirmatn", 11, "bold"), relief="flat", cursor="hand2",
                     activebackground=_BRAND_DARK, activeforeground="white", width=28)
     btn.pack(ipady=6, pady=(4, 2))
 
@@ -129,7 +135,7 @@ def run_login(db_path):
 
     tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat",
               bg=_CARD, fg=_MUTED, activebackground=_CARD, cursor="hand2",
-              font=("Tahoma", 8, "underline")).pack()
+              font=("Vazirmatn", 8, "underline")).pack()
 
     ent_user.focus_set()
     ent_user.bind("<Return>", lambda e: ent_pass.focus_set())
