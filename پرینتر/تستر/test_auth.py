@@ -41,6 +41,18 @@ class TestUserStore(unittest.TestCase):
         self.assertIsNone(self.users.verify("admin", "admin"))
         self.assertEqual(self.users.verify("admin", "s3cret!"), "admin")
 
+    def test_verify_debug_reasons(self):
+        role, reason = self.users.verify_debug("admin", "admin")
+        self.assertEqual((role, reason), ("admin", "ok"))
+        role, reason = self.users.verify_debug("Admin", "admin")   # case-insensitive
+        self.assertEqual((role, reason), ("admin", "ok"))
+        _, reason = self.users.verify_debug("nobody", "x")
+        self.assertEqual(reason, "no_such_user")
+        _, reason = self.users.verify_debug("admin", "WRONG")
+        self.assertEqual(reason, "wrong_password")
+        _, reason = self.users.verify_debug("", "")
+        self.assertEqual(reason, "empty_fields")
+
     def test_reset_default_users_restores_access(self):
         # کاربر رمز ادمین را عوض می‌کند؛ بعد با «فراموشی رمز» کارت بازنشانی می‌شود
         self.assertTrue(self.users.set_password("admin", "newpass99"))
@@ -48,6 +60,14 @@ class TestUserStore(unittest.TestCase):
         self.users.reset_default_users()
         self.assertEqual(self.users.verify("admin", "admin"), "admin")
         self.assertEqual(self.users.verify("operator", "operator"), "operator")
+
+    def test_user_store_public_api_complete(self):
+        # محافظ در برابر جابه‌جایی آرایش متدها هنگام ویرایش فایل
+        from auth import UserStore as US
+        for method in ("ensure_default_users", "verify", "verify_debug",
+                       "set_password", "reset_default_users", "list_users"):
+            self.assertTrue(callable(getattr(US, method, None)),
+                            f"UserStore.{method} پیدا نشد")
 
     def test_passwords_stored_hashed(self):
         import sqlite3

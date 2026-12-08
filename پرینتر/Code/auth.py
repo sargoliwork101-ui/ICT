@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، رمزهای هش‌شده
-# Version: 1.2.1
+# Version: 1.2.2
 # -------------------------------------------------------------------
 
 import hashlib
@@ -30,6 +30,27 @@ def _connect(db_path):
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
+
+
+def log_login_failure(db_path, username, reason):
+    """یک خط در login_debug.log می‌نویسد تا ریشهٔ مشکل از راه دور پیدا شود. رمز هرگز لاگ نمی‌شود."""
+    try:
+        log_path = os.path.join(os.path.dirname(db_path), "login_debug.log")
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now().isoformat(timespec='seconds')} "
+                     f"db={db_path} username={username!r} reason={reason}\n")
+    except OSError:
+        pass
+
+
+def log_login_startup(db_path):
+    """مسیر دیتابیس را در ابتدای هر نشست لاگ می‌کند (برای مقایسه با مسیر reset_users)."""
+    try:
+        log_path = os.path.join(os.path.dirname(db_path), "login_debug.log")
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(f"{datetime.now().isoformat(timespec='seconds')} === run db={db_path} ===\n")
+    except OSError:
+        pass
 
 
 class UserStore:
@@ -61,17 +82,29 @@ class UserStore:
 
     def verify(self, username, password):
         """نقش کاربر را برمی‌گرداند ('admin'/'operator') یا None اگر رمز اشتباه باشد."""
+        role, _reason = self.verify_debug(username, password)
+        return role
+
+    def verify_debug(self, username, password):
+        """مانند verify ولی با دلیل دقیق شکست — برای عیب‌یابی (رمز هرگز برگردانده/ذخیره نمی‌شود)."""
         if not username or not password:
-            return None
-        with _connect(self.db_path) as conn:
-            row = conn.execute("SELECT * FROM users WHERE username=?",
-                               (username.strip(),)).fetchone()
+            return None, "empty_fields"
+        try:
+            with _connect(self.db_path) as conn:
+                row = conn.execute(
+                    "SELECT * FROM users WHERE username=? COLLATE NOCASE",
+                    (username.strip(),)).fetchone()
+        except Exception as exc:
+            return None, f"db_error:{exc}"
         if row is None:
-            return None
-        expected = _hash(password, row["salt"])
+            return None, "no_such_user"
+        try:
+            expected = _hash(password, row["salt"])
+        except Exception as exc:
+            return None, f"hash_error:{exc}"
         if not secrets.compare_digest(expected, row["hash"]):
-            return None
-        return row["role"]
+            return None, "wrong_password"
+        return row["role"], "ok"
 
     def set_password(self, username, new_password):
         salt = secrets.token_hex(16)
