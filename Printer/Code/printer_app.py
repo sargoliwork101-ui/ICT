@@ -844,6 +844,7 @@ class PrinterApp:
         def on_press(event):
             drag["start_xy"] = (event.x, event.y)
             drag["start_off"] = (state["x"], state["y"])
+            canvas.configure(cursor="fleur")
 
         def on_motion(event):
             if drag["start_xy"] is None:
@@ -880,13 +881,15 @@ class PrinterApp:
         def on_release(_event):
             drag["start_xy"] = None
             drag["start_off"] = None
+            canvas.configure(cursor="fleur")
             redraw()
 
-        canvas.tag_bind("content", "<ButtonPress-1>", on_press)
-        canvas.tag_bind("content", "<B1-Motion>", on_motion)
-        canvas.tag_bind("content", "<ButtonRelease-1>", on_release)
-        # درگ از روی کادر هم کار کند
-        canvas.tag_bind("page", "<ButtonPress-1>", lambda e: None)
+        # دراگ اند دراپ واقعی: فشار/حرکت/رها روی خودِ بوم — نه روی آیتم‌ها؛
+        # چون با هر redraw آیتم‌ها پاک و دوباره ساخته می‌شوند و tag_bind بین حرکت‌ها قطع می‌شود.
+        canvas.configure(cursor="fleur")
+        canvas.bind("<ButtonPress-1>", on_press)
+        canvas.bind("<B1-Motion>", on_motion)
+        canvas.bind("<ButtonRelease-1>", on_release)
 
         for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
             tk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
