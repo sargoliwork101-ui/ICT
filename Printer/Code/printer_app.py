@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.14.0
+# Version: 1.15.0
 # -------------------------------------------------------------------
 
 import os
@@ -499,6 +499,46 @@ class PrinterApp:
         tk.Label(win, text=f"نسخه: {config.APP_VERSION}", bg=_CARD, fg=_MUTED,
                  font=("Tahoma", 8)).pack(anchor="e", padx=20, pady=(0, 10))
 
+        # --- ابعاد لیبل: نمایش + اعمال مستقیم روی درایور ---
+        tk.Label(win, text="ابعاد لیبل (میلی‌متر) — با «ذخیره» علاوه بر برنامه، همین‌جا مستقیماً روی درایور پرینتر انتخابی هم اعمال می‌شود:",
+                 bg=_CARD, fg=_TEXT, font=("Tahoma", 9, "bold"), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(4, 4))
+        var_pw = tk.StringVar(value=self.history.get_kv("paper_w_mm", "40"))
+        var_ph = tk.StringVar(value=self.history.get_kv("paper_h_mm", "30"))
+        paper_row = tk.Frame(win, bg=_CARD)
+        paper_row.pack(anchor="e", padx=20)
+        tk.Label(paper_row, text="عرض:", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9)).pack(side="right")
+        tk.Entry(paper_row, textvariable=var_pw, width=5, font=("Tahoma", 11),
+                 relief="flat", justify="center",
+                 highlightthickness=1, highlightbackground="#d1d5db").pack(side="right", ipady=3, padx=(0, 8))
+        tk.Label(paper_row, text="ارتفاع:", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9)).pack(side="right")
+        tk.Entry(paper_row, textvariable=var_ph, width=5, font=("Tahoma", 11),
+                 relief="flat", justify="center",
+                 highlightthickness=1, highlightbackground="#d1d5db").pack(side="right", ipady=3, padx=(0, 8))
+        driver_hint = tk.Label(win, text="", bg=_CARD, fg=_MUTED, font=("Tahoma", 8),
+                               justify="right", wraplength=430)
+        driver_hint.pack(anchor="e", padx=20, pady=(2, 4))
+        try:
+            cur_printer = self.var_printer.get().strip()
+            rows = dict(printing.get_devmode_summary(cur_printer)) if cur_printer else []
+            driver_hint.config(text=f"وضعیت فعلی درایور: فرم {rows.get('فرم پیش‌فرض', '?')} "
+                                     f"| عرض {rows.get('عرض کاغذ', '?')} "
+                                     f"| ارتفاع {rows.get('ارتفاع کاغذ', '?')}")
+        except Exception:
+            driver_hint.config(text="وضعیت فعلی درایور: (خوانده نشد)")
+
+        def _mm(text):
+            raw = str(text or "").strip().replace("٬", "").replace(",", ".")
+            try:
+                v = float(raw)
+            except ValueError:
+                raise ValueError("ابعاد لیبل باید عدد باشند (مثلاً ۴۰ و ۳۰)")
+            if not (5 <= v <= 300):
+                raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+            return v
+
         # --- اندازهٔ فونت چاپ ---
         tk.Label(win, text="اندازهٔ فونت چاپ عمومی (پیکسل، ۶ تا ۱۲۰) — اگر برای یک کادر فونت جدا تنظیم کنید، آن کادر از همین‌جا پیروی نمی‌کند:",
                  bg=_CARD, fg=_TEXT, font=("Tahoma", 9, "bold"), justify="right",
@@ -544,11 +584,29 @@ class PrinterApp:
             if not text.strip():
                 messagebox.showwarning("تنظیمات", "متن چاپ آزمایشی نمی‌تواند خالی باشد.", parent=win)
                 return
+            try:
+                w = _mm(var_pw.get())
+                h = _mm(var_ph.get())
+                printing.build_user_devmode({}, w, h)  # اعتبارسنجی مضاعف
+            except (ValueError, TypeError) as exc:
+                messagebox.showwarning("تنظیمات", str(exc), parent=win)
+                return
             self._font_px = font_px
             self._test_text = text
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
-            self._set_status("تنظیمات ذخیره شد", ok=True)
+            self.history.set_kv("paper_w_mm", f"{w:g}")
+            self.history.set_kv("paper_h_mm", f"{h:g}")
+            printer_name = self.var_printer.get().strip()
+            if printer_name:
+                try:
+                    level = printing.set_custom_paper_size(printer_name, w, h)
+                    driver_msg = f" + درایور «{printer_name}» اعمال شد (سطح {level})"
+                except RuntimeError as exc:
+                    driver_msg = f" — ولی درایور اعمال نشد: {exc}"
+            else:
+                driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
+            self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}", ok=True)
 
         tk.Button(bar, text="ذخیره", command=save, relief="flat", bg=_BRAND, fg="white",
                   font=("Tahoma", 9, "bold"), cursor="hand2",
@@ -750,29 +808,9 @@ class PrinterApp:
         txt.insert("1.0", "\n".join(forms) if forms else "(هیچ فرمی گزارش نشد)")
         txt.config(state="disabled")
 
-        # --- اندازهٔ لیبل (Paper size) — یک کلیک روی DEVMODE کاربر ---
-        tk.Label(win, text="اندازهٔ لیبل (Paper size) — ‎set یک‌کلیکهٔ درایور:",
-                 bg=_CARD, fg=_TEXT, font=("Tahoma", 9, "bold")).pack(anchor="e", padx=18, pady=(12, 4))
-        size_row = tk.Frame(win, bg=_CARD)
-        size_row.pack(anchor="e", padx=18)
-        self.var_paper_w = tk.StringVar(value=self.history.get_kv("paper_w_mm", "40"))
-        self.var_paper_h = tk.StringVar(value=self.history.get_kv("paper_h_mm", "30"))
-        tk.Label(size_row, text="عرض (mm):", bg=_CARD, fg=_TEXT, font=("Tahoma", 9)).pack(side="right")
-        ent_w = tk.Entry(size_row, textvariable=self.var_paper_w, width=5, font=("Tahoma", 9),
-                         relief="flat", justify="center",
-                         highlightthickness=1, highlightbackground="#d1d5db")
-        ent_w.pack(side="right", ipady=2, padx=(0, 8))
-        tk.Label(size_row, text="ارتفاع (mm):", bg=_CARD, fg=_TEXT, font=("Tahoma", 9)).pack(side="right")
-        ent_h = tk.Entry(size_row, textvariable=self.var_paper_h, width=5, font=("Tahoma", 9),
-                         relief="flat", justify="center",
-                         highlightthickness=1, highlightbackground="#d1d5db")
-        ent_h.pack(side="right", ipady=2, padx=(0, 8))
-        tk.Button(size_row, text="ذخیرهٔ اندازه در درایور", command=lambda: self._set_paper_size(name, win),
-                  relief="flat", bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
-                  cursor="hand2").pack(side="right", padx=(0, 6))
-        tk.Label(win, text="این تنظیم روی DEVMODE همین پرینتر اعمال می‌شود — یعنی صفحهٔ ۲۳۸×۱۰۷ که مشکل چاپ بود اصلاح می‌شود؛\n"
-                           "از این پس ورد و همهٔ برنامه‌ها هم همین اندازه را می‌بینند. اگر درایور نپذیرفت، از Printing Preferences اقدام کنید.",
-                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="right").pack(anchor="e", padx=18, pady=(2, 10))
+        tk.Label(win, text="ابعاد لیبل (Paper size): از «⚙ تنظیمات» بالا-راست تنظیم کنید؛ همان‌جا علاوه بر برنامه، مستقیماً روی همین درایور هم اعمال می‌شود.",
+                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=18, pady=(12, 10))
 
         bar = tk.Frame(win, bg=_CARD)
         bar.pack(fill="x", padx=18, pady=(4, 14))
@@ -794,18 +832,6 @@ class PrinterApp:
         except RuntimeError as exc:
             messagebox.showerror("تنظیمات درایور", str(exc))
 
-    def _set_paper_size(self, name, win):
-        try:
-            w = printing.parse_offset(self.var_paper_w.get())
-            h = printing.parse_offset(self.var_paper_h.get())
-            printing.build_user_devmode({}, w, h)  # اعتبارسنجی
-            level = printing.set_custom_paper_size(name, w, h)
-        except (ValueError, RuntimeError) as exc:
-            messagebox.showerror("اندازهٔ لیبل", str(exc), parent=win)
-            return
-        self.history.set_kv("paper_w_mm", str(w))
-        self.history.set_kv("paper_h_mm", str(h))
-        self._set_status(f"اندازهٔ لیبل {w:g}×{h:g}mm در درایور ذخیره شد (سطح {level}) — حالا «چاپ آزمایشی» بزنید", ok=True)
 
     # ------------------------------------------------ جایگاه لیبل ---------
     def _zero_offsets(self):
