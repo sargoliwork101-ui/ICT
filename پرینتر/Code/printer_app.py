@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
-# Module: رابط گرافیکی (tkinter) — پایش پوشه، انتخاب پرینتر ویندوز، متن PASS/FAIL
-# Version: 1.1.0
+# Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
+# Version: 1.2.0
 # -------------------------------------------------------------------
 
 import os
@@ -14,101 +14,205 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import config
+import auth
+import login
 import printing
 import app_core
 from watcher import FolderWatcher
 from storage import PrintHistory
 
+_BG = "#eef2f1"
+_CARD = "#ffffff"
+_BRAND = "#0f766e"
+_BRAND_DARK = "#115e59"
+_DANGER = "#991b1b"
+_TEXT = "#1f2937"
+_MUTED = "#6b7280"
+_OK = "#0f766e"
+_ERR = "#b91c1c"
+_LOCK_NOTE = "  🔒 فقط ادمین"
+
+ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
+
 
 class PrinterApp:
-    def __init__(self, root):
+    def __init__(self, root, username, role):
         self.root = root
+        self.username = username
+        self.role = role
+        self.is_admin = role == "admin"
+
         root.title(f"{config.APP_NAME} v{config.APP_VERSION}")
-        root.geometry("860x640")
-        root.minsize(720, 560)
+        root.geometry("900x660")
+        root.minsize(760, 600)
+        root.configure(bg=_BG)
 
         self.history = PrintHistory(config.DB_PATH)
+        self.users = auth.UserStore(config.DB_PATH)
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
-        # نسخه‌های سادهٔ متن/پرینتر برای استفاده از تردهای پس‌زمینه
-        # (tkinter thread-safe نیست؛ هر ترد فقط همین رشته‌ها را می‌خواند)
         self._tmpl_pass = config.DEFAULT_PASS_TEMPLATE
         self._tmpl_fail = config.DEFAULT_FAIL_TEMPLATE
         self._printer_name = ""
         self._folder = ""
 
-
+        self._init_styles()
         self._build_ui()
         self._load_settings()
+        self._apply_role()
         self._refresh_stats()
 
-    # ------------------------------------------------ UI --------------
+    # ------------------------------------------------ استایل‌ها ---------
+    def _init_styles(self):
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except Exception:
+            pass
+        style.configure("TLabelframe", background=_CARD, bordercolor="#e2e8f0",
+                        borderwidth=1, relief="solid")
+        style.configure("TLabelframe.Label", background=_CARD, foreground=_BRAND,
+                        font=("Tahoma", 9, "bold"))
+        style.configure("TButton", font=("Tahoma", 9), padding=5)
+        style.configure("TCombobox", padding=4)
+        style.configure("Treeview", rowheight=26, font=("Tahoma", 9),
+                        background=_CARD, fieldbackground=_CARD)
+        style.configure("Treeview.Heading", font=("Tahoma", 9, "bold"))
+
+    # ------------------------------------------------ UI ----------------
     def _build_ui(self):
-        pad = {"padx": 10, "pady": 4}
+        # بنر سربرگ
+        banner = tk.Frame(self.root, bg=_BRAND, height=64)
+        banner.pack(fill="x")
+        banner.pack_propagate(False)
+        left = tk.Frame(banner, bg=_BRAND)
+        left.pack(side="left", padx=18, pady=8)
+        tk.Label(left, text="ICT Printer", bg=_BRAND, fg="white",
+                 font=("Tahoma", 17, "bold")).pack(anchor="w")
+        tk.Label(left, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BRAND, fg="#ccfbf1",
+                 font=("Tahoma", 8)).pack(anchor="w")
+        right = tk.Frame(banner, bg=_BRAND)
+        right.pack(side="right", padx=18, pady=10)
+        tk.Label(right, text=f"{self.username}  ·  {ROLE_FA.get(self.role, self.role)}",
+                 bg=_BRAND, fg="#ccfbf1", font=("Tahoma", 9, "bold")).pack(side="right", padx=(10, 0))
+        tk.Button(right, text="خروج", command=self.on_close, bg=_BRAND_DARK, fg="white",
+                  font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
+                  activebackground="#134e4a", activeforeground="white").pack(side="right", padx=4, ipady=2, ipadx=8)
+        tk.Button(right, text="تغییر رمز", command=self.change_password, bg=_BRAND_DARK, fg="white",
+                  font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
+                  activebackground="#134e4a", activeforeground="white").pack(side="right", padx=4, ipady=2, ipadx=8)
 
-        # پوشهٔ گزارش‌ها
-        frm_folder = tk.LabelFrame(self.root, text=" پوشهٔ گزارش‌های تست ")
-        frm_folder.pack(fill="x", **pad)
+        body = tk.Frame(self.root, bg=_BG)
+        body.pack(fill="both", expand=True, padx=14, pady=10)
+
+        # ردیف ۱: پوشه + پرینتر
+        row1 = tk.Frame(body, bg=_BG)
+        row1.pack(fill="x")
+
+        frm_folder = tk.LabelFrame(row1, text=" پوشهٔ گزارش‌های تست " + ("" if self.is_admin else _LOCK_NOTE),
+                                   bg=_CARD, padx=8, pady=8)
+        frm_folder.pack(side="right", fill="x", expand=True, padx=(0, 7))
         self.var_folder = tk.StringVar()
-        tk.Entry(frm_folder, textvariable=self.var_folder).pack(side="right", fill="x",
-                                                                expand=True, padx=6, pady=6)
-        tk.Button(frm_folder, text="انتخاب پوشه…", command=self.choose_folder).pack(side="right",
-                                                                                    padx=6, pady=6)
+        self.ent_folder = tk.Entry(frm_folder, textvariable=self.var_folder,
+                                   font=("Tahoma", 10), relief="flat",
+                                   highlightthickness=1, highlightbackground="#d1d5db")
+        self.ent_folder.pack(side="right", fill="x", expand=True, ipady=3, padx=(0, 6))
+        self.btn_folder = tk.Button(frm_folder, text="انتخاب پوشه…", command=self.choose_folder,
+                                    relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                    font=("Tahoma", 9), cursor="hand2")
+        self.btn_folder.pack(side="right")
 
-        # پرینتر
-        frm_printer = tk.LabelFrame(self.root, text=" پرینتر ویندوز ")
-        frm_printer.pack(fill="x", **pad)
+        frm_printer = tk.LabelFrame(row1, text=" پرینتر ویندوز " + ("" if self.is_admin else _LOCK_NOTE),
+                                    bg=_CARD, padx=8, pady=8)
+        frm_printer.pack(side="right", fill="x", expand=True)
         self.var_printer = tk.StringVar()
-        self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer, state="readonly")
+        self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
+                                        state="readonly", font=("Tahoma", 9))
+        self.cmb_printer.pack(side="right", fill="x", expand=True, padx=(0, 6))
         self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
-        self.cmb_printer.pack(side="right", fill="x", expand=True, padx=6, pady=6)
-        tk.Button(frm_printer, text="تازه‌سازی لیست", command=self.refresh_printers).pack(side="right",
-                                                                                         padx=6, pady=6)
-        tk.Button(frm_printer, text="چاپ آزمایشی", command=self.test_print).pack(side="right",
-                                                                                  padx=6, pady=6)
+        self.btn_refresh = tk.Button(frm_printer, text="تازه‌سازی", command=self.refresh_printers,
+                                     relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                     font=("Tahoma", 9), cursor="hand2")
+        self.btn_refresh.pack(side="right", padx=(0, 4))
+        self.btn_test = tk.Button(frm_printer, text="چاپ آزمایشی", command=self.test_print,
+                                  relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                  font=("Tahoma", 9), cursor="hand2")
+        self.btn_test.pack(side="right", padx=(0, 4))
 
-        # متن‌های PASS / FAIL
-        frm_texts = tk.Frame(self.root)
-        frm_texts.pack(fill="both", expand=False, **pad)
-        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS (داخل کادر)", right=False)
-        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL (بدون کادر)", right=True)
+        # ردیف ۲: متن‌های PASS/FAIL
+        frm_texts = tk.Frame(body, bg=_BG)
+        frm_texts.pack(fill="both", expand=True, pady=(10, 0))
+        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" + ("" if self.is_admin else _LOCK_NOTE), right=False)
+        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" + ("" if self.is_admin else _LOCK_NOTE), right=True)
 
-        tk.Label(self.root,
-                 text="متغیرها: {serial}  {date}  {time}  {status}  {filename}  — در متن بنویسید تا در لحظهٔ چاپ جایگزین شوند",
-                 fg="gray").pack(anchor="e", padx=14)
+        tk.Label(body,
+                 text="متغیرها:  {serial}   {date}   {time}   {status}   {filename}   —   حین چاپ جایگزین می‌شوند",
+                 fg=_MUTED, bg=_BG, font=("Tahoma", 8)).pack(anchor="e", pady=(4, 0))
 
-        # پایش
-        frm_watch = tk.Frame(self.root)
-        frm_watch.pack(fill="x", **pad)
-        self.btn_watch = tk.Button(frm_watch, text="▶ شروع پایش پوشه", command=self.toggle_watch,
-                                   bg="#0f766e", fg="white", font=("Tahoma", 12, "bold"))
-        self.btn_watch.pack(side="right", padx=6, pady=6)
-        tk.Button(frm_watch, text="پردازش فایل‌های موجود (چاپ‌نشده‌ها)",
-                  command=self.process_existing).pack(side="right", padx=6, pady=6)
+        # ردیف ۳: پایش
+        frm_watch = tk.Frame(body, bg=_BG)
+        frm_watch.pack(fill="x", pady=(10, 0))
+        self.btn_watch = tk.Button(frm_watch, text="▶  شروع پایش پوشه", command=self.toggle_watch,
+                                   bg=_BRAND, fg="white", relief="flat", cursor="hand2",
+                                   activebackground=_BRAND_DARK, activeforeground="white",
+                                   font=("Tahoma", 12, "bold"), padx=18, pady=8)
+        self.btn_watch.pack(side="right")
+        tk.Button(frm_watch, text="پردازش فایل‌های موجود", command=self.process_existing,
+                  relief="flat", bg="#ffffff", fg=_TEXT, highlightbackground="#d1d5db",
+                  font=("Tahoma", 9), cursor="hand2", padx=10, pady=6).pack(side="right", padx=8)
 
+        # نوار وضعیت پایین
+        statusbar = tk.Frame(self.root, bg="#e2e8f0", height=30)
+        statusbar.pack(side="bottom", fill="x")
+        statusbar.pack_propagate(False)
+        self.lbl_dot = tk.Label(statusbar, text="●", bg="#e2e8f0", fg=_MUTED, font=("Tahoma", 10))
+        self.lbl_dot.pack(side="right", padx=(6, 12))
         self.var_status = tk.StringVar(value="آماده به‌کار — پایش متوقف است")
-        tk.Label(self.root, textvariable=self.var_status, font=("Tahoma", 11, "bold"),
-                 fg="#0f766e").pack(anchor="e", padx=14)
-
-        # آمار و تاریخچه
-        frm_stats = tk.Frame(self.root)
-        frm_stats.pack(fill="x", **pad)
+        self.lbl_status = tk.Label(statusbar, textvariable=self.var_status, bg="#e2e8f0",
+                                   fg=_TEXT, font=("Tahoma", 9))
+        self.lbl_status.pack(side="right")
         self.var_stats = tk.StringVar(value="")
-        tk.Label(frm_stats, textvariable=self.var_stats, fg="gray").pack(side="right", padx=6)
-        tk.Button(frm_stats, text="تاریخچهٔ چاپ…", command=self.show_history).pack(side="right", padx=6)
-        tk.Button(frm_stats, text="خروجی CSV تاریخچه", command=self.export_csv).pack(side="right", padx=6)
+        tk.Label(statusbar, textvariable=self.var_stats, bg="#e2e8f0", fg=_MUTED,
+                 font=("Tahoma", 8)).pack(side="left", padx=10)
+        self.btn_export_csv = tk.Button(statusbar, text="خروجی CSV تاریخچه", command=self.export_csv,
+                                        relief="flat", bg="#e2e8f0", fg=_TEXT, font=("Tahoma", 8),
+                                        cursor="hand2", activebackground="#d1d5db")
+        self.btn_export_csv.pack(side="left", padx=2)
+        tk.Button(statusbar, text="تاریخچهٔ چاپ…", command=self.show_history,
+                  relief="flat", bg="#e2e8f0", fg=_TEXT, font=("Tahoma", 8),
+                  cursor="hand2", activebackground="#d1d5db").pack(side="left", padx=2)
 
     def _text_panel(self, parent, title, right):
-        frame = tk.LabelFrame(parent, text=" " + title + " ")
-        frame.pack(side="right" if right else "left", fill="both", expand=True, padx=6)
-        txt = tk.Text(frame, height=6, width=40, font=("Tahoma", 11))
-        txt.pack(fill="both", expand=True, padx=6, pady=6)
+        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, padx=6, pady=6)
+        frame.pack(side="right" if right else "left", fill="both", expand=True,
+                   padx=(0, 7) if right else (7, 0))
+        txt = tk.Text(frame, height=6, width=38, font=("Tahoma", 11), relief="flat",
+                      bg="#fbfdfb", highlightthickness=1, highlightbackground="#d1d5db",
+                      padx=6, pady=6)
+        txt.pack(fill="both", expand=True)
         txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
         return txt
 
+    # ------------------------------------------------ قفل نقش -----------
+    def _apply_role(self):
+        """اپراتور فقط می‌تواند پایش/پردازش/مشاهده کند؛ تغییر تنظیمات فقط ادمین."""
+        if self.is_admin:
+            return
+        self.ent_folder.config(state="disabled")
+        self.btn_folder.config(state="disabled")
+        self.cmb_printer.config(state="disabled")
+        self.btn_refresh.config(state="disabled")
+        self.btn_test.config(state="disabled")
+        self.txt_pass.config(state="disabled")
+        self.txt_fail.config(state="disabled")
+        self.btn_export_csv.config(state="disabled")
+
+    def _admin_only(self, what):
+        messagebox.showinfo("فقط ادمین", f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید.")
+
+    # ------------------------------------------------ کش وضعیت ----------
     def _sync_state_from_widgets(self):
-        # فقط روی ترد اصلی صدا زده می‌شود
         try:
             self._tmpl_pass = self.txt_pass.get("1.0", "end-1c")
             self._tmpl_fail = self.txt_fail.get("1.0", "end-1c")
@@ -117,7 +221,7 @@ class PrinterApp:
         except tk.TclError:
             pass
 
-    # ------------------------------------------------ تنظیمات ----------
+    # ------------------------------------------------ تنظیمات -----------
     def _load_settings(self):
         self.var_folder.set(self.history.get_kv("folder", ""))
         saved_printer = self.history.get_kv("printer", "")
@@ -125,15 +229,15 @@ class PrinterApp:
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
         self._sync_state_from_widgets()
-        # ذخیرهٔ خودکار هنگام بستن برنامه
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def _save_settings(self):
         self._sync_state_from_widgets()
-        self.history.set_kv("folder", self.var_folder.get())
-        self.history.set_kv("printer", self.var_printer.get())
-        self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
-        self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
+        if self.is_admin:
+            self.history.set_kv("folder", self.var_folder.get())
+            self.history.set_kv("printer", self.var_printer.get())
+            self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
+            self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
 
     def on_close(self):
         self.stop_watch()
@@ -141,6 +245,67 @@ class PrinterApp:
             self._save_settings()
         finally:
             self.root.destroy()
+
+    # ------------------------------------------------ تغییر رمز ----------
+    def change_password(self):
+        win = tk.Toplevel(self.root)
+        win.title("تغییر رمز")
+        win.configure(bg=_CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        users = self.users.list_users()
+        tk.Label(win, text="تغییر رمز عبور", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 11, "bold")).pack(pady=(14, 10), padx=24)
+
+        if self.is_admin:
+            tk.Label(win, text="حساب", bg=_CARD, fg=_MUTED, font=("Tahoma", 9)).pack(anchor="e", padx=24)
+            var_user = tk.StringVar(value=self.username)
+            ttk.Combobox(win, textvariable=var_user, state="readonly",
+                         values=[u for u, _ in users], width=28).pack(pady=(2, 8), padx=24)
+        else:
+            var_user = tk.StringVar(value=self.username)
+            tk.Label(win, text=f"حساب: {self.username}", bg=_CARD, fg=_MUTED,
+                     font=("Tahoma", 9)).pack(pady=(0, 8))
+
+        var_old = tk.StringVar()
+        var_new = tk.StringVar()
+        var_new2 = tk.StringVar()
+
+        if not self.is_admin:
+            tk.Label(win, text="رمز فعلی", bg=_CARD, fg=_MUTED, font=("Tahoma", 9)).pack(anchor="e", padx=24)
+            tk.Entry(win, textvariable=var_old, show="●", width=32, relief="flat",
+                     highlightthickness=1, highlightbackground="#d1d5db").pack(ipady=3, pady=(2, 8), padx=24)
+
+        for label, var in (("رمز جدید", var_new), ("تکرار رمز جدید", var_new2)):
+            tk.Label(win, text=label, bg=_CARD, fg=_MUTED, font=("Tahoma", 9)).pack(anchor="e", padx=24)
+            tk.Entry(win, textvariable=var, show="●", width=32, relief="flat",
+                     highlightthickness=1, highlightbackground="#d1d5db").pack(ipady=3, pady=(2, 8), padx=24)
+
+        lbl_err = tk.Label(win, text="", bg=_CARD, fg=_ERR, font=("Tahoma", 8))
+        lbl_err.pack()
+
+        def save():
+            user = var_user.get()
+            new, new2 = var_new.get(), var_new2.get()
+            if len(new) < 4:
+                lbl_err.config(text="رمز جدید باید حداقل ۴ کاراکتر باشد.")
+                return
+            if new != new2:
+                lbl_err.config(text="تکرار رمز جدید یکسان نیست.")
+                return
+            if not self.is_admin:
+                # اپراتور: رمز فعلی باید درست باشد
+                if self.users.verify(user, var_old.get()) is None:
+                    lbl_err.config(text="رمز فعلی اشتباه است.")
+                    return
+            self.users.set_password(user, new)
+            messagebox.showinfo("تغییر رمز", f"رمز «{user}» با موفقیت عوض شد.", parent=win)
+            win.destroy()
+
+        tk.Button(win, text="ذخیرهٔ رمز", command=save, bg=_BRAND, fg="white",
+                  relief="flat", cursor="hand2", font=("Tahoma", 10, "bold"),
+                  activebackground=_BRAND_DARK, activeforeground="white").pack(ipady=5, ipadx=20, pady=(2, 16))
 
     # ------------------------------------------------ پرینتر ------------
     def refresh_printers(self, select=None):
@@ -157,6 +322,8 @@ class PrinterApp:
         self._sync_state_from_widgets()
 
     def test_print(self):
+        if not self.is_admin:
+            return self._admin_only("چاپ آزمایشی")
         printer = self.var_printer.get().strip()
         if not printer:
             messagebox.showwarning("چاپ آزمایشی", "پرینتری انتخاب نشده است.")
@@ -167,8 +334,10 @@ class PrinterApp:
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
 
-    # ------------------------------------------------ پوشه و پایش ------
+    # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):
+        if not self.is_admin:
+            return self._admin_only("پوشهٔ گزارش‌ها")
         path = filedialog.askdirectory(title="انتخاب پوشهٔ گزارش‌های تست")
         if path:
             self.var_folder.set(path)
@@ -196,14 +365,14 @@ class PrinterApp:
         self.watcher.mark_existing()   # فایل‌های قدیمی چاپ نشوند؛ فقط فایل‌های جدید بعد از شروع
         self.watcher.start()
         self.watching = True
-        self.btn_watch.config(text="■ توقف پایش", bg="#991b1b")
+        self.btn_watch.config(text="■  توقف پایش", bg=_DANGER, activebackground="#7f1d1d")
         self._set_status(f"در حال پایش پوشه: {folder}", ok=True)
 
     def stop_watch(self):
         if self.watcher:
             self.watcher.stop()
         self.watching = False
-        self.btn_watch.config(text="▶ شروع پایش پوشه", bg="#0f766e")
+        self.btn_watch.config(text="▶  شروع پایش پوشه", bg=_BRAND, activebackground=_BRAND_DARK)
         self._set_status("پایش متوقف است", ok=None)
 
     def _on_new_file(self, path):
@@ -258,7 +427,10 @@ class PrinterApp:
                     pass_tmpl, fail_tmpl)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
-                self._set_status(f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | ناموفق: {counts['failed']} | خطا: {counts['error']} | متن خالی (رد‌شده): {counts['skipped_empty']}", ok=counts["failed"] == 0),
+                self._set_status(
+                    f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | "
+                    f"ناموفق: {counts['failed']} | خطا: {counts['error']} | متن خالی: {counts['skipped_empty']}",
+                    ok=counts["failed"] == 0),
                 self._refresh_stats()))
 
         threading.Thread(target=work, daemon=True).start()
@@ -266,14 +438,17 @@ class PrinterApp:
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):
         s = self.history.stats()
-        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}  |  ناموفق: {s['failed']}  |  تکراری ردشده: {s['duplicates']}")
+        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   |   ناموفق: {s['failed']}   |   تکراری ردشده: {s['duplicates']}")
 
     def _set_status(self, text, ok=None):
         self.var_status.set(text)
+        color = _OK if ok is True else (_ERR if ok is False else _MUTED)
+        self.lbl_dot.config(fg=color)
 
     def show_history(self):
         win = tk.Toplevel(self.root)
         win.title("تاریخچهٔ چاپ — نگهداری تا ابد")
+        win.configure(bg=_BG)
         win.geometry("980x480")
         cols = ("created_at", "result", "status", "unique_id", "filename", "printer")
         headers = {"created_at": "زمان", "result": "نتیجه", "status": "وضعیت",
@@ -282,7 +457,7 @@ class PrinterApp:
         for c in cols:
             tree.heading(c, text=headers[c])
             tree.column(c, width=150 if c in ("filename", "unique_id") else 110, anchor="center")
-        tree.pack(fill="both", expand=True, padx=8, pady=8)
+        tree.pack(fill="both", expand=True, padx=10, pady=(10, 4))
 
         search_var = tk.StringVar()
 
@@ -292,17 +467,22 @@ class PrinterApp:
                 tree.insert("", "end", values=(r["created_at"], r["result"], r["status"],
                                                r["unique_id"], r["filename"], r["printer"]))
 
-        bar = tk.Frame(win)
-        bar.pack(fill="x", padx=8, pady=(0, 8))
-        tk.Label(bar, text="جستجو:").pack(side="right")
-        tk.Entry(bar, textvariable=search_var).pack(side="right", fill="x", expand=True, padx=6)
-        tk.Button(bar, text="نمایش", command=reload_tree).pack(side="right")
+        bar = tk.Frame(win, bg=_BG)
+        bar.pack(fill="x", padx=10, pady=(0, 10))
+        tk.Label(bar, text="جستجو:", bg=_BG, fg=_MUTED, font=("Tahoma", 9)).pack(side="right")
+        tk.Entry(bar, textvariable=search_var, relief="flat",
+                 highlightthickness=1, highlightbackground="#d1d5db").pack(
+            side="right", fill="x", expand=True, padx=6, ipady=3)
+        tk.Button(bar, text="نمایش", command=reload_tree, relief="flat",
+                  bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9), cursor="hand2").pack(side="right", ipady=2, ipadx=10)
         reload_tree()
 
     def export_csv(self):
-        path = filedialog.asksaveasfilename(title="خروجی CSV تاریخچه",
-                                            defaultextension=".csv",
-                                            initialfile=f"print_history_{datetime.now():%Y%m%d_%H%M%S}.csv")
+        if not self.is_admin:
+            return self._admin_only("خروجی CSV تاریخچه")
+        path = filedialog.asksaveasfilename(
+            title="خروجی CSV تاریخچه", defaultextension=".csv",
+            initialfile=f"print_history_{datetime.now():%Y%m%d_%H%M%S}.csv")
         if path:
             self.history.export_csv(path)
             messagebox.showinfo("خروجی", f"تاریخچه در فایل زیر ذخیره شد:\n{path}")
@@ -312,8 +492,11 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "--version":
         print(f"{config.APP_NAME} v{config.APP_VERSION}")
         return
+    creds = login.run_login(config.DB_PATH)
+    if not creds:
+        return  # کاربر پنجرهٔ ورود را بست
     root = tk.Tk()
-    PrinterApp(root)
+    PrinterApp(root, username=creds["username"], role=creds["role"])
     root.mainloop()
 
 
