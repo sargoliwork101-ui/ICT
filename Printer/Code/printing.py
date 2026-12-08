@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.10.0
+# Version: 1.11.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -119,6 +119,37 @@ def format_forms(forms):
                 dims = ""
         rows.append(f"{name}{dims}")
     return rows
+
+
+# -------------------------------------------------------------------
+# تنظیم اندازهٔ کاغذ/برچسب درایور (DEVMODE کاربر) — منطقی خالص + گلوگاه ویندوز
+# -------------------------------------------------------------------
+DMPAPER_USER = 256               # کاغذ سفارشی
+DM_PAPERSIZE, DM_PAPERLENGTH, DM_PAPERWIDTH = 0x00000002, 0x00000004, 0x00000008
+
+
+def build_user_devmode(info, width_mm, height_mm):
+    """کپیِ DEVMODE با اندازهٔ سفارشی (PaperSize=DMPAPER_USER، عرض/ارتفاع به دهم میلی‌متر) برمی‌گرداند.
+
+    ورودی: دیکشنری DEVMODE موجود (از GetPrinter). خروجی: دیکشنری جدید؛ ورودی تغییر نمی‌کند.
+    عرض/ارتفاع خارج از بازهٔ ۵..۳۰۰ میلی‌متر → ValueError.
+    """
+    try:
+        w = float(width_mm)
+        h = float(height_mm)
+    except (TypeError, ValueError):
+        raise ValueError("اندازهٔ لیبل باید عدد باشد (مثلاً ۴۰ و ۳۰)")
+    if not (5 <= w <= 300 and 5 <= h <= 300):
+        raise ValueError("اندازهٔ لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+    dm = dict(info)
+    dm["PaperSize"] = DMPAPER_USER
+    dm["PaperWidth"] = int(round(w * 10))
+    dm["PaperHeight"] = int(round(h * 10))
+    try:
+        dm["Fields"] = int(dm.get("Fields", 0) or 0) | DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
+    except (TypeError, ValueError):
+        dm["Fields"] = DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
+    return dm
 
 
 def get_default_printer():
@@ -334,6 +365,50 @@ def open_printer_properties(printer_name):
 def print_windows_test_page(printer_name):
     """«چاپ صفحهٔ تست» ویندوز را برای همین پرینتر ارسال می‌کند."""
     _print_ui_entry("/k", printer_name)
+
+
+def set_custom_paper_size(printer_name, width_mm, height_mm):
+    """DEVMODE پیش‌فرضِ کاربر را برای این پرینتر روی اندازهٔ سفارشی (میلی‌متر) تنظیم می‌کند.
+
+    بهترین تلاش روی سطح‌های ۸ (تنظیمات کاربر) ← ۹ ← ۲ (پیش‌فرض دستگاه).
+    روی اکثر درایورها همین کار اندازهٔ چاپ را برای همهٔ برنامه‌ها اصلاح می‌کند.
+    در خطا RuntimeError با پیام فارسی؛ ممکن است به دسترسی کافی ویندوز نیاز باشد.
+    """
+    win32print, _, _ = _load_win32()
+    build_user_devmode({}, width_mm, height_mm)  # اعتبارسنجی زودهنگام
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
+    try:
+        for level in (8, 9, 2):
+            try:
+                info = win32print.GetPrinter(handle, level)
+            except Exception:
+                continue
+            if not isinstance(info, dict):
+                continue
+            dm = info.get("pDevMode")
+            if isinstance(dm, dict) and dm:
+                patched = build_user_devmode(dm, width_mm, height_mm)
+                info = dict(info)
+                info["pDevMode"] = patched
+            elif any(k in info for k, _, _ in _DM_FIELDS):
+                patched = build_user_devmode(info, width_mm, height_mm)
+                info = patched
+            else:
+                continue
+            try:
+                win32print.SetPrinter(handle, level, info, 0)
+                return level
+            except Exception:
+                continue
+        raise RuntimeError(
+            "درایور این پرینتر اجازهٔ تنظیم اندازهٔ سفارشی را نداد "
+            "(ممکن است به دسترسی کافی ویندوز نیاز باشد یا درایور مدیریت DEVMODE را نپذیرد). "
+            "به‌جایش از Printing Preferences ← Paper size استفاده کنید.")
+    finally:
+        win32print.ClosePrinter(handle)
 
 # -------------------------------------------------------------------
 # سلف‌تست چاپ از خط فرمان:  python Code\printing.py "POSTEK C168/300S" [افقی میلی‌متر] [عمودی میلی‌متر]
