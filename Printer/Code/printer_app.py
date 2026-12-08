@@ -21,7 +21,7 @@ import printing
 import fonts
 import app_core
 import templates_text
-from watcher import FolderWatcher
+from watcher import EventFolderWatcher
 from storage import PrintHistory
 
 _BG = "#eef2f1"
@@ -176,25 +176,13 @@ class PrinterApp:
                  text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  {user}   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
 
-        # ردیف ۳: پایش
-        frm_watch = tk.Frame(body, bg=_BG)
-        frm_watch.pack(fill="x", pady=(10, 0))
-        self.btn_watch = tk.Button(frm_watch, text="▶  شروع پایش پوشه", command=self.toggle_watch,
-                                   bg=_BRAND, fg="white", relief="flat", cursor="hand2",
-                                   activebackground=_BRAND_DARK, activeforeground="white",
-                                   font=("Vazirmatn", 12, "bold"), padx=18, pady=8)
-        self.btn_watch.pack(side="left")
-        tk.Button(frm_watch, text="پردازش فایل‌های موجود", command=self.process_existing,
-                  relief="flat", bg="#ffffff", fg=_TEXT, highlightbackground="#d1d5db",
-                  font=("Vazirmatn", 9), cursor="hand2", padx=10, pady=6).pack(side="left", padx=8)
-
         # نوار وضعیت پایین
         statusbar = tk.Frame(self.root, bg="#e2e8f0", height=30)
         statusbar.pack(side="bottom", fill="x")
         statusbar.pack_propagate(False)
         self.lbl_dot = tk.Label(statusbar, text="●", bg="#e2e8f0", fg=_MUTED, font=("Vazirmatn", 10))
         self.lbl_dot.pack(side="left", padx=(12, 6))
-        self.var_status = tk.StringVar(value="آماده به‌کار — پایش متوقف است")
+        self.var_status = tk.StringVar(value="در حال راه‌اندازی پایش خودکار…")
         self.lbl_status = tk.Label(statusbar, textvariable=self.var_status, bg="#e2e8f0",
                                    fg=_TEXT, font=("Vazirmatn", 9))
         self.lbl_status.pack(side="left")
@@ -323,6 +311,7 @@ class PrinterApp:
 
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.start_watch(mark_existing=True)   # پایش خودکار از همان لحظهٔ اجرا
 
     def _save_settings(self):
         self._sync_state_from_widgets()
@@ -337,12 +326,14 @@ class PrinterApp:
                 ox, oy = self._offsets[kind]
                 self.history.set_kv(f"offset_{kind}_x_mm", f"{ox:g}")
                 self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
+        self._restart_watch()
 
     def on_close(self):
-        self.stop_watch()
+        self._closing = True
         try:
             self._save_settings()
         finally:
+            self.stop_watch()
             self.root.destroy()
 
     # ------------------------------------------------ تغییر رمز ----------
@@ -953,37 +944,35 @@ class PrinterApp:
             self.var_folder.set(path)
             self._save_settings()
 
-    def toggle_watch(self):
-        if self.watching:
-            self.stop_watch()
-        else:
-            self.start_watch()
-
-    def start_watch(self):
+    def start_watch(self, mark_existing=True):
+        """پایش خودکار و همیشه‌فعال — بدون دکمه؛ با بودنِ پوشه و پرینتر خودش کار می‌کند."""
+        self.stop_watch()
         folder = self.var_folder.get().strip()
-        if not folder or not os.path.isdir(folder):
-            messagebox.showwarning("پایش پوشه", "ابتدا پوشهٔ معتبر گزارش‌ها را انتخاب کنید.")
-            return
         printer = self.var_printer.get().strip()
-        if not printer:
-            messagebox.showwarning("پایش پوشه", "ابتدا پرینتر را انتخاب کنید.")
+        if not folder or not os.path.isdir(folder) or not printer:
+            self.watching = False
+            self._set_status("پوشه/پرینتر تنظیم نشده — پایش خودکار منتظر تنظیمات است", ok=None)
             return
-        self._save_settings()
-        self.watcher = FolderWatcher(folder, interval=config.WATCH_INTERVAL_SEC,
-                                     stable_polls=config.STABLE_POLLS_BEFORE_READY,
-                                     on_ready=self._on_new_file)
-        self.watcher.mark_existing()   # فایل‌های قدیمی چاپ نشوند؛ فقط فایل‌های جدید بعد از شروع
+        self.watcher = EventFolderWatcher(folder, on_ready=self._on_new_file,
+                                          poll_interval=config.WATCH_INTERVAL_SEC,
+                                          stable_polls=config.STABLE_POLLS_BEFORE_READY)
+        if mark_existing:
+            # فایل‌های از قبل موجود چاپ نشوند؛ فقط فایل‌های تازه بعد از راه‌اندازی
+            self.watcher.mark_existing()
         self.watcher.start()
         self.watching = True
-        self.btn_watch.config(text="■  توقف پایش", bg=_DANGER, activebackground="#7f1d1d")
-        self._set_status(f"در حال پایش پوشه: {folder}", ok=True)
+        self._set_status(f"در حال پایش خودکار پوشه: {folder}", ok=True)
 
     def stop_watch(self):
         if self.watcher:
             self.watcher.stop()
+            self.watcher = None
         self.watching = False
-        self.btn_watch.config(text="▶  شروع پایش پوشه", bg=_BRAND, activebackground=_BRAND_DARK)
-        self._set_status("پایش متوقف است", ok=None)
+
+    def _restart_watch(self):
+        if getattr(self, "_closing", False):
+            return
+        self.start_watch(mark_existing=True)
 
     def _on_new_file(self, path):
         printer = self._printer_name
@@ -1012,47 +1001,6 @@ class PrinterApp:
         else:
             self._set_status(f"فایل خوانا نبود: {filename}", ok=False)
         self._refresh_stats()
-
-    def process_existing(self):
-        folder = self.var_folder.get().strip()
-        if not folder or not os.path.isdir(folder):
-            messagebox.showwarning("پردازش فایل‌های موجود", "پوشهٔ معتبر نیست.")
-            return
-        self._save_settings()
-        printer = self.var_printer.get().strip()
-        pass_tmpl = self._tmpl_pass
-        fail_tmpl = self._tmpl_fail
-        if not printer:
-            messagebox.showwarning("پردازش فایل‌های موجود", "پرینتری انتخاب نشده است.")
-            return
-        ok = messagebox.askyesno(
-            "پردازش فایل‌های موجود",
-            "فایل‌های PASS که قبلاً چاپ نشده‌اند چاپ می‌شوند؛ فایل‌های FAIL همیشه (هر بار) چاپ می‌شوند.\n"
-            "متن چاپ خالی برای یک وضعیت یعنی آن فایل‌ها اصلاً چاپ نمی‌شوند.\nادامه می‌دهید؟")
-        if not ok:
-            return
-
-        def work():
-            counts = {"printed": 0, "duplicate": 0, "failed": 0, "error": 0, "skipped_empty": 0}
-            for entry in sorted(os.listdir(folder)):
-                if not entry.lower().endswith(".txt"):
-                    continue
-                pox, poy = self._offsets["pass"]
-                fox, foy = self._offsets["fail"]
-                result, _ = app_core.process_report(
-                    os.path.join(folder, entry), self.history, printer,
-                    pass_tmpl, fail_tmpl, pox, poy, self._font_px,
-                    self._font_pass, self._font_fail, **self._paper_kwargs(),
-                    fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username)
-                counts[result] = counts.get(result, 0) + 1
-            self.root.after(0, lambda: (
-                self._set_status(
-                    f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | "
-                    f"ناموفق: {counts['failed']} | خطا: {counts['error']} | متن خالی: {counts['skipped_empty']}",
-                    ok=counts["failed"] == 0),
-                self._refresh_stats()))
-
-        threading.Thread(target=work, daemon=True).start()
 
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):

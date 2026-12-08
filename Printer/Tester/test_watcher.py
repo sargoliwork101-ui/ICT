@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 import helpers  # noqa: F401
 
-from watcher import FolderWatcher
+from watcher import FolderWatcher, EventFolderWatcher
 
 
 class TestFolderWatcher(unittest.TestCase):
@@ -88,6 +88,45 @@ class TestFolderWatcher(unittest.TestCase):
         os.unlink(path)
         self.assertEqual(self.watcher.poll_once(), [])
         self.assertEqual(self.watcher._state, {})
+
+
+class TestEventFolderWatcher(unittest.TestCase):
+    """پایش رویدادمحور: API و منطق — بدون نیاز به اجرای واقعی ترد/کرنل."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="ict_event_watch_")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def test_off_windows_events_flag_disabled(self):
+        if os.name == "nt":
+            self.skipTest("روی ویندوز رویدادها فعال‌اند")
+        self.assertFalse(EventFolderWatcher._events_available())
+
+    def test_poll_once_delegates_and_mark_existing(self):
+        fired = []
+        w = EventFolderWatcher(self.folder, on_ready=fired.append,
+                               poll_interval=0.05, stable_polls=1)
+        old_path = os.path.join(self.folder, "old.txt")
+        with open(old_path, "wb") as fh:
+            fh.write(b"legacy")
+        w.mark_existing()                      # فایل‌های قدیمی نباید چاپ شوند
+        for _ in range(4):
+            self.assertEqual(w.poll_once(), [])
+        self.assertEqual(fired, [])
+        new_path = os.path.join(self.folder, "new.txt")
+        with open(new_path, "wb") as fh:
+            fh.write(b"fresh")
+        w.poll_once()                          # شناسایی
+        self.assertEqual(w.poll_once(), [new_path])   # (stable_polls=1) آماده
+
+    def test_start_and_stop_without_events(self):
+        w = EventFolderWatcher(self.folder, on_ready=None, poll_interval=0.05)
+        w.start()
+        w.stop()
+        self.assertTrue(w._stop.is_set())
 
 
 if __name__ == "__main__":
