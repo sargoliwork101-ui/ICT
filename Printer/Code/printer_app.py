@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.18.0
+# Version: 1.19.0
 # -------------------------------------------------------------------
 
 import os
@@ -686,8 +686,8 @@ class PrinterApp:
             state["items"] = []
             kind = var_kind.get()
             text = sample_text(kind)
-            panel_font_name = "pass_font_px" if kind == "pass" else "fail_font_px"
-            eff = printing.resolve_font_px(self.history.get_kv(panel_font_name, ""), self._font_px)
+            panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+            eff = printing.resolve_font_px(panel_font, self._font_px)
             off_x_px = int(round(state["x"] * printing.PX_PER_MM))
             off_y_px = -int(round(state["y"] * printing.PX_PER_MM))   # +Y = بالا
             meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
@@ -712,6 +712,7 @@ class PrinterApp:
                 canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
                                    fill="#1f2937", font=fnt, tags="content")
             readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
+            btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
             wr = int(round(meas["width_ratio"] * 100))
             hr = int(round(meas["height_ratio"] * 100))
             widest_mm = meas["max_line_width"] / printing.PX_PER_MM
@@ -788,9 +789,10 @@ class PrinterApp:
             fit = printing.auto_fit_font(text, kind == "pass", dev_w, dev_h,
                                          font_max=120, target_ratio=0.92,
                                          offset_x_px=off_x_px, offset_y_px=off_y_px)
-            panel_font_name = "pass_font_px" if kind == "pass" else "fail_font_px"
-            self.history.set_kv(panel_font_name, str(fit))
-            self._set_status(f"فونت خودکار کادر {kind.upper()}: {fit}px (در فونت کادر ذخیره شد — برای برگشت به عمومی، فیلد «فونت کادر» را خالی کنید)", ok=True)
+            panel_var = self.var_font_pass if kind == "pass" else self.var_font_fail
+            panel_var.set(str(fit))
+            self._save_settings()
+            self._set_status(f"فونت خودکار کادر {kind.upper()}: {fit}px (در «فونت کادر» ذخیره شد — برای برگشت به عمومی، فیلد را خالی کنید)", ok=True)
             redraw()
 
         bar = tk.Frame(win, bg=_CARD)
@@ -803,9 +805,11 @@ class PrinterApp:
         tk.Button(bar, text="💾 ثبت جایگاه", command=commit,
                   relief="flat", bg="#15803d", fg="white", font=("Vazirmatn", 9, "bold"),
                   cursor="hand2", activebackground="#166534", activeforeground="white").pack(side="right")
-        tk.Button(bar, text="چاپ آزمایشی", command=lambda: (commit(), self.test_print()),
-                  relief="flat", bg=_BRAND, fg="white", font=("Vazirmatn", 9, "bold"),
-                  cursor="hand2").pack(side="right", padx=6)
+        btn_print = tk.Button(bar, text="🖨 چاپ همین (PASS)",
+                              command=lambda: (commit(), self.test_template_print(var_kind.get())),
+                              relief="flat", bg=_BRAND, fg="white", font=("Vazirmatn", 9, "bold"),
+                              cursor="hand2")
+        btn_print.pack(side="right", padx=6)
         tk.Button(bar, text="✨ فونت خودکار", command=auto_font, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Vazirmatn", 9, "bold"), cursor="hand2").pack(side="right", padx=6)
         tk.Button(bar, text="صفر کردن", command=zero, relief="flat", bg="#e5e7eb", fg=_TEXT,
