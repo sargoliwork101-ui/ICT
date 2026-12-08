@@ -178,5 +178,24 @@ class TestHelpPage(unittest.TestCase):
             self.assertIn(marker, css, f"{marker} در style.css نیست")
 
 
+class TestDashboardLayout(unittest.TestCase):
+    """چیدمان نمودارهای داشبورد: توزیع خطا تنها و تمام‌عرض؛ Type کنار روزهای خرابی"""
+
+    def test_panel_order_and_full_width_error(self):
+        html = open(repo_path("Code", "templates", "components", "dashboard.html"), encoding="utf-8").read()
+        err = html.index('chartError')
+        typ = html.index('chartByType')
+        days = html.index('chartDateFail')
+        top = html.index('chartTopFail')
+        trend = html.index('chartDailyTrend')
+        self.assertLess(err, typ, "«توزیع درصد خطا» باید تنها و بالاتر از بقیه باشد")
+        self.assertLess(typ, days, "«تفکیک خرابی‌ها (Type)» باید کنار «روزهای دارای بیشترین خرابی» باشد")
+        self.assertLess(days, top)
+        self.assertLess(top, trend)
+        panel_start = html.rfind('<div class="chart-panel"', 0, err)
+        self.assertIn('1 / -1', html[panel_start:err],
+                      "«توزیع درصد خطا» باید تمام‌عرض (grid-column: 1 / -1) باشد")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
