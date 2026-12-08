@@ -184,14 +184,14 @@ class TestDashboardLayout(unittest.TestCase):
 
     def test_panel_order_and_full_width_error(self):
         html = open(repo_path("Code", "templates", "components", "dashboard.html"), encoding="utf-8").read()
-        err = html.index('chartError')
         typ = html.index('chartByType')
         days = html.index('chartDateFail')
+        err = html.index('chartError')
         top = html.index('chartTopFail')
         trend = html.index('chartDailyTrend')
-        self.assertLess(err, typ, "«توزیع درصد خطا» باید تنها و بالاتر از بقیه باشد")
         self.assertLess(typ, days, "«تفکیک خرابی‌ها (Type)» باید کنار «روزهای دارای بیشترین خرابی» باشد")
-        self.assertLess(days, top)
+        self.assertLess(days, err, "«توزیع درصد خطا» باید زیر ردیف Type/روزهای خرابی باشد")
+        self.assertLess(err, top)
         self.assertLess(top, trend)
         panel_start = html.rfind('<div class="chart-panel"', 0, err)
         self.assertIn('1 / -1', html[panel_start:err],

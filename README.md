@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-Web%20Framework-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57.svg)](https://www.sqlite.org/)
-[![Version](https://img.shields.io/badge/Version-27.18-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-27.19-green.svg)](#)
 [![Offline](https://img.shields.io/badge/Offline-Ready-orange.svg)](#)
 
 ---
@@ -260,7 +260,7 @@ python fix.py
 
 ## 📝 نسخه
 
-- **نسخه فعلی:** 27.18 (یکسان در همه فایل‌های نسخه‌دار برنامه)
+- **نسخه فعلی:** 27.19 (یکسان در همه فایل‌های نسخه‌دار برنامه)
 - **وضعیت:** Stable & Debuggable
 - **امنیت:** محافظ CSRF دولایه فعال است (جزئیات در همین بخوانید «امنیت و تست خودکار»)
 
