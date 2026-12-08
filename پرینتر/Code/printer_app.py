@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.6.0
+# Version: 1.7.0
 # -------------------------------------------------------------------
 
 import os
@@ -145,6 +145,10 @@ class PrinterApp:
                                   relief="flat", bg="#e5e7eb", fg=_TEXT,
                                   font=("Tahoma", 9), cursor="hand2")
         self.btn_test.pack(side="right", padx=(0, 4))
+        self.btn_driver = tk.Button(frm_printer, text="تنظیمات درایور…", command=self.show_driver_settings,
+                                    relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                    font=("Tahoma", 9), cursor="hand2")
+        self.btn_driver.pack(side="right", padx=(0, 4))
         frm_offset = tk.LabelFrame(row1, text=" جایگاه لیبل روی ریبون (میلی‌متر) — مثبت=راست/پایین "
                                               + ("" if self.is_admin else _LOCK_NOTE),
                                     bg=_CARD, padx=8, pady=8)
@@ -232,6 +236,7 @@ class PrinterApp:
         self.cmb_printer.config(state="disabled")
         self.btn_refresh.config(state="disabled")
         self.btn_test.config(state="disabled")
+        self.btn_driver.config(state="disabled")
         self.txt_pass.config(state="disabled")
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
@@ -384,6 +389,78 @@ class PrinterApp:
                                                f"جایگاه استفاده‌شده: X={off_x}mm , Y={off_y}mm")
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
+
+    # ------------------------------------------------ تنظیمات درایور -------
+    def show_driver_settings(self):
+        if not self.is_admin:
+            return self._admin_only("تنظیمات درایور")
+        name = self.var_printer.get().strip()
+        if not name:
+            messagebox.showwarning("تنظیمات درایور", "ابتدا پرینتری انتخاب کنید.")
+            return
+        win = tk.Toplevel(self.root)
+        win.title(f"تنظیمات درایور — {name}")
+        win.configure(bg=_CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        tk.Label(win, text=f"«{name}» — خلاصهٔ تنظیمات پیش‌فرض درایور:",
+                 bg=_CARD, fg=_TEXT, font=("Tahoma", 10, "bold")).pack(anchor="e", padx=18, pady=(14, 6))
+        try:
+            rows = printing.get_devmode_summary(name)
+        except RuntimeError as exc:
+            rows = []
+            tk.Label(win, text=str(exc), bg=_CARD, fg=_ERR,
+                     font=("Tahoma", 9)).pack(anchor="e", padx=18)
+        if rows:
+            grid = tk.Frame(win, bg=_CARD)
+            grid.pack(fill="x", padx=18)
+            for i, (fa, value) in enumerate(rows):
+                tk.Label(grid, text=fa + ":", bg=_CARD, fg=_MUTED,
+                         font=("Tahoma", 9)).grid(row=i, column=1, sticky="e", pady=2, padx=(0, 10))
+                tk.Label(grid, text=value, bg=_CARD, fg=_TEXT, justify="left",
+                         font=("Tahoma", 9), wraplength=420).grid(row=i, column=0, sticky="w", pady=2)
+        else:
+            tk.Label(win, text="(درایور این مقدارها را به برنامه نمی‌دهد — از دکمهٔ پایین استفاده کنید)",
+                     bg=_CARD, fg=_MUTED, font=("Tahoma", 8)).pack(anchor="e", padx=18)
+
+        tk.Label(win, text="اندازه‌ها/فرم‌های موجود در درایور:", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9, "bold")).pack(anchor="e", padx=18, pady=(12, 4))
+        try:
+            forms = printing.list_forms(name)
+        except RuntimeError as exc:
+            forms = []
+            tk.Label(win, text=str(exc), bg=_CARD, fg=_ERR,
+                     font=("Tahoma", 9)).pack(anchor="e", padx=18)
+        txt = tk.Text(win, height=5, width=64, font=("Consolas", 9), relief="flat",
+                      bg="#fbfdfb", highlightthickness=1, highlightbackground="#d1d5db")
+        txt.pack(fill="x", padx=18)
+        txt.insert("1.0", "\n".join(forms) if forms else "(هیچ فرمی گزارش نشد)")
+        txt.config(state="disabled")
+
+        tk.Label(win, text="فاصلهٔ بین لیبل‌ها، اندازهٔ لیبل و نوع ریبون را ویندوز/درایور نگه می‌دارد، نه این برنامه.\n"
+                           "برای تغییرشان «Printing Preferences» را بزنید (پنجرهٔ خودِ درایور باز می‌شود).",
+                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="right").pack(anchor="e", padx=18, pady=(10, 2))
+
+        bar = tk.Frame(win, bg=_CARD)
+        bar.pack(fill="x", padx=18, pady=(4, 14))
+        tk.Button(bar, text="باز کردن Printing Preferences…", command=lambda: self._driver_action(printing.open_printer_preferences, name),
+                  relief="flat", bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
+                  cursor="hand2").pack(side="right")
+        tk.Button(bar, text="خصویات پرینتر…", command=lambda: self._driver_action(printing.open_printer_properties, name),
+                  relief="flat", bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9),
+                  cursor="hand2").pack(side="right", padx=6)
+        tk.Button(bar, text="چاپ صفحهٔ تست ویندوز", command=lambda: self._driver_action(printing.print_windows_test_page, name),
+                  relief="flat", bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9),
+                  cursor="hand2").pack(side="right", padx=6)
+        tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
+                  font=("Tahoma", 9), cursor="hand2").pack(side="left")
+
+    def _driver_action(self, action, name):
+        try:
+            action(name)
+        except RuntimeError as exc:
+            messagebox.showerror("تنظیمات درایور", str(exc))
 
     # ------------------------------------------------ جایگاه لیبل ---------
     def _zero_offsets(self):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.6.0
+# Version: 1.7.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -26,6 +26,74 @@ def list_windows_printers():
         return sorted({p["pPrinterName"] for p in printers})
     except Exception:
         return []
+
+
+# -------------------------------------------------------------------
+# خلاصهٔ تنظیمات درایور (DEVMODE) و فرم‌ها — ریاضی/فرمت خالص برای تست
+# -------------------------------------------------------------------
+_DM_FIELDS = [
+    # (کلید DEVMODE, برچسب فارسی, نحوهٔ نمایش)
+    ("FormName", "فرم پیش‌فرض", "str"),
+    ("PaperSize", "کد اندازهٔ کاغذ (PaperSize)", "str"),
+    ("PaperWidth", "عرض کاغذ", "tenth_mm"),
+    ("PaperHeight", "ارتفاع کاغذ", "tenth_mm"),
+    ("Orientation", "جهت (1=عمودی، 2=افقی)", "str"),
+    ("PrintQuality", "کیفیت چاپ", "str"),
+    ("YResolution", "تفکیک عمودی (dpi)", "str"),
+    ("Color", "رنگ", "str"),
+    ("Duplex", "چاپرس دوطرفه", "str"),
+    ("Copies", "تعداد نسخه", "str"),
+    ("MediaType", "نوع رسانه (MediaType)", "str"),
+    ("DefaultSource", "منبع/سینی پیش‌فرض", "str"),
+    ("TTOption", "فونت‌های TrueType (TTOption)", "str"),
+]
+
+
+def summarize_devmode(dm):
+    """دیکشنری DEVMODE را به فهرست (برچسب فارسی، مقدار نمایشی) تبدیل می‌کند.
+    فیلدهای دودویی/حجیم (مثل DriverData) نادیده گرفته می‌شوند؛ ورودی None → []."""
+    if not isinstance(dm, dict):
+        return []
+    rows = []
+    for key, label, kind in _DM_FIELDS:
+        value = dm.get(key)
+        if value is None or value == "":
+            continue
+        if kind == "tenth_mm":
+            try:
+                v = float(value)
+                if v <= 0:
+                    continue
+                rows.append((label, f"{v:.0f} ({v / 10:.1f} میلی‌متر)"))
+            except (TypeError, ValueError):
+                rows.append((label, str(value)))
+        else:
+            rows.append((label, str(value)))
+    return rows
+
+
+def format_forms(forms):
+    """خروجی EnumForms ویندوز را به ردیف‌های نمایشی تبدیل می‌کند: «نام — W×H میلی‌متر»."""
+    rows = []
+    for form in forms or []:
+        try:
+            name = str(form.get("pName") or form.get("pNameW") or "?")
+        except AttributeError:
+            name = "?"
+        size = None
+        try:
+            size = form.get("Size")
+        except AttributeError:
+            size = None
+        dims = ""
+        if size:
+            try:
+                w, h = int(size[0]) / 1000.0, int(size[1]) / 1000.0
+                dims = f" — {w:.0f}×{h:.0f} میلی‌متر"
+            except (TypeError, ValueError, IndexError):
+                dims = ""
+        rows.append(f"{name}{dims}")
+    return rows
 
 
 def get_default_printer():
@@ -131,6 +199,76 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 pass
         hDC.DeleteDC()
 
+
+
+def get_devmode_summary(printer_name):
+    """خلاصهٔ تنظیمات پیش‌فرض درایور (DEVMODE) را می‌خواند — روی ویندوز.
+
+    بهترین تلاش: سطح ۸ (تنظیمات کاربر) سپس ۹ و سپس ۲ (پیش‌فرض). اگر pywin32
+    DEVMODE را نتواند باز کند، فهرست خالی برمی‌گردد (به‌جای خطا).
+    """
+    win32print, _, _ = _load_win32()
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
+    try:
+        for level in (8, 9, 2):
+            try:
+                info = win32print.GetPrinter(handle, level)
+            except Exception:
+                continue
+            if not isinstance(info, dict):
+                continue
+            dm = info.get("pDevMode")
+            if isinstance(dm, dict) and dm:
+                return summarize_devmode(dm)
+            if any(k in info for k, _, _ in _DM_FIELDS):
+                return summarize_devmode(info)
+        return []
+    finally:
+        win32print.ClosePrinter(handle)
+
+
+def list_forms(printer_name):
+    """اندازه‌های فرم/کاغذی که درایور برای این پرینتر می‌شناسد — روی ویندوز."""
+    win32print, _, _ = _load_win32()
+    try:
+        handle = win32print.OpenPrinter(printer_name)
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
+    try:
+        try:
+            forms = win32print.EnumForms(handle, 2)
+        except Exception as exc:
+            raise RuntimeError(f"خواندن فرم‌ها/اندازه‌ها ناموفق بود: {exc}")
+        return format_forms(forms)
+    finally:
+        win32print.ClosePrinter(handle)
+
+
+def _print_ui_entry(switch, printer_name):
+    """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصویات، /k صفحهٔ تست."""
+    import subprocess
+    try:
+        subprocess.Popen(["rundll32.exe", "printui.dll,PrintUIEntry", switch, "/n", printer_name])
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پنجرهٔ ویندوز ناموفق بود: {exc}")
+
+
+def open_printer_preferences(printer_name):
+    """«Printing Preferences» همین پرینتر را باز می‌کند (Paper size / Gap / …)."""
+    _print_ui_entry("/e", printer_name)
+
+
+def open_printer_properties(printer_name):
+    """پنجرهٔ «خصویات پرینتر» ویندوز را باز می‌کند (پورت/درایور/اشتراک/امنیت)."""
+    _print_ui_entry("/p", printer_name)
+
+
+def print_windows_test_page(printer_name):
+    """«چاپ صفحهٔ تست» ویندوز را برای همین پرینتر ارسال می‌کند."""
+    _print_ui_entry("/k", printer_name)
 
 # -------------------------------------------------------------------
 # سلف‌تست چاپ از خط فرمان:  python Code\printing.py "POSTEK C168/300S" [افقی میلی‌متر] [عمودی میلی‌متر]
