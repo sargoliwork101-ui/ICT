@@ -1,13 +1,15 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.16.0
+# Version: 1.17.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
 PAGE_MARGIN_PX = 48
 FONT_HEIGHT_PX = 34
 LINE_SPACING_PX = 12
+PRINT_DPI = 203          # تفکیک رایج لیبل‌پرینترهای حرارتی (۸ نقطه بر میلی‌متر)
+PX_PER_MM = PRINT_DPI / 25.4
 
 import datetime
 import os
@@ -200,14 +202,10 @@ def parse_offset(text):
     return value
 
 
-def layout_lines(text, box, page_width_px, page_height_px,
+def _layout_core(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
                  offset_x_px=0, offset_y_px=0):
-    """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
-
-    offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).
-    خروجی: dict شامل lines (لیست (x, y, text)) و box (x1, y1, x2, y2) یا None.
-    """
+    """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند."""
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
     blocks = n + (1 if box else 0)
@@ -227,7 +225,140 @@ def layout_lines(text, box, page_width_px, page_height_px,
         bottom = min(eff_margin + height + offset_y_px, page_height_px - 1)
         box_rect = (eff_margin + offset_x_px, eff_margin + offset_y_px,
                     page_width_px - eff_margin + offset_x_px, bottom)
-    return {"lines": lines, "box": box_rect}
+    return {"lines": lines, "box": box_rect, "font_height": font_height,
+            "line_step": line_step, "eff_margin": eff_margin,
+            "content_top": content_top, "page_width_px": page_width_px,
+            "page_height_px": page_height_px}
+
+
+def layout_lines(text, box, page_width_px, page_height_px,
+                 margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
+                 offset_x_px=0, offset_y_px=0):
+    """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
+
+    offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).
+    خروجی: dict شامل lines (لیست (x, y, text)) و box (x1, y1, x2, y2) یا None.
+    """
+    core = _layout_core(text, box, page_width_px, page_height_px,
+                        margin, font_height, spacing, offset_x_px, offset_y_px)
+    return {"lines": core["lines"], "box": core["box"]}
+
+
+def estimate_text_width(text, font_px):
+    """برآورد عرض متن به پیکسل برای Tahoma بولد (بدون GDI؛ تخمینی ولی یکنوا در فونت).
+
+    اندازهٔ تقریباً دقیق فقط با GetTextExtent در ویندوز به‌دست می‌آید؛
+    این تابع برای پیش‌نمایش/هشدار کافی است.
+    """
+    try:
+        font_px = float(font_px)
+    except (TypeError, ValueError):
+        return 0.0
+    if font_px <= 0:
+        return 0.0
+    width = 0.0
+    for ch in str(text):
+        o = ord(ch)
+        if ch == " ":
+            width += 0.34
+        elif ch in "ilI.,:;'!|()[]{}/\-–—،»«":
+            width += 0.36
+        elif ch.isdigit():
+            width += 0.58
+        elif 0x0600 <= o <= 0x06FF or 0x0750 <= o <= 0x077F or 0xFB50 <= o <= 0xFDFF:
+            width += 0.64   # حروف فارسی/عربی در Tahoma
+        elif ch.isupper():
+            width += 0.70
+        else:
+            width += 0.56
+    return int(round(width * font_px))
+
+
+def measure_layout(text, box, page_width_px, page_height_px,
+                   margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
+                   offset_x_px=0, offset_y_px=0, measure_fn=None):
+    """سنجش دقیق خروجی: با این فونت و این جایگاه، متن چقدر کادر/صفحه را پر می‌کند.
+
+    measure_fn: (text) -> width_px؛ اگر None باشد از estimate_text_width با فونت مؤثر استفاده می‌شود
+    (در ویندوز، مسیر چاپ GDI واقعی را از GetTextExtent می‌گیرد).
+    خروجی: dict با max_line_width، text_block_height، width_ratio (نسبت به ناحیهٔ چاپی)،
+    height_ratio، پرچم‌های بیرون‌زدگی، fits (bool) و status ('ok'|'tight'|'overflow').
+    """
+    core = _layout_core(text, box, page_width_px, page_height_px,
+                        margin, font_height, spacing, offset_x_px, offset_y_px)
+    fnt = core["font_height"]
+    mf = measure_fn or (lambda t: estimate_text_width(t, fnt))
+    measured = []
+    max_line_width = 0
+    for x, y, line in core["lines"]:
+        w = int(mf(line))
+        max_line_width = max(max_line_width, w)
+        measured.append((x, y, line, w))
+    eff_margin = core["eff_margin"]
+    content_width = max(1, page_width_px - 2 * eff_margin)
+    n = len(measured)
+    text_block_height = (n - 1) * core["line_step"] + fnt if n else 0
+    box_rect = core["box"]
+    used_height = (box_rect[3] - box_rect[1]) if box_rect else text_block_height
+    max_end_x = max((x + w for x, _, _, w in measured), default=0)
+    min_start_x = min((x for x, _, _, _ in measured), default=0)
+    top_y = box_rect[1] if box_rect else (core["content_top"] + offset_y_px)
+    bottom_y = (box_rect[3] if box_rect else core["content_top"] + offset_y_px + text_block_height)
+    off_left = min_start_x < 0
+    off_right = max_end_x > page_width_px
+    off_top = top_y < 0
+    off_bottom = bottom_y > page_height_px
+    fits = not (off_left or off_right or off_top or off_bottom) and max_line_width <= content_width
+    width_ratio = max_line_width / content_width
+    height_ratio = used_height / max(1, page_height_px)
+    if not fits:
+        status = "overflow"
+    elif width_ratio > 0.9 or height_ratio > 0.85:
+        status = "tight"
+    else:
+        status = "ok"
+    return {"lines": measured, "box": box_rect, "font_height": fnt,
+            "eff_margin": eff_margin, "line_step": core["line_step"],
+            "max_line_width": int(max_line_width),
+            "text_block_height": int(text_block_height),
+            "used_height": int(used_height),
+            "content_width": int(content_width),
+            "width_ratio": round(width_ratio, 4),
+            "height_ratio": round(height_ratio, 4),
+            "off_left": off_left, "off_right": off_right,
+            "off_top": off_top, "off_bottom": off_bottom,
+            "fits": bool(fits), "status": status}
+
+
+def auto_fit_font(text, box, page_width_px, page_height_px,
+                  font_min=6, font_max=120, target_ratio=0.92,
+                  margin=PAGE_MARGIN_PX, spacing=LINE_SPACING_PX,
+                  offset_x_px=0, offset_y_px=0, measure_fn=None):
+    """بزرگ‌ترین فونتی که متن با آن داخل ناحیهٔ چاپی جا می‌شود را برمی‌گرداند (۶..۱۲۰).
+
+    اگر هیچ فونتی جا نشود، font_min برمی‌گردد (و fits=False در گزارش مشخص است).
+    """
+    font_min = max(1, int(font_min))
+    font_max = max(font_min, int(font_max))
+
+    def fits(f):
+        m = measure_layout(text, box, page_width_px, page_height_px,
+                           margin=margin, font_height=f, spacing=spacing,
+                           offset_x_px=offset_x_px, offset_y_px=offset_y_px,
+                           measure_fn=measure_fn)
+        return m["fits"] and m["width_ratio"] <= target_ratio
+
+    if not fits(font_min):
+        return font_min
+    lo, hi, best = font_min, font_max, font_min
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if fits(mid):
+            best = mid
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
 
 
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
@@ -288,20 +419,45 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         if page_w < 400 or page_h < 200:
             debug_log("هشدار: «صفحهٔ» درایور بسیار کوچک است — احتمالاً Paper size در Printing Preferences روی برچسب/کاغذ کوچک تنظیم شده؛"
                       " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")
+        font = None
+        try:
+            font = win32ui.CreateFont({"name": "Tahoma", "height": -int(font_height_px),
+                                       "weight": 700, "quality": 1})
+            hDC.SelectObject(font)
+        except Exception:
+            font = None
+        mf = None
+        if font is not None:
+            try:
+                mf = lambda t: int(hDC.GetTextExtent(t)[0])
+            except Exception:
+                mf = None
         lay = layout_lines(text, box, page_w, page_h,
                            font_height=font_height_px,
                            offset_x_px=off_x_px, offset_y_px=off_y_px)
+        try:
+            meas = measure_layout(text, box, page_w, page_h,
+                                  font_height=font_height_px,
+                                  offset_x_px=off_x_px, offset_y_px=off_y_px,
+                                  measure_fn=mf)
+            eff = meas["font_height"]
+            debug_log(f"سنجش: فونت_مؤثر={eff}px | بیشینه_خط={meas['max_line_width']}px "
+                      f"({meas['width_ratio'] * 100:.0f}٪ ناحیه) | ارتفاع_مصرفی={meas['used_height']}px "
+                      f"({meas['height_ratio'] * 100:.0f}٪ صفحه) | وضعیت={meas['status']}"
+                      + ("" if mf else " | اندازه‌گیری تخمینی (GDI در دسترس نبود)"))
+            if meas["status"] == "overflow":
+                debug_log("⚠ هشدار: محتوا از لبه‌های صفحه بیرون می‌زند — فونت را کوچک‌تر کنید یا جایگاه را صفر کنید؛ "
+                          + (f"افست_راست/چپ={meas['off_right'] or meas['off_left']} "
+                             f"پایین/بالا={meas['off_bottom'] or meas['off_top']}"))
+        except Exception:
+            debug_log("سنجش ناموفق بود (نادیده گرفته شد):\n" + traceback.format_exc())
 
         hDC.StartDoc(job_name)
         debug_log("StartDoc موفق — کار در صف spool چاپ ویندوز قرار گرفت")
         hDC.StartPage()
         debug_log("StartPage موفق")
-        font = None
         pen = None
         try:
-            font = win32ui.CreateFont({"name": "Tahoma", "height": -int(font_height_px),
-                                       "weight": 700, "quality": 1})
-            hDC.SelectObject(font)
             if lay["box"]:
                 # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
                 try:

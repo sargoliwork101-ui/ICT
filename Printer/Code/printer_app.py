@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.16.0
+# Version: 1.17.0
 # -------------------------------------------------------------------
 
 import os
@@ -653,7 +653,9 @@ class PrinterApp:
         scale = min(470.0 / paper_w, 320.0 / paper_h)
         page_w_px, page_h_px = int(paper_w * scale), int(paper_h * scale)
         origin_x, origin_y = 40, 40
-        disp_font = max(8, int(self._font_px * 0.30))
+        dev_w = max(1, int(round(paper_w * printing.PX_PER_MM)))
+        dev_h = max(1, int(round(paper_h * printing.PX_PER_MM)))
+        disp_per_dev = scale / printing.PX_PER_MM   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         canvas = tk.Canvas(win, width=page_w_px + 80, height=page_h_px + 80,
                            bg="#e8ecef", highlightthickness=0)
@@ -675,28 +677,48 @@ class PrinterApp:
                    "filename": "sample_report.txt"}
             return templates_text.render_template(tmpl or "", ctx)
 
+        status_colors = {"ok": "#15803d", "tight": "#b45309", "overflow": "#b91c1c"}
+        status_text = {"ok": "✅ مناسب", "tight": "⚠ تنگ — فونت را کمی کوچک‌تر کنید",
+                       "overflow": "⛔ از لبه‌ها بیرون می‌زند"}
+
         def redraw():
             canvas.delete("content")
             state["items"] = []
             kind = var_kind.get()
             text = sample_text(kind)
-            lay = printing.layout_lines(text, kind == "pass", page_w_px, page_h_px,
-                                        font_height=disp_font)
-            ox = origin_x + state["x"] * scale
-            oy = origin_y - state["y"] * scale   # +Y = بالا
-            if lay["box"]:
-                x1, y1, x2, y2 = lay["box"]
-                canvas.create_rectangle(x1 + ox - origin_x + 0, y1 + oy - origin_y,
-                                        x2 + ox - origin_x, y2 + oy - origin_y,
-                                        outline="#0f766e", dash=(4, 3), width=2, tags="content")
             panel_font_name = "pass_font_px" if kind == "pass" else "fail_font_px"
             eff = printing.resolve_font_px(self.history.get_kv(panel_font_name, ""), self._font_px)
-            fnt = ("Tahoma", max(8, int(eff * 0.30)), "bold")
-            for x, y, t in lay["lines"]:
-                canvas.create_text(x + ox - origin_x, y + oy - origin_y,
-                                   text=t, anchor="nw", fill="#1f2937",
-                                   font=fnt, tags="content")
+            off_x_px = int(round(state["x"] * printing.PX_PER_MM))
+            off_y_px = -int(round(state["y"] * printing.PX_PER_MM))   # +Y = بالا
+            meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+                                           font_height=eff,
+                                           offset_x_px=off_x_px, offset_y_px=off_y_px)
+            state["meas"] = meas
+            state["eff"] = eff
+            k = disp_per_dev
+
+            def DX(v):
+                return origin_x + v * k
+
+            def DY(v):
+                return origin_y + v * k
+
+            if meas["box"]:
+                x1, y1, x2, y2 = meas["box"]
+                canvas.create_rectangle(DX(x1), DY(y1), DX(x2), DY(y2),
+                                        outline="#0f766e", dash=(4, 3), width=2, tags="content")
+            fnt = ("Tahoma", max(7, int(meas["font_height"] * k)), "bold")
+            for x, y, t, _w in meas["lines"]:
+                canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
+                                   fill="#1f2937", font=fnt, tags="content")
             readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
+            wr = int(round(meas["width_ratio"] * 100))
+            hr = int(round(meas["height_ratio"] * 100))
+            widest_mm = meas["max_line_width"] / printing.PX_PER_MM
+            stats.config(text=f"📏 فونت مؤثر {meas['font_height']}px — پر شدگی ناحیهٔ چاپی: عرض {wr}٪ "
+                              f"(پهن‌ترین خط {widest_mm:.1f}mm) | ارتفاع مصرفی {hr}٪ صفحه | "
+                              f"{len(meas['lines'])} خط — {status_text[meas['status']]}",
+                         fg=status_colors[meas["status"]])
 
         drag = {"start_xy": None, "start_off": None}
 
@@ -740,6 +762,22 @@ class PrinterApp:
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
         readout.pack(anchor="e", padx=18)
+        stats = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Tahoma", 9),
+                         justify="right", wraplength=500)
+        stats.pack(anchor="e", padx=18, pady=(2, 0))
+
+        def auto_font():
+            kind = var_kind.get()
+            text = sample_text(kind)
+            off_x_px = int(round(state["x"] * printing.PX_PER_MM))
+            off_y_px = -int(round(state["y"] * printing.PX_PER_MM))
+            fit = printing.auto_fit_font(text, kind == "pass", dev_w, dev_h,
+                                         font_max=120, target_ratio=0.92,
+                                         offset_x_px=off_x_px, offset_y_px=off_y_px)
+            panel_font_name = "pass_font_px" if kind == "pass" else "fail_font_px"
+            self.history.set_kv(panel_font_name, str(fit))
+            self._set_status(f"فونت خودکار کادر {kind.upper()}: {fit}px (در فونت کادر ذخیره شد — برای برگشت به عمومی، فیلد «فونت کادر» را خالی کنید)", ok=True)
+            redraw()
 
         bar = tk.Frame(win, bg=_CARD)
         bar.pack(fill="x", padx=18, pady=(8, 14))
@@ -755,6 +793,8 @@ class PrinterApp:
                                                              self.test_print()),
                   relief="flat", bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
                   cursor="hand2").pack(side="right")
+        tk.Button(bar, text="✨ فونت خودکار", command=auto_font, relief="flat", bg="#e5e7eb", fg=_TEXT,
+                  font=("Tahoma", 9, "bold"), cursor="hand2").pack(side="right", padx=6)
         tk.Button(bar, text="صفر کردن", command=zero, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Tahoma", 9), cursor="hand2").pack(side="right", padx=6)
         tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
