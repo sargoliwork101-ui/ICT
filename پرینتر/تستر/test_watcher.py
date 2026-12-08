@@ -64,6 +64,17 @@ class TestFolderWatcher(unittest.TestCase):
         self.watcher.poll_once()
         self.assertEqual(self.watcher.poll_once(), [path])
 
+    def test_mark_existing_skips_old_files(self):
+        old_path = self._write("old.txt", b"legacy")
+        self.watcher.mark_existing()
+        for _ in range(4):
+            self.assertEqual(self.watcher.poll_once(), [])
+        # فایل جدید بعد از mark_existing شناسایی و چاپ می‌شود
+        new_path = self._write("new.txt", b"fresh")
+        self.watcher.poll_once()
+        self.watcher.poll_once()
+        self.assertEqual(self.watcher.poll_once(), [new_path])
+
     def test_only_txt_files_are_watched(self):
         self._write("ignore.csv", b"x")
         self.watcher.poll_once()

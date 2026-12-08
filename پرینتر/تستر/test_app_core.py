@@ -85,6 +85,44 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(result2, "printed")
         self.assertEqual(len(fake.calls), 1)
 
+    def test_fail_prints_every_time_no_dedup(self):
+        fake = FakePrinterModule()
+        for _ in range(3):
+            result, _ = process_report(self.fail_file, self.history, "PRN",
+                                       "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                       printer_module=fake)
+            self.assertEqual(result, "printed")
+        self.assertEqual(len(fake.calls), 3)
+        # FAIL در جدول ضدتکرار ثبت نمی‌شود
+        self.assertFalse(self.history.is_printed("01/05/26 19:18:08"))
+
+    def test_empty_pass_template_skips_and_not_marked_printed(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "   ", "FAIL-TEXT", printer_module=fake)
+        self.assertEqual(result, "skipped_empty")
+        self.assertEqual(fake.calls, [])
+        self.assertFalse(self.history.is_printed("01/05/26 07:28:43"))
+        # بعد از پر شدن متن، با پردازش دوباره چاپ می‌شود
+        result2, _ = process_report(self.pass_file, self.history, "PRN",
+                                    "PASS-TEXT {date}", "FAIL-TEXT", printer_module=fake)
+        self.assertEqual(result2, "printed")
+
+    def test_empty_fail_template_skips(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "PASS-TEXT", "", printer_module=fake)
+        self.assertEqual(result, "skipped_empty")
+        self.assertEqual(fake.calls, [])
+
+    def test_duplicate_pass_still_reports_after_empty_skip(self):
+        # پرش اول: متن خالی → رد چاپ؛ پرش دوم: تکرار PASS واقعی است، نه empty
+        fake = FakePrinterModule()
+        process_report(self.pass_file, self.history, "PRN", "", "F", printer_module=fake)
+        process_report(self.pass_file, self.history, "PRN", "P", "F", printer_module=fake)
+        result, _ = process_report(self.pass_file, self.history, "PRN", "P", "F", printer_module=fake)
+        self.assertEqual(result, "duplicate")
+
     def test_broken_file_recorded_as_error(self):
         broken = os.path.join(self.tmp, "broken.txt")
         shutil.copyfile(helpers.sample_path("broken_sample.txt"), broken)

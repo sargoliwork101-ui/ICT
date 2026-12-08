@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تاریخچهٔ چاپ و تنظیمات (SQLite محلی — نگهداری تا ابد)
-# Version: 1.0.1
+# Version: 1.1.0
 # -------------------------------------------------------------------
 
 import csv
@@ -97,7 +97,7 @@ class PrintHistory:
 
     def stats(self):
         with _connect(self.db_path) as conn:
-            printed = conn.execute("SELECT COUNT(*) c FROM printed_ids").fetchone()["c"]
+            printed = conn.execute("SELECT COUNT(*) c FROM events WHERE result='printed'").fetchone()["c"]
             failed = conn.execute("SELECT COUNT(*) c FROM events WHERE result='failed'").fetchone()["c"]
             dup = conn.execute("SELECT COUNT(*) c FROM events WHERE result='duplicate'").fetchone()["c"]
         return {"printed": printed, "failed": failed, "duplicates": dup}

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پایش پوشهٔ گزارش‌ها (polling ساده و پایدار با stdlib)
-# Version: 1.0.1
+# Version: 1.1.0
 # -------------------------------------------------------------------
 
 import os
@@ -69,6 +69,16 @@ class FolderWatcher:
             if name not in seen:
                 del self._state[name]
         return ready
+
+    def mark_existing(self):
+        """همهٔ فایل‌های .txt موجود در پوشه را «دیده‌شده» علامت می‌زند تا در پایش
+        به‌عنوان فایل جدید چاپ نشوند. فایل‌های قدیمی فقط با دکمهٔ برنامه چاپ می‌شوند."""
+        for name, entry in self._txt_files(self.folder).items():
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            self._emitted.add((name, st.st_size, st.st_mtime))
 
     def start(self):
         if self._thread and self._thread.is_alive():

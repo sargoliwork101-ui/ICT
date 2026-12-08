@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — پایش پوشه، انتخاب پرینتر ویندوز، متن PASS/FAIL
-# Version: 1.0.1
+# Version: 1.1.0
 # -------------------------------------------------------------------
 
 import os
@@ -193,6 +193,7 @@ class PrinterApp:
         self.watcher = FolderWatcher(folder, interval=config.WATCH_INTERVAL_SEC,
                                      stable_polls=config.STABLE_POLLS_BEFORE_READY,
                                      on_ready=self._on_new_file)
+        self.watcher.mark_existing()   # فایل‌های قدیمی چاپ نشوند؛ فقط فایل‌های جدید بعد از شروع
         self.watcher.start()
         self.watching = True
         self.btn_watch.config(text="■ توقف پایش", bg="#991b1b")
@@ -222,6 +223,8 @@ class PrinterApp:
             self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
         elif result == "failed":
             self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
+        elif result == "skipped_empty":
+            self._set_status(f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", ok=None)
         else:
             self._set_status(f"فایل خوانا نبود: {filename}", ok=False)
         self._refresh_stats()
@@ -240,12 +243,13 @@ class PrinterApp:
             return
         ok = messagebox.askyesno(
             "پردازش فایل‌های موجود",
-            "تمام فایل‌های .txt این پوشهٔ که هنوز چاپ نشده‌اند چاپ می‌شوند. ادامه می‌دهید؟")
+            "فایل‌های PASS که قبلاً چاپ نشده‌اند چاپ می‌شوند؛ فایل‌های FAIL همیشه (هر بار) چاپ می‌شوند.\n"
+            "متن چاپ خالی برای یک وضعیت یعنی آن فایل‌ها اصلاً چاپ نمی‌شوند.\nادامه می‌دهید؟")
         if not ok:
             return
 
         def work():
-            counts = {"printed": 0, "duplicate": 0, "failed": 0, "error": 0}
+            counts = {"printed": 0, "duplicate": 0, "failed": 0, "error": 0, "skipped_empty": 0}
             for entry in sorted(os.listdir(folder)):
                 if not entry.lower().endswith(".txt"):
                     continue
@@ -254,7 +258,7 @@ class PrinterApp:
                     pass_tmpl, fail_tmpl)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
-                self._set_status(f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | ناموفق: {counts['failed']} | خطا: {counts['error']}", ok=counts["failed"] == 0),
+                self._set_status(f"پردازش پایان یافت — چاپ‌شده: {counts['printed']} | تکراری: {counts['duplicate']} | ناموفق: {counts['failed']} | خطا: {counts['error']} | متن خالی (رد‌شده): {counts['skipped_empty']}", ok=counts["failed"] == 0),
                 self._refresh_stats()))
 
         threading.Thread(target=work, daemon=True).start()
