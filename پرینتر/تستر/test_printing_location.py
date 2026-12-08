@@ -15,9 +15,11 @@ class FakeWin32Print:
 
     def __init__(self):
         self.printers = {"FAKE-PRT": {
-            "pPrinterName": "FAKE-PRT", "pShareName": "", "pPortName": "USB001",
+            "pPrinterName": "FAKE-PRT", "pShareName": "FAKESHARE", "pPortName": "USB001",
             "pDriverName": "POSTEK C168 Series", "pLocation": "Old Loc",
-            "pComment": "", "pServerName": ""}}
+            "pComment": "test comment", "pServerName": "",
+            "pPrintProcessor": "WinPrint", "pDatatype": "RAW",
+            "Status": 0, "Attributes": 8, "DefaultPriority": 1}}
         self.calls = []
 
     def OpenPrinter(self, name):
@@ -64,6 +66,11 @@ class TestPrinterLocation(unittest.TestCase):
         info = printing.get_printer_info("FAKE-PRT")
         self.assertEqual(info["pLocation"], "Old Loc")
         self.assertEqual(info["pDriverName"], "POSTEK C168 Series")
+        self.assertEqual(info["pShareName"], "FAKESHARE")
+        self.assertEqual(info["pPrintProcessor"], "WinPrint")
+        self.assertEqual(info["pDatatype"], "RAW")
+        self.assertEqual(info["Status"], "0")     # مقدار عددی به رشته تبدیل شد
+        self.assertEqual(info["Attributes"], "8")
         self.assertIn(("ClosePrinter", "FAKE-PRT"), self.fake.calls)
 
     def test_get_printer_info_unknown_printer_raises(self):

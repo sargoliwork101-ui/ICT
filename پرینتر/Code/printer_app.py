@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.4.0
+# Version: 1.5.0
 # -------------------------------------------------------------------
 
 import os
@@ -28,6 +28,7 @@ _BRAND_DARK = "#115e59"
 _DANGER = "#991b1b"
 _TEXT = "#1f2937"
 _MUTED = "#6b7280"
+_LINE = "#e2e8f0"
 _OK = "#0f766e"
 _ERR = "#b91c1c"
 _LOCK_NOTE = "  🔒 فقط ادمین"
@@ -134,8 +135,7 @@ class PrinterApp:
         self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
                                         state="readonly", font=("Tahoma", 9))
         self.cmb_printer.pack(side="right", fill="x", expand=True, padx=(0, 6))
-        self.cmb_printer.bind("<<ComboboxSelected>>",
-                              lambda e: (self._sync_state_from_widgets(), self.refresh_location()))
+        self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
         self.btn_refresh = tk.Button(frm_printer, text="تازه‌سازی", command=self.refresh_printers,
                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
                                      font=("Tahoma", 9), cursor="hand2")
@@ -144,20 +144,10 @@ class PrinterApp:
                                   relief="flat", bg="#e5e7eb", fg=_TEXT,
                                   font=("Tahoma", 9), cursor="hand2")
         self.btn_test.pack(side="right", padx=(0, 4))
-
-        loc_row = tk.Frame(frm_printer, bg=_CARD)
-        loc_row.pack(fill="x", pady=(8, 0))
-        tk.Label(loc_row, text="مکان پرینتر:", bg=_CARD, fg=_MUTED,
-                 font=("Tahoma", 9)).pack(side="right")
-        self.var_location = tk.StringVar()
-        self.ent_location = tk.Entry(loc_row, textvariable=self.var_location, font=("Tahoma", 9),
-                                     relief="flat", highlightthickness=1,
-                                     highlightbackground="#d1d5db")
-        self.ent_location.pack(side="right", fill="x", expand=True, padx=(0, 6), ipady=3)
-        self.btn_save_loc = tk.Button(loc_row, text="ذخیرهٔ مکان", command=self.save_location,
-                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
-                                      font=("Tahoma", 9), cursor="hand2")
-        self.btn_save_loc.pack(side="right", padx=(0, 4))
+        self.btn_info = tk.Button(frm_printer, text="اطلاعات پرینتر…", command=self.show_printer_info,
+                                  relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                  font=("Tahoma", 9), cursor="hand2")
+        self.btn_info.pack(side="right", padx=(0, 4))
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -226,8 +216,8 @@ class PrinterApp:
         self.txt_pass.config(state="disabled")
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
-        self.ent_location.config(state="disabled")
-        self.btn_save_loc.config(state="disabled")
+        # دکمهٔ «اطلاعات پرینتر…» برای اپراتور هم قابل مشاهده است (فقط خواندن)
+
 
     def _admin_only(self, what):
         messagebox.showinfo("فقط ادمین", f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید.")
@@ -341,7 +331,6 @@ class PrinterApp:
         elif names:
             self.var_printer.set(names[0])
         self._sync_state_from_widgets()
-        self.refresh_location()
 
     def test_print(self):
         if not self.is_admin:
@@ -356,30 +345,103 @@ class PrinterApp:
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
 
-    def refresh_location(self):
+    _INFO_LABELS = [
+        ("pPrinterName", "نام پرینتر"),
+        ("pDriverName", "درایور"),
+        ("pPortName", "پورت"),
+        ("pShareName", "نام اشتراک"),
+        ("pServerName", "سرور"),
+        ("pLocation", "مکان (Location)"),
+        ("pComment", "توضیح (Comment)"),
+        ("pPrintProcessor", "پردازشگر چاپ"),
+        ("pDatatype", "نوع داده"),
+        ("Status", "وضعیت (hex)"),
+        ("Attributes", "ویژگی‌ها (hex)"),
+        ("DefaultPriority", "اولویت"),
+    ]
+
+    def show_printer_info(self):
+        """همهٔ داده‌های پرینتر انتخابی را می‌خواند و در یک پنجره نشان می‌دهد.
+
+        - «کپی اطلاعات» داده‌ها را به کلیپ‌بورد می‌گذارد تا برای پشتیبانی بفرستید.
+        - «مکان (Location)» فقط یک برچسب شناسایی فیزیکی برای ویندوز است و روی چاپ اثری ندارد.
+        """
         name = self.var_printer.get().strip()
         if not name:
-            self.var_location.set("")
+            messagebox.showwarning("اطلاعات پرینتر", "ابتدا پرینتری انتخاب کنید.")
             return
         try:
             info = printing.get_printer_info(name)
-            self.var_location.set(info.get("pLocation", ""))
-        except Exception:
-            self.var_location.set("")   # سیستم غیر ویندوزی یا خطای دسترسی — فقط خالی نشان بده
-
-    def save_location(self):
-        if not self.is_admin:
-            return self._admin_only("مکان پرینتر")
-        name = self.var_printer.get().strip()
-        if not name:
-            messagebox.showwarning("مکان پرینتر", "پرینتری انتخاب نشده است.")
-            return
-        try:
-            printing.set_printer_location(name, self.var_location.get())
-            self._set_status(f"مکان پرینتر «{name}» ذخیره شد", ok=True)
-            messagebox.showinfo("مکان پرینتر", "مکان پرینتر در ویندوز ذخیره شد.")
         except Exception as exc:
-            messagebox.showerror("مکان پرینتر", str(exc))
+            messagebox.showerror("اطلاعات پرینتر", str(exc))
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title(f"اطلاعات پرینتر — {name}")
+        win.configure(bg=_CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        tk.Label(win, text=f"داده‌های خوانده‌شده از ویندوز برای «{name}»:",
+                 bg=_CARD, fg=_TEXT, font=("Tahoma", 10, "bold")).pack(anchor="e", padx=18, pady=(14, 6))
+        grid = tk.Frame(win, bg=_CARD)
+        grid.pack(fill="x", padx=18)
+
+        rows = []
+        for i, (key, fa) in enumerate(self._INFO_LABELS):
+            value = info.get(key, "") or "(خالی)"
+            if key in ("Status", "Attributes"):
+                try:
+                    value = f"0x{int(value):08x} ({value})"
+                except ValueError:
+                    pass
+            rows.append((fa, value))
+            tk.Label(grid, text=fa + ":", bg=_CARD, fg=_MUTED,
+                     font=("Tahoma", 9)).grid(row=i, column=1, sticky="e", pady=2, padx=(0, 10))
+            tk.Label(grid, text=value, bg=_CARD, fg=_TEXT, justify="left",
+                     font=("Tahoma", 9), wraplength=460).grid(row=i, column=0, sticky="w", pady=2)
+
+        tk.Frame(win, height=1, bg=_LINE).pack(fill="x", padx=18, pady=(10, 0))
+        tk.Label(win, text="مکان (Location) — فقط برچسب شناسایی برای ویندوز است و روی چاپ اثری ندارد.\n"
+                           "برای تعویضش: متن جدید را بنویسید و «ذخیرهٔ مکان» را بزنید (ممکن است به دسترسی ادمین ویندوز نیاز باشد).",
+                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="right").pack(anchor="e", padx=18, pady=(8, 2))
+
+        loc_row = tk.Frame(win, bg=_CARD)
+        loc_row.pack(fill="x", padx=18, pady=(0, 6))
+        var_loc = tk.StringVar(value=info.get("pLocation", ""))
+        ent_loc = tk.Entry(loc_row, textvariable=var_loc, font=("Tahoma", 10), relief="flat",
+                           highlightthickness=1, highlightbackground="#d1d5db")
+        ent_loc.pack(side="right", fill="x", expand=True, ipady=4, padx=(0, 6))
+
+        def save_loc():
+            try:
+                printing.set_printer_location(name, var_loc.get())
+                self._set_status(f"مکان پرینتر «{name}» ذخیره شد", ok=True)
+                messagebox.showinfo("مکان پرینتر", "✅ مکان در ویندوز ذخیره شد.", parent=win)
+            except Exception as exc:
+                messagebox.showerror("مکان پرینتر", str(exc), parent=win)
+
+        btn_save = tk.Button(loc_row, text="ذخیرهٔ مکان", command=save_loc, relief="flat",
+                             bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
+                             cursor="hand2", activebackground=_BRAND_DARK, activeforeground="white",
+                             state=("normal" if self.is_admin else "disabled"))
+        btn_save.pack(side="right")
+        if not self.is_admin:
+            tk.Label(win, text="🔒 تغییر مکان فقط برای ادمین است.", bg=_CARD, fg=_MUTED,
+                     font=("Tahoma", 8)).pack(anchor="e", padx=18)
+
+        def copy_info():
+            text = "\n".join(f"{fa}: {value}" for fa, value in rows)
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+            self._set_status("اطلاعات پرینتر در کلیپ‌بورد کپی شد", ok=True)
+
+        bar = tk.Frame(win, bg=_CARD)
+        bar.pack(fill="x", padx=18, pady=(8, 14))
+        tk.Button(bar, text="کپی اطلاعات در کلیپ‌بورد", command=copy_info, relief="flat",
+                  bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9), cursor="hand2").pack(side="right")
+        tk.Button(bar, text="بستن", command=win.destroy, relief="flat",
+                  bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9), cursor="hand2").pack(side="right", padx=(0, 6))
 
     # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):

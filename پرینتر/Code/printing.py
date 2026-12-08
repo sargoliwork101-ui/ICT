@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.4.0
+# Version: 1.5.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -36,8 +36,15 @@ def get_printer_info(printer_name):
         try:
             info = win32print.GetPrinter(handle, 2)
             keys = ("pPrinterName", "pShareName", "pPortName",
-                    "pDriverName", "pLocation", "pComment", "pServerName")
-            return {k: (info.get(k) if info else "") or "" for k in keys}
+                    "pDriverName", "pLocation", "pComment", "pServerName",
+                    "pPrintProcessor", "pDatatype",
+                    "Status", "Attributes", "DefaultPriority")
+            out = {}
+            for k in keys:
+                v = info.get(k) if info else ""
+                # مقادیر غیرمتنی (status/attributes) را رشته کن تا آمادهٔ نمایش باشند
+                out[k] = v if isinstance(v, str) else ("" if v is None else str(v))
+            return out
         finally:
             win32print.ClosePrinter(handle)
     except Exception as exc:
