@@ -40,3 +40,20 @@ class TestParseFontPx(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestResolveFontPx(unittest.TestCase):
+    def test_panel_wins_when_valid(self):
+        self.assertEqual(printing.resolve_font_px("22", "34"), 22)
+        self.assertEqual(printing.resolve_font_px(" 18 ", "34"), 18)
+
+    def test_empty_panel_falls_back_to_global(self):
+        self.assertEqual(printing.resolve_font_px("", "48"), 48)
+        self.assertEqual(printing.resolve_font_px(None, "48"), 48)
+        self.assertEqual(printing.resolve_font_px("   ", "48"), 48)
+
+    def test_invalid_panel_falls_back(self):
+        self.assertEqual(printing.resolve_font_px("abc", "40"), 40)
+
+    def test_everything_invalid_gives_default(self):
+        import printing as P
+        self.assertEqual(printing.resolve_font_px("abc", "xyz"), P.FONT_HEIGHT_PX)

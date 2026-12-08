@@ -152,3 +152,44 @@ class TestProcessReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestPanelFonts(unittest.TestCase):
+    """فونت کادر PASS/FAIL باید در چاپ واقعی هم اعمال شود."""
+
+    def setUp(self):
+        import tempfile, shutil, helpers
+        self._tmpmod = tempfile
+        self.tmp = tempfile.mkdtemp(prefix="ict_font_")
+        self.history = PrintHistory(os.path.join(self.tmp, "t.db"))
+        self.pass_file = os.path.join(self.tmp, "Board 1_260105_072843.txt")
+        self.fail_file = os.path.join(self.tmp, "Board 1_260105_191808.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), self.pass_file)
+        shutil.copyfile(helpers.sample_path("fail_sample.txt"), self.fail_file)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_pass_panel_font_used(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 34, "21", "15",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 21)
+
+    def test_fail_panel_font_used(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 34, "21", "15",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 15)
+
+    def test_empty_panel_uses_global(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 40, "", "",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 40)

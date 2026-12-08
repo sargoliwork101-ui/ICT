@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.12.0
+# Version: 1.13.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -172,6 +172,20 @@ def parse_font_px(text):
     return value
 
 
+def resolve_font_px(panel_font, default_font=None):
+    """فونت مؤثر چاپ: اگر فونتِ کادر (PASS/FAIL) تنظیم شده و معتبر باشد همان، وگرنه فونت عمومی."""
+    raw = str(panel_font or "").strip()
+    if raw:
+        try:
+            return parse_font_px(raw)
+        except ValueError:
+            pass
+    try:
+        return parse_font_px(default_font) if default_font is not None else FONT_HEIGHT_PX
+    except ValueError:
+        return FONT_HEIGHT_PX
+
+
 def parse_offset(text):
     """متن ورودی کاربر را به میلی‌متر (عدد) تبدیل می‌کند؛ در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
@@ -266,10 +280,11 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             page_w_mm = hDC.GetDeviceCaps(HORZSIZE)
             page_h_mm = hDC.GetDeviceCaps(VERTSIZE)
             off_x_px = int(round(float(offset_x_mm) * page_w / page_w_mm)) if page_w_mm else 0
-            off_y_px = int(round(float(offset_y_mm) * page_h / page_h_mm)) if page_h_mm else 0
+            # علامت Y معکوس است تا مثبت = به بالا برود (هم‌راستا با انتظار کاربر)
+            off_y_px = -int(round(float(offset_y_mm) * page_h / page_h_mm)) if page_h_mm else 0
         except Exception:
             off_x_px = off_y_px = 0
-        debug_log(f"صفحه={page_w}x{page_h}px | آفست={off_x_px},{off_y_px}px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
+        debug_log(f"صفحه={page_w}x{page_h}px | آفست=({offset_x_mm:g},{offset_y_mm:g})mm→({off_x_px},{off_y_px})px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
         if page_w < 400 or page_h < 200:
             debug_log("هشدار: «صفحهٔ» درایور بسیار کوچک است — احتمالاً Paper size در Printing Preferences روی برچسب/کاغذ کوچک تنظیم شده؛"
                       " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")

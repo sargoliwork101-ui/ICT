@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.12.0
+# Version: 1.13.0
 # -------------------------------------------------------------------
 
 import os
@@ -18,6 +18,7 @@ import auth
 import login
 import printing
 import app_core
+import templates_text
 from watcher import FolderWatcher
 from storage import PrintHistory
 
@@ -60,6 +61,8 @@ class PrinterApp:
         self._off_y_mm = 0.0
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
+        self._font_pass = ""
+        self._font_fail = ""
 
         self._init_styles()
         self._build_ui()
@@ -155,7 +158,7 @@ class PrinterApp:
                                     relief="flat", bg="#e5e7eb", fg=_TEXT,
                                     font=("Tahoma", 9), cursor="hand2")
         self.btn_driver.pack(side="right", padx=(0, 4))
-        frm_offset = tk.LabelFrame(row1, text=" جایگاه لیبل روی ریبون (میلی‌متر) — مثبت=راست/پایین "
+        frm_offset = tk.LabelFrame(row1, text=" جایگاه لیبل روی ریبون (میلی‌متر) — مثبت X=راست، مثبت Y=بالا "
                                               + ("" if self.is_admin else _LOCK_NOTE),
                                     bg=_CARD, padx=8, pady=8)
         frm_offset.pack(side="right", padx=(0, 7))
@@ -181,8 +184,10 @@ class PrinterApp:
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
         frm_texts.pack(fill="both", expand=True, pady=(10, 0))
-        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" + ("" if self.is_admin else _LOCK_NOTE), right=False)
-        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" + ("" if self.is_admin else _LOCK_NOTE), right=True)
+        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" + ("" if self.is_admin else _LOCK_NOTE),
+                                         kind="pass", right=False)
+        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" + ("" if self.is_admin else _LOCK_NOTE),
+                                         kind="fail", right=True)
 
         tk.Label(body,
                  text="متغیرها:  {serial}   {date}   {time}   {status}   {filename}   —   حین چاپ جایگزین می‌شوند",
@@ -221,7 +226,7 @@ class PrinterApp:
                   relief="flat", bg="#e2e8f0", fg=_TEXT, font=("Tahoma", 8),
                   cursor="hand2", activebackground="#d1d5db").pack(side="left", padx=2)
 
-    def _text_panel(self, parent, title, right):
+    def _text_panel(self, parent, title, kind, right):
         frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, padx=6, pady=6)
         frame.pack(side="right" if right else "left", fill="both", expand=True,
                    padx=(0, 7) if right else (7, 0))
@@ -230,6 +235,23 @@ class PrinterApp:
                       padx=6, pady=6)
         txt.pack(fill="both", expand=True)
         txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
+        # پاورقی کادر: فونت اختصاصی + دکمهٔ چاپ تست (ادمین)
+        foot = tk.Frame(frame, bg=_CARD)
+        foot.pack(fill="x", pady=(6, 0))
+        var_font = tk.StringVar(value="")
+        setattr(self, f"var_font_{kind}", var_font)
+        tk.Label(foot, text="فونت کادر (خالی=عمومی):", bg=_CARD, fg=_MUTED,
+                 font=("Tahoma", 8)).pack(side="right")
+        ent = tk.Entry(foot, textvariable=var_font, width=4, font=("Tahoma", 9),
+                       relief="flat", justify="center",
+                       highlightthickness=1, highlightbackground="#d1d5db")
+        ent.pack(side="right", ipady=2, padx=(0, 6))
+        setattr(self, f"ent_font_{kind}", ent)
+        btn = tk.Button(foot, text="🖨 چاپ تست", command=lambda: self.test_template_print(kind),
+                        relief="flat", bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 8, "bold"),
+                        cursor="hand2")
+        btn.pack(side="left")
+        setattr(self, f"btn_test_{kind}", btn)
         return txt
 
     # ------------------------------------------------ قفل نقش -----------
@@ -247,6 +269,10 @@ class PrinterApp:
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
         self.btn_settings.config(state="disabled")
+        self.ent_font_pass.config(state="disabled")
+        self.ent_font_fail.config(state="disabled")
+        self.btn_test_pass.config(state="disabled")
+        self.btn_test_fail.config(state="disabled")
         self.ent_off_x.config(state="disabled")
         self.ent_off_y.config(state="disabled")
         self.btn_off_zero.config(state="disabled")
@@ -264,6 +290,8 @@ class PrinterApp:
             self._folder = self.var_folder.get().strip()
             self._off_x_mm = printing.parse_offset(self.var_off_x.get())
             self._off_y_mm = printing.parse_offset(self.var_off_y.get())
+            self._font_pass = self.var_font_pass.get().strip()
+            self._font_fail = self.var_font_fail.get().strip()
         except (tk.TclError, ValueError):
             # مقدار نامعتبر → همان آخرین مقدار معتبر می‌ماند
             pass
@@ -282,6 +310,10 @@ class PrinterApp:
         except ValueError:
             self._font_px = 34
         self._test_text = self.history.get_kv("test_print_text", "ICT Printer\nچاپ آزمایشی موفق بود") or "ICT Printer\nچاپ آزمایشی موفق بود"
+        self._font_pass = self.history.get_kv("pass_font_px", "")
+        self._font_fail = self.history.get_kv("fail_font_px", "")
+        self.var_font_pass.set(self._font_pass)
+        self.var_font_fail.set(self._font_fail)
 
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -293,6 +325,8 @@ class PrinterApp:
             self.history.set_kv("printer", self.var_printer.get())
             self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
+            self.history.set_kv("pass_font_px", self.var_font_pass.get().strip())
+            self.history.set_kv("fail_font_px", self.var_font_fail.get().strip())
             try:
                 self.history.set_kv("offset_x_mm", str(printing.parse_offset(self.var_off_x.get())))
                 self.history.set_kv("offset_y_mm", str(printing.parse_offset(self.var_off_y.get())))
@@ -406,6 +440,47 @@ class PrinterApp:
                                  f"چاپ با خطا مواجه شد:\n{exc}\n\n"
                                  f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}")
 
+    # ------------------------------------------------ چاپ تستِ کادر ----------
+    def test_template_print(self, kind):
+        """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند."""
+        if not self.is_admin:
+            return self._admin_only(f"چاپ تست {kind.upper()}")
+        printer = self.var_printer.get().strip()
+        if not printer:
+            messagebox.showwarning("چاپ تست", "پرینتری انتخاب نشده است.")
+            return
+        txt = self.txt_pass if kind == "pass" else self.txt_fail
+        template = txt.get("1.0", "end-1c")
+        if not template.strip():
+            messagebox.showwarning("چاپ تست", "متن کادر خالی است.")
+            return
+        try:
+            off_x = printing.parse_offset(self.var_off_x.get())
+            off_y = printing.parse_offset(self.var_off_y.get())
+        except ValueError as exc:
+            messagebox.showwarning("چاپ تست", str(exc))
+            return
+        panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+        eff_font = printing.resolve_font_px(panel_font, self._font_px)
+        now = datetime.now()
+        status = "PASS" if kind == "pass" else "FAIL"
+        sample_ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
+                      "time": now.strftime("%H:%M:%S"), "status": status,
+                      "filename": "sample_report.txt"}
+        text = templates_text.render_template(template, sample_ctx)
+        try:
+            printing.print_label(printer, text, box=(kind == "pass"),
+                                 offset_x_mm=off_x, offset_y_mm=off_y,
+                                 font_height_px=eff_font,
+                                 job_name=f"ICT Printer {status} TEST")
+            messagebox.showinfo("چاپ تست",
+                                f"دستور چاپ تست {status} ارسال شد.\n"
+                                f"فونت استفاده‌شده: {eff_font}px — جایگاه: X={off_x}mm , Y={off_y}mm")
+        except Exception as exc:
+            messagebox.showerror("چاپ تست",
+                                 f"چاپ با خطا مواجه شد:\n{exc}\n\n"
+                                 f"جزئیات در فایل لاگ:\n{printing.debug_log_path()}")
+
     # ------------------------------------------------ ⚙ منوی تنظیمات --------
     def open_settings(self):
         """منوی تنظیمات (چرخ‌دنده) — موارد ریز برنامه؛ فقط ادمین."""
@@ -423,8 +498,9 @@ class PrinterApp:
                  font=("Tahoma", 8)).pack(anchor="e", padx=20, pady=(0, 10))
 
         # --- اندازهٔ فونت چاپ ---
-        tk.Label(win, text="اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):", bg=_CARD, fg=_TEXT,
-                 font=("Tahoma", 9, "bold")).pack(anchor="e", padx=20, pady=(4, 4))
+        tk.Label(win, text="اندازهٔ فونت چاپ عمومی (پیکسل، ۶ تا ۱۲۰) — اگر برای یک کادر فونت جدا تنظیم کنید، آن کادر از همین‌جا پیروی نمی‌کند:",
+                 bg=_CARD, fg=_TEXT, font=("Tahoma", 9, "bold"), justify="right",
+                 wraplength=420).pack(anchor="e", padx=20, pady=(4, 4))
         font_row = tk.Frame(win, bg=_CARD)
         font_row.pack(anchor="e", padx=20)
         var_font = tk.StringVar(value=str(self._font_px))
@@ -645,7 +721,8 @@ class PrinterApp:
         with self._print_lock:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
-                self._off_x_mm, self._off_y_mm, self._font_px)
+                self._off_x_mm, self._off_y_mm, self._font_px,
+                self._font_pass, self._font_fail)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -688,7 +765,8 @@ class PrinterApp:
                     continue
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
-                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px)
+                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px,
+                    self._font_pass, self._font_fail)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(
