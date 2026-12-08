@@ -1,0 +1,85 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
+# Version: 1.9.0
+# -------------------------------------------------------------------
+
+import templates_text
+import parser as ict_parser
+import printing
+
+RESULT_PRINTED = "printed"
+RESULT_DUPLICATE = "duplicate"
+RESULT_FAILED = "failed"
+RESULT_ERROR = "error"
+RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود → هیچی چاپ نشد
+
+
+def build_context(parsed):
+    return {
+        "serial": parsed.get("serial", ""),
+        "date": parsed.get("date", ""),
+        "time": parsed.get("time", ""),
+        "status": parsed.get("status", ""),
+        "filename": parsed.get("filename", ""),
+    }
+
+
+def process_report(path, history, printer_name, pass_template, fail_template,
+                   offset_x_mm=0.0, offset_y_mm=0.0,
+                   printer_module=printing):
+    """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
+
+    result ∈ printed | duplicate | failed | error | skipped_empty
+
+    قانون‌های چاپ (به خواست صاحب پروژه):
+    - ضدچاپ تکراری فقط برای PASS اعمال می‌شود (یک شناسه = یک‌بار چاپ تا ابد).
+    - FAIL هیچ‌وقت «تکراری» نیست — هر بار فایل پردازش شود چاپ می‌شود.
+    - اگر متن چاپِ متناظر با وضعیت فایل خالی/سفید باشد، **هیچ‌چیز چاپ نمی‌شود**
+      و شناسه «چاپ‌شده» ثبت نمی‌شود (تا پس از پر شدن متن، با پردازش دوباره چاپ شود).
+    """
+    parsed = ict_parser.parse_report_file(path)
+    if not parsed.get("ok"):
+        history.record_event(parsed.get("unique_id") or "", parsed.get("filename", ""),
+                             parsed.get("status") or "", RESULT_ERROR, printer_name,
+                             parsed.get("error", "unknown"))
+        return RESULT_ERROR, parsed
+
+    uid = parsed["unique_id"]
+    status = parsed["status"]
+    is_pass = status == "PASS"
+
+    # ضدچاپ تکراری — فقط PASS
+    if is_pass and history.is_printed(uid):
+        history.record_event(uid, parsed["filename"], status,
+                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است")
+        return RESULT_DUPLICATE, parsed
+
+    template = pass_template if is_pass else fail_template
+    if not template or not str(template).strip():
+        history.record_event(uid, parsed["filename"], status, RESULT_SKIPPED_EMPTY,
+                             printer_name,
+                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد")
+        return RESULT_SKIPPED_EMPTY, parsed
+
+    text = templates_text.render_template(template, build_context(parsed))
+    try:
+        printer_module.print_label(printer_name, text, box=is_pass,
+                                   offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm)
+    except Exception as exc:
+        history.record_event(uid, parsed["filename"], status,
+                             RESULT_FAILED, printer_name, exc)
+        return RESULT_FAILED, parsed
+
+    if is_pass:
+        try:
+            history.record_printed(uid, parsed["filename"], status, printer_name)
+        except Exception:
+            # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
+            history.record_event(uid, parsed["filename"], status,
+                                 RESULT_PRINTED, printer_name, "ثبت در جدول چاپ‌ها ناموفق بود")
+    else:
+        # FAIL چاپ شد ولی «چاپ‌شدهٔ یکتا» ثبت نمی‌شود — FAIL همیشه قابل چاپ دوباره است
+        history.record_event(uid, parsed["filename"], status,
+                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)")
+    return RESULT_PRINTED, parsed

@@ -145,7 +145,7 @@ const helpSections = [
 <li>عملکرد کاملاً آفلاین؛ خروجی اجرایی ویندوز (<code>.exe</code>)</li>
 <li>نسخهٔ فعلی برنامه: <b>%%ICT_APP_VERSION%%</b></li>
 </ul>
-<div class="help-note">تاریخچهٔ تغییرات و نسخهٔ برنامه در فایل <code>هیستوری.md</code> همین مخزن ثبت می‌شود.</div>`
+<div class="help-note">تاریخچهٔ تغییرات و نسخهٔ برنامه در فایل <code>HISTORY.md</code> همین مخزن ثبت می‌شود.</div>`
     }
 ];
 
