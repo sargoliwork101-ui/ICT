@@ -196,12 +196,12 @@ class TestDashboardLayout(unittest.TestCase):
         panel_start = html.rfind('<div class="chart-panel"', 0, err)
         self.assertIn('1 / -1', html[panel_start:err],
                       "«توزیع درصد خطا» باید تمام‌عرض (grid-column: 1 / -1) باشد")
-        # «روزهای دارای بیشترین خرابی» باید تا آخرین ستون گرید کشیده شود (فضای خالی نماند)
+        # «روزهای دارای بیشترین خرابی» باید دو ستون بگیرد تا فضای خالی ردیف پر شود
         days_start = html.rfind('<div class="chart-panel"', 0, days)
         days_tag_end = html.index('>', days_start)
         days_tag = html[days_start:days_tag_end]
-        self.assertIn('auto / -1', days_tag,
-                      "پنل «روزهای دارای بیشترین خرابی» باید تا انتهای گرید کشیده شود (grid-column: auto / -1)")
+        self.assertIn('span 2', days_tag,
+                      "پنل «روزهای دارای بیشترین خرابی» باید grid-column: span 2 داشته باشد (پرکردن فضای خالی ردیف)")
 
 
 class TestStatCardsCompact(unittest.TestCase):
@@ -250,6 +250,20 @@ class TestFilterButtonsInline(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertIn('flex: 1 1 70px', m.group(1),
                       "فیلترهای بزرگ (Time/Report) هم باید کوچکتر شوند (flex-basis: 70px)")
+
+
+class TestFailRateCardColor(unittest.TestCase):
+    """کارت Fail Rate باید رنگی متمایز از FAILED داشته باشد (نارنجی نئون)"""
+
+    def test_fail_rate_card_is_orange(self):
+        html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
+        idx = html.index('id="lbl-rate"')
+        start = html.rfind('<div class="stat-card', 0, idx)
+        end = html.index('>', start)
+        tag = html[start:end]
+        self.assertIn('c-orange', tag, "کارت Fail Rate باید کلاس c-orange داشته باشد")
+        css = open(repo_path("Code", "static", "CSS", "style.css"), encoding="utf-8").read()
+        self.assertIn('.stat-card.c-orange::after', css, "استایل c-orange::after در style.css نیست")
 
 
 if __name__ == "__main__":

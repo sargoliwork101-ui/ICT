@@ -223,6 +223,7 @@ body {
 .stat-card.c-green::after { background: var(--success); box-shadow: 0 -2px 15px var(--success); }
 .stat-card.c-red::after { background: var(--danger); box-shadow: 0 -2px 15px var(--danger); }
 .stat-card.c-yellow::after { background: var(--warning); box-shadow: 0 -2px 15px var(--warning); }
+.stat-card.c-orange::after { background: #ff9900; box-shadow: 0 -2px 15px #ff9900; }
 
 .stat-title { font-size: 11px; color: #cbd5e1; margin-bottom: 2px; text-transform: uppercase; font-weight: bold; letter-spacing: 1px;}
 .stat-val { font-size: 22px; font-weight: 800; font-family: 'Consolas', sans-serif; text-shadow: 0 0 10px rgba(255,255,255,0.2); }

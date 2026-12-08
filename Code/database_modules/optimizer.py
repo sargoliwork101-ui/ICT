@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro
 # Module: Database Optimizer (High Performance Edition)
-# Version: 27.19
+# Version: 27.20
 # Description: موتور تحلیل آماری پیشرفته برای بهینه‌سازی حدود تست
 # Author: ICT Analyzer Team
 # Last Updated: 2026-02-11
