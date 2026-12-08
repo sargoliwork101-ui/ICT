@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.23.3
+# Version: 1.23.4
 # -------------------------------------------------------------------
 
 import templates_text
@@ -32,6 +32,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    pass_font_px=None, fail_font_px=None,
                    printer_module=printing,
                    paper_width_mm=None, paper_height_mm=None,
+                   pass_offset_x_mm=None, pass_offset_y_mm=None,
+                   fail_offset_x_mm=None, fail_offset_y_mm=None,
                    user=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
@@ -54,6 +56,14 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     status = parsed["status"]
     is_pass = status == "PASS"
 
+    # پروفایل جابجایی جدا برای PASS و FAIL (با fallback به آفست عمومی)
+    if is_pass:
+        ox = offset_x_mm if pass_offset_x_mm is None else pass_offset_x_mm
+        oy = offset_y_mm if pass_offset_y_mm is None else pass_offset_y_mm
+    else:
+        ox = offset_x_mm if fail_offset_x_mm is None else fail_offset_x_mm
+        oy = offset_y_mm if fail_offset_y_mm is None else fail_offset_y_mm
+
     # ضدچاپ تکراری — فقط PASS
     if is_pass and history.is_printed(uid):
         history.record_event(uid, parsed["filename"], status,
@@ -72,7 +82,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                               font_height_px)
     try:
         printer_module.print_label(printer_name, text, box=is_pass,
-                                   offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
+                                   offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
                                    paper_width_mm=paper_width_mm,
                                    paper_height_mm=paper_height_mm)

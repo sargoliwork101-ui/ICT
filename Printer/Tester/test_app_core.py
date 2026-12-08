@@ -67,6 +67,30 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
+    def test_fail_uses_separate_offset_profile(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake,
+                                   fail_offset_x_mm=-3.5, fail_offset_y_mm=4.5)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], -3.5)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], 4.5)
+
+    def test_pass_uses_separate_offset_profile(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake,
+                                   pass_offset_x_mm=7.25, pass_offset_y_mm=-2.5)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 7.25)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], -2.5)
+
+    def test_pass_without_profile_falls_back_to_generic(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake)
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 2.0)
+
     def test_font_size_passed_through(self):
         fake = FakePrinterModule()
         result, _ = process_report(self.pass_file, self.history, "PRN",

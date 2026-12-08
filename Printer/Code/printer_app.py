@@ -59,8 +59,7 @@ class PrinterApp:
         self._tmpl_fail = config.DEFAULT_FAIL_TEMPLATE
         self._printer_name = ""
         self._folder = ""
-        self._off_x_mm = 0.0
-        self._off_y_mm = 0.0
+        self._offsets = {"pass": (0.0, 0.0), "fail": (0.0, 0.0)}   # پروفایل جدا برای هر کادر
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
@@ -164,8 +163,6 @@ class PrinterApp:
                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
                                      font=("Vazirmatn", 9, "bold"), cursor="hand2")
         self.btn_preview.pack(side="right", padx=(0, 4))
-        self.var_off_x = tk.StringVar(value="0")
-        self.var_off_y = tk.StringVar(value="0")
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -283,8 +280,6 @@ class PrinterApp:
             self._tmpl_fail = self.txt_fail.get("1.0", "end-1c")
             self._printer_name = self.var_printer.get().strip()
             self._folder = self.var_folder.get().strip()
-            self._off_x_mm = printing.parse_offset(self.var_off_x.get())
-            self._off_y_mm = printing.parse_offset(self.var_off_y.get())
             self._font_pass = self.var_font_pass.get().strip()
             self._font_fail = self.var_font_fail.get().strip()
         except (tk.TclError, ValueError):
@@ -292,14 +287,30 @@ class PrinterApp:
             pass
 
     # ------------------------------------------------ تنظیمات -----------
+    def _load_offsets(self):
+        """آفست چاپ برای PASS و FAIL جدا می‌خواند؛ اگر کلید جدید نبود، از کلید قدیمی (مشترک) مهاجرت می‌کند."""
+        legacy_x = self.history.get_kv("offset_x_mm", "0")
+        legacy_y = self.history.get_kv("offset_y_mm", "0")
+        offsets = {}
+        for kind in ("pass", "fail"):
+            try:
+                x = printing.parse_offset(self.history.get_kv(f"offset_{kind}_x_mm", legacy_x))
+            except ValueError:
+                x = 0.0
+            try:
+                y = printing.parse_offset(self.history.get_kv(f"offset_{kind}_y_mm", legacy_y))
+            except ValueError:
+                y = 0.0
+            offsets[kind] = (x, y)
+        return offsets
+
     def _load_settings(self):
         self.var_folder.set(self.history.get_kv("folder", ""))
         saved_printer = self.history.get_kv("printer", "")
         self.refresh_printers(select=saved_printer)
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
-        self.var_off_x.set(self.history.get_kv("offset_x_mm", "0"))
-        self.var_off_y.set(self.history.get_kv("offset_y_mm", "0"))
+        self._offsets = self._load_offsets()
         try:
             self._font_px = printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
         except ValueError:
@@ -322,12 +333,10 @@ class PrinterApp:
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
             self.history.set_kv("pass_font_px", self.var_font_pass.get().strip())
             self.history.set_kv("fail_font_px", self.var_font_fail.get().strip())
-            try:
-                self.history.set_kv("offset_x_mm", str(printing.parse_offset(self.var_off_x.get())))
-                self.history.set_kv("offset_y_mm", str(printing.parse_offset(self.var_off_y.get())))
-            except ValueError:
-                # مقدار نامعتبر ذخیره نمی‌شود؛ مقدار قبلی حفظ می‌شود
-                pass
+            for kind in ("pass", "fail"):
+                ox, oy = self._offsets[kind]
+                self.history.set_kv(f"offset_{kind}_x_mm", f"{ox:g}")
+                self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
 
     def on_close(self):
         self.stop_watch()
@@ -418,12 +427,7 @@ class PrinterApp:
         if not printer:
             messagebox.showwarning("چاپ آزمایشی", "پرینتری انتخاب نشده است.")
             return
-        try:
-            off_x = printing.parse_offset(self.var_off_x.get())
-            off_y = printing.parse_offset(self.var_off_y.get())
-        except ValueError as exc:
-            messagebox.showwarning("جایگاه لیبل", str(exc))
-            return
+        off_x, off_y = self._offsets["pass"]
         try:
             printing.print_label(printer, self._test_text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
@@ -449,12 +453,7 @@ class PrinterApp:
         if not template.strip():
             messagebox.showwarning("چاپ تست", "متن کادر خالی است.")
             return
-        try:
-            off_x = printing.parse_offset(self.var_off_x.get())
-            off_y = printing.parse_offset(self.var_off_y.get())
-        except ValueError as exc:
-            messagebox.showwarning("چاپ تست", str(exc))
-            return
+        off_x, off_y = self._offsets[kind]
         panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
         eff_font = printing.resolve_font_px(panel_font, self._font_px)
         now = datetime.now()
@@ -621,12 +620,7 @@ class PrinterApp:
         """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند (ادمین)."""
         if not self.is_admin:
             return self._admin_only("پیش‌نمایش جایگاه")
-        try:
-            off_x = printing.parse_offset(self.var_off_x.get())
-            off_y = printing.parse_offset(self.var_off_y.get())
-        except ValueError as exc:
-            messagebox.showwarning("پیش‌نمایش", str(exc))
-            return
+        off_x, off_y = self._offsets["pass"]
 
         try:
             paper_w = float(str(self.history.get_kv("paper_w_mm", "40")).replace("٫", ".").replace(",", "."))
@@ -644,7 +638,7 @@ class PrinterApp:
 
         header = tk.Frame(win, bg=_CARD)
         header.pack(fill="x", padx=18, pady=(12, 4))
-        tk.Label(header, text="صفحهٔ سفید = ناحیهٔ چاپی چاپگر. محتوا را با ماوس بکشید؛ جایگاه همان‌جا تنظیم می‌شود.",
+        tk.Label(header, text="صفحهٔ سفید = ناحیهٔ چاپی چاپگر. محتوا را با ماوس بکشید؛ جایگاه هر کادر جدا ذخیره می‌شود (PASS / FAIL).",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right").pack(anchor="e")
         kind_row = tk.Frame(header, bg=_CARD)
         kind_row.pack(anchor="e", pady=(4, 0))
@@ -774,6 +768,10 @@ class PrinterApp:
 
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
+        def switch_kind(kind):
+            state["x"], state["y"] = self._offsets[kind]
+            redraw()
+
         def sample_text(kind):
             tmpl = (self.txt_pass if kind == "pass" else self.txt_fail).get("1.0", "end-1c")
             now = datetime.now()
@@ -862,23 +860,19 @@ class PrinterApp:
                 redraw()
 
         def committed_offsets():
-            try:
-                return (printing.parse_offset(self.var_off_x.get()),
-                        printing.parse_offset(self.var_off_y.get()))
-            except ValueError:
-                return (0.0, 0.0)
+            return self._offsets.get(var_kind.get(), (0.0, 0.0))
 
         def is_dirty():
             cx, cy = committed_offsets()
             return (round(state["x"], 1), round(state["y"], 1)) != (round(cx, 1), round(cy, 1))
 
         def commit():
-            self.var_off_x.set(f"{state['x']:g}")
-            self.var_off_y.set(f"{state['y']:g}")
-            self.history.set_kv("offset_x_mm", f"{state['x']:g}")
-            self.history.set_kv("offset_y_mm", f"{state['y']:g}")
+            kind = var_kind.get()
+            self._offsets[kind] = (state["x"], state["y"])
+            self.history.set_kv(f"offset_{kind}_x_mm", f"{state['x']:g}")
+            self.history.set_kv(f"offset_{kind}_y_mm", f"{state['y']:g}")
             self._sync_state_from_widgets()
-            self._set_status(f"جایگاه لیبل در برنامه ثبت شد: X={state['x']:g}mm Y={state['y']:g}mm", ok=True)
+            self._set_status(f"جایگاه {kind.upper()} در برنامه ثبت شد: X={state['x']:g}mm Y={state['y']:g}mm", ok=True)
 
         def on_release(_event):
             drag["start_xy"] = None
@@ -895,7 +889,8 @@ class PrinterApp:
 
         for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
             tk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
-                           command=redraw, bg=_CARD, font=("Vazirmatn", 9),
+                           command=lambda v=value: switch_kind(v), bg=_CARD,
+                           font=("Vazirmatn", 9),
                            activebackground=_CARD).pack(side="right", padx=6)
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
@@ -1072,11 +1067,14 @@ class PrinterApp:
         printer = self._printer_name
         pass_tmpl = self._tmpl_pass
         fail_tmpl = self._tmpl_fail
+        pox, poy = self._offsets["pass"]
+        fox, foy = self._offsets["fail"]
         with self._print_lock:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
-                self._off_x_mm, self._off_y_mm, self._font_px,
-                self._font_pass, self._font_fail, **self._paper_kwargs(), user=self.username)
+                pox, poy, self._font_px,
+                self._font_pass, self._font_fail, **self._paper_kwargs(),
+                fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -1117,10 +1115,13 @@ class PrinterApp:
             for entry in sorted(os.listdir(folder)):
                 if not entry.lower().endswith(".txt"):
                     continue
+                pox, poy = self._offsets["pass"]
+                fox, foy = self._offsets["fail"]
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
-                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px,
-                    self._font_pass, self._font_fail, **self._paper_kwargs(), user=self.username)
+                    pass_tmpl, fail_tmpl, pox, poy, self._font_px,
+                    self._font_pass, self._font_fail, **self._paper_kwargs(),
+                    fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(
