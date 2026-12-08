@@ -26,5 +26,22 @@ class TestLayout(unittest.TestCase):
         self.assertTrue(all(x >= 40 for x, _, _ in lay["lines"]))
 
 
+    def test_tiny_page_content_stays_inside(self):
+        # صفحهٔ 238x107 پیکسل (همان چیزی که درایور آن کاربر گزارش کرد)
+        lay = layout_lines("ICT Printer\nچاپ آزمایشی موفق بود", True, 238, 107)
+        for x, y, _ in lay["lines"]:
+            self.assertGreaterEqual(y, 0)
+            self.assertLess(y, 107)
+        self.assertIsNotNone(lay["box"])
+        x1, y1, x2, y2 = lay["box"]
+        self.assertLessEqual(y2, 107)
+        self.assertLessEqual(x2, 238)
+
+    def test_tiny_page_no_box_stays_inside(self):
+        lay = layout_lines("QC FAILED\nDate: x", False, 238, 107)
+        for x, y, _ in lay["lines"]:
+            self.assertLess(y, 107)
+
+
 if __name__ == "__main__":
     unittest.main()

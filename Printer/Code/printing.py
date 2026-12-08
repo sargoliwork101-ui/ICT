@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.9.0
+# Version: 1.10.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -152,15 +152,24 @@ def layout_lines(text, box, page_width_px, page_height_px,
     خروجی: dict شامل lines (لیست (x, y, text)) و box (x1, y1, x2, y2) یا None.
     """
     lines_text = str(text).splitlines() or [""]
-    line_step = font_height + spacing
-    content_top = margin + (line_step if box else 0) + 10
-    lines = [(margin + offset_x_px, content_top + offset_y_px + i * line_step, t)
+    n = len(lines_text)
+    blocks = n + (1 if box else 0)
+    # تطبیق فونت/حاشیه با صفحهٔ واقعی: روی صفحهٔ کوچک (مثل برچسب 238x107px) هم چیزی روی برچسب می‌نشیند
+    max_font = max(9, (page_height_px - 12) // (blocks + 1))
+    font_height = min(font_height, max_font)
+    eff_spacing = max(2, int(spacing * font_height / FONT_HEIGHT_PX))
+    line_step = font_height + eff_spacing
+    eff_margin = int(min(margin, max(2, page_width_px * 0.08), max(2, page_height_px * 0.08)))
+    gap = max(2, int(10 * font_height / FONT_HEIGHT_PX))
+    content_top = eff_margin + (line_step if box else 0) + gap
+    lines = [(eff_margin + offset_x_px, content_top + offset_y_px + i * line_step, t)
              for i, t in enumerate(lines_text)]
     box_rect = None
     if box:
-        height = line_step * (len(lines_text) + 1) + 30
-        box_rect = (margin + offset_x_px, margin + offset_y_px,
-                    page_width_px - margin + offset_x_px, margin + height + offset_y_px)
+        height = line_step * (n + 1) + max(4, int(30 * font_height / FONT_HEIGHT_PX))
+        bottom = min(eff_margin + height + offset_y_px, page_height_px - 1)
+        box_rect = (eff_margin + offset_x_px, eff_margin + offset_y_px,
+                    page_width_px - eff_margin + offset_x_px, bottom)
     return {"lines": lines, "box": box_rect}
 
 
@@ -213,6 +222,9 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         except Exception:
             off_x_px = off_y_px = 0
         debug_log(f"صفحه={page_w}x{page_h}px | آفست={off_x_px},{off_y_px}px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
+        if page_w < 400 or page_h < 200:
+            debug_log("هشدار: «صفحهٔ» درایور بسیار کوچک است — احتمالاً Paper size در Printing Preferences روی برچسب/کاغذ کوچک تنظیم شده؛"
+                      " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")
         lay = layout_lines(text, box, page_w, page_h,
                            offset_x_px=off_x_px, offset_y_px=off_y_px)
 
