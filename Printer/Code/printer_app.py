@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.13.0
+# Version: 1.14.0
 # -------------------------------------------------------------------
 
 import os
@@ -176,6 +176,10 @@ class PrinterApp:
                                   font=("Tahoma", 10), relief="flat", justify="center",
                                   highlightthickness=1, highlightbackground="#d1d5db")
         self.ent_off_y.pack(side="right", ipady=3, padx=(0, 8))
+        self.btn_preview = tk.Button(frm_offset, text="🎯 پیش‌نمایش", command=self.open_position_preview,
+                                     relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                     font=("Tahoma", 9, "bold"), cursor="hand2")
+        self.btn_preview.pack(side="right", padx=(0, 8))
         self.btn_off_zero = tk.Button(frm_offset, text="صفر", command=self._zero_offsets,
                                       relief="flat", bg="#e5e7eb", fg=_TEXT,
                                       font=("Tahoma", 9), cursor="hand2")
@@ -276,6 +280,7 @@ class PrinterApp:
         self.ent_off_x.config(state="disabled")
         self.ent_off_y.config(state="disabled")
         self.btn_off_zero.config(state="disabled")
+        self.btn_preview.config(state="disabled")
 
 
     def _admin_only(self, what):
@@ -433,8 +438,7 @@ class PrinterApp:
             printing.print_label(printer, self._test_text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=self._font_px)
-            messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.\n"
-                                               f"جایگاه: X={off_x}mm , Y={off_y}mm — فونت: {self._font_px}px")
+            self._set_status(f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm Y={off_y}mm — فونت {self._font_px}px", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی",
                                  f"چاپ با خطا مواجه شد:\n{exc}\n\n"
@@ -473,9 +477,7 @@ class PrinterApp:
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=eff_font,
                                  job_name=f"ICT Printer {status} TEST")
-            messagebox.showinfo("چاپ تست",
-                                f"دستور چاپ تست {status} ارسال شد.\n"
-                                f"فونت استفاده‌شده: {eff_font}px — جایگاه: X={off_x}mm , Y={off_y}mm")
+            self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — جایگاه X={off_x}mm Y={off_y}mm", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ تست",
                                  f"چاپ با خطا مواجه شد:\n{exc}\n\n"
@@ -547,13 +549,158 @@ class PrinterApp:
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
             self._set_status("تنظیمات ذخیره شد", ok=True)
-            messagebox.showinfo("تنظیمات", "✅ ذخیره شد.", parent=win)
 
         tk.Button(bar, text="ذخیره", command=save, relief="flat", bg=_BRAND, fg="white",
                   font=("Tahoma", 9, "bold"), cursor="hand2",
                   activebackground=_BRAND_DARK, activeforeground="white").pack(side="right")
         tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
                   font=("Tahoma", 9), cursor="hand2").pack(side="left")
+
+    # ------------------------------------------------ پیش‌نمایش جایگاه ------
+    def open_position_preview(self):
+        """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند (ادمین)."""
+        if not self.is_admin:
+            return self._admin_only("پیش‌نمایش جایگاه")
+        try:
+            off_x = printing.parse_offset(self.var_off_x.get())
+            off_y = printing.parse_offset(self.var_off_y.get())
+        except ValueError as exc:
+            messagebox.showwarning("پیش‌نمایش", str(exc))
+            return
+
+        try:
+            paper_w = float(str(self.history.get_kv("paper_w_mm", "40")).replace("٫", ".").replace(",", "."))
+            paper_h = float(str(self.history.get_kv("paper_h_mm", "30")).replace("٫", ".").replace(",", "."))
+            if not (5 <= paper_w <= 300 and 5 <= paper_h <= 300):
+                paper_w, paper_h = 40.0, 30.0
+        except ValueError:
+            paper_w, paper_h = 40.0, 30.0
+
+        win = tk.Toplevel(self.root)
+        win.title("🎯 پیش‌نمایش جایگاه چاپ")
+        win.configure(bg=_CARD)
+        win.transient(self.root)
+        win.resizable(False, False)
+
+        header = tk.Frame(win, bg=_CARD)
+        header.pack(fill="x", padx=18, pady=(12, 4))
+        tk.Label(header, text="محتوای چاپی را با ماوس بکشید؛ جایگاه همان‌جا تنظیم می‌شود.",
+                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8)).pack(anchor="e")
+        kind_row = tk.Frame(header, bg=_CARD)
+        kind_row.pack(anchor="e", pady=(4, 0))
+        var_kind = tk.StringVar(value="pass")
+
+        scale = min(470.0 / paper_w, 320.0 / paper_h)
+        page_w_px, page_h_px = int(paper_w * scale), int(paper_h * scale)
+        origin_x, origin_y = 40, 40
+        disp_font = max(8, int(self._font_px * 0.30))
+
+        canvas = tk.Canvas(win, width=page_w_px + 80, height=page_h_px + 80,
+                           bg="#e8ecef", highlightthickness=0)
+        canvas.pack(padx=18, pady=6)
+        canvas.create_rectangle(origin_x, origin_y, origin_x + page_w_px, origin_y + page_h_px,
+                                fill="#ffffff", outline="#94a3b8", width=2, tags="page")
+        # گوشه‌ها (نشانهٔ برچسب واقعی)
+        canvas.create_text(origin_x + page_w_px // 2, origin_y - 14, text=f"{paper_w:g}×{paper_h:g} mm",
+                           fill="#64748b", font=("Tahoma", 8))
+
+        state = {"x": off_x, "y": off_y, "items": [], "last": None}
+
+        def sample_text(kind):
+            tmpl = (self.txt_pass if kind == "pass" else self.txt_fail).get("1.0", "end-1c")
+            now = datetime.now()
+            status = "PASS" if kind == "pass" else "FAIL"
+            ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
+                   "time": now.strftime("%H:%M:%S"), "status": status,
+                   "filename": "sample_report.txt"}
+            return templates_text.render_template(tmpl or "", ctx)
+
+        def redraw():
+            canvas.delete("content")
+            state["items"] = []
+            kind = var_kind.get()
+            text = sample_text(kind)
+            lay = printing.layout_lines(text, kind == "pass", page_w_px, page_h_px,
+                                        font_height=disp_font)
+            ox = origin_x + state["x"] * scale
+            oy = origin_y - state["y"] * scale   # +Y = بالا
+            if lay["box"]:
+                x1, y1, x2, y2 = lay["box"]
+                canvas.create_rectangle(x1 + ox - origin_x + 0, y1 + oy - origin_y,
+                                        x2 + ox - origin_x, y2 + oy - origin_y,
+                                        outline="#0f766e", dash=(4, 3), width=2, tags="content")
+            panel_font_name = "pass_font_px" if kind == "pass" else "fail_font_px"
+            eff = printing.resolve_font_px(self.history.get_kv(panel_font_name, ""), self._font_px)
+            fnt = ("Tahoma", max(8, int(eff * 0.30)), "bold")
+            for x, y, t in lay["lines"]:
+                canvas.create_text(x + ox - origin_x, y + oy - origin_y,
+                                   text=t, anchor="nw", fill="#1f2937",
+                                   font=fnt, tags="content")
+            readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
+
+        drag = {"start_xy": None, "start_off": None}
+
+        def on_press(event):
+            drag["start_xy"] = (event.x, event.y)
+            drag["start_off"] = (state["x"], state["y"])
+
+        def on_motion(event):
+            if drag["start_xy"] is None:
+                return
+            dx_mm = (event.x - drag["start_xy"][0]) / scale
+            dy_mm = (event.y - drag["start_xy"][1]) / scale
+            new_x = max(-100.0, min(100.0, drag["start_off"][0] + dx_mm))
+            new_y = max(-100.0, min(100.0, drag["start_off"][1] - dy_mm))
+            new_x = round(new_x * 2) / 2   # اسنپ نیم‌میلی‌متری
+            new_y = round(new_y * 2) / 2
+            if (new_x, new_y) != (state["x"], state["y"]):
+                state["x"], state["y"] = new_x, new_y
+                redraw()
+
+        def on_release(_event):
+            drag["start_xy"] = None
+            drag["start_off"] = None
+            self.var_off_x.set(f"{state['x']:g}")
+            self.var_off_y.set(f"{state['y']:g}")
+            self.history.set_kv("offset_x_mm", f"{state['x']:g}")
+            self.history.set_kv("offset_y_mm", f"{state['y']:g}")
+            self._sync_state_from_widgets()
+            self._set_status(f"جایگاه لیبل تنظیم شد: X={state['x']}mm Y={state['y']}mm", ok=True)
+
+        canvas.tag_bind("content", "<ButtonPress-1>", on_press)
+        canvas.tag_bind("content", "<B1-Motion>", on_motion)
+        canvas.tag_bind("content", "<ButtonRelease-1>", on_release)
+        # درگ از روی کادر هم کار کند
+        canvas.tag_bind("page", "<ButtonPress-1>", lambda e: None)
+
+        for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
+            tk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
+                           command=redraw, bg=_CARD, font=("Tahoma", 9),
+                           activebackground=_CARD).pack(side="right", padx=6)
+
+        readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
+        readout.pack(anchor="e", padx=18)
+
+        bar = tk.Frame(win, bg=_CARD)
+        bar.pack(fill="x", padx=18, pady=(8, 14))
+
+        def zero():
+            state["x"] = state["y"] = 0.0
+            redraw()
+            on_release(None)
+
+        tk.Button(bar, text="چاپ آزمایشی", command=lambda: (self.var_off_x.set(f"{state['x']:g}"),
+                                                             self.var_off_y.set(f"{state['y']:g}"),
+                                                             self._sync_state_from_widgets(),
+                                                             self.test_print()),
+                  relief="flat", bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
+                  cursor="hand2").pack(side="right")
+        tk.Button(bar, text="صفر کردن", command=zero, relief="flat", bg="#e5e7eb", fg=_TEXT,
+                  font=("Tahoma", 9), cursor="hand2").pack(side="right", padx=6)
+        tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
+                  font=("Tahoma", 9), cursor="hand2").pack(side="left")
+
+        redraw()
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
@@ -658,11 +805,7 @@ class PrinterApp:
             return
         self.history.set_kv("paper_w_mm", str(w))
         self.history.set_kv("paper_h_mm", str(h))
-        self._set_status(f"اندازهٔ لیبل {w:g}×{h:g} میلی‌متر در درایور ذخیره شد", ok=True)
-        messagebox.showinfo("اندازهٔ لیبل",
-                            f"✅ ذخیره شد (سطح درایور {level}).\n"
-                            "حالا «چاپ آزمایشی» بزنید؛ اگر چیزی تغییر نکرد، درایور را یک‌بار ببندید/باز کنید.",
-                            parent=win)
+        self._set_status(f"اندازهٔ لیبل {w:g}×{h:g}mm در درایور ذخیره شد (سطح {level}) — حالا «چاپ آزمایشی» بزنید", ok=True)
 
     # ------------------------------------------------ جایگاه لیبل ---------
     def _zero_offsets(self):
