@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.11.0
+# Version: 1.12.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -160,6 +160,18 @@ def get_default_printer():
         return ""
 
 
+def parse_font_px(text):
+    """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
+    raw = str(text or "").strip()
+    try:
+        value = int(float(raw.replace("٬", "").replace(",", ".")))
+    except (TypeError, ValueError):
+        raise ValueError(f"اندازهٔ فونت «{text}» عدد معتبری نیست (پیکسل)")
+    if not (6 <= value <= 120):
+        raise ValueError("اندازهٔ فونت باید بین ۶ تا ۱۲۰ پیکسل باشد")
+    return value
+
+
 def parse_offset(text):
     """متن ورودی کاربر را به میلی‌متر (عدد) تبدیل می‌کند؛ در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
@@ -205,25 +217,30 @@ def layout_lines(text, box, page_width_px, page_height_px,
 
 
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
-                offset_x_mm=0.0, offset_y_mm=0.0):
+                offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
+    font_height_px: اندازهٔ فونت چاپ (پیش‌فرض FONT_HEIGHT_PX).
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
-                                 offset_x_mm, offset_y_mm)
+                                 offset_x_mm, offset_y_mm, font_height_px)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
 
 
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
-                      offset_x_mm=0.0, offset_y_mm=0.0):
+                      offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
-    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) job={job_name!r}")
+    if font_height_px is None:
+        font_height_px = FONT_HEIGHT_PX
+    else:
+        font_height_px = parse_font_px(font_height_px)
+    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px job={job_name!r}")
     try:
         win32print, win32ui, win32con = _load_win32()
 
@@ -257,6 +274,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             debug_log("هشدار: «صفحهٔ» درایور بسیار کوچک است — احتمالاً Paper size در Printing Preferences روی برچسب/کاغذ کوچک تنظیم شده؛"
                       " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")
         lay = layout_lines(text, box, page_w, page_h,
+                           font_height=font_height_px,
                            offset_x_px=off_x_px, offset_y_px=off_y_px)
 
         hDC.StartDoc(job_name)
@@ -266,7 +284,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         font = None
         pen = None
         try:
-            font = win32ui.CreateFont({"name": "Tahoma", "height": -FONT_HEIGHT_PX,
+            font = win32ui.CreateFont({"name": "Tahoma", "height": -int(font_height_px),
                                        "weight": 700, "quality": 1})
             hDC.SelectObject(font)
             if lay["box"]:
@@ -421,10 +439,11 @@ if __name__ == "__main__":
         sys.exit(2)
     off_x = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
     off_y = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
-    print(f"در حال چاپ تست روی: {name} — جایگاه X={off_x}mm Y={off_y}mm")
+    font_px = int(sys.argv[4]) if len(sys.argv) > 4 else FONT_HEIGHT_PX
+    print(f"در حال چاپ تست روی: {name} — جایگاه X={off_x}mm Y={off_y}mm فونت={font_px}px")
     try:
         print_label(name, "ICT Printer SELF-TEST\nچاپ آزمایشی موفق بود", box=True,
-                    offset_x_mm=off_x, offset_y_mm=off_y)
+                    offset_x_mm=off_x, offset_y_mm=off_y, font_height_px=font_px)
         print("✅ دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.")
     except Exception as exc:
         print(f"❌ خطای چاپ: {exc}")

@@ -21,11 +21,12 @@ class FakePrinterModule:
         self.fail_with = fail_with
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
-                    offset_x_mm=0.0, offset_y_mm=0.0):
+                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
-                           "offset_x_mm": offset_x_mm, "offset_y_mm": offset_y_mm})
+                           "offset_x_mm": offset_x_mm, "offset_y_mm": offset_y_mm,
+                           "font_height_px": font_height_px})
 
 
 class TestProcessReport(unittest.TestCase):
@@ -62,6 +63,13 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(result, "printed")
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
+
+    def test_font_size_passed_through(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 21, printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 21)
 
     def test_fail_prints_without_box(self):
         fake = FakePrinterModule()

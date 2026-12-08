@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.11.0
+# Version: 1.12.0
 # -------------------------------------------------------------------
 
 import os
@@ -58,6 +58,8 @@ class PrinterApp:
         self._folder = ""
         self._off_x_mm = 0.0
         self._off_y_mm = 0.0
+        self._font_px = 34
+        self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
 
         self._init_styles()
         self._build_ui()
@@ -105,6 +107,10 @@ class PrinterApp:
         tk.Button(right, text="خروج", command=self.on_close, bg=_BRAND_DARK, fg="white",
                   font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
                   activebackground="#134e4a", activeforeground="white").pack(side="right", padx=4, ipady=2, ipadx=8)
+        self.btn_settings = tk.Button(right, text="⚙ تنظیمات", command=self.open_settings, bg=_BRAND_DARK, fg="white",
+                  font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
+                  activebackground="#134e4a", activeforeground="white")
+        self.btn_settings.pack(side="right", padx=4, ipady=2, ipadx=8)
         tk.Button(right, text="تغییر رمز", command=self.change_password, bg=_BRAND_DARK, fg="white",
                   font=("Tahoma", 8, "bold"), relief="flat", cursor="hand2",
                   activebackground="#134e4a", activeforeground="white").pack(side="right", padx=4, ipady=2, ipadx=8)
@@ -240,6 +246,7 @@ class PrinterApp:
         self.txt_pass.config(state="disabled")
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
+        self.btn_settings.config(state="disabled")
         self.ent_off_x.config(state="disabled")
         self.ent_off_y.config(state="disabled")
         self.btn_off_zero.config(state="disabled")
@@ -270,6 +277,12 @@ class PrinterApp:
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
         self.var_off_x.set(self.history.get_kv("offset_x_mm", "0"))
         self.var_off_y.set(self.history.get_kv("offset_y_mm", "0"))
+        try:
+            self._font_px = printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
+        except ValueError:
+            self._font_px = 34
+        self._test_text = self.history.get_kv("test_print_text", "ICT Printer\nچاپ آزمایشی موفق بود") or "ICT Printer\nچاپ آزمایشی موفق بود"
+
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -383,14 +396,88 @@ class PrinterApp:
             messagebox.showwarning("جایگاه لیبل", str(exc))
             return
         try:
-            printing.print_label(printer, "ICT Printer\nچاپ آزمایشی موفق بود", box=True,
-                                 offset_x_mm=off_x, offset_y_mm=off_y)
+            printing.print_label(printer, self._test_text, box=True,
+                                 offset_x_mm=off_x, offset_y_mm=off_y,
+                                 font_height_px=self._font_px)
             messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.\n"
-                                               f"جایگاه استفاده‌شده: X={off_x}mm , Y={off_y}mm")
+                                               f"جایگاه: X={off_x}mm , Y={off_y}mm — فونت: {self._font_px}px")
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی",
                                  f"چاپ با خطا مواجه شد:\n{exc}\n\n"
                                  f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}")
+
+    # ------------------------------------------------ ⚙ منوی تنظیمات --------
+    def open_settings(self):
+        """منوی تنظیمات (چرخ‌دنده) — موارد ریز برنامه؛ فقط ادمین."""
+        if not self.is_admin:
+            return self._admin_only("تنظیمات")
+        win = tk.Toplevel(self.root)
+        win.title("⚙ تنظیمات — ICT Printer")
+        win.configure(bg=_CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+
+        tk.Label(win, text="تنظیمات برنامه", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 12, "bold")).pack(anchor="e", padx=20, pady=(14, 2))
+        tk.Label(win, text=f"نسخه: {config.APP_VERSION}", bg=_CARD, fg=_MUTED,
+                 font=("Tahoma", 8)).pack(anchor="e", padx=20, pady=(0, 10))
+
+        # --- اندازهٔ فونت چاپ ---
+        tk.Label(win, text="اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9, "bold")).pack(anchor="e", padx=20, pady=(4, 4))
+        font_row = tk.Frame(win, bg=_CARD)
+        font_row.pack(anchor="e", padx=20)
+        var_font = tk.StringVar(value=str(self._font_px))
+
+        def bump(delta):
+            try:
+                cur = printing.parse_font_px(var_font.get())
+            except ValueError:
+                cur = 34
+            var_font.set(str(max(6, min(120, cur + delta))))
+
+        tk.Button(font_row, text="+", command=lambda: bump(2), relief="flat", bg="#e5e7eb",
+                  fg=_TEXT, font=("Tahoma", 10, "bold"), width=3, cursor="hand2").pack(side="right")
+        ent_font = tk.Entry(font_row, textvariable=var_font, width=5, font=("Tahoma", 11),
+                            relief="flat", justify="center",
+                            highlightthickness=1, highlightbackground="#d1d5db")
+        ent_font.pack(side="right", ipady=3, padx=6)
+        tk.Button(font_row, text="−", command=lambda: bump(-2), relief="flat", bg="#e5e7eb",
+                  fg=_TEXT, font=("Tahoma", 10, "bold"), width=3, cursor="hand2").pack(side="right")
+
+        # --- متن چاپ آزمایشی ---
+        tk.Label(win, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
+                 bg=_CARD, fg=_TEXT, font=("Tahoma", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
+        txt_test = tk.Text(win, height=3, width=52, font=("Tahoma", 10), relief="flat",
+                           bg="#fbfdfb", highlightthickness=1, highlightbackground="#d1d5db")
+        txt_test.pack(fill="x", padx=20)
+        txt_test.insert("1.0", self._test_text)
+
+        bar = tk.Frame(win, bg=_CARD)
+        bar.pack(fill="x", padx=20, pady=(12, 16))
+
+        def save():
+            try:
+                font_px = printing.parse_font_px(var_font.get())
+            except ValueError as exc:
+                messagebox.showwarning("تنظیمات", str(exc), parent=win)
+                return
+            text = txt_test.get("1.0", "end-1c")
+            if not text.strip():
+                messagebox.showwarning("تنظیمات", "متن چاپ آزمایشی نمی‌تواند خالی باشد.", parent=win)
+                return
+            self._font_px = font_px
+            self._test_text = text
+            self.history.set_kv("print_font_px", str(font_px))
+            self.history.set_kv("test_print_text", text)
+            self._set_status("تنظیمات ذخیره شد", ok=True)
+            messagebox.showinfo("تنظیمات", "✅ ذخیره شد.", parent=win)
+
+        tk.Button(bar, text="ذخیره", command=save, relief="flat", bg=_BRAND, fg="white",
+                  font=("Tahoma", 9, "bold"), cursor="hand2",
+                  activebackground=_BRAND_DARK, activeforeground="white").pack(side="right")
+        tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#e5e7eb", fg=_TEXT,
+                  font=("Tahoma", 9), cursor="hand2").pack(side="left")
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
@@ -558,7 +645,7 @@ class PrinterApp:
         with self._print_lock:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
-                self._off_x_mm, self._off_y_mm)
+                self._off_x_mm, self._off_y_mm, self._font_px)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -601,7 +688,7 @@ class PrinterApp:
                     continue
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
-                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm)
+                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm, self._font_px)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(
