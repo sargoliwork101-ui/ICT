@@ -42,7 +42,7 @@ class TestChartQueries(unittest.TestCase):
 
     def test_error_dist_structure(self):
         result = self.db.get_error_dist({})
-        self.assertEqual(result["labels"], ["0-2%", "2-5%", "5-10%", "10-20%", "20-50%", ">50%"])
+        self.assertEqual(result["labels"], [">50%", "20-50%", "10-20%", "5-10%", "2-5%", "0-2%"])
         self.assertIsInstance(result["datasets"], list)
         total = sum(sum(ds["data"]) for ds in result["datasets"])
         self.assertEqual(total, 3)  # سه ردیف FAIL
