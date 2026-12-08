@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: خواندن و پارس گزارش تست ICT (.txt)
-# Version: 1.24.0
+# Version: 1.25.0
 # -------------------------------------------------------------------
 
 def parse_ict_text(text):
@@ -56,22 +56,39 @@ def parse_ict_text(text):
     return result
 
 
-def build_unique_id(parsed, filename=""):
+def build_unique_id(parsed, filename="", mode="auto"):
     """شناسهٔ یکتای گزارش برای جلوگیری از چاپ تکراری.
 
-    اولویت: Serial Number پرشده → تاریخ+ساعت (که با نام فایل هم‌راستاست) → نام فایل.
+    mode:
+      auto            (پیش‌فرض) Serial Number پرشده → تاریخ+ساعت → نام فایل
+      serial_datetime Serial + تاریخ+ساعت (ترک volume بالاتر)
+      datetime        فقط تاریخ+ساعت
+      filename        فقط نام فایل
+      none            ضدتکرار اعمال نمی‌شود؛ شناسه فقط برای تاریخچه محاسبه می‌شود
     """
     serial = (parsed.get("serial") or "").strip()
-    if serial:
-        return serial
     date = (parsed.get("date") or "").strip()
     time_ = (parsed.get("time") or "").strip()
-    if date and time_:
-        return f"{date} {time_}"
-    return (filename or "").strip() or None
+    dt = f"{date} {time_}".strip()
+    name = (filename or "").strip()
+
+    def _auto():
+        return serial or (dt or None) or (name or None)
+
+    if mode == "serial_datetime":
+        if serial and dt:
+            return f"{serial} | {dt}"
+        return serial or _auto()
+    if mode == "datetime":
+        return dt or _auto()
+    if mode == "filename":
+        return name or _auto()
+    if mode == "none":
+        return _auto()
+    return _auto()
 
 
-def parse_report_file(path):
+def parse_report_file(path, unique_mode="auto"):
     """خواندن و پارس یک فایل گزارش از مسیر. BOM حذف می‌شود."""
     import os
     name = os.path.basename(path)
@@ -86,5 +103,5 @@ def parse_report_file(path):
     text = raw.decode("utf-8-sig", errors="replace")
     parsed = parse_ict_text(text)
     parsed["filename"] = name
-    parsed["unique_id"] = build_unique_id(parsed, name)
+    parsed["unique_id"] = build_unique_id(parsed, name, unique_mode)
     return parsed

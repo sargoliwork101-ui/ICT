@@ -67,6 +67,24 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
+    def test_dedup_mode_none_prints_pass_every_time(self):
+        fake = FakePrinterModule()
+        r1, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_mode="none")
+        r2, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_mode="none")
+        self.assertEqual((r1, r2), ("printed", "printed"))
+
+    def test_dedup_mode_datetime_ignores_serial(self):
+        fake = FakePrinterModule()
+        # همان فایل (سریال SN یکسان) با حالت datetime: اولین‌بار چاپ، بار دوم رد
+        r1, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_mode="datetime")
+        r2, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_mode="datetime")
+        self.assertEqual(r1, "printed")
+        self.assertEqual(r2, "duplicate")
+
     def test_fail_uses_separate_offset_profile(self):
         fake = FakePrinterModule()
         result, _ = process_report(self.fail_file, self.history, "PRN",

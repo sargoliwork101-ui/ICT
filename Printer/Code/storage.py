@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تاریخچهٔ چاپ و تنظیمات (SQLite محلی — نگهداری تا ابد)
-# Version: 1.24.0
+# Version: 1.25.0
 # -------------------------------------------------------------------
 
 import csv
@@ -67,7 +67,7 @@ class PrintHistory:
     def record_printed(self, unique_id, filename, status, printer):
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
-            conn.execute("INSERT INTO printed_ids(unique_id, printed_at, printer, status, filename) "
+            conn.execute("INSERT OR IGNORE INTO printed_ids(unique_id, printed_at, printer, status, filename) "
                          "VALUES(?, ?, ?, ?, ?)",
                          (unique_id, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, created_at) "

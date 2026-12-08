@@ -60,6 +60,7 @@ class PrinterApp:
         self._printer_name = ""
         self._folder = ""
         self._offsets = {"pass": (0.0, 0.0), "fail": (0.0, 0.0)}   # پروفایل جدا برای هر کادر
+        self._dedup_mode = "auto"
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
@@ -299,6 +300,7 @@ class PrinterApp:
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
         self._offsets = self._load_offsets()
+        self._dedup_mode = self.history.get_kv("dedup_mode", "auto")
         try:
             self._font_px = printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
         except ValueError:
@@ -519,6 +521,25 @@ class PrinterApp:
         driver_hint.config(text=drv_txt + "\n" + phys_txt +
                            "\n(از این پس خودِ job با DEVMODE همین ابعاد ارسال می‌شود — روش Word)")
 
+        # --- تشخیص تکرار PASS (ملاک‌های ضدچاپ تکراری) ---
+        tk.Label(win, text="تشخیص تکرار PASS — چاپ هر شناسه فقط یک‌بار (FAIL همیشه چاپ می‌شود). ملاک‌ها به‌ترتیب: سریال ← تاریخ+ساعت ← نام فایل:",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(12, 2))
+        tk.Label(win, text="هر کدام خالی بود برنامه سراغ بعدی می‌رود (مثال: سریال = 123456، سپس تاریخ+ساعت = 01/05/26 07:28:43، سپس نام فایل = Board_1_260105_072843.txt)",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 7), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(0, 4))
+        var_dedup = tk.StringVar(value=self._dedup_mode)
+        _dedup_options = (("auto", "سریال ← تاریخ+ساعت ← نام فایل (پیش‌فرض)"),
+                          ("serial_datetime", "سریال + تاریخ + ساعت (حساس‌تر به تکرار)"),
+                          ("datetime", "تاریخ و ساعت (مستقل از سریال)"),
+                          ("filename", "نام فایل (مستقل از محتوای گزارش)"),
+                          ("none", "ضدتکرار غیرفعال — هر PASS هم هر بار چاپ می‌شود"))
+        for value, label in _dedup_options:
+            tk.Radiobutton(win, text=label, variable=var_dedup, value=value,
+                           bg=_CARD, fg=_TEXT, activebackground=_CARD,
+                           font=("Vazirmatn", 9), anchor="e", justify="right",
+                           ).pack(anchor="e", padx=26)
+
         def _mm(text):
             raw = str(text or "").strip().replace("٬", "").replace(",", ".")
             try:
@@ -583,8 +604,10 @@ class PrinterApp:
                 return
             self._font_px = font_px
             self._test_text = text
+            self._dedup_mode = var_dedup.get()
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
+            self.history.set_kv("dedup_mode", self._dedup_mode)
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             printer_name = self.var_printer.get().strip()
@@ -985,7 +1008,8 @@ class PrinterApp:
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 pox, poy, self._font_px,
                 self._font_pass, self._font_fail, **self._paper_kwargs(),
-                fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username)
+                fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username,
+                dedup_mode=self._dedup_mode)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):

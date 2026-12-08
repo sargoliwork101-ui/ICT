@@ -44,6 +44,20 @@ class TestParseReport(unittest.TestCase):
         parsed = ict_parser.parse_ict_text("Date: 01/05/26\nTime: 07:00:00\n")
         self.assertFalse(parsed["ok"])
 
+    def test_unique_id_modes(self):
+        parsed = {"serial": "SN-1", "date": "01/05/26", "time": "07:28:43"}
+        self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", "auto"), "SN-1")
+        self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", "serial_datetime"),
+                         "SN-1 | 01/05/26 07:28:43")
+        self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", "datetime"),
+                         "01/05/26 07:28:43")
+        self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", "filename"), "f.txt")
+        # none: uid برای تاریخچه محاسبه می‌شود ولی ضدتکرار اعمال نمی‌شود (تست در app_core)
+        self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", "none"), "SN-1")
+        # datetime بدون تاریخ/ساعت → به auto برمی‌گردد
+        empty = {"serial": "SN-2", "date": "", "time": ""}
+        self.assertEqual(ict_parser.build_unique_id(empty, "f.txt", "datetime"), "SN-2")
+
     def test_unique_id_fallback_to_filename(self):
         uid = ict_parser.build_unique_id({"serial": "", "date": "", "time": ""}, "Board 1_x.txt")
         self.assertEqual(uid, "Board 1_x.txt")

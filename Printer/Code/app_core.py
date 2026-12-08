@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.24.0
+# Version: 1.25.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -34,7 +34,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
-                   user=None):
+                   user=None, dedup_mode="auto"):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty
@@ -45,7 +45,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     - اگر متن چاپِ متناظر با وضعیت فایل خالی/سفید باشد، **هیچ‌چیز چاپ نمی‌شود**
       و شناسه «چاپ‌شده» ثبت نمی‌شود (تا پس از پر شدن متن، با پردازش دوباره چاپ شود).
     """
-    parsed = ict_parser.parse_report_file(path)
+    parsed = ict_parser.parse_report_file(path, unique_mode=dedup_mode)
     if not parsed.get("ok"):
         history.record_event(parsed.get("unique_id") or "", parsed.get("filename", ""),
                              parsed.get("status") or "", RESULT_ERROR, printer_name,
@@ -65,7 +65,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         oy = offset_y_mm if fail_offset_y_mm is None else fail_offset_y_mm
 
     # ضدچاپ تکراری — فقط PASS
-    if is_pass and history.is_printed(uid):
+    if is_pass and dedup_mode != "none" and history.is_printed(uid):
         history.record_event(uid, parsed["filename"], status,
                              RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است")
         return RESULT_DUPLICATE, parsed
