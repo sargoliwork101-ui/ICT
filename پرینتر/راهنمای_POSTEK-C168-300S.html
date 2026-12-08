@@ -3,335 +3,484 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>راهنمای کار لیبل‌پرینتر POSTEK C168-300S | ICT Printer</title>
+<title>راهنمای کار — لیبل‌پرینتر POSTEK C168-300S | ICT Printer</title>
 <style>
-  :root{
-    --brand:#0f766e; --brand-dark:#115e59; --brand-soft:#ccfbf1;
-    --bg:#eef2f1; --card:#ffffff; --text:#1f2937; --muted:#6b7280;
-    --line:#e2e8f0; --ok:#0f766e; --warn:#b45309; --err:#b91c1c;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{
-    margin:0; background:var(--bg); color:var(--text);
-    font-family:Tahoma,"Segoe UI",Arial,sans-serif; line-height:1.9; font-size:15px;
-  }
-  /* ===== بنر ===== */
-  header.hero{
-    background:linear-gradient(135deg,var(--brand-dark) 0%,var(--brand) 60%,#14b8a6 100%);
-    color:#fff; padding:46px 24px 40px; text-align:center;
-  }
-  header.hero .badge{
-    display:inline-block; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35);
-    border-radius:999px; padding:2px 16px; font-size:12px; margin-bottom:14px; letter-spacing:.3px;
-  }
-  header.hero h1{margin:0 0 6px; font-size:30px; font-weight:bold}
-  header.hero p{margin:0; color:#d9f7ef; font-size:14px}
-  header.hero .model{display:inline-block; margin-top:12px; background:#ffffff; color:var(--brand-dark);
-    font-weight:bold; border-radius:10px; padding:6px 18px; font-size:16px; direction:ltr}
-  /* ===== چیدمان ===== */
-  main{max-width:1024px; margin:-22px auto 40px; padding:0 16px}
-  section{
-    background:var(--card); border:1px solid var(--line); border-radius:14px;
-    padding:22px 26px; margin-bottom:16px; box-shadow:0 4px 18px rgba(15,118,110,.06);
-  }
-  h2{color:var(--brand-dark); font-size:20px; margin:0 0 12px; padding-bottom:8px; border-bottom:2px solid var(--brand-soft)}
-  h3{color:var(--brand-dark); font-size:16px; margin:18px 0 8px}
-  p{margin:6px 0}
-  ul,ol{margin:6px 24px 6px 0; padding:0}
-  li{margin:3px 0}
-  .ltr{direction:ltr; unicode-bidi:embed; font-family:Consolas,monospace; background:#f1f5f9; border-radius:6px; padding:0 6px}
-  /* ===== فهرست ===== */
-  nav.toc{
-    background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px 22px; margin-bottom:16px;
-  }
-  nav.toc b{color:var(--brand-dark)}
-  nav.toc ol{columns:2; margin:8px 20px 0 0}
-  nav.toc a{color:var(--brand-dark); text-decoration:none}
-  nav.toc a:hover{text-decoration:underline}
-  /* ===== جداول ===== */
-  table{width:100%; border-collapse:collapse; margin:10px 0; font-size:14px}
-  th,td{border:1px solid var(--line); padding:7px 10px; text-align:right; vertical-align:top}
-  th{background:var(--brand-soft); color:var(--brand-dark); white-space:nowrap}
-  tr:nth-child(even) td{background:#fbfdfb}
-  /* ===== باکس‌های توجه ===== */
-  .note,.warn,.ok,.err{border-radius:10px; padding:10px 14px; margin:10px 0; font-size:14px}
-  .note{background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a5f}
-  .warn{background:#fffbeb; border:1px solid #fde68a; color:#7c2d12}
-  .ok{background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46}
-  .err{background:#fef2f2; border:1px solid #fecaca; color:#7f1d1d}
-  /* ===== کارت‌های قابلیت ===== */
-  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-top:10px}
-  .feat{border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fbfdfb}
-  .feat b{color:var(--brand-dark); display:block; margin-bottom:4px}
-  /* ===== مراحل ===== */
-  ol.steps{counter-reset:st; list-style:none; margin:8px 0; padding:0}
-  ol.steps li{
-    counter-increment:st; position:relative; padding-right:44px; margin:10px 0;
-  }
-  ol.steps li::before{
-    content:counter(st); position:absolute; right:0; top:-4px;
-    width:30px; height:30px; border-radius:50%; background:var(--brand); color:#fff;
-    text-align:center; line-height:30px; font-weight:bold;
-  }
-  footer{color:var(--muted); text-align:center; font-size:12px; padding:18px 10px 28px}
-  @media print{
-    body{background:#fff; font-size:12px}
-    nav.toc{display:none}
-    section{box-shadow:none; break-inside:avoid}
-    header.hero{background:none; color:#000; padding:10px 0}
-    header.hero p,header.hero .badge{color:#000}
-    header.hero .model{border:1px solid #000}
-  }
-  @media (max-width:640px){
-    nav.toc ol{columns:1}
-    header.hero h1{font-size:22px}
-  }
+:root{
+  --brand:#0f766e; --brand-dark:#115e59; --brand-soft:#ccfbf1; --accent:#14b8a6;
+  --bg:#eef2f1; --card:#ffffff; --text:#1f2937; --muted:#6b7280; --line:#e2e8f0;
+  --ok:#047857; --warn:#b45309; --err:#b91c1c;
+  --shadow:0 6px 22px rgba(15,118,110,.08); --radius:14px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg); color:var(--text); font-family:Tahoma,"Segoe UI",Arial,sans-serif; line-height:1.9; font-size:15px}
+::selection{background:var(--brand-soft)}
+.ltr{direction:ltr; unicode-bidi:embed; font-family:Consolas,"Courier New",monospace; background:#f1f5f9; border-radius:6px; padding:0 6px; font-size:.92em}
+
+/* نوار پیشرفت مطالعه */
+#progress{position:fixed; top:0; right:0; height:3px; width:0%; background:linear-gradient(90deg,var(--accent),var(--brand-dark)); z-index:1000; transition:width .15s}
+
+/* دکمهٔ بازگشت به بالا */
+#topBtn{position:fixed; bottom:22px; left:22px; width:46px; height:46px; border-radius:50%; border:none; cursor:pointer;
+  background:var(--brand); color:#fff; font-size:20px; box-shadow:var(--shadow); opacity:0; pointer-events:none; transition:.25s; z-index:999}
+#topBtn.show{opacity:1; pointer-events:auto}
+#topBtn:hover{background:var(--brand-dark); transform:translateY(-3px)}
+
+/* ====== بنر ====== */
+header.hero{position:relative; overflow:hidden; color:#fff; text-align:center; padding:44px 20px 54px;
+  background:linear-gradient(140deg,#0b3f3a 0%,var(--brand-dark) 35%,var(--brand) 75%,var(--accent) 130%)}
+header.hero::after{content:""; position:absolute; inset:0; opacity:.25; pointer-events:none;
+  background-image:radial-gradient(circle at 1px 1px, rgba(255,255,255,.55) 1px, transparent 0); background-size:22px 22px}
+.hero-inner{position:relative; max-width:880px; margin:auto}
+.badge{display:inline-flex; align-items:center; gap:8px; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.35);
+  border-radius:999px; padding:3px 16px; font-size:12px}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:#5eead4;display:inline-block}
+header.hero h1{font-size:29px; margin:14px 0 4px}
+header.hero p{color:#d1fae5; font-size:14px}
+.model{display:inline-block; direction:ltr; background:#fff; color:var(--brand-dark); font-weight:bold;
+  border-radius:10px; padding:7px 22px; font-size:17px; margin-top:12px; box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.stats{display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:18px}
+.stat{background:rgba(6,44,40,.45); border:1px solid rgba(255,255,255,.28); border-radius:12px; padding:8px 14px; min-width:104px}
+.stat b{display:block; font-size:19px; color:#a7f3d0; direction:ltr}
+.stat span{font-size:11px; color:#d1fae5}
+
+/* ====== چیدمان اصلی: سایدبار + محتوا ====== */
+.layout{max-width:1180px; margin:-30px auto 30px; padding:0 16px; display:grid; grid-template-columns:272px 1fr; gap:16px; position:relative}
+
+/* --- سایدبار --- */
+aside.side{position:sticky; top:14px; align-self:start; height:calc(100vh - 28px); overflow:auto;
+  background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px}
+aside.side::-webkit-scrollbar{width:6px}
+aside.side::-webkit-scrollbar-thumb{background:#cbd5e1; border-radius:99px}
+.side-title{display:flex; align-items:center; gap:8px; padding:4px 6px 10px; border-bottom:1px solid var(--line); color:var(--brand-dark); font-weight:bold; font-size:13px}
+.search{position:relative; margin:10px 4px}
+.search input{width:100%; border:1px solid var(--line); border-radius:10px; padding:8px 34px 8px 10px; font-family:inherit; font-size:13px; background:#fbfdfe; outline:none; transition:.2s}
+.search input:focus{border-color:var(--brand); box-shadow:0 0 0 3px rgba(20,184,166,.25)}
+.search svg{position:absolute; right:10px; top:50%; transform:translateY(-50%); width:17px; height:17px; stroke:var(--muted)}
+.hint{font-size:11px; color:var(--muted); padding:0 6px 6px}
+.nav-group{margin:8px 2px 2px}
+.nav-group>b{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); letter-spacing:.4px; padding:6px; text-transform:uppercase}
+.nav-group a{display:flex; align-items:center; gap:8px; text-decoration:none; color:var(--text); font-size:13px;
+  border-radius:9px; padding:6px 10px; border-right:3px solid transparent; transition:.15s}
+.nav-group a:hover{background:#f0fdf9; color:var(--brand-dark)}
+.nav-group a.active{background:var(--brand-soft); color:var(--brand-dark); border-right-color:var(--brand); font-weight:bold}
+.nav-group a .n{display:inline-flex; width:22px; height:22px; border-radius:7px; background:#f1f5f9; color:var(--muted); font-size:11px; align-items:center; justify-content:center; flex:0 0 auto}
+.nav-group a.active .n{background:#fff; color:var(--brand-dark)}
+
+/* --- محتوا --- */
+main{min-width:0}
+section.card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow);
+  padding:20px 24px; margin-bottom:14px; scroll-margin-top:14px; animation:fadeUp .4s ease both}
+@keyframes fadeUp{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+.card h2{display:flex; align-items:center; gap:10px; color:var(--brand-dark); font-size:19px; border-bottom:2px solid var(--brand-soft); padding-bottom:10px; margin-bottom:10px}
+.card h2 .ic{flex:0 0 auto; width:38px; height:38px; border-radius:11px; background:linear-gradient(135deg,var(--brand),var(--accent)); display:flex; align-items:center; justify-content:center}
+.card h2 .ic svg{width:21px; height:21px; stroke:#fff; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round}
+.card h3{color:var(--brand-dark); font-size:15px; margin:14px 0 6px}
+ul,ol{margin:4px 20px 4px 0}
+li{margin:3px 0}
+.muted{color:var(--muted); font-size:13px}
+
+/* --- جدول مشخصات --- */
+table{width:100%; border-collapse:collapse; font-size:13.5px; margin-top:6px}
+thead th{position:sticky; background:var(--brand-dark); color:#fff; font-weight:bold; text-align:right; padding:9px 12px; border:none}
+td{border:none; border-bottom:1px solid var(--line); padding:8px 12px; vertical-align:top}
+tbody tr:nth-child(even){background:#f8fafc}
+tbody tr:hover{background:var(--brand-soft)}
+td:first-child{font-weight:bold; color:var(--brand-dark); white-space:nowrap}
+
+/* --- باکس‌های توجه --- */
+.note,.warn,.ok,.err{border-radius:12px; padding:10px 14px; margin:10px 0; font-size:13.5px; border-right:4px solid transparent; display:flex; gap:10px; align-items:flex-start}
+.note{background:#eff6ff; border-color:#3b82f6; color:#1e3a5f}
+.warn{background:#fffbeb; border-color:#f59e0b; color:#7c2d12}
+.ok{background:#ecfdf5; border-color:#10b981; color:#065f46}
+.err{background:#fef2f2; border-color:#ef4444; color:#7f1d1d}
+.note b,.warn b,.ok b,.err b{white-space:nowrap}
+
+/* --- کارت‌های قابلیت --- */
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(235px,1fr)); gap:10px; margin-top:8px}
+.feat{border:1px solid var(--line); border-radius:12px; padding:11px 13px; background:#fbfdfc; transition:.2s; position:relative}
+.feat:hover{transform:translateY(-3px); box-shadow:var(--shadow); border-color:var(--accent)}
+.feat b{color:var(--brand-dark); display:flex; align-items:center; gap:6px; margin-bottom:3px; font-size:13px}
+.feat b svg{width:16px;height:16px;stroke:var(--brand);fill:none;stroke-width:2;flex:0 0 auto}
+.feat span{font-size:12.5px; color:#374151}
+
+/* --- مراحل --- */
+ol.steps{list-style:none; counter-reset:st; margin:8px 0; padding:0}
+ol.steps li{counter-increment:st; position:relative; padding-right:42px; margin:9px 0; min-height:32px}
+ol.steps li::before{content:counter(st); position:absolute; right:0; top:-3px; width:29px; height:29px; border-radius:9px;
+  background:var(--brand); color:#fff; text-align:center; line-height:29px; font-weight:bold; font-size:14px; box-shadow:0 2px 6px rgba(15,118,110,.4)}
+
+/* --- FAQ آکاردئونی --- */
+details.faq{border:1px solid var(--line); border-radius:12px; margin:8px 0; background:#fff; overflow:hidden}
+details.faq summary{cursor:pointer; padding:10px 14px; font-weight:bold; color:var(--brand-dark); list-style:none; display:flex; align-items:center; gap:8px}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary .chev{margin-right:auto; transition:.25s; color:var(--muted)}
+details.faq[open] summary .chev{transform:rotate(90deg)}
+details.faq .body{padding:2px 14px 12px; border-top:1px dashed var(--line); color:#374151; font-size:13.5px}
+
+footer{color:var(--muted); text-align:center; font-size:12px; padding:6px 10px 30px}
+footer b{color:var(--brand-dark)}
+
+/* ====== موبایل ====== */
+@media (max-width:920px){
+  .layout{grid-template-columns:1fr; margin-top:-26px}
+  aside.side{position:static; height:auto}
+  header.hero h1{font-size:23px}
+  td:first-child{white-space:normal}
+}
+/* ====== چاپ ====== */
+@media print{
+  #progress,#topBtn,aside.side{display:none}
+  body{background:#fff; font-size:12px}
+  .layout{display:block; margin:0; padding:0; max-width:none}
+  header.hero{background:#fff; color:#000; padding:6px 0; border-bottom:2px solid #000}
+  header.hero p,.badge,.stat span,.stat b{color:#000}
+  .model{box-shadow:none; border:1px solid #000}
+  section.card{box-shadow:none; border:none; border-bottom:1px solid #ddd; border-radius:0; break-inside:avoid; animation:none}
+}
 </style>
 </head>
 <body>
+<div id="progress"></div>
 
+<!-- ══════════ بنر ══════════ -->
 <header class="hero">
-  <span class="badge">راهنمای کار و نگهداری · ویژهٔ خط تولید ICT</span>
-  <h1>راهنمای کامل کار با لیبل‌پرینتر</h1>
-  <p>قابلیت‌ها، راه‌اندازی، نگهداری، عیب‌یابی و اتصال به اپ «ICT Printer»</p>
-  <span class="model">POSTEK C168-300S</span>
+  <div class="hero-inner">
+    <span class="badge"><span class="dot"></span> راهنمای رسمی کار · ویژهٔ خط تولید ICT</span>
+    <h1>راهنمای جامع لیبل‌پرینتر</h1>
+    <p>مشخصات · قابلیت‌ها · راه‌اندازی · نگهداری · عیب‌یابی · اتصال به اپ ICT Printer</p>
+    <br>
+    <span class="model">POSTEK C168-300S</span>
+    <div class="stats">
+      <div class="stat"><b>300 DPI</b><span>رزولوشن چاپ</span></div>
+      <div class="stat"><b>4 ips</b><span>سرعت حداکثر</span></div>
+      <div class="stat"><b>106 mm</b><span>حداکثر عرض چاپ</span></div>
+      <div class="stat"><b>300 m</b><span>ظرفیت ریبون</span></div>
+      <div class="stat"><b>36 ماه</b><span>گارانتی بدنه</span></div>
+    </div>
+  </div>
 </header>
 
-<main>
+<div class="layout">
 
-<nav class="toc">
-  <b>فهرست مطالب</b>
-  <ol>
-    <li><a href="#intro">۱) این دستگاه چیست؟</a></li>
-    <li><a href="#specs">۲) مشخصات فنی کامل</a></li>
-    <li><a href="#features">۳) قابلیت‌های کلیدی</a></li>
-    <li><a href="#optional">۴) لوازم اختیاری</a></li>
-    <li><a href="#setup">۵) راه‌اندازی اولیه (گام‌به‌گام)</a></li>
-    <li><a href="#media">۶) بارگذاری لیبل و ریبون</a></li>
-    <li><a href="#ict-app">۷) اتصال به اپ ICT Printer</a></li>
-    <li><a href="#maintenance">۸) نگهداری و سرویس دوره‌ای</a></li>
-    <li><a href="#troubleshooting">۹) عیب‌یابی (علائم ← راه‌حل)</a></li>
-    <li><a href="#safety">۱۰) نکات ایمنی و محیطی</a></li>
-    <li><a href="#faq">۱۱) سؤالات متداول</a></li>
-    <li><a href="#sources">۱۲) منابع و سلب مسئولیت</a></li>
-  </ol>
-</nav>
+  <!-- ══════════ سایدبار دسته‌بندی‌شده ══════════ -->
+  <aside class="side">
+    <div class="side-title">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      دسته‌بندی راهنما
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" type="text" placeholder="جستجو در راهنما… (مثلاً «ریبون»)" aria-label="جستجو در راهنما">
+    </div>
+    <div class="hint">با تایپ، بخش‌های مرتبط فیلتر می‌شوند.</div>
 
-<section id="intro">
-  <h2>۱) این دستگاه چیست؟</h2>
-  <p><b>POSTEK C168-300S</b> یک لیبل‌پرینتر رومیزی (Desktop Label Printer) صنعتی‌ساز است که توسط شرکت Postek (博思得) برای چاپ لیبل و بارکد در محیط‌های نیمه‌صنعتی ساخته شده است. این مدل عضو سری C168 و نسخهٔ ۳۰۰ DPI آن است؛ یعنی کیفیت چاپ بسیار بالاتر از مدل پایه (C168-200S با ۲۰۳ DPI) دارد و برای لیبل‌های کوچک با متن ریز و بارکدهای متراکم ایده‌آل است.</p>
-  <p>در خط تولید ما از آن برای چاپ <b>لیبل نتیجهٔ تست ICT</b> (PASS با کادر / FAIL بدون کادر) روی لیبل‌های برد استفاده می‌شود؛ چاپ از طریق همین اپ «ICT Printer» (پوشهٔ <span class="ltr">پرینتر/</span> همین مخزن) انجام می‌شود.</p>
-  <div class="note"><b>خلاصه در یک جمله:</b> پرینتری حرارتی (ریبون‌دار) با رزولوشن ۳۰۰ نقطهٔ بر اینچ، سرعت تا حدود ۴ اینچ‌برثانیه و عرض چاپ ~۱۰۶ میلی‌متر — با پورت USB برای همین کامپیوتر خط تولید.</div>
-</section>
+    <nav id="nav">
+      <div class="nav-group">
+        <b>شروع</b>
+        <a href="#intro"><span class="n">۱</span>این دستگاه چیست؟</a>
+      </div>
+      <div class="nav-group">
+        <b>مشخصات و قابلیت‌ها</b>
+        <a href="#specs"><span class="n">۲</span>مشخصات فنی کامل</a>
+        <a href="#features"><span class="n">۳</span>قابلیت‌های کلیدی</a>
+        <a href="#optional"><span class="n">۴</span>لوازم اختیاری</a>
+      </div>
+      <div class="nav-group">
+        <b>راه‌اندازی و استفاده</b>
+        <a href="#setup"><span class="n">۵</span>راه‌اندازی اولیه (گام‌به‌گام)</a>
+        <a href="#media"><span class="n">۶</span>بارگذاری لیبل و ریبون</a>
+        <a href="#ict-app"><span class="n">۷</span>اتصال به اپ ICT Printer</a>
+      </div>
+      <div class="nav-group">
+        <b>نگهداری و تعمیر</b>
+        <a href="#maintenance"><span class="n">۸</span>نگهداری دوره‌ای</a>
+        <a href="#troubleshooting"><span class="n">۹</span>عیب‌یابی (علائم ← راه‌حل)</a>
+      </div>
+      <div class="nav-group">
+        <b>سایر</b>
+        <a href="#safety"><span class="n">۱۰</span>ایمنی و محیط کار</a>
+        <a href="#faq"><span class="n">۱۱</span>سؤالات متداول</a>
+        <a href="#sources"><span class="n">۱۲</span>منابع و سلب مسئولیت</a>
+      </div>
+    </nav>
+  </aside>
 
-<section id="specs">
-  <h2>۲) مشخصات فنی کامل</h2>
-  <p>بر اساس دیتاشیت رسمی Postek برای سری C168 (مدل C168/300s):</p>
-  <table>
-    <thead><tr><th>مشخصه</th><th>مقدار برای C168-300S</th></tr></thead>
-    <tbody>
-      <tr><td>حالت چاپ</td><td>دو حالته: <b>Thermal Transfer</b> (انتقال حرارتی با ریبون — پیش‌فرض کارخانه) و <b>Direct Thermal</b> (حرارتی مستقیم بدون ریبون — با کاهش فشار هد توسط سرویس)</td></tr>
-      <tr><td>رزولوشن چاپ</td><td><b>۳۰۰ dpi</b> (۱۱٫۸ نقطه بر میلی‌متر)</td></tr>
-      <tr><td>حداکثر سرعت چاپ</td><td><b>۴ ips</b> معادل ۱۰۱٫۶ mm/s <span class="ltr">(در برخی راهنماهای کاربری قدیمی ۳ ips / ۷۶٫۲ mm/s ذکر شده؛ ملاک، دیتاشیت رسمی است)</span></td></tr>
-      <tr><td>حداکثر عرض چاپ</td><td>۴٫۱۷ اینچ = <b>۱۰۶ mm</b></td></tr>
-      <tr><td>حداکثر طول چاپ</td><td>۷۹ اینچ = <b>۲۰۰۰ mm</b> (در یک برگ؛ عملی برای لیبل‌های طویل پیوسته)</td></tr>
-      <tr><td>پردازنده و حافظه</td><td>پردازندهٔ ۳۲ بیت ARM · حافظهٔ <b>۸ MB FLASH ROM</b> + <b>۱۶ MB SDRAM</b></td></tr>
-      <tr><td>فناوری هد</td><td><b>HEAT™ Level I</b> — کنترل تطبیقی حرارت هد Postek برای شفافیت و سرعت بیشتر</td></tr>
-      <tr><td>نوع لیبل قابل استفاده</td><td>رولی، die-cut (برش‌خورده)، پیوسته، فن-فولد (fan-fold)، تگ و تیکت — کاغذ معمولی یا حرارتی</td></tr>
-      <tr><td>عرض لیبل</td><td>حداقل ۰٫۹۸″ (۲۵ mm) — حداکثر ۴٫۳۷″ (۱۱۱ mm)؛ با Media Guide Adapter اختیاری تا ۰٫۳۱″ (۸ mm)</td></tr>
-      <tr><td>قطر رول لیبل (OD)</td><td>حداکثر ۴″ (۱۰۲ mm) — با استند بیرونی اختیاری تا ۹″ (۲۲۹ mm)</td></tr>
-      <tr><td>قطر داخلی رول (ID)</td><td>حداقل ۱″ (۲۵٫۴ mm)</td></tr>
-      <tr><td>ضخامت لیبل</td><td>۰٫۰۰۳″ تا ۰٫۰۰۶″ (۰٫۰۸ تا ۰٫۱۵ mm) شامل لاینر</td></tr>
-      <tr><td>ریبون (Ribbon)</td><td>انواع <b>Wax</b>، <b>Wax/Resin</b>، <b>Resin</b></td></tr>
-      <tr><td>ابعاد ریبون</td><td>عرض حداکثر ۴٫۳۳″ (۱۱۰ mm) · طول حداکثر ۹۸۴ فوت (<b>۳۰۰ متر</b>) · OD حداکثر ۳″ (۷۶٫۲ mm) · ID حداقل ۱″ (۲۵٫۴ mm)</td></tr>
-      <tr><td>سمت جوهر ریبون</td><td><b>Ink side: OUT</b> (جوهر به سمت بیرون، یعنی روی خود رو به هد چاپ)</td></tr>
-      <tr><td>سنسور رسانه</td><td><b>Reflective</b> (بازتابی — قابل تنظیم) + <b>Transmissive</b> (عبوری — دو موقعیت)</td></tr>
-      <tr><td>فونت‌های داخلی</td><td>پنج فونت نقطه‌ای (Dot Matrix) شامل ASCII و Latin-1 + امکان بارگذاری فونت TrueType توسط کاربر</td></tr>
-      <tr><td>بارکدهای ۱ بعدی</td><td>Code 39 · Code 93 · Code 128 (A/B/C) · Codabar · Interleave 2 of 5 · UPC-A/E (+add-on) · EAN-13/8/128 · UCC-128 و…</td></tr>
-      <tr><td>بارکدهای ۲ بعدی</td><td>QR Code · Data Matrix · PDF417 · MaxiCode · CS Code و…</td></tr>
-      <tr><td>پورت‌ها (استاندارد)</td><td><b>USB DEVICE 2.0</b> · <b>RS-232</b> سریال</td></tr>
-      <tr><td>پورت‌ها (اختیاری)</td><td>Ethernet 10/100 · Wi-Fi · Bluetooth · Centronics Parallel · کاتر گیوتینی / چرخشی · ریوایندِر بیرونی لیبل · استند رسانهٔ بیرونی · Media Guide Adapter</td></tr>
-      <tr><td>منبع تغذیه</td><td>آداپتور: ورودی ۱۰۰–۲۴۰ VAC، ۵۰/۶۰ Hz — خروجی <b>DC ۲۴V / ۲٫۵A</b></td></tr>
-      <tr><td>وزن</td><td>۲٫۸ کیلوگرم</td></tr>
-      <tr><td>ابعاد</td><td>۲۳۶ × ۲۹۱ × ۱۹۹ mm (عرض × عمق × ارتفاع)</td></tr>
-      <tr><td>دمای محیط کار</td><td>۰ تا ۴۰ °C — رطوبت نسبی ۵ تا ۸۵٪ (بدون چگالش)</td></tr>
-      <tr><td>دمای انبار</td><td>‎−۴۰ تا ‎+۶۰ °C — رطوبت ۵ تا ۸۵٪ (بدون چگالش)</td></tr>
-      <tr><td>دکمه‌ها و چراغ‌ها</td><td>۳ دکمهٔ عملکردی + ۳ چراغ LED · تنظیمات پایه با DIP سوییچ («set-it-and-forget-it»)</td></tr>
-      <tr><td>حداقل طول لیبل</td><td>Tear-off: ریبون‌دار ۵ mm · حرارتی مستقیم ۳۷ mm · حالت برش: بسته به مدل کاتر ۱۳ تا ۵۰ mm</td></tr>
-      <tr><td>RFID</td><td>پشتیبانی UHF EPC Gen2 / ISO 18000-6C — <b>فقط در مدل‌های RFID</b> (این مدل لزوماً ندارد)</td></tr>
-      <tr><td>گارانتی (بر اساس اسناد سری C168)</td><td>بدنه و قطعات <b>۳۶ ماه</b> · قطعات مصرفی (هد چاپ و غلتک پلاتن) و لوازم اختیاری <b>۱۲ ماه</b></td></tr>
-    </tbody>
-  </table>
-</section>
+  <!-- ══════════ محتوا ══════════ -->
+  <main>
 
-<section id="features">
-  <h2>۳) قابلیت‌های کلیدی</h2>
-  <div class="grid">
-    <div class="feat"><b>دو حالت چاپ</b>Thermal Transfer (ریبون‌دار، ماندگار روی کاغذ معمولی) و Direct Thermal (بدون ریبون روی لیبل حرارتی). پیش‌فرض کارخانه ریبون‌دار است.</div>
-    <div class="feat"><b>کیفیت ۳۰۰ DPI</b>متون ریز، لوگو و بارکدهای متراکم را بدون پله‌پله‌شدن چاپ می‌کند — بسیار بهتر از ۲۰۳ DPI برای لیبل‌های کوچک برد.</div>
-    <div class="feat"><b>HEAT™ Level I</b>فناوری تنظیم تطبیقی حرارت هد Postek → وضوح و یکنواختی چاپ بیشتر در سرعت بالا.</div>
-    <div class="feat"><b>سنسورهای رسانهٔ دوگانه</b>Reflective (بازتابی، قابل تنظیم برای لیبل‌های مشکی‌علامت‌دار/black-mark) و Transmissive (عبوری، برای فاصلهٔ بین لیبل‌ها/gap). تشخیص خودکار انواع لیبل.</div>
-    <div class="feat"><b>موتور Stepper صنعتی</b>همان موتور سری‌های تجاری Postek — کشش یکنواخت لیبل، بدون لغزش در چاپ‌های طولانی.</div>
-    <div class="feat"><b>رول بزرگ / ظرفیت بالا</b>ریبون تا ۳۰۰ متر و OD تا ۷۶٫۲ mm؛ با استند بیرونی، رول لیبل تا ۹″ و ظرفیت تا ۴ برابر — توقف خط کمتر برای تعویض رول.</div>
-    <div class="feat"><b>کنترل ساده بدون کامپیوتر</b>۳ دکمه + ۳ LED و DIP سوییچ — کالیبراسیون و تست سلف‌تست از خود دستگاه.</div>
-    <div class="feat"><b>پشتیبانی کامل بارکد</b>همهٔ بارکدهای ۱D رایج صنعت (Code 128/39/93، EAN، UPC، Codabar…) و ۲D (QR، Data Matrix، PDF417…).</div>
-    <div class="feat"><b>اتصال استاندارد ویندوز</b>USB 2.0 + RS-232؛ در ویندوز به‌عنوان پرینتر معمولی (GDI) دیده می‌شود — بدون نیاز به نرم‌افزار واسط.</div>
-    <div class="feat"><b>حافظهٔ داخلی</b>۸ MB Flash + ۱۶ MB SDRAM برای بافر چاپ و ذخیرهٔ فونت/فرم‌های داخلی.</div>
-    <div class="feat"><b>حالت‌های تغذیهٔ لیبل</b>Standard (لیبل روی لاینر می‌ماند)، Peel-off (جداسازی خودکار لیبل — نیازمند Peeler Kit)، Cutting (برش خودکار — نیازمند کاتر اختیاری).</div>
-    <div class="feat"><b>مصرف بهینه ریبون</b>چاپ فقط در ناحیهٔ لازم + کنترل حرارت دقیق HEAT → ریبون دیرتر تمام می‌شود.</div>
-  </div>
-</section>
+    <!-- ۱) معرفی -->
+    <section class="card" id="intro">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H3v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6h-3"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg></span>۱) این دستگاه چیست؟</h2>
+      <p><b>POSTEK C168-300S</b> یک لیبل‌پرینتر رومیزی نیمه‌صنعتی از سری C168 شرکت Postek است — نسخهٔ <b>۳۰۰ DPI</b>. یعنی خروجی بسیار تمیزتر از مدل پایه (C168-200S با ۲۰۳ DPI) و ایده‌آل برای لیبل‌های کوچک با متن ریز و بارکدهای متراکم روی بردهای تست‌شده.</p>
+      <p>در خط تولید ما از آن برای چاپ <b>لیبل نتیجهٔ تست ICT</b> (PASS با کادر / FAIL بدون کادر) روی برد استفاده می‌شود؛ چاپ فقط از طریق اپ «ICT Printer» (پوشهٔ <span class="ltr">پرینتر/</span> همین مخزن) انجام می‌شود و کاملاً آفلاین و بدون سرور است.</p>
+      <div class="ok"><b>یک جمله‌ای:</b> پرینتر حرارتیِ ریبون‌دار، ۳۰۰ نقطه بر اینچ، با سرعت تا ۴ اینچ‌برثانیه و عرض چاپ ~۱۰۶ میلی‌متر — متصل با USB به همین کامپیوتر خط تولید.</div>
+    </section>
 
-<section id="optional">
-  <h2>۴) لوازم اختیاری</h2>
-  <p>ابزارهای زیر برای این مدل قابل سفارش‌اند (ممکن است نیاز به نصب کارخانه‌ای یا حداقل تعداد سفارش داشته باشند):</p>
-  <ul>
-    <li>کاتر گیوتینی (Guillotine Cutter) یا کاتر چرخشی (Rotary Cutter) — برش خودکار لیبل بعد از چاپ</li>
-    <li>ریوایندِر بیرونی لیبل (External Label Rewinder) — جمع‌کردن پشت‌برچسب پس از جداسازی</li>
-    <li>استند رسانهٔ بیرونی (External Media Stand) — رول‌های OD تا ۹″ (۲۲۹ mm)، ظرفیت چهاربرابر</li>
-    <li>Media Guide Adapter — راهنمای لیبل‌های خیلی باریک (حداقل ۸ mm)</li>
-    <li>کارت شبکهٔ ۱۰/۱۰۰ Ethernet داخلی — چاپ تحت شبکه</li>
-    <li>Wi-Fi و Bluetooth — چاپ بی‌سیم</li>
-    <li>پورت Parallel (Centronics) — برای سیستم‌های قدیمی</li>
-    <li>کیت Peel-off (Peeler Kit) — جداسازی خودکار لیبل از لاینر</li>
-  </ul>
-  <div class="note">برای سفارش هرکدام، مدل دقیق دستگاه (<span class="ltr">C168-300S</span>) و سریال پشت دستگاه را به فروشنده اعلام کنید.</div>
-</section>
+    <!-- ۲) مشخصات -->
+    <section class="card" id="specs">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/></svg></span>۲) مشخصات فنی کامل</h2>
+      <p class="muted">بر اساس دیتاشیت رسمی Postek سری C168 — مدل C168/300s</p>
+      <table>
+        <thead><tr><th>مشخصه</th><th>مقدار</th></tr></thead>
+        <tbody>
+          <tr><td>حالت چاپ</td><td>دو حالته: <b>Thermal Transfer</b> (انتقال حرارتی با ریبون — پیش‌فرض کارخانه) و <b>Direct Thermal</b> (بدون ریبون، با کاهش فشار هد توسط سرویس)</td></tr>
+          <tr><td>رزولوشن چاپ</td><td><b>۳۰۰ dpi</b> (۱۱٫۸ نقطه بر میلی‌متر)</td></tr>
+          <tr><td>حداکثر سرعت چاپ</td><td><b>۴ ips</b> (۱۰۱٫۶ mm/s) — <span class="muted">در بعضی راهنماهای قدیمی ۳ ips ذکر شده؛ ملاک، دیتاشیت رسمی است</span></td></tr>
+          <tr><td>حداکثر عرض چاپ</td><td>۴٫۱۷″ = <b>۱۰۶ mm</b></td></tr>
+          <tr><td>حداکثر طول چاپ</td><td>۷۹″ = <b>۲۰۰۰ mm</b> (طولی)</td></tr>
+          <tr><td>پردازنده و حافظه</td><td>۳۲ بیت ARM · <b>۸ MB FLASH ROM</b> + <b>۱۶ MB SDRAM</b></td></tr>
+          <tr><td>فناوری هد</td><td><b>HEAT™ Level I</b> — کنترل تطبیقی حرارت هد Postek برای وضوح و سرعت بیشتر</td></tr>
+          <tr><td>نوع لیبل</td><td>رولی، die-cut (برش‌خورده)، پیوسته، فن‌فولد، تگ و تیکت — کاغذ معمولی یا حرارتی</td></tr>
+          <tr><td>عرض لیبل</td><td>حداقل ۰٫۹۸″ (۲۵ mm) — حداکثر ۴٫۳۷″ (۱۱۱ mm)؛ با Media Guide Adapter اختیاری تا ۰٫۳۱″ (۸ mm)</td></tr>
+          <tr><td>قطر رول لیبل (OD)</td><td>حداکثر ۴″ (۱۰۲ mm)؛ با استند رسانهٔ بیرونی تا ۹″ (۲۲۹ mm)</td></tr>
+          <tr><td>قطر داخلی رول (ID)</td><td>حداقل ۱″ (۲۵٫۴ mm)</td></tr>
+          <tr><td>ضخامت لیبل</td><td>۰٫۰۰۳″ تا ۰٫۰۰۶″ (۰٫۰۸ تا ۰٫۱۵ mm) شامل لاینر</td></tr>
+          <tr><td>ریبون</td><td>انواع <b>Wax</b> · <b>Wax/Resin</b> · <b>Resin</b></td></tr>
+          <tr><td>ابعاد ریبون</td><td>عرض ≤ ۴٫۳۳″ (۱۱۰ mm) · طول ≤ ۹۸۴′ (<b>۳۰۰ متر</b>) · OD ≤ ۳″ (۷۶٫۲ mm) · ID ≥ ۱″ (۲۵٫۴ mm)</td></tr>
+          <tr><td>سمت جوهر ریبون</td><td><b>Ink side: OUT</b> (جوهر به بیرون، روی هد)</td></tr>
+          <tr><td>سنسور رسانه</td><td><b>Reflective</b> (بازتابی — قابل تنظیم) + <b>Transmissive</b> (عبوری — دو موقعیت)</td></tr>
+          <tr><td>فونت‌های داخلی</td><td>پنج فونت نقطه‌ای ASCII/Latin-1 + امکان بارگذاری فونت TrueType</td></tr>
+          <tr><td>بارکد ۱ بعدی</td><td>Code 39 · Code 93 · Code 128 (A/B/C) · Codabar · Interleave 2 of 5 · UPC-A/E · EAN-13/8/128 · UCC-128</td></tr>
+          <tr><td>بارکد ۲ بعدی</td><td>QR Code · Data Matrix · PDF417 · MaxiCode · CS Code</td></tr>
+          <tr><td>پورت‌های استاندارد</td><td><b>USB DEVICE 2.0</b> · <b>RS-232</b> سریال</td></tr>
+          <tr><td>پورت‌های اختیاری</td><td>Ethernet 10/100 · Wi-Fi · Bluetooth · Centronics Parallel · کاتر گیوتینی/چرخشی · ریوایندِر لیبل · استند رسانه · Media Guide Adapter</td></tr>
+          <tr><td>منبع تغذیه</td><td>آداپتور: ورودی ۱۰۰–۲۴۰ VAC، ۵۰/۶۰ Hz — خروجی <b>DC ۲۴V / ۲٫۵A</b></td></tr>
+          <tr><td>وزن / ابعاد</td><td>۲٫۸ kg · ۲۳۶ × ۲۹۱ × ۱۹۹ mm (عرض × عمق × ارتفاع)</td></tr>
+          <tr><td>محیط کار / انبار</td><td>کار: ۰ تا ۴۰ °C — رطوبت ۵ تا ۸۵٪ بدون چگالش · انبار: ‎−۴۰ تا ‎+۶۰ °C</td></tr>
+          <tr><td>دکمه‌ها / کنترل</td><td>۳ دکمه + ۳ LED · تنظیم پایه با DIP سوییچ («set-it-and-forget-it»)</td></tr>
+          <tr><td>حداقل طول لیبل</td><td>Tear-off: ریبون‌دار ۵ mm · حرارتی مستقیم ۳۷ mm · حالت برش: ۱۳ تا ۵۰ mm (بسته به کاتر)</td></tr>
+          <tr><td>RFID</td><td>UHF EPC Gen2 / ISO 18000-6C — <b>فقط در مدل‌های RFID</b></td></tr>
+          <tr><td>گارانتی (اسناد سری C168)</td><td>بدنه و قطعات: <b>۳۶ ماه</b> · هد چاپ و غلتک پلاتن و لوازم اختیاری: <b>۱۲ ماه</b></td></tr>
+        </tbody>
+      </table>
+    </section>
 
-<section id="setup">
-  <h2>۵) راه‌اندازی اولیه (گام‌به‌گام)</h2>
-  <ol class="steps">
-    <li><b>از جعبه خارج کنید</b> و دستگاه را روی سطح صاف و تراز بگذارید. محتویات: پرینتر، آداپتور DC ۲۴V/2.5A، کابل برق، کابل USB، دفترچهٔ راهنما (و در برخی بسته‌ها نمونه لیبل و ریبون).</li>
-    <li><b>رول لیبل را بارگذاری کنید</b> (بخش ۶ همین راهنما را ببینید).</li>
-    <li><b>ریبون را بارگذاری کنید</b> (اگر حالت ریبون‌دار می‌خواهید) — سمت جوهر رو به <b>بیرون</b> (Ink side OUT).</li>
-    <li><b>آداپتور را وصل کنید</b>، فقط بعد از آن کابل USB را به کامپیوتر بزنید. در حین روشن‌بودن کابل برق را نکشید.</li>
-    <li><b>درایور را نصب کنید:</b> در ویندوز ۱۰/۱۱ معمولاً با اتصال USB خودش شناسایی می‌شود؛ در غیر این صورت درایور رسمی Postek را از سایت سازنده (بخش Support) بگیرید. پرینتر باید در <span class="ltr">Control Panel → Devices and Printers</span> با نامی شبیه «POSTEK C168» دیده شود.</li>
-    <li><b>چاپ تست دستگاه:</b> با فشردن دکمهٔ تست (Feed/Pause — طبق دفترچه) یک برچسب تست کاربر چاپ می‌کند؛ اگر چاپ شد، سخت‌افزار سالم است.</li>
-    <li><b>کالیبراسیون سنسور و سایز لیبل:</b> طبق دفترچهٔ دستگاه، یک‌بار کالیبرهٔ سنسور گپ/بلک‌مارک انجام دهید تا دستگاه ابتدا/انتهای هر لیبل را درست تشخیص دهد (معمولاً با نگه‌داشتن دکمهٔ Feed هنگام روشن‌کردن).</li>
-    <li><b>اندازهٔ کاغذ را در درایور ویندوز تعریف کنید</b> (مثلاً ۵۰×۲۵ mm) — بخش «Preferences → Page Setup».</li>
-    <li><b>در اپ ICT Printer این پرینتر را انتخاب کنید</b> (بخش ۷ همین راهنما).</li>
-    <li><b>یک چاپ واقعی</b> با یک فایل گزارش ICT انجام دهید و نتیجه (کادر PASS / متن FAIL) را روی لیبل ببینید.</li>
-  </ol>
-  <div class="warn"><b>هشدار حالت چاپ:</b> دستگاه از کارخانه در حالت <b>Thermal Transfer</b> (با ریبون) است. اگر لیبل حرارتی مستقیم بدون ریبون می‌خواهید، طبق دفترچه باید فشار هد توسط سرویس کاهش یابد — خودتان فنر هد را دستکاری نکنید.</div>
-</section>
+    <!-- ۳) قابلیت‌ها -->
+    <section class="card" id="features">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 11-13h-8l1-7z"/></svg></span>۳) قابلیت‌های کلیدی</h2>
+      <div class="grid">
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M6 3h12v6H6zM6 13h12v8H6z"/></svg>دو حالت چاپ</b><span>Thermal Transfer (ریبون‌دار، ماندگار) و Direct Thermal (بدون ریبون روی لیبل حرارتی) — پیش‌فرض کارخانه ریبون‌دار است.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>رزولوشن ۳۰۰ DPI</b><span>متون ریز، لوگو و بارکدهای متراکم بدون پله‌پله — انتخاب درست برای لیبل کوچک برد.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 11-13h-8l1-7z"/></svg>HEAT™ Level I</b><span>کنترل تطبیقی حرارت هد → وضوح و یکنواختی بیشتر در سرعت بالا.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.4"/><circle cx="12" cy="6" r="2.4"/><circle cx="18" cy="6" r="2.4"/><path d="M4 12h16M4 18h16"/></svg>سنسورهای رسانهٔ دوگانه</b><span>Reflective (قابل تنظیم برای black-mark) + Transmissive (برای gap بین لیبل‌ها) — تشخیص خودکار انواع لیبل.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="6" rx="1"/><path d="M7 9V6h10v3M7 15v3h10v-3"/></svg>موتور Stepper صنعتی</b><span>همان موتور سری تجاری — کشش یکنواخت، بدون لغزش در چاپ طولانی.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 17l8 4 8-4"/></svg>رول بزرگ / ظرفیت بالا</b><span>ریبون تا ۳۰۰ متر؛ با استند بیرونی، رول لیبل تا ۹″ و ظرفیت چهاربرابر — توقف خط کمتر.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><circle cx="9" cy="12" r="1.2"/><circle cx="13" cy="12" r="1.2"/><circle cx="17" cy="12" r="1.2"/></svg>کنترل بدون کامپیوتر</b><span>۳ دکمه + ۳ LED + DIP سوییچ — کالیبراسیون و Self-test از خود دستگاه.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M4 17v3h16v-3M8 12h8"/></svg>بارکد کامل ۱D/۲D</b><span>Code 128/39/93، EAN/UPC، Codabar و… + QR، Data Matrix، PDF417، MaxiCode.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01"/></svg>اتصال استاندارد ویندوز</b><span>USB 2.0 + RS-232؛ در ویندوز به‌عنوان پرینتر GDI دیده می‌شود — بدون نرم‌افزار واسط.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg>حافظه داخلی</b><span>۸ MB Flash + ۱۶ MB SDRAM برای بافر و فرم‌های داخلی.</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/></svg>حالت‌های تغذیهٔ لیبل</b><span>Standard (لیبل روی لاینر)، Peel-off (جداسازی خودکار — نیازمند Peeler Kit)، Cutting (برش خودکار — نیازمند کاتر).</span></div>
+        <div class="feat"><b><svg viewBox="0 0 24 24"><path d="M12 21C7 17 4 13 4 9a8 8 0 0 1 16 0c0 4-3 8-8 12z"/></svg>مصرف بهینهٔ ریبون</b><span>چاپ فقط در ناحیهٔ لازم + کنترل دقیق HEAT → ریبون دیرتر تمام می‌شود.</span></div>
+      </div>
+    </section>
 
-<section id="media">
-  <h2>۶) بارگذاری لیبل و ریبون</h2>
-  <h3>۶-۱) بارگذاری لیبل</h3>
-  <ol>
-    <li>درب بالا را باز کنید.</li>
-    <li>رول لیبل را روی محور قرار دهید طوری که <b>لیبل رو به بالا و به سمت جلو</b> کشیده شود.</li>
-    <li>راهنماهای کناری (media guides) را به لبه‌های رول بچسبانید تا لیبل کج وارد نشود.</li>
-    <li>لبهٔ لیبل را زیر هد چاپ و تا بعد از غلتک هدایت کنید.</li>
-    <li>لیبل را از سمتی عبور دهید که سنسور (همان نقطهٔ مشکی کوچک زیر لیبل) روی <b>شکاف بین دو لیبل</b> یا روی <b>خط مشکی پشت لیبل</b> قرار گیرد — بسته به نوع لیبل.</li>
-    <li>درب را ببندید و یک‌بار دکمهٔ Feed را بزنید تا دستگاه یک لیبل جلو بکشد؛ اگر لیبل درست رد شد، بارگذاری درست است.</li>
-  </ol>
-  <h3>۶-۲) بارگذاری ریبون</h3>
-  <ol>
-    <li>هستهٔ ریبونِ مصرف‌شده را روی محور جمع‌کننده (take-up) ببندید.</li>
-    <li>رول ریبونِ نو را روی محور تأمین (supply) بگذارید به‌طوری‌که <b>جوهر رو به بیرون (سمت هد)</b> باشد.</li>
-    <li>نوک ریبون را از زیر/دور هد و به هستهٔ جمع‌کننده برسانید و با چسب‌نواری بچسبانید؛ چند دور دست بچرخانید تا ریبون لق نزند و چروک نداشته باشد.</li>
-    <li>قطر داخلی رول ریبون باید ۱″ (۲۵٫۴ mm) و عرض آن حداکثر ۱۱۰ mm باشد.</li>
-  </ol>
-  <div class="ok"><b>قاعدهٔ کلی:</b> هر دو رول (لیبل و ریبون) باید هم‌راستا و بدون لقی باشند؛ لبهٔ ریبون ≠ لبهٔ لیبل نشود وگرنه هد خط می‌اندازد.</div>
-</section>
+    <!-- ۴) اختیاری -->
+    <section class="card" id="optional">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M20 12l-8 8-8-8V4h8l8 8z"/><circle cx="8.5" cy="8.5" r="1.5"/></svg></span>۴) لوازم اختیاری</h2>
+      <p class="muted">برای این مدل قابل سفارش (ممکن است نصب کارخانه‌ای/حداقل تعداد سفارش لازم باشد):</p>
+      <div class="grid">
+        <div class="feat"><b>کاتر گیوتینی / چرخشی</b><span>Guillotine یا Rotary — برش خودکار لیبل بعد از چاپ.</span></div>
+        <div class="feat"><b>ریوایندِر بیرونی لیبل</b><span>External Rewinder — جمع‌کردن لاینر پس از جداسازی.</span></div>
+        <div class="feat"><b>استند رسانهٔ بیرونی</b><span>External Media Stand — رول OD تا ۹″ (۲۲۹ mm)، ظرفیت چهار برابر.</span></div>
+        <div class="feat"><b>Media Guide Adapter</b><span>راهنمای لیبل‌های خیلی باریک (حداقل تا ۸ mm).</span></div>
+        <div class="feat"><b>کارت شبکه ۱۰/۱۰۰</b><span>Internal Ethernet — چاپ تحت شبکه.</span></div>
+        <div class="feat"><b>Wi-Fi و Bluetooth</b><span>چاپ بی‌سیم — اختیاری.</span></div>
+        <div class="feat"><b>پورت Parallel (Centronics)</b><span>برای سیستم‌های قدیمی.</span></div>
+        <div class="feat"><b>کیت Peel-off</b><span>Peeler Kit — جداسازی خودکار لیبل از لاینر.</span></div>
+      </div>
+      <div class="note"><b>نکتهٔ سفارش:</b>مدل دقیق دستگاه (C168-300S) و شمارهٔ سریال پشت دستگاه را به فروشنده اعلام کنید.</div>
+    </section>
 
-<section id="ict-app">
-  <h2>۷) اتصال به اپ ICT Printer</h2>
-  <p>اپ <b>ICT Printer</b> (پوشهٔ <span class="ltr">پرینتر/</span> در همین مخزن) چاپ را از طریق همان پرینترِ نصب‌شده در ویندوز انجام می‌دهد — یعنی <b>هیچ درایور یا پورت اضافهٔ مخصوص اپ لازم نیست</b>.</p>
-  <ol>
-    <li>درایور USB این پرینتر را در ویندوز نصب کنید تا در <b>«پنل کنترل ← دستگاه‌ها و پرینترها»</b> دیده شود.</li>
-    <li>اپ را اجرا کنید: <span class="ltr">python پرینتر/Code/printer_app.py</span></li>
-    <li>با حساب ادمین وارد شوید → در بخش «پرینتر ویندوز» دکمهٔ <b>«تازه‌سازی لیست»</b> را بزنید → «POSTEK C168…» را انتخاب کنید → <b>«چاپ آزمایشی»</b> را بزنید و نتیجه را روی لیبل ببینید.</li>
-    <li>متن‌های چاپ PASS (داخل کادر) و FAIL (بدون کادر) را در پنل‌های اپ بنویسید — متغیرهایی مثل <span class="ltr">{date}</span> و <span class="ltr">{time}</span> هنگام چاپ جایگزین می‌شوند.</li>
-    <li>پوشهٔ گزارش‌ها را انتخاب کنید و «شروع پایش پوشه» را بزنید؛ از این لحظه اپ هر فایل گزارش جدید را خودکار چاپ می‌کند.</li>
-  </ol>
-  <div class="note">اگر اپ این پرینتر را در لیست نشان نداد: یک‌بار «تازه‌سازی لیست» را بزنید؛ مطمئن شوید درایور نصب است و کابل USB سالم است؛ در نهایت از «دستگاه‌ها و پرینترها» بررسی کنید ویندوز آن را می‌شناسد یا نه.</div>
-</section>
+    <!-- ۵) راه‌اندازی -->
+    <section class="card" id="setup">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2v6M9 5h6"/><path d="M5 12l7-7 7 7"/><rect x="4" y="12" width="16" height="9" rx="2"/><circle cx="12" cy="16.5" r="1.4"/></svg></span>۵) راه‌اندازی اولیه (گام‌به‌گام)</h2>
+      <ol class="steps">
+        <li>از جعبه خارج کنید و روی سطح صاف و تراز بگذارید. محتویات: پرینتر، آداپتور DC ۲۴V/2.5A، کابل برق، کابل USB، دفترچهٔ راهنما (و در برخی بسته‌ها نمونه لیبل و ریبون).</li>
+        <li>رول لیبل را بارگذاری کنید (بخش ۶ همین صفحه).</li>
+        <li>ریبون را بارگذاری کنید — سمت جوهر رو به <b>بیرون</b> (Ink side OUT).</li>
+        <li>آداپتور را وصل کنید؛ <b>بعد از آن</b> USB را به کامپیوتر بزنید. در حین کار، کابل برق را نکشید.</li>
+        <li>درایور را نصب کنید: ویندوز ۱۰/۱۱ معمولاً با USB خودش می‌شناسد؛ در غیر این صورت درایور رسمی Postek را از سایت سازنده (Support) بگیرید. پرینتر باید در «دستگاه‌ها و پرینترها» با نامی شبیه «POSTEK C168» دیده شود.</li>
+        <li>چاپ تست: دکمهٔ Feed/Pause را (طبق دفترچه) بزنید؛ اگر لیبل تست چاپ شد، سخت‌افزار سالم است.</li>
+        <li>کالیبراسیون سنسور: طبق دفترچه، یک‌بار سنسور گپ/بلک‌مارک را کالیبره کنید (معمولاً نگه‌داشتن Feed هنگام روشن‌کردن) تا ابتدا/انتهای هر لیبل درست تشخیص داده شود.</li>
+        <li>اندازهٔ کاغذ را در درایور ویندوز تعریف کنید (مثلاً ۵۰×۲۵ mm) — بخش Preferences ← Page Setup.</li>
+        <li>در اپ ICT Printer این پرینتر را انتخاب کنید (بخش ۷ همین صفحه).</li>
+        <li>یک چاپ واقعی با یک فایل گزارش ICT بزنید و نتیجه (کادر PASS / متن FAIL) را روی لیبل ببینید.</li>
+      </ol>
+      <div class="warn"><b>هشدار حالت چاپ:</b>دستگاه از کارخانه در حالت Thermal Transfer (با ریبون) است. اگر لیبل حرارتیِ بدون ریبون می‌خواهید، فشار هد باید توسط سرویس کاهش یابد — خودتان فنر هد را دستکاری نکنید.</div>
+    </section>
 
-<section id="maintenance">
-  <h2>۸) نگهداری و سرویس دوره‌ای</h2>
-  <table>
-    <thead><tr><th>قطعه / بخش</th><th>هر چند وقت</th><th>روش</th></tr></thead>
-    <tbody>
-      <tr><td>هد چاپ (Printhead)</td><td>هر رول ریبون یا حداقل هفتگی</td><td>با پد الکل ایزوپروپیل ۹۰٪+ (یا پاک‌کنندهٔ مخصوص هد) نوار نقطه‌ای هد را آرام پاک کنید؛ قبل از لمس، هد را خاموش/خنک کنید.</td></tr>
-      <tr><td>غلتک پلاتن (Platen Roller)</td><td>هفتگی</td><td>با پارچهٔ آغشته به ایزوپروپیل پاک کنید؛ چسب لیبل/جوهر رویش نشیند.</td></tr>
-      <tr><td>سنسور لیبل</td><td>هفتگی</td><td>گرد و غبار و پرز روی چشم سنسور را با هوای فشرده یا پارچهٔ خشک بگیرید.</td></tr>
-      <tr><td>مسیر کاغذ و راهنماها</td><td>هفتگی</td><td>پرز و چسب را بردارید؛ راهنماها باید ریل راحت حرکت کنند.</td></tr>
-      <tr><td>ریبون/رول لیبل</td><td>هر بار بارگذاری</td><td>رول را از نظر تاخوردگی، چروک و لبهٔ آسیب‌دیده چک کنید.</td></tr>
-      <tr><td>بدنه و درب</td><td>ماهانه</td><td>با پارچهٔ خشک؛ از اسپری/رطوبت مستقیم پرهیز کنید. داخل دستگاه را با جارو/هوای فشرده تمیز کنید.</td></tr>
-      <tr><td>کابل USB و آداپتور</td><td>ماهانه</td><td>ترک‌خوردگی و شل‌بودن کانکتورها را بررسی کنید.</td></tr>
-      <tr><td>تست خودکار (Self-test)</td><td>بعد از هر سرویس</td><td>یک برچسب تست چاپ کنید و کیفیت خطوط و بارکد را مقایسه کنید.</td></tr>
-    </tbody>
-  </table>
-  <div class="ok"><b>قانون طلایی:</b> اگر چاپ کم‌رنگ یا ناقص شد، <b>اول هد و غلتک را تمیز کنید</b> — ۸۰٪ مشکلات همین‌جاست — و بعد سراغ تنظیمات درایور یا ریبون بروید.</div>
-</section>
+    <!-- ۶) بارگذاری -->
+    <section class="card" id="media">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="2"/><circle cx="15.5" cy="12" r="1.6"/></svg></span>۶) بارگذاری لیبل و ریبون</h2>
+      <h3>۶-۱) بارگذاری لیبل</h3>
+      <ol>
+        <li>درب بالا را باز کنید.</li>
+        <li>رول را روی محور بگذارید طوری که <b>لیبل رو به بالا و به سمت جلو</b> کشیده شود.</li>
+        <li>راهنماهای کناری را به لبه‌های رول بچسبانید تا لیبل کج وارد نشود.</li>
+        <li>لبهٔ لیبل را زیر هد و تا بعد از غلتک هدایت کنید.</li>
+        <li>سنسور را روی <b>شکاف بین دو لیبل (gap)</b> یا <b>خط مشکی پشت لیبل (black-mark)</b> تنظیم کنید — بسته به نوع لیبل.</li>
+        <li>درب را ببندید؛ یک‌بار Feed بزنید؛ اگر لیبل درست جلو کشیده شد، بارگذاری درست است.</li>
+      </ol>
+      <h3>۶-۲) بارگذاری ریبون</h3>
+      <ol>
+        <li>هستهٔ خالی جمع‌کنندهٔ ریبون (take-up) را آماده کنید.</li>
+        <li>رول ریبون نو را روی محور تأمین بگذارید؛ <b>جوهر رو به بیرون (سمت هد)</b>.</li>
+        <li>نوک ریبون را دور هد و به هستهٔ جمع‌کننده برسانید، با چسب بچسبانید؛ چند دور آرام دست بچرخانید تا ریبون چروک و لق نباشد.</li>
+        <li>قطر داخلی رول ریبون باید ۱″ (۲۵٫۴ mm) و عرض آن حداکثر ۱۱۰ mm باشد.</li>
+      </ol>
+      <div class="ok"><b>قاعدهٔ کلی:</b>رول لیبل و ریبون باید کاملاً هم‌راستا و بدون لقی باشند؛ کجی هرکدام یعنی خط انداختن هد روی لیبل.</div>
+    </section>
 
-<section id="troubleshooting">
-  <h2>۹) عیب‌یابی (علائم ← علت ← راه‌حل)</h2>
-  <table>
-    <thead><tr><th>علامت</th><th>علت محتمل</th><th>راه‌حل</th></tr></thead>
-    <tbody>
-      <tr><td>چاپ کاملاً سفید/خالی</td><td>ریبون برعکس بسته شده (جوهر رو به داخل) یا لیبل حرارتی روی دستگاه ریبون‌دار</td><td>ریبون را با Ink-side OUT دوباره ببندید؛ یا لیبل/ریبون سازگار با حالت چاپ دستگاه انتخاب کنید.</td></tr>
-      <tr><td>چاپ کم‌رنگ و محو</td><td>هد کثیف / حرارت هد کم / ریبون بی‌کیفیت یا تمام‌شده</td><td>هد و غلتک را تمیز کنید؛ Darkness/Heat را در درایور بالا ببرید؛ ریبون را عوض کنید.</td></tr>
-      <tr><td>خطوط سفید عمودی در چاپ</td><td>نقطه‌های سوخته/کثیف هد چاپ</td><td>هد را با پد الکل پاک کنید؛ اگر سفیدی باقی ماند، هد نیاز به تعویض/سرویس دارد.</td></tr>
-      <tr><td>لیبل گیر می‌کند یا کج کشیده می‌شود</td><td>راهنماهای کناری شل/کج، رول لیبل نامرتب، رطوبت کاغذ</td><td>رول را دوباره و صاف ببندید؛ راهنماها را بچسبانید؛ لیبل را در جای خشک نگه دارید.</td></tr>
-      <tr><td>چند لیبل پشت‌سرهم چاپ و بریده‌شدن اشتباه</td><td>کالیبرهٔ سنسور انجام نشده / سنسور کثیف</td><td>کالیبرهٔ گپ یا بلک‌مارک را دوباره انجام دهید؛ سنسور را تمیز کنید.</td></tr>
-      <tr><td>دستگاه روشن است ولی از کامپیوتر دیده نمی‌شود</td><td>کابل USB معیوب / درایور نصب نیست / پورت USB کامپیوتر خراب</td><td>کابل را عوض کنید؛ درایور Postek را نصب کنید؛ پورت USB دیگر را امتحان کنید.</td></tr>
-      <tr><td>در «دستگاه‌ها» هست ولی چاپ نمی‌کند</td><td>پرینتر آفلاین/مکث (Paused) یا صف چاپ گیر کرده</td><td>در Devices and Printers وضعیت را چک کنید؛ صف چاپ را Clear کنید؛ آفلاین نباشد.</td></tr>
-      <tr><td>چاپ از وسط لیبل شروع می‌شود</td><td>Offset/Top-of-Form در درایور یا خود دستگاه تنظیم نیست</td><td>در تنظیمات درایور (Stock/Page Setup) offset را صفر/تصحیح کنید؛ یا Self-test تنظیم را ریست کنید.</td></tr>
-      <tr><td>بارکد اسکن نمی‌شود</td><td>کنتراست پایین / اندازهٔ خیلی کوچک / DPI پایین</td><td>با ۳۰۰ DPI همین مدل مشکلی نیست؛ Darkness را زیاد کنید و ارتفاع بارکد را حداقل ۱۰ mm نگه دارید.</td></tr>
-      <tr><td>ریبون چروک می‌خورد</td><td>کشش نامناسب یا محور کج</td><td>ریبون را با کشش یکنواخت و بدون کجی ببندید؛ قطر رول تأمین نباید از جمع‌کننده بیشتر باشد.</td></tr>
-      <tr><td>چراغ خطا/Error روشن می‌ماند</td><td>درب باز، لیبل/ریبون تمام، یا خطای هد</td><td>درب را ببندید؛ لیبل و ریبون را چک کنید؛ اگر خطا ماند، دستگاه را خاموش/روشن کنید و در صورت تداوم با سرویس تماس بگیرید.</td></tr>
-    </tbody>
-  </table>
-</section>
+    <!-- ۷) اتصال به اپ -->
+    <section class="card" id="ict-app">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9l5 5v4"/><path d="M13 5v5h5"/><path d="M14 17h7M17.5 13.5v7"/></svg></span>۷) اتصال به اپ ICT Printer</h2>
+      <p>اپ <b>ICT Printer</b> (پوشهٔ <span class="ltr">پرینتر/</span>) چاپ را از طریق همان پرینترِ نصب‌شده در ویندوز انجام می‌دهد — <b>هیچ درایور یا پورت اضافهٔ مخصوص اپ لازم نیست</b>.</p>
+      <ol class="steps">
+        <li>درایور USB این پرینتر را در ویندوز نصب کنید تا در «دستگاه‌ها و پرینترها» دیده شود.</li>
+        <li>اپ را اجرا کنید: <span class="ltr">python پرینتر/Code/printer_app.py</span></li>
+        <li>با حساب ادمین وارد شوید ← بخش «پرینتر ویندوز» ← <b>«تازه‌سازی لیست»</b> ← POSTEK C168 را انتخاب کنید ← <b>«چاپ آزمایشی»</b> و نتیجه را روی لیبل ببینید.</li>
+        <li>متن‌های PASS (داخل کادر) و FAIL (بدون کادر) را در پنل‌های اپ بنویسید؛ متغیرهایی مثل <span class="ltr">{date}</span> و <span class="ltr">{time}</span> هنگام چاپ جایگزین می‌شوند.</li>
+        <li>پوشهٔ گزارش‌ها را انتخاب و «شروع پایش پوشه» را بزنید؛ از این لحظه اپ هر فایل گزارش جدید را خودکار چاپ می‌کند.</li>
+      </ol>
+      <div class="note"><b>اگر پرینتر در لیست نبود:</b>«تازه‌سازی لیست» را بزنید؛ مطمئن شوید درایور نصب و کابل USB سالم است؛ در «دستگاه‌ها و پرینترها» ببینید ویندوز آن را می‌شناسد یا نه.</div>
+    </section>
 
-<section id="safety">
-  <h2>۱۰) نکات ایمنی و محیطی</h2>
-  <ul>
-    <li>آداپتور فقط <b>DC ۲۴V / ۲٫۵A</b> — آداپتور متفرقه با ولتاژ بالاتر دستگاه را می‌سوزاند.</li>
-    <li>هد چاپ هنگام کار <b>داغ</b> می‌شود؛ با دست لمس نکنید و با جسمی سخت فشار ندهید.</li>
-    <li>قبل از تمیزکاری هد، دستگاه را خاموش و ۳۰ ثانیه صبر کنید تا سرد شود؛ فقط الکل ایزوپروپیل.</li>
-    <li>دستگاه را در دمای ۰ تا ۴۰ درجه و رطوبت زیر ۸۵٪ بدون چگالش نگه دارید؛ نزدیک پنجرهٔ آفتاب‌گیر یا بخاری نگذارید.</li>
-    <li>در محیط پرگرد و غبار (برش‌کاری/سنگ‌زنی) کار نکنید — پرز سنسور و هد را می‌پوشاند.</li>
-    <li>کابل برق را نکشید؛ از پریز ارت‌دار استفاده کنید.</li>
-    <li>رول‌های لیبل و ریبون را در جای خشک و دور از نور مستقیم آفتاب انبار کنید.</li>
-  </ul>
-</section>
+    <!-- ۸) نگهداری -->
+    <section class="card" id="maintenance">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6l-2.8 2.8-2.2-2.2 2-2.6z"/></svg></span>۸) نگهداری و سرویس دوره‌ای</h2>
+      <table>
+        <thead><tr><th>قطعه / بخش</th><th>بازه</th><th>روش</th></tr></thead>
+        <tbody>
+          <tr><td>هد چاپ (Printhead)</td><td>هر رول ریبون / حداقل هفتگی</td><td>با پد الکل ایزوپروپیل ۹۰٪+ (یا پاک‌کنندهٔ مخصوص هد) نوار نقطه‌ای هد را آرام پاک کنید؛ قبل از لمس، هد خاموش/خنک باشد.</td></tr>
+          <tr><td>غلتک پلاتن (Platen)</td><td>هفتگی</td><td>با پارچهٔ آغشته به ایزوپروپیل؛ چسب لیبل/جوهر رویش نشیند.</td></tr>
+          <tr><td>سنسور لیبل</td><td>هفتگی</td><td>گرد و پرز روی چشم سنسور را با هوای فشرده یا پارچهٔ خشک بگیرید.</td></tr>
+          <tr><td>مسیر کاغذ / راهنماها</td><td>هفتگی</td><td>پرز و چسب را بردارید؛ راهنماها باید نرم حرکت کنند.</td></tr>
+          <tr><td>ریبون / رول لیبل</td><td>هر بار بارگذاری</td><td>تاخوردگی، چروک و لبهٔ آسیب‌دیده را چک کنید.</td></tr>
+          <tr><td>بدنه و درب</td><td>ماهانه</td><td>پارچهٔ خشک؛ بدون اسپری/رطوبت مستقیم؛ داخل را با هوای فشرده تمیز کنید.</td></tr>
+          <tr><td>کابل USB / آداپتور</td><td>ماهانه</td><td>ترک‌خوردگی و شل‌بودن کانکتورها را بررسی کنید.</td></tr>
+          <tr><td>Self-test</td><td>بعد از هر سرویس</td><td>یک برچسب تست چاپ کنید و کیفیت خطوط/بارکد را مقایسه کنید.</td></tr>
+        </tbody>
+      </table>
+      <div class="ok"><b>قانون طلایی:</b>اگر چاپ کم‌رنگ یا ناقص شد، اول هد و غلتک را تمیز کنید — ۸۰٪ مشکلات همین‌جاست؛ بعد سراغ درایور یا ریبون بروید.</div>
+    </section>
 
-<section id="faq">
-  <h2>۱۱) سؤالات متداول</h2>
-  <h3>آیا می‌توان بدون ریبون چاپ کرد؟</h3>
-  <p>فقط روی <b>لیبل‌های حرارتی مستقیم (Direct Thermal)</b> و آن هم بعد از کاهش فشار هد توسط سرویس. با لیبل معمولی، بدون ریبون چیزی چاپ نمی‌شود.</p>
-  <h3>حداکثر چند بار می‌توان روی یک لیبل چاپ زد؟</h3>
-  <p>نامحدود از نظر سخت‌افزاری؛ اما هر بار عبور لیبل از زیر هد، یک‌بار استهلاک هد است. چاپ‌های آزمایشی را روی لیبل باطله بزنید.</p>
-  <h3>آیا با ویندوز ۱۱ کار می‌کند؟</h3>
-  <p>بله؛ از طریق USB 2.0 و درایور Postek در ویندوز ۱۰ و ۱۱ شناسایی می‌شود.</p>
-  <h3>فرق ۲۰۰S و ۳۰۰S چیست؟</h3>
-  <p>رزولوشن (۲۰۳ در برابر ۳۰۰ dpi)، حداکثر سرعت در برخی منابع (۶ در برابر ۴ ips) و حداکثر طول چاپ (۴۰۰۰ در برابر ۲۰۰۰ mm). برای لیبل‌های کوچک و متن ریز، ۳۰۰S انتخاب درست است.</p>
-  <h3>اگر لیست پرینترها در اپ خالی بود چه کنم؟</h3>
-  <p>اول «دستگاه‌ها و پرینترها»ی ویندوز را چک کنید؛ بعد دکمهٔ «تازه‌سازی لیست» در اپ؛ در نهایت «چاپ آزمایشی». اگر باز نشد، کابل و درایور را عوض کنید.</p>
-  <h3>آیا این پرینتر شبکه دارد؟</h3>
-  <p>به‌صورت استاندارد خیر — فقط USB و RS-232. Ethernet/Wi-Fi/Bluetooth اختیاری‌اند (بخش ۴).</p>
-</section>
+    <!-- ۹) عیب‌یابی -->
+    <section class="card" id="troubleshooting">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8.5 10a2.5 2.5 0 0 1 4.6-1.3M11 13.5h.01"/></svg></span>۹) عیب‌یابی — علائم ← علت ← راه‌حل</h2>
+      <table>
+        <thead><tr><th>علامت</th><th>علت محتمل</th><th>راه‌حل</th></tr></thead>
+        <tbody>
+          <tr><td>چاپ کاملاً سفید / خالی</td><td>ریبون برعکس (جوهر داخل) یا لیبل حرارتی روی حالت ریبون‌دار</td><td>ریبون را با Ink-side OUT ببندید؛ لیبل/ریبون سازگار با حالت چاپ انتخاب کنید.</td></tr>
+          <tr><td>چاپ کم‌رنگ و محو</td><td>هد کثیف / حرارت کم / ریبون تمام یا بی‌کیفیت</td><td>هد و غلتک را تمیز کنید؛ Darkness را در درایور بالا ببرید؛ ریبون را عوض کنید.</td></tr>
+          <tr><td>خطوط سفید عمودی</td><td>نقطه‌های سوخته/کثیف هد چاپ</td><td>هد را با پد الکل پاک کنید؛ اگر سفیدی ماند، هد نیاز به سرویس/تعویض دارد.</td></tr>
+          <tr><td>لیبل گیر می‌کند یا کج می‌کشد</td><td>راهنماهای شل/کج، رول نامرتب، رطوبت کاغذ</td><td>رول را صاف و محکم ببندید؛ راهنماها را چسبانید؛ کاغذ را خشک نگه دارید.</td></tr>
+          <tr><td>برش/پرش بین لیبل‌ها اشتباه</td><td>کالیبرهٔ سنسور نشده / سنسور کثیف</td><td>کالیبرهٔ گپ یا black-mark را دوباره انجام دهید؛ سنسور را تمیز کنید.</td></tr>
+          <tr><td>دستگاه روشن است ولی از کامپیوتر دیده نمی‌شود</td><td>کابل USB معیوب / درایور نصب نیست / پورت خراب</td><td>کابل را عوض کنید؛ درایور Postek را نصب کنید؛ USB دیگری را امتحان کنید.</td></tr>
+          <tr><td>در دستگاه‌ها هست ولی چاپ نمی‌کند</td><td>«آفلاین»/«مکث» یا صف چاپ گیرکرده</td><td>در Devices and Printers وضعیت را چک کنید؛ صف چاپ را پاک کنید؛ آفلاین نباشد.</td></tr>
+          <tr><td>چاپ از وسط لیبل شروع می‌شود</td><td>Offset / Top-of-Form تنظیم نیست</td><td>در Page Setup درایور offset را صفر/تصحیح کنید؛ یا Self-test دستگاه را ریست کنید.</td></tr>
+          <tr><td>بارکد اسکن نمی‌شود</td><td>کنتراست پایین / انداز‌هٔ خیلی کوچک</td><td>Darkness را زیاد کنید؛ ارتفاع بارکد ≥ ۱۰ mm؛ همین مدل ۳۰۰ DPI مشکلی ندارد.</td></tr>
+          <tr><td>ریبون چروک می‌خورد</td><td>کشش نامناسب / محور کج</td><td>کشش یکنواخت و بدون کجی؛ قطر تأمین نباید از جمع‌کننده بیشتر باشد.</td></tr>
+          <tr><td>چراغ خطا روشن می‌ماند</td><td>درب باز / لیبل یا ریبون تمام / خطای هد</td><td>درب را ببندید؛ لیبل و ریبون را چک کنید؛ اگر ماند: خاموش/روشن و در صورت تداوم سرویس.</td></tr>
+        </tbody>
+      </table>
+    </section>
 
-<section id="sources">
-  <h2>۱۲) منابع و سلب مسئولیت</h2>
-  <ul>
-    <li>صفحهٔ محصول رسمی Postek — C168 Series: <span class="ltr">postekus.com/product_C168/</span></li>
-    <li>دیتاشیت رسمی C168 (PDF): <span class="ltr">downloads.postekchina.com/DATASHEETS/C168_Datasheet_POSTEK.pdf</span></li>
-    <li>دفترچهٔ کاربر سری C168 (PDF): <span class="ltr">megapos.com.ua/download/Postek_C168_Series_User's_Manual.pdf</span></li>
-  </ul>
-  <div class="warn"><b>سلب مسئولیت:</b> این راهنما بر اساس دیتاشیت و مستندات منتشرشده تهیه شده است؛ مشخصات دقیق دستگاه شما (و گزینه‌های نصب‌شده مثل کاتر/استند/شبکه) ممکن است متفاوت باشد. ملاک نهایی، <b>برچسب سریال پشت دستگاه و دفترچهٔ داخل جعبه</b> است. دربارهٔ یک عدد مشخص (مثل سرعت چاپ ۳ یا ۴ ips) در منابع مختلف اختلاف وجود دارد که در جدول §۲ ذکر شد. هیچ‌یک از مراحل سرویس سخت‌افزاری را بدون دانش فنی انجام ندهید؛ کاهش فشار هد و تعویض هد فقط توسط سرویس مجاز.</div>
-  <p class="ltr" style="text-align:center; color:#6b7280; margin-top:14px">ICT Printer Project · راهنمای POSTEK C168-300S · آذر ۱۴۰۵ (دسامبر ۲۰۲۶) · نسخهٔ ۱.۰</p>
-</section>
+    <!-- ۱۰) ایمنی -->
+    <section class="card" id="safety">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3l9-16z"/><path d="M12 10v4M12 17.5h.01"/></svg></span>۱۰) نکات ایمنی و محیطی</h2>
+      <ul>
+        <li>آداپتور فقط <b>DC ۲۴V / ۲٫۵A</b> — آداپتور متفرقه با ولتاژ بالاتر دستگاه را می‌سوزاند.</li>
+        <li>هد چاپ هنگام کار <b>داغ</b> می‌شود؛ لمس نکنید و با جسمی سخت فشار ندهید.</li>
+        <li>قبل از تمیزکاری هد، دستگاه را خاموش و ۳۰ ثانیه صبر کنید؛ فقط الکل ایزوپروپیل.</li>
+        <li>دمای ۰ تا ۴۰ °C و رطوبت زیر ۸۵٪ بدون چگالش؛ نزدیک پنجرهٔ آفتاب‌گیر یا بخاری نگذارید.</li>
+        <li>محیط پرگردوغبار (برش‌کاری/سنگ‌زنی) برایش مناسب نیست — پرز سنسور و هد را می‌پوشاند.</li>
+        <li>کابل برق را نکشید؛ از پریز ارت‌دار استفاده کنید.</li>
+        <li>رول‌های لیبل و ریبون را خشک و دور از آفتاب انبار کنید.</li>
+      </ul>
+    </section>
 
-</main>
+    <!-- ۱۱) FAQ -->
+    <section class="card" id="faq">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2-2.3 3.5M12 17h.01"/></svg></span>۱۱) سؤالات متداول</h2>
+
+      <details class="faq"><summary>آیا می‌توان بدون ریبون چاپ کرد؟<span class="chev">◀</span></summary>
+        <div class="body">فقط روی لیبل‌های حرارتی مستقیم (Direct Thermal) و آن هم پس از کاهش فشار هد توسط سرویس. با لیبل معمولی بدون ریبون چیزی چاپ نمی‌شود.</div></details>
+
+      <details class="faq"><summary>حداکثر چند بار می‌توان روی یک لیبل چاپ زد؟<span class="chev">◀</span></summary>
+        <div class="body">محدودیتی سخت‌افزاری نیست؛ اما هر عبور لیبل از زیر هد، یک‌بار استهلاک هد است. چاپ‌های آزمایشی را روی لیبل باطله بزنید.</div></details>
+
+      <details class="faq"><summary>آیا با ویندوز ۱۱ کار می‌کند؟<span class="chev">◀</span></summary>
+        <div class="body">بله؛ از طریق USB 2.0 و درایور Postek در ویندوز ۱۰ و ۱۱ شناسایی می‌شود.</div></details>
+
+      <details class="faq"><summary>فرق ۲۰۰S و ۳۰۰S چیست؟<span class="chev">◀</span></summary>
+        <div class="body">رزولوشن (۲۰۳ در برابر ۳۰۰ dpi)، سرعت در برخی منابع (۶ در برابر ۴ ips) و حداکثر طول چاپ (۴۰۰۰ در برابر ۲۰۰۰ mm). برای لیبل کوچک و متن ریز، ۳۰۰S درست است.</div></details>
+
+      <details class="faq"><summary>اگر لیست پرینترها در اپ خالی بود چه کنم؟<span class="chev">◀</span></summary>
+        <div class="body">اول «دستگاه‌ها و پرینترها»ی ویندوز را چک کنید؛ بعد «تازه‌سازی لیست» در اپ؛ در نهایت «چاپ آزمایشی». اگر باز نشد، کابل و درایور را عوض کنید.</div></details>
+
+      <details class="faq"><summary>آیا این پرینتر شبکه دارد؟<span class="chev">◀</span></summary>
+        <div class="body">به‌صورت استاندارد خیر — USB و RS-232. Ethernet / Wi-Fi / Bluetooth اختیاری‌اند (بخش ۴).</div></details>
+    </section>
+
+    <!-- ۱۲) منابع -->
+    <section class="card" id="sources">
+      <h2><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14l-4-3-4 3-4-3-4 3V6z"/></svg></span>۱۲) منابع و سلب مسئولیت</h2>
+      <ul>
+        <li>صفحهٔ محصول رسمی Postek — C168 Series: <span class="ltr">postekus.com/product_C168/</span></li>
+        <li>دیتاشیت رسمی C168 (PDF): <span class="ltr">downloads.postekchina.com/DATASHEETS/C168_Datasheet_POSTEK.pdf</span></li>
+        <li>دفترچهٔ کاربر سری C168 (PDF): <span class="ltr">megapos.com.ua/download/Postek_C168_Series_User's_Manual.pdf</span></li>
+      </ul>
+      <div class="warn"><b>سلب مسئولیت:</b>این راهنما بر اساس دیتاشیت و مستندات منتشرشده تهیه شده است؛ مشخصات دقیق دستگاه شما ممکن است متفاوت باشد (گزینه‌های نصب‌شده مثل کاتر/استند/شبکه). ملاک نهایی، <b>برچسب سریال پشت دستگاه و دفترچهٔ داخل جعبه</b> است. دربارهٔ سرعت چاپ (۳ یا ۴ ips) در منابع اختلاف وجود دارد که در بخش ۲ خود صفحه ذکر شد. هیچ مرحلهٔ سرویس سخت‌افزاری را بدون دانش فنی انجام ندهید؛ کاهش فشار هد و تعویض هد فقط توسط سرویس مجاز.</div>
+      <p class="muted" style="text-align:center; margin-top:12px">ICT Printer Project · راهنمای POSTEK C168-300S · آذر ۱۴۰۵ (دسامبر ۲۰۲۶) · نسخهٔ ۲.۰</p>
+    </section>
+
+  </main>
+</div>
+
+<button id="topBtn" title="بازگشت به بالا" aria-label="بازگشت به بالا">↑</button>
 
 <footer>
-  این صفحه بخشی از مخزن پروژهٔ ICT (پوشهٔ <span class="ltr">پرینتر/</span>) است · کاملاً آفلاین و بدون وابستگی خارجی · چاپ‌پذیر (Ctrl+P)
+  بخشی از مخزن پروژهٔ ICT (پوشهٔ <span class="ltr">پرینتر/</span>) · کاملاً آفلاین و بدون وابستگی خارجی · چاپ‌پذیر (<span class="ltr">Ctrl+P</span>) · <b>ICT Printer</b>
 </footer>
+
+<script>
+// نوار پیشرفت مطالعه
+var bar = document.getElementById('progress');
+function onScroll(){
+  var doc = document.documentElement;
+  var max = doc.scrollHeight - doc.clientHeight;
+  bar.style.width = (max > 0 ? (doc.scrollTop / max) * 100 : 0) + '%';
+  document.getElementById('topBtn').classList.toggle('show', doc.scrollTop > 320);
+}
+document.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+
+// بازگشت به بالا
+document.getElementById('topBtn').addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+
+// جستجوی زنده: فیلتر بخش‌ها و لینک‌های سایدبار
+var q = document.getElementById('q');
+var sections = Array.prototype.slice.call(document.querySelectorAll('main section.card'));
+var links = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
+q.addEventListener('input', function(){
+  var v = q.value.trim();
+  sections.forEach(function(s){ s.style.display = (!v || s.innerText.indexOf(v) !== -1) ? '' : 'none'; });
+  links.forEach(function(a){ a.style.display = (!v || a.innerText.indexOf(v) !== -1 || document.querySelector(a.getAttribute('href')).innerText.indexOf(v) !== -1) ? '' : 'none'; });
+});
+
+// اسکرول‌اسپای: برجسته‌کردن لینک بخشِ در دید
+var map = {};
+links.forEach(function(a){ map[a.getAttribute('href').slice(1)] = a; });
+var spy = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if (en.isIntersecting){
+      links.forEach(function(a){ a.classList.remove('active'); });
+      var a = map[en.target.id];
+      if (a) a.classList.add('active');
+    }
+  });
+}, {rootMargin:'-15% 0px -70% 0px', threshold:0});
+sections.forEach(function(s){ spy.observe(s); });
+</script>
 </body>
 </html>
