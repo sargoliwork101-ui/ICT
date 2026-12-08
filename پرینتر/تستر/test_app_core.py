@@ -20,10 +20,12 @@ class FakePrinterModule:
         self.calls = []
         self.fail_with = fail_with
 
-    def print_label(self, printer_name, text, box=False, job_name="ICT Printer"):
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
+                    offset_x_mm=0.0, offset_y_mm=0.0):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
-        self.calls.append({"printer": printer_name, "text": text, "box": bool(box)})
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "offset_x_mm": offset_x_mm, "offset_y_mm": offset_y_mm})
 
 
 class TestProcessReport(unittest.TestCase):
@@ -52,6 +54,14 @@ class TestProcessReport(unittest.TestCase):
         self.assertTrue(fake.calls[0]["box"])
         self.assertEqual(fake.calls[0]["text"], "PASS-TEXT 01/05/26")
         self.assertTrue(self.history.is_printed("01/05/26 07:28:43"))
+
+    def test_offsets_passed_through_to_print_module(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.5, -1.0, printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
     def test_fail_prints_without_box(self):
         fake = FakePrinterModule()

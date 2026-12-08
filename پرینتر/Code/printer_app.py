@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.5.0
+# Version: 1.6.0
 # -------------------------------------------------------------------
 
 import os
@@ -28,7 +28,6 @@ _BRAND_DARK = "#115e59"
 _DANGER = "#991b1b"
 _TEXT = "#1f2937"
 _MUTED = "#6b7280"
-_LINE = "#e2e8f0"
 _OK = "#0f766e"
 _ERR = "#b91c1c"
 _LOCK_NOTE = "  🔒 فقط ادمین"
@@ -57,6 +56,8 @@ class PrinterApp:
         self._tmpl_fail = config.DEFAULT_FAIL_TEMPLATE
         self._printer_name = ""
         self._folder = ""
+        self._off_x_mm = 0.0
+        self._off_y_mm = 0.0
 
         self._init_styles()
         self._build_ui()
@@ -144,10 +145,28 @@ class PrinterApp:
                                   relief="flat", bg="#e5e7eb", fg=_TEXT,
                                   font=("Tahoma", 9), cursor="hand2")
         self.btn_test.pack(side="right", padx=(0, 4))
-        self.btn_info = tk.Button(frm_printer, text="اطلاعات پرینتر…", command=self.show_printer_info,
-                                  relief="flat", bg="#e5e7eb", fg=_TEXT,
-                                  font=("Tahoma", 9), cursor="hand2")
-        self.btn_info.pack(side="right", padx=(0, 4))
+        frm_offset = tk.LabelFrame(row1, text=" جایگاه لیبل روی ریبون (میلی‌متر) — مثبت=راست/پایین "
+                                              + ("" if self.is_admin else _LOCK_NOTE),
+                                    bg=_CARD, padx=8, pady=8)
+        frm_offset.pack(side="right", padx=(0, 7))
+        self.var_off_x = tk.StringVar(value="0")
+        self.var_off_y = tk.StringVar(value="0")
+        tk.Label(frm_offset, text="افقی X:", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9)).pack(side="right")
+        self.ent_off_x = tk.Entry(frm_offset, textvariable=self.var_off_x, width=6,
+                                  font=("Tahoma", 10), relief="flat", justify="center",
+                                  highlightthickness=1, highlightbackground="#d1d5db")
+        self.ent_off_x.pack(side="right", ipady=3, padx=(0, 8))
+        tk.Label(frm_offset, text="عمودی Y:", bg=_CARD, fg=_TEXT,
+                 font=("Tahoma", 9)).pack(side="right")
+        self.ent_off_y = tk.Entry(frm_offset, textvariable=self.var_off_y, width=6,
+                                  font=("Tahoma", 10), relief="flat", justify="center",
+                                  highlightthickness=1, highlightbackground="#d1d5db")
+        self.ent_off_y.pack(side="right", ipady=3, padx=(0, 8))
+        self.btn_off_zero = tk.Button(frm_offset, text="صفر", command=self._zero_offsets,
+                                      relief="flat", bg="#e5e7eb", fg=_TEXT,
+                                      font=("Tahoma", 9), cursor="hand2")
+        self.btn_off_zero.pack(side="right")
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -216,7 +235,9 @@ class PrinterApp:
         self.txt_pass.config(state="disabled")
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
-        # دکمهٔ «اطلاعات پرینتر…» برای اپراتور هم قابل مشاهده است (فقط خواندن)
+        self.ent_off_x.config(state="disabled")
+        self.ent_off_y.config(state="disabled")
+        self.btn_off_zero.config(state="disabled")
 
 
     def _admin_only(self, what):
@@ -229,7 +250,10 @@ class PrinterApp:
             self._tmpl_fail = self.txt_fail.get("1.0", "end-1c")
             self._printer_name = self.var_printer.get().strip()
             self._folder = self.var_folder.get().strip()
-        except tk.TclError:
+            self._off_x_mm = printing.parse_offset(self.var_off_x.get())
+            self._off_y_mm = printing.parse_offset(self.var_off_y.get())
+        except (tk.TclError, ValueError):
+            # مقدار نامعتبر → همان آخرین مقدار معتبر می‌ماند
             pass
 
     # ------------------------------------------------ تنظیمات -----------
@@ -239,6 +263,8 @@ class PrinterApp:
         self.refresh_printers(select=saved_printer)
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
+        self.var_off_x.set(self.history.get_kv("offset_x_mm", "0"))
+        self.var_off_y.set(self.history.get_kv("offset_y_mm", "0"))
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -249,6 +275,12 @@ class PrinterApp:
             self.history.set_kv("printer", self.var_printer.get())
             self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
+            try:
+                self.history.set_kv("offset_x_mm", str(printing.parse_offset(self.var_off_x.get())))
+                self.history.set_kv("offset_y_mm", str(printing.parse_offset(self.var_off_y.get())))
+            except ValueError:
+                # مقدار نامعتبر ذخیره نمی‌شود؛ مقدار قبلی حفظ می‌شود
+                pass
 
     def on_close(self):
         self.stop_watch()
@@ -340,108 +372,27 @@ class PrinterApp:
             messagebox.showwarning("چاپ آزمایشی", "پرینتری انتخاب نشده است.")
             return
         try:
-            printing.print_label(printer, "ICT Printer\nچاپ آزمایشی موفق بود", box=True)
-            messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.")
+            off_x = printing.parse_offset(self.var_off_x.get())
+            off_y = printing.parse_offset(self.var_off_y.get())
+        except ValueError as exc:
+            messagebox.showwarning("جایگاه لیبل", str(exc))
+            return
+        try:
+            printing.print_label(printer, "ICT Printer\nچاپ آزمایشی موفق بود", box=True,
+                                 offset_x_mm=off_x, offset_y_mm=off_y)
+            messagebox.showinfo("چاپ آزمایشی", "دستور چاپ ارسال شد؛ کاغذ را بررسی کنید.\n"
+                                               f"جایگاه استفاده‌شده: X={off_x}mm , Y={off_y}mm")
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی", f"چاپ با خطا مواجه شد:\n{exc}")
 
-    _INFO_LABELS = [
-        ("pPrinterName", "نام پرینتر"),
-        ("pDriverName", "درایور"),
-        ("pPortName", "پورت"),
-        ("pShareName", "نام اشتراک"),
-        ("pServerName", "سرور"),
-        ("pLocation", "مکان (Location)"),
-        ("pComment", "توضیح (Comment)"),
-        ("pPrintProcessor", "پردازشگر چاپ"),
-        ("pDatatype", "نوع داده"),
-        ("Status", "وضعیت (hex)"),
-        ("Attributes", "ویژگی‌ها (hex)"),
-        ("DefaultPriority", "اولویت"),
-    ]
-
-    def show_printer_info(self):
-        """همهٔ داده‌های پرینتر انتخابی را می‌خواند و در یک پنجره نشان می‌دهد.
-
-        - «کپی اطلاعات» داده‌ها را به کلیپ‌بورد می‌گذارد تا برای پشتیبانی بفرستید.
-        - «مکان (Location)» فقط یک برچسب شناسایی فیزیکی برای ویندوز است و روی چاپ اثری ندارد.
-        """
-        name = self.var_printer.get().strip()
-        if not name:
-            messagebox.showwarning("اطلاعات پرینتر", "ابتدا پرینتری انتخاب کنید.")
-            return
-        try:
-            info = printing.get_printer_info(name)
-        except Exception as exc:
-            messagebox.showerror("اطلاعات پرینتر", str(exc))
-            return
-
-        win = tk.Toplevel(self.root)
-        win.title(f"اطلاعات پرینتر — {name}")
-        win.configure(bg=_CARD)
-        win.resizable(False, False)
-        win.transient(self.root)
-
-        tk.Label(win, text=f"داده‌های خوانده‌شده از ویندوز برای «{name}»:",
-                 bg=_CARD, fg=_TEXT, font=("Tahoma", 10, "bold")).pack(anchor="e", padx=18, pady=(14, 6))
-        grid = tk.Frame(win, bg=_CARD)
-        grid.pack(fill="x", padx=18)
-
-        rows = []
-        for i, (key, fa) in enumerate(self._INFO_LABELS):
-            value = info.get(key, "") or "(خالی)"
-            if key in ("Status", "Attributes"):
-                try:
-                    value = f"0x{int(value):08x} ({value})"
-                except ValueError:
-                    pass
-            rows.append((fa, value))
-            tk.Label(grid, text=fa + ":", bg=_CARD, fg=_MUTED,
-                     font=("Tahoma", 9)).grid(row=i, column=1, sticky="e", pady=2, padx=(0, 10))
-            tk.Label(grid, text=value, bg=_CARD, fg=_TEXT, justify="left",
-                     font=("Tahoma", 9), wraplength=460).grid(row=i, column=0, sticky="w", pady=2)
-
-        tk.Frame(win, height=1, bg=_LINE).pack(fill="x", padx=18, pady=(10, 0))
-        tk.Label(win, text="مکان (Location) — فقط برچسب شناسایی برای ویندوز است و روی چاپ اثری ندارد.\n"
-                           "برای تعویضش: متن جدید را بنویسید و «ذخیرهٔ مکان» را بزنید (ممکن است به دسترسی ادمین ویندوز نیاز باشد).",
-                 bg=_CARD, fg=_MUTED, font=("Tahoma", 8), justify="right").pack(anchor="e", padx=18, pady=(8, 2))
-
-        loc_row = tk.Frame(win, bg=_CARD)
-        loc_row.pack(fill="x", padx=18, pady=(0, 6))
-        var_loc = tk.StringVar(value=info.get("pLocation", ""))
-        ent_loc = tk.Entry(loc_row, textvariable=var_loc, font=("Tahoma", 10), relief="flat",
-                           highlightthickness=1, highlightbackground="#d1d5db")
-        ent_loc.pack(side="right", fill="x", expand=True, ipady=4, padx=(0, 6))
-
-        def save_loc():
-            try:
-                printing.set_printer_location(name, var_loc.get())
-                self._set_status(f"مکان پرینتر «{name}» ذخیره شد", ok=True)
-                messagebox.showinfo("مکان پرینتر", "✅ مکان در ویندوز ذخیره شد.", parent=win)
-            except Exception as exc:
-                messagebox.showerror("مکان پرینتر", str(exc), parent=win)
-
-        btn_save = tk.Button(loc_row, text="ذخیرهٔ مکان", command=save_loc, relief="flat",
-                             bg=_BRAND, fg="white", font=("Tahoma", 9, "bold"),
-                             cursor="hand2", activebackground=_BRAND_DARK, activeforeground="white",
-                             state=("normal" if self.is_admin else "disabled"))
-        btn_save.pack(side="right")
+    # ------------------------------------------------ جایگاه لیبل ---------
+    def _zero_offsets(self):
         if not self.is_admin:
-            tk.Label(win, text="🔒 تغییر مکان فقط برای ادمین است.", bg=_CARD, fg=_MUTED,
-                     font=("Tahoma", 8)).pack(anchor="e", padx=18)
-
-        def copy_info():
-            text = "\n".join(f"{fa}: {value}" for fa, value in rows)
-            self.root.clipboard_clear()
-            self.root.clipboard_append(text)
-            self._set_status("اطلاعات پرینتر در کلیپ‌بورد کپی شد", ok=True)
-
-        bar = tk.Frame(win, bg=_CARD)
-        bar.pack(fill="x", padx=18, pady=(8, 14))
-        tk.Button(bar, text="کپی اطلاعات در کلیپ‌بورد", command=copy_info, relief="flat",
-                  bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9), cursor="hand2").pack(side="right")
-        tk.Button(bar, text="بستن", command=win.destroy, relief="flat",
-                  bg="#e5e7eb", fg=_TEXT, font=("Tahoma", 9), cursor="hand2").pack(side="right", padx=(0, 6))
+            return self._admin_only("جایگاه لیبل")
+        self.var_off_x.set("0")
+        self.var_off_y.set("0")
+        self._sync_state_from_widgets()
+        self._set_status("جایگاه لیبل صفر شد", ok=True)
 
     # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):
@@ -490,7 +441,8 @@ class PrinterApp:
         fail_tmpl = self._tmpl_fail
         with self._print_lock:
             result, parsed = app_core.process_report(
-                path, self.history, printer, pass_tmpl, fail_tmpl)
+                path, self.history, printer, pass_tmpl, fail_tmpl,
+                self._off_x_mm, self._off_y_mm)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -533,7 +485,7 @@ class PrinterApp:
                     continue
                 result, _ = app_core.process_report(
                     os.path.join(folder, entry), self.history, printer,
-                    pass_tmpl, fail_tmpl)
+                    pass_tmpl, fail_tmpl, self._off_x_mm, self._off_y_mm)
                 counts[result] = counts.get(result, 0) + 1
             self.root.after(0, lambda: (
                 self._set_status(
