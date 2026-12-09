@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 import helpers  # noqa: F401
 
+import auth
 from auth import UserStore
 
 
@@ -78,6 +79,157 @@ class TestUserStore(unittest.TestCase):
             self.assertNotIn("admin", hash_)
             self.assertEqual(len(salt), 32)
             self.assertEqual(len(hash_), 64)
+
+
+class TestUserCode(unittest.TestCase):
+    """کد هر کاربر — همان چیزی که با {user} روی لیبل چاپ می‌شود."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_auth_code_")
+        self.db = os.path.join(self.tmp, "test.db")
+        self.users = UserStore(self.db)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_defaults_have_empty_code(self):
+        self.assertEqual(self.users.code_for("admin"), "")
+        self.assertEqual(self.users.code_for("operator"), "")
+
+    def test_set_code_and_read_back(self):
+        self.assertTrue(self.users.set_code("operator", "1024"))
+        self.assertEqual(self.users.code_for("operator"), "1024")
+        # بی‌حساسیت به بزرگ/کوچک‌نویسی نام کاربری
+        self.assertEqual(self.users.code_for("Operator"), "1024")
+
+    def test_code_is_trimmed(self):
+        self.assertTrue(self.users.set_code("operator", "   A-12   "))
+        self.assertEqual(self.users.code_for("operator"), "A-12")
+
+    def test_invalid_code_rejected(self):
+        self.assertFalse(self.users.set_code("operator", "x" * 40))
+        self.assertEqual(self.users.code_for("operator"), "")
+
+    def test_code_survives_reopen(self):
+        self.users.set_code("operator", "OP-77")
+        again = UserStore(self.db)
+        self.assertEqual(again.code_for("operator"), "OP-77")
+
+    def test_detailed_list_has_code_and_no_secrets(self):
+        self.users.set_code("operator", "55")
+        rows = {row["username"]: row for row in self.users.list_users_detailed()}
+        self.assertEqual(rows["operator"]["code"], "55")
+        self.assertNotIn("hash", rows["operator"])
+        self.assertNotIn("salt", rows["operator"])
+
+
+class TestUserManagement(unittest.TestCase):
+    """مدیریت کاربران توسط ادمین — افزودن، ویرایش، حذف و قواعد محافظتی."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_auth_manage_")
+        self.db = os.path.join(self.tmp, "test.db")
+        self.users = UserStore(self.db)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_create_user_can_login_with_code(self):
+        ok, msg = self.users.create_user("ali", "pass1234", "operator", code="1024")
+        self.assertTrue(ok, msg)
+        self.assertEqual(self.users.verify("ali", "pass1234"), "operator")
+        self.assertEqual(self.users.code_for("ali"), "1024")
+
+    def test_create_user_validation(self):
+        ok, msg = self.users.create_user("ab", "pass1234", "operator")
+        self.assertFalse(ok)
+        self.assertIn("۳ تا ۳۲", msg)
+        ok, _ = self.users.create_user("ali reza", "pass1234", "operator")
+        self.assertFalse(ok)
+        ok, msg = self.users.create_user("ali", "12", "operator")
+        self.assertFalse(ok)
+        self.assertIn("۴ کاراکتر", msg)
+        ok, msg = self.users.create_user("ali", "pass1234", "root")
+        self.assertFalse(ok)
+        self.assertIn("نقش", msg)
+
+    def test_duplicate_username_rejected_case_insensitive(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "operator")[0])
+        ok, msg = self.users.create_user("Ali", "pass1234", "operator")
+        self.assertFalse(ok)
+        self.assertIn("وجود دارد", msg)
+
+    def test_update_role_and_code(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "operator")[0])
+        ok, msg = self.users.update_user("ali", role="admin", code="MA-1")
+        self.assertTrue(ok, msg)
+        user = self.users.get_user("ali")
+        self.assertEqual((user["role"], user["code"]), ("admin", "MA-1"))
+        self.assertEqual(self.users.verify("ali", "pass1234"), "admin")
+
+    def test_last_admin_cannot_be_demoted(self):
+        ok, msg = self.users.update_user("admin", role="operator")
+        self.assertFalse(ok)
+        self.assertIn("آخرین ادمین", msg)
+        self.assertEqual(self.users.verify("admin", "admin"), "admin")
+
+    def test_last_admin_cannot_be_deleted(self):
+        ok, msg = self.users.delete_user("admin")
+        self.assertFalse(ok)
+        self.assertIn("آخرین ادمین", msg)
+
+    def test_cannot_delete_yourself(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "admin")[0])
+        ok, msg = self.users.delete_user("ali", current_user="ali")
+        self.assertFalse(ok)
+        self.assertIn("خودتان", msg)
+
+    def test_delete_user_revokes_access(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "operator")[0])
+        ok, msg = self.users.delete_user("ali")
+        self.assertTrue(ok, msg)
+        self.assertIsNone(self.users.verify("ali", "pass1234"))
+        self.assertIsNone(self.users.get_user("ali"))
+
+    def test_second_admin_allows_demotion(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "admin")[0])
+        self.assertTrue(self.users.update_user("admin", role="operator")[0])
+        self.assertEqual(self.users.count_admins(), 1)
+
+    def test_validation_helpers(self):
+        self.assertIsNone(auth.validate_username("ali_1"))
+        self.assertIsNotNone(auth.validate_username(""))
+        self.assertIsNotNone(auth.validate_username("a b"))
+        self.assertIsNone(auth.validate_code(""))
+        self.assertIsNone(auth.validate_code("A-12"))
+        self.assertIsNotNone(auth.validate_code("x" * 33))
+        self.assertIsNone(auth.validate_password("1234"))
+        self.assertIsNotNone(auth.validate_password("1234", "4321"))
+
+
+class TestLegacyUsersMigration(unittest.TestCase):
+    """دیتابیس قدیمی بدون ستون code نباید بشکند."""
+
+    def test_code_column_added(self):
+        import sqlite3
+        tmp = tempfile.mkdtemp(prefix="ict_auth_legacy_")
+        db = os.path.join(tmp, "test.db")
+        salt = "ab" * 16
+        with sqlite3.connect(db) as conn:
+            conn.execute("""CREATE TABLE users(
+                username TEXT PRIMARY KEY, role TEXT NOT NULL,
+                salt TEXT NOT NULL, hash TEXT NOT NULL, created_at TEXT NOT NULL)""")
+            conn.execute("INSERT INTO users VALUES(?,?,?,?,?)",
+                         ("old", "admin", salt, auth._hash("oldpass", salt), "2026-01-01"))
+            conn.commit()
+
+        users = UserStore(db)
+        self.assertEqual(users.verify("old", "oldpass"), "admin")
+        self.assertEqual(users.code_for("old"), "")
+        self.assertTrue(users.set_code("old", "OLD-9"))
+        self.assertEqual(users.code_for("old"), "OLD-9")
 
 
 if __name__ == "__main__":

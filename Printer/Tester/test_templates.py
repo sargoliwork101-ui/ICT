@@ -36,6 +36,19 @@ class TestRenderTemplate(unittest.TestCase):
         known = templates_text.known_variables()
         self.assertIn("id", known)
         self.assertIn("user", known)
+        self.assertIn("username", known)
+        self.assertIn("user_code", known)
+
+    def test_user_is_code_username_is_login_name(self):
+        out = templates_text.render_template(
+            "code={user} user={username} raw={user_code}",
+            {"user": "1024", "username": "ali", "user_code": "1024"})
+        self.assertEqual(out, "code=1024 user=ali raw=1024")
+
+    def test_uppercase_user_prints_code(self):
+        # خواستهٔ صاحب پروژه: {USER} روی لیبل = کد کاربر
+        out = templates_text.render_template("{USER}", {"user": "OP-55", "username": "ali"})
+        self.assertEqual(out, "OP-55")
 
     def test_id_and_user_empty_render_empty(self):
         out = templates_text.render_template("[{id}][{user}]", {"id": "", "user": ""})

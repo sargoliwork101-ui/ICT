@@ -397,7 +397,7 @@ class TestGuiSmoke(unittest.TestCase):
             self.assertTrue(hasattr(app, attr), f"ویجت/متغیر {attr} ساخته نشد")
 
     def test_open_settings_dialog(self):
-        """پنجرهٔ «⚙ تنظیمات» با همهٔ چهار تب بدون خطا ساخته شود."""
+        """پنجرهٔ «⚙ تنظیمات» با همهٔ تب‌ها (ظاهر، چاپ، متن، تکرار، پشتیبان) بدون خطا ساخته شود."""
         app = self._make_app()
         CREATED_WINDOWS.clear()
         before = len(CREATED_WINDOWS)
@@ -431,6 +431,52 @@ class TestGuiSmoke(unittest.TestCase):
         app = printer_app.PrinterApp(self.root, username="operator", role="operator")
         self.assertFalse(app.is_admin)
 
+    # ------------------------------------------------ پشتیبان و بازگردانی
+    def test_backup_from_settings_creates_file(self):
+        """دکمهٔ «💾 ساخت نسخهٔ پشتیبان» در تب تنظیمات واقعاً فایل می‌سازد."""
+        import tkinter
+        import backup
+        app = self._make_app()
+        app.open_settings()
+        target = os.path.join(self._tmpdir, "gui_backup.db")
+        original = tkinter.filedialog.asksaveasfilename
+        tkinter.filedialog.asksaveasfilename = lambda *a, **k: target
+        try:
+            app.btn_backup.cget("command")()
+        finally:
+            tkinter.filedialog.asksaveasfilename = original
+        self.assertTrue(os.path.isfile(target), "فایل پشتیبان ساخته نشد")
+        self.assertTrue(backup.inspect(target)["ok"])
+
+    def test_restore_from_settings_closes_app(self):
+        """بازگردانی با تأیید ادمین انجام و برنامه بدون ذخیرهٔ تنظیمات بسته می‌شود."""
+        import tkinter
+        import backup
+        import config
+        app = self._make_app()
+        path = os.path.join(self._tmpdir, "gui_restore.db")
+        self.assertTrue(backup.create(config.DB_PATH, path)["ok"])
+        app.open_settings()
+        original_open = tkinter.filedialog.askopenfilename
+        tkinter.filedialog.askopenfilename = lambda *a, **k: path
+        original_ask = tkinter.messagebox.askyesno
+        tkinter.messagebox.askyesno = lambda *a, **k: True
+        try:
+            app.btn_restore.cget("command")()
+        finally:
+            tkinter.filedialog.askopenfilename = original_open
+            tkinter.messagebox.askyesno = original_ask
+        self.assertTrue(getattr(app, "_closing", False), "برنامه برای بارگذاری نسخهٔ تازه بسته نشد")
+        self.assertFalse(app.watching)
+
+    def test_backup_buttons_locked_for_operator(self):
+        """اپراتور با مجوز تنظیمات، تب را می‌بیند ولی دکمه‌های پشتیبان قفل‌اند."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator",
+                                     permissions=["settings"])
+        app.open_settings()
+        self.assertEqual(app.btn_backup.cget("state"), "disabled")
+        self.assertEqual(app.btn_restore.cget("state"), "disabled")
     def test_open_folder_button_opens_current_folder(self):
         """دکمهٔ «📂 باز کردن پوشه» ساخته شود و همان مسیر فیلد را باز کند."""
         import printer_app

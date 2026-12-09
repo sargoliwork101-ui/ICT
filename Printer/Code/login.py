@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.28.5
+# Version: 1.31.2
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -26,7 +26,12 @@ _ERROR = _P["ERROR"]
 
 
 def run_login(db_path):
-    """پنجرهٔ ورود را نشان می‌دهد. خروجی: {'username':..., 'role':...} یا None (بستن پنجره)."""
+    """پنجرهٔ ورود را نشان می‌دهد.
+
+    خروجی: {'username':..., 'role':..., 'code':..., 'permissions': [...]} یا None.
+    «code» همان کدی است که ادمین به کاربر داده و با {user} روی لیبل چاپ می‌شود و
+    «permissions» سطح دسترسیِ مؤثر همان کاربر است (از `permissions.py`).
+    """
     result = {}
 
     theme.install_rtl_texts(tk, ttk)   # قاعدهٔ مرکزی RTL (قبل از ساخت ویجت‌ها)
@@ -99,7 +104,9 @@ def run_login(db_path):
             ent_pass.delete(0, "end")
             ent_pass.focus_set()
             return
-        result.update({"username": username, "role": role})
+        result.update({"username": username, "role": role,
+                       "code": users.code_for(username),
+                       "permissions": sorted(users.permissions_for(username))})
         win.destroy()
 
     bg, fg, hover = theme.flat_button("accent", _P)
