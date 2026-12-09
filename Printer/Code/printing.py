@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.2
+# Version: 1.31.3
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -217,8 +217,13 @@ def parse_offset(text):
 
 def _layout_core(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0):
-    """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند."""
+                 offset_x_px=0, offset_y_px=0, clamp=True):
+    """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند.
+
+    clamp=True (مسیر چاپ واقعی): آفست محدود می‌شود تا محتوا هیچ‌وقت از صفحه بیرون نزند —
+    درایور لیبل‌پرینتر محتوای بیرون صفحه را «صفحهٔ بعد» می‌گیرد و کاغذ جلو می‌رود.
+    clamp=False (پیش‌نمایش/سنجش): مقدار واقعی حفظ می‌شود تا هشدار بیرون‌زدگی کار کند.
+    """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
     blocks = n + (1 if box else 0)
@@ -229,19 +234,117 @@ def _layout_core(text, box, page_width_px, page_height_px,
     line_step = font_height + eff_spacing
     eff_margin = int(min(margin, max(2, page_width_px * 0.08), max(2, page_height_px * 0.08)))
     gap = max(2, int(10 * font_height / FONT_HEIGHT_PX))
+
+    # ---- آفست ایمن (v1.31.3) ----
+    # هرگز مختصات منفی یا بیرون از صفحه به GDI داده نشود: درایور لیبل‌پرینتر
+    # چنین محتوایی را «صفحهٔ بعد» می‌گیرد → کاغذ جلو می‌رود و جای متن می‌پرد.
+    block_h = line_step * n
     content_top = eff_margin + (line_step if box else 0) + gap
-    lines = [(eff_margin + offset_x_px, content_top + offset_y_px + i * line_step, t)
+    dx, dy = int(offset_x_px), int(offset_y_px)
+    if clamp:
+        # عرض عریض‌ترین خط هم حساب می‌شود؛ وگرنه متن بلند با آفست کوچک هم
+        # از لبهٔ راست بیرون می‌زند و درایور آن را «صفحهٔ بعد» می‌گیرد.
+        widest = max((estimate_text_width(t, font_height) for t in lines_text), default=0)
+        max_dx = max(0, page_width_px - eff_margin - widest - 1)
+        max_dy = max(0, page_height_px - eff_margin - block_h - 1)
+        dx = max(-eff_margin, min(dx, max_dx))
+        dy = max(-eff_margin, min(dy, max_dy))
+        # آخرین خط هم نباید از پایین صفحه بیرون بزند (مثلاً box=True روی صفحهٔ کوتاه)
+        max_top = max(0, page_height_px - block_h - 1)
+        content_top = max(0, min(content_top + dy, max_top)) - dy
+    lines = [(eff_margin + dx, content_top + dy + i * line_step, t)
              for i, t in enumerate(lines_text)]
     box_rect = None
     if box:
         height = line_step * (n + 1) + max(4, int(30 * font_height / FONT_HEIGHT_PX))
-        bottom = min(eff_margin + height + offset_y_px, page_height_px - 1)
-        box_rect = (eff_margin + offset_x_px, eff_margin + offset_y_px,
-                    page_width_px - eff_margin + offset_x_px, bottom)
+        x1 = eff_margin + dx
+        y1 = eff_margin + dy
+        x2 = max(x1 + 1, min(page_width_px - eff_margin + dx, page_width_px - 1))
+        bottom = max(y1 + 1, min(eff_margin + height + dy, page_height_px - 1))
+        box_rect = (x1, y1, x2, bottom)
     return {"lines": lines, "box": box_rect, "font_height": font_height,
             "line_step": line_step, "eff_margin": eff_margin,
             "content_top": content_top, "page_width_px": page_width_px,
             "page_height_px": page_height_px}
+
+
+def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
+                           text=None, font_px=FONT_HEIGHT_PX):
+    """اگر آفست محتوا را به لبه/بیرون صفحه ببرد، پیام فارسی برمی‌گرداند؛ وگرنه ``""``.
+
+    چرا؟ درایور لیبل‌پرینتر محتوایی که از صفحه بیرون بزند را «صفحهٔ بعد» می‌گیرد؛
+    نتیجه: کاغذ جلو می‌رود و متن جابه‌جا می‌شود. کاربر باید بداند چه چیزی خطرناک است.
+
+    text (اختیاری): متن واقعی؛ اگر داده شود، عرض واقعی هم سنجیده می‌شود (دقیق‌تر).
+    dpi: تفکیک‌پذیری دستگاه (همان که از درایور خوانده می‌شود).
+    """
+    if text is not None:
+        return _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi,
+                                       text, font_px)
+    try:
+        ox, oy = abs(float(offset_x_mm)), abs(float(offset_y_mm))
+        w_mm, h_mm = float(page_mm[0]), float(page_mm[1])
+        dpi = float(dpi or 0)
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if dpi <= 0 or w_mm <= 0 or h_mm <= 0 or (ox <= 0 and oy <= 0):
+        return ""
+    off_px = ox * dpi / 25.4
+    off_py = oy * dpi / 25.4
+    page_w_px = w_mm * dpi / 25.4
+    page_h_px = h_mm * dpi / 25.4
+    problems = []
+    if off_px >= page_w_px / 2:
+        problems.append(f"افقی {ox:g}mm نزدیک/بیشتر از نصف عرض {w_mm:g}mm است")
+    if off_py >= page_h_px / 2:
+        problems.append(f"عمودی {oy:g}mm نزدیک/بیشتر از نصف ارتفاع {h_mm:g}mm است")
+    if not problems:
+        return ""
+    return ("⚠ آفست بزرگ: " + " و ".join(problems) +
+            " — محتوا به لبه می‌چسبد؛ آفست را کمتر کنید")
+
+
+def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_px):
+    """همان گزارش، ولی با سنجش واقعی: کدام لبه پس می‌زند و چقدر.
+
+    اصل کار: پیش از چاپ، همان چیدمانی که واقعاً چاپ می‌شود (با آفست کاربر) یک بار
+    بدون clamp محاسبه می‌شود؛ اگر جایی از صفحه بیرون زد، چاپ واقعی *همان‌جا* clamp
+    می‌کند. یعنی چیزی که چاپ می‌شود امن است؛ فقط به کاربر بگوییم «آفست شما کامل
+    اعمال نشد چون از صفحه بیرون می‌زد».
+    """
+    try:
+        ox_mm, oy_mm = float(offset_x_mm), float(offset_y_mm)
+        w_mm, h_mm = float(page_mm[0]), float(page_mm[1])
+        dpi = float(dpi or 0)
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if dpi <= 0 or w_mm <= 0 or h_mm <= 0:
+        return ""
+    px_per_mm = dpi / 25.4
+    page_w_px = int(round(w_mm * px_per_mm))
+    page_h_px = int(round(h_mm * px_per_mm))
+    off_x_px = int(round(ox_mm * px_per_mm))
+    off_y_px = -int(round(oy_mm * px_per_mm))     # مثبت = بالا، مثل کل برنامه
+    args = (text, True, page_w_px, page_h_px)
+    kw = {"font_height": font_px, "offset_x_px": off_x_px, "offset_y_px": off_y_px}
+    raw = _layout_core(*args, clamp=False, **kw)
+    safe = _layout_core(*args, clamp=True, **kw)
+    if raw == safe:                     # چیزی پس نزده؛ آفست کامل اعمال می‌شود
+        return ""
+    cut_x = safe["lines"][0][0] - raw["lines"][0][0]
+    cut_y = safe["lines"][0][1] - raw["lines"][0][1]
+    parts = []
+    if cut_x:
+        side = "چپ" if cut_x > 0 else "راست"
+        parts.append(f"افقی {abs(ox_mm):g}mm از لبهٔ {side} بیرون می‌زد "
+                     f"({abs(cut_x)}px کمتر اعمال شد)")
+    if cut_y:
+        side = "بالا" if cut_y > 0 else "پایین"
+        parts.append(f"عمودی {abs(oy_mm):g}mm از لبهٔ {side} بیرون می‌زد "
+                     f"({abs(cut_y)}px کمتر اعمال شد)")
+    return ("⚠ آفست " + " و ".join(parts) +
+            " — برای اینکه درایور آن را «صفحهٔ بعد» نگیرد، همان‌جا متوقف شد. "
+            "آفست را کمتر کنید یا 0 بگذارید.")
 
 
 def layout_lines(text, box, page_width_px, page_height_px,
@@ -289,7 +392,7 @@ def estimate_text_width(text, font_px):
 
 def measure_layout(text, box, page_width_px, page_height_px,
                    margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                   offset_x_px=0, offset_y_px=0, measure_fn=None):
+                   offset_x_px=0, offset_y_px=0, measure_fn=None, clamp=False):
     """سنجش دقیق خروجی: با این فونت و این جایگاه، متن چقدر کادر/صفحه را پر می‌کند.
 
     measure_fn: (text) -> width_px؛ اگر None باشد از estimate_text_width با فونت مؤثر استفاده می‌شود
@@ -297,8 +400,11 @@ def measure_layout(text, box, page_width_px, page_height_px,
     خروجی: dict با max_line_width، text_block_height، width_ratio (نسبت به ناحیهٔ چاپی)،
     height_ratio، پرچم‌های بیرون‌زدگی، fits (bool) و status ('ok'|'tight'|'overflow').
     """
+    # clamp=False (پیش‌فرض): سنجش «اگر آفست کامل اعمال می‌شد چه می‌شد» — ابزار تشخیص بیرون‌زدگی.
+    # clamp=True: همان چیدمانی که واقعاً چاپ می‌شود (برای هم‌سو کردن پیش‌نمایش با چاپ).
     core = _layout_core(text, box, page_width_px, page_height_px,
-                        margin, font_height, spacing, offset_x_px, offset_y_px)
+                        margin, font_height, spacing, offset_x_px, offset_y_px,
+                        clamp=clamp)
     fnt = core["font_height"]
     mf = measure_fn or (lambda t: estimate_text_width(t, fnt))
     measured = []
@@ -732,6 +838,15 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         except Exception:
             off_x_px = off_y_px = 0
         debug_log(f"صفحه={page_w}x{page_h}px | آفست=({offset_x_mm:g},{offset_y_mm:g})mm→({off_x_px},{off_y_px})px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
+        # آفست بیش از نصف صفحه = محتوا به لبه می‌چسبد؛ درایور آن را «صفحهٔ بعد» می‌گیرد
+        try:
+            warn = describe_offset_problem(offset_x_mm, offset_y_mm,
+                                           (page_w_mm, page_h_mm),
+                                           hDC.GetDeviceCaps(LOGPIXELSX))
+            if warn:
+                debug_log(warn)
+        except Exception:
+            pass
         # مقایسهٔ ابعاد درایور با تنظیمات (آستانهٔ قدیمی ۴۰۰×۲۰۰ برای لیبل ۱۶×۱۰ مثبت کاذب بود)
         if paper_width_mm is not None and paper_height_mm is not None:
             try:

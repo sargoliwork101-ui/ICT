@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.2
+# Version: 1.31.3
 # -------------------------------------------------------------------
 
 import os
@@ -1035,11 +1035,24 @@ class PrinterApp:
                     return dfont.measure(t)
                 return printing.estimate_text_width(t, eff) * k
 
+            # clamp=True: پیش‌نمایش دقیقاً همان چیدمانی را نشان می‌دهد که چاپ می‌شود
+            # (وگرنه کاربر متن را در یک جا می‌بیند و روی کاغذ جای دیگری چاپ می‌شود).
             meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
                                            font_height=eff,
                                            offset_x_px=off_x_px, offset_y_px=off_y_px,
-                                           measure_fn=lambda t: max(1, int(text_w_disp(t) / k)))
+                                           measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
+                                           clamp=True)
             state["meas"] = meas
+
+            # اگر آفست از صفحه بیرون می‌زد، همین‌جا (زیر پیش‌نمایش) به کاربر گفته شود
+            try:
+                page_mm = (dev_w / dev_per_mm, dev_h / dev_per_mm)
+                warn = printing.describe_offset_problem(
+                    state["x"], state["y"], page_mm, int(round(dev_per_mm * 25.4)),
+                    text=text, font_px=eff)
+                offset_note.config(text=warn, fg=_P["DANGER_BTN"] if warn else _P["MUTED"])
+            except Exception:
+                offset_note.config(text="")
 
             def DX(v):
                 return origin_x + v * k
@@ -1116,6 +1129,11 @@ class PrinterApp:
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
         readout.pack(anchor="e", padx=18)
+
+        # هشدار آفست (v1.31.3): اگر آفست محتوا را به لبه/بیرون صفحه ببرد، همان‌جا گفته می‌شود
+        offset_note = tk.Label(win, text="", bg=_CARD, fg=_P["MUTED"],
+                               font=(fonts.UI_FONT, 8), wraplength=560, justify="right")
+        offset_note.pack(anchor="e", padx=18, pady=(2, 0))
 
 
         bar = tk.Frame(win, bg=_CARD)
