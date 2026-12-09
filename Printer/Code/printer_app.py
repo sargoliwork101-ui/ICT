@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 
 import os
@@ -481,8 +481,17 @@ class PrinterApp:
             self.history.set_kv("printer", self.var_printer.get())
             self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
-            self.history.set_kv("pass_font_px", self.var_font_pass.get().strip())
-            self.history.set_kv("fail_font_px", self.var_font_fail.get().strip())
+            # ۱.۴۲.۱: فونت با ارقام فارسی هم ذخیره می‌شود؛ مقدار معتبر به شکل لاتین
+            # نرمال می‌شود تا هم‌شکل رابط WebView2 باشد (مقدار نامعتبر دست‌نخورده می‌ماند
+            # و در چاپ به فونت عمومی برمی‌گردد — همان رفتار قبلی).
+            for kind, var in (("pass", self.var_font_pass), ("fail", self.var_font_fail)):
+                raw_font = var.get().strip()
+                if raw_font:
+                    try:
+                        raw_font = str(printing.parse_font_px(raw_font))
+                    except (ValueError, TypeError):
+                        pass
+                self.history.set_kv(f"{kind}_font_px", raw_font)
         self._restart_watch()
 
     def _shutdown(self, to_login):

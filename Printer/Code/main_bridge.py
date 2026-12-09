@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پنجرهٔ اصلی (چاپ) برای رابط تازه — بدون tkinter، بدون سرور
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 """کارهایی که پنجرهٔ اصلی Tk انجام می‌داد، حالا از طریق یک پل به رابط HTML.
 
@@ -26,8 +26,11 @@ class MainBridge:
     """API پنجرهٔ اصلی (چاپ) برای رابط تازه."""
 
     def __init__(self, history, username="", role="", code="", permissions=None,
-                 window=None, folder_picker=None):
+                 window=None, folder_picker=None, printer_module=None):
         self.history = history
+        # لایهٔ چاپ از بیرون تزریق می‌شود (۱.۴۲.۱) تا مثل بقیهٔ پل‌ها قابل تست باشد و
+        # همهٔ چاپ‌ها از یک درگاه بروند؛ پیش‌فرض همان ماژول واقعی `printing` است.
+        self.printer_module = printer_module or printing
         self.username = username or ""
         self.role = role or ""
         self.code = code or ""
@@ -170,21 +173,35 @@ class MainBridge:
         return self.set_folder(path)
 
     def save_templates(self, data=None):
+        """متن و فونت هر کادر را ذخیره می‌کند (۱.۴۲.۱: ارقام فارسی و اعتبارسنجی فونت).
+
+        فونت با `printing.parse_font_px` نرمال می‌شود تا «۴۸» فارسی هم ذخیره شود و
+        مقدار نامعتبر **بی‌صدا** به پیش‌فرض برنگردد (شکایت «فونت ذخیره نمی‌شود و چاپ نمی‌شود»).
+        """
         data = data if isinstance(data, dict) else {}
-        mapping = {
-            "pass_template": PASS_TEMPLATE_KEY,
-            "fail_template": FAIL_TEMPLATE_KEY,
-            "pass_font_px": "pass_font_px",
-            "fail_font_px": "fail_font_px",
-        }
+        text_keys = {"pass_template": PASS_TEMPLATE_KEY, "fail_template": FAIL_TEMPLATE_KEY}
+        font_keys = {"pass_font_px": "pass_font_px", "fail_font_px": "fail_font_px"}
         saved = 0
-        for key, kv_key in mapping.items():
+        for key, kv_key in text_keys.items():
             if key in data:
                 self.history.set_kv(kv_key, str(data.get(key) or ""))
                 saved += 1
+        for key, kv_key in font_keys.items():
+            if key not in data:
+                continue
+            raw = str(data.get(key) or "").strip()
+            if raw:
+                kind = "PASS" if "pass" in key else "FAIL"
+                try:
+                    raw = str(printing.parse_font_px(raw))
+                except (ValueError, TypeError) as exc:
+                    return dict(self.state(), ok=False,
+                                message=f"فونت کادر {kind}: {exc}")
+            self.history.set_kv(kv_key, raw)
+            saved += 1
         if not saved:
             return dict(self.state(), ok=False, message="چیزی برای ذخیره نبود.")
-        return dict(self.state(), message="قالب‌ها ذخیره شد.")
+        return dict(self.state(), message="متن و فونت کادرها ذخیره شد.")
 
     # ------------------------------------------------------------ چاپ
     def _sample_context(self, kind):
@@ -197,22 +214,31 @@ class MainBridge:
             "user": self.code, "username": self.username, "user_code": self.code,
         }
 
-    def print_test(self, kind):
-        """چاپ آزمایشی کادر PASS/FAIL — دقیقاً مثل `printer_app.test_template_print`."""
+    def print_test(self, kind, template=None, font=None):
+        """چاپ آزمایشی کادر PASS/FAIL — دقیقاً مثل `printer_app.test_template_print`.
+
+        ``template``/``font``: ۱.۴۲.۱ — رابط، **همان چیزی که روی صفحه می‌بیند** می‌فرستد
+        (قانون «چاپ = آنچه می‌بینی»)، پس حتی بدون ذخیره هم متن و فونت تازه چاپ می‌شود.
+        """
         kind = "fail" if str(kind).lower() == "fail" else "pass"
         if not self.can("print"):
             return dict(self.state(), ok=False, message="این کاربر مجوز چاپ ندارد.")
         if not self.printer:
             return dict(self.state(), ok=False, message="پرینتری انتخاب نشده است.")
-        template = self._templates()[kind]
+        if template is None:
+            saved_template = self._templates()[kind]
+        else:
+            saved_template = str(template)
+        template = saved_template
         if not template.strip():
             return dict(self.state(), ok=False, message="متن کادر خالی است.")
         status, ctx = self._sample_context(kind)
         text = templates_text.render_template(template, ctx)
-        font = printing.resolve_font_px(self._fonts()[kind], self._default_font_px())
+        panel_font = self._fonts()[kind] if font is None else font
+        font = printing.resolve_font_px(panel_font, self._default_font_px())
         off_x, off_y = self._offsets()[kind]
         try:
-            printing.print_label(self.printer, text, box=(kind == "pass"),
+            self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font,
                                  job_name=f"ICT Printer {status} TEST",
@@ -222,18 +248,25 @@ class MainBridge:
                         message=f"چاپ با خطا مواجه شد: {exc}")
         return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px")
 
-    def print_test_text(self):
-        """چاپ متن آزمایشی تنظیمات — دقیقاً مثل `printer_app.test_print`."""
+    def print_test_text(self, text=None, font=None):
+        """چاپ متن آزمایشی تنظیمات — دقیقاً مثل `printer_app.test_print`.
+
+        ۱.۴۲.۱: ``text``/``font`` از روی صفحه می‌آیند (بدون نیاز به ذخیرهٔ قبلی).
+        """
         if not self.can("print"):
             return dict(self.state(), ok=False, message="این کاربر مجوز چاپ ندارد.")
         if not self.printer:
             return dict(self.state(), ok=False, message="پرینتری انتخاب نشده است.")
         import config
-        text = self.history.get_kv("test_print_text", "") or config.DEFAULT_TEST_TEXT
+        if text is None:
+            text = self.history.get_kv("test_print_text", "") or config.DEFAULT_TEST_TEXT
+        text = str(text)
+        if not text.strip():
+            return dict(self.state(), ok=False, message="متن چاپ آزمایشی خالی است.")
         off_x, off_y = self._offsets()["pass"]
-        font = self._default_font_px()
+        font = printing.resolve_font_px(font, self._default_font_px())
         try:
-            printing.print_label(self.printer, text, box=True,
+            self.printer_module.print_label(self.printer, text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font,
                                  **self._paper_kwargs(self.printer))

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -178,6 +178,50 @@ class TestModernStructure(unittest.TestCase):
         css = read("style.css")
         self.assertIn("@media", css)
         self.assertIn("prefers-reduced-motion", css)
+
+
+class TestPrintPageFeedback(unittest.TestCase):
+    """۱.۴۲.۱ — «متن/فونت ذخیره نمی‌شود و چاپ نمی‌شود»: چه چیزهایی باید تضمین شود."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+
+    def test_footer_has_no_webview_or_server_badge(self):
+        self.assertNotIn('id="mode"', self.html)
+        self.assertNotIn("WebView2 — بدون سرور", self.html)
+        self.assertNotIn("بدون سرور", self.html)
+        self.assertNotIn("$('mode')", self.js)
+
+    def test_preview_tab_sits_directly_under_print(self):
+        order = re.findall(r'data-view="([a-z]+)"', self.html)
+        self.assertEqual(order[:3], ["print", "position", "history"],
+                         "«پیش‌نمایش جایگاه» باید بلافاصله زیر «چاپ» باشد")
+
+    def test_save_shows_a_persistent_state_next_to_the_buttons(self):
+        self.assertIn('id="tpl-state"', self.html)
+        self.assertIn("function tplState(", self.js)
+        self.assertIn("say(message", self.js)
+
+    def test_print_sends_what_is_on_screen(self):
+        self.assertIn("call('print_test', kind, box.value, font.value.trim())", self.js)
+        self.assertIn("call('print_test_text'", self.js)
+
+    def test_edits_are_saved_automatically(self):
+        self.assertIn("function queueTemplateSave()", self.js)
+        for element in ("tpl-pass", "tpl-fail", "font-pass", "font-fail"):
+            self.assertIn(f"'{element}'", self.js)
+        self.assertIn("saveTemplates({ quiet: true })", self.js)
+
+    def test_persian_digits_and_font_limits_are_checked_in_the_ui(self):
+        self.assertIn("function latinDigits(", self.js)
+        self.assertIn("function fontIsValid(", self.js)
+        self.assertIn("size >= 6 && size <= 120", self.js)
+        # فونت نامعتبر نباید ذخیرهٔ خودکار متن را متوقف کند
+        self.assertIn("if (quiet && !fontIsValid(payload[key])) delete payload[key];", self.js)
+
+    def test_render_does_not_overwrite_the_field_being_typed(self):
+        self.assertIn("node !== document.activeElement", self.js)
 
 
 class TestPositionFlow(unittest.TestCase):

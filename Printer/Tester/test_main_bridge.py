@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های پل پنجرهٔ اصلی (چاپ) — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 """پنجرهٔ اصلی در رابط تازه: چاپ، پوشه، قالب‌ها.
 
@@ -133,6 +133,58 @@ class TestPrinting(MainBridgeBase):
         bridge.print_test("pass")
         _, kwargs = self.printed[0]
         self.assertEqual(kwargs["font_height_px"], 48)
+
+
+class TestTemplatesAndFonts(MainBridgeBase):
+    """۱.۴۲.۱ — «فونت/متن تغییر می‌دهم، ذخیره و چاپ نمی‌شود»: سه تضمین."""
+
+    def test_persian_digits_are_normalized_on_save(self):
+        result = self.bridge.save_templates({"pass_font_px": "۴۸"})
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(result["fonts"]["pass"], "48")
+        self.assertEqual(self.history.get_kv("pass_font_px"), "48")
+
+    def test_invalid_font_is_refused_with_a_clear_message(self):
+        result = self.bridge.save_templates({"pass_font_px": "۵۰۰"})
+        self.assertFalse(result["ok"])
+        self.assertIn("فونت کادر PASS", result["message"])
+        self.assertEqual(self.history.get_kv("pass_font_px", ""), "")
+
+    def test_text_and_font_save_together(self):
+        result = self.bridge.save_templates({"pass_template": "T {serial}",
+                                             "fail_template": "F",
+                                             "pass_font_px": "۳۰",
+                                             "fail_font_px": ""})
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(result["templates"]["pass"], "T {serial}")
+        self.assertEqual(result["fonts"], {"pass": "30", "fail": ""})
+        self.assertIn("ذخیره شد", result["message"])
+
+    def test_print_test_uses_the_text_and_font_on_screen(self):
+        result = self.bridge.print_test("pass", template="SCREEN {serial}", font="۵۰")
+        self.assertTrue(result["ok"], result["message"])
+        _, kwargs = self.printed[-1]
+        self.assertEqual(self.printed[-1][0][1], "SCREEN 123456")
+        self.assertEqual(kwargs["font_height_px"], 50)
+        self.assertIn("50px", result["message"])
+
+    def test_print_test_without_overrides_keeps_saved_values(self):
+        self.bridge.save_templates({"pass_template": "SAVED {serial}", "pass_font_px": "36"})
+        result = self.bridge.print_test("pass")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(self.printed[-1][0][1], "SAVED 123456")
+        self.assertEqual(self.printed[-1][1]["font_height_px"], 36)
+
+    def test_print_test_text_uses_the_settings_on_screen(self):
+        result = self.bridge.print_test_text(text="متن آزمایشی تازه", font="۲۲")
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(self.printed[-1][0][1], "متن آزمایشی تازه")
+        self.assertEqual(self.printed[-1][1]["font_height_px"], 22)
+
+    def test_print_test_text_refuses_empty_text(self):
+        result = self.bridge.print_test_text(text="   ")
+        self.assertFalse(result["ok"])
+        self.assertIn("خالی", result["message"])
 
 
 class TestSettings(MainBridgeBase):

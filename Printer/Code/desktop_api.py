@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -128,7 +128,8 @@ class DesktopApi:
             self._user = dict(user)
             self._main = main_bridge.MainBridge(
                 self._history, username=user["username"], role=user["role"], code=user["code"],
-                permissions=list(user["permissions"]), folder_picker=self._folder_picker)
+                permissions=list(user["permissions"]), folder_picker=self._folder_picker,
+                printer_module=self._printer_module)
             self._users = ui_bridge.UsersBridge(self._store, current_user=user["username"])
             self._watch = watch_bridge.WatchBridge(
                 self._main, self._store, printer_module=self._printer_module,
@@ -263,12 +264,13 @@ class DesktopApi:
         return self._main.save_templates(data)
 
     @_requires("print")
-    def print_test(self, kind):
-        return self._main.print_test(kind)
+    def print_test(self, kind, template=None, font=None):
+        """``template``/``font`` اختیاری‌اند: رابط «همان چیزی که می‌بیند» را می‌فرستد (۱.۴۲.۱)."""
+        return self._main.print_test(kind, template=template, font=font)
 
     @_requires("print")
-    def print_test_text(self):
-        return self._main.print_test_text()
+    def print_test_text(self, text=None, font=None):
+        return self._main.print_test_text(text=text, font=font)
 
     # ============================================================ پایش خودکار
     @_requires_auth

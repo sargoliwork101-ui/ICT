@@ -126,7 +126,6 @@ function renderMe() {
   const user = SESSION.user || {};
   $('me').textContent = user.username ? (user.code ? `${user.username} (${user.code})` : user.username) : '—';
   $('me-role').textContent = user.role_label || user.role || '';
-  $('mode').textContent = demoMode ? 'حالت نمایش طراحی (بدون پل)' : 'WebView2 — بدون سرور';
 }
 
 function showLogin(state) {
@@ -253,7 +252,7 @@ function showSub(name) {
 }
 
 /* ============================================================ نمای چاپ */
-function applyPrint(data) {
+function applyPrint(data, quiet) {
   if (!data) return;
   PRINT = {
     printers: data.printers || PRINT.printers,
@@ -267,7 +266,7 @@ function applyPrint(data) {
     user: data.user || {},
   };
   renderPrint();
-  if (data.message) toast(data.message, data.ok ? 'ok' : 'err');
+  if (data.message && !quiet) toast(data.message, data.ok ? 'ok' : 'err');
 }
 
 function renderPrint() {
@@ -282,10 +281,13 @@ function renderPrint() {
     select.appendChild(option);
   });
   $('folder').value = PRINT.folder || '';
-  $('tpl-pass').value = PRINT.templates.pass || '';
-  $('tpl-fail').value = PRINT.templates.fail || '';
-  $('font-pass').value = PRINT.fonts.pass || '';
-  $('font-fail').value = PRINT.fonts.fail || '';
+  /* فیلدی که کاربر همان لحظه دارد تایپ می‌کند بازنویسی نمی‌شود (وگرنه متنش می‌پرید) */
+  const rows = [['tpl-pass', PRINT.templates.pass], ['tpl-fail', PRINT.templates.fail],
+                ['font-pass', PRINT.fonts.pass], ['font-fail', PRINT.fonts.fail]];
+  rows.forEach(([id, value]) => {
+    const node = $(id);
+    if (node && node !== document.activeElement) node.value = value || '';
+  });
   const pass = PRINT.offsets.pass || [0, 0];
   const fail = PRINT.offsets.fail || [0, 0];
   $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
@@ -312,25 +314,91 @@ async function loadPrint() {
   if (data) applyPrint(data);
 }
 
-async function printTest(kind) {
-  const data = await call('print_test', kind);
-  if (data) applyPrint(data);
-}
-
-async function printTestText() {
-  const data = await call('print_test_text');
-  if (data) applyPrint(data);
-}
-
-async function saveTemplates() {
-  const data = await call('save_templates', {
+/* «چاپ = آنچه می‌بینی» (۱.۴۲.۱): متن و فونتِ روی صفحه فرستاده می‌شود تا حتی قبل از
+   ذخیره هم همان چاپ شود — شکایت «متن/فونت تغییر می‌دهم، چاپ نمی‌شود» این‌جا بسته شد. */
+function panelPayload() {
+  return {
     pass_template: $('tpl-pass').value,
     fail_template: $('tpl-fail').value,
     pass_font_px: $('font-pass').value.trim(),
     fail_font_px: $('font-fail').value.trim(),
-  });
-  if (data) applyPrint(data);
+  };
 }
+
+/* ارقام فارسی/عربی → لاتین (۱.۴۲.۱) — همان قاعدهٔ `printing.normalize_digits` در پایتون */
+function latinDigits(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/٫/g, '.')
+    .trim();
+}
+
+function fontIsValid(value) {
+  const raw = latinDigits(value);
+  if (!raw) return true;                    // خالی = فونت خودکار
+  if (!/^\d+$/.test(raw)) return false;
+  const size = Number(raw);
+  return size >= 6 && size <= 120;
+}
+
+function tplState(message, ok) {
+  const node = $('tpl-state');
+  if (node) {
+    node.textContent = message || '';
+    node.classList.toggle('is-error', ok === false);
+    node.classList.toggle('is-ok', ok === true);
+  }
+  if (message) say(message, ok === false ? 'err' : 'ok');
+}
+
+async function printTest(kind) {
+  const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
+  const font = kind === 'pass' ? $('font-pass') : $('font-fail');
+  const data = await call('print_test', kind, box.value, font.value.trim());
+  if (data) {
+    applyPrint(data);
+    tplState(data.message, data.ok !== false);
+  }
+}
+
+async function printTestText() {
+  /* اگر تنظیمات هنوز خوانده نشده، مقدار خالی فرستاده نمی‌شود تا چاپ از دیتابیس بخواند */
+  const text = $('set-test-text').value;
+  const font = $('set-font').value.trim();
+  const data = await call('print_test_text', text.trim() ? text : null, font || null);
+  if (data) {
+    applyPrint(data);
+    tplState(data.message, data.ok !== false);
+  }
+}
+
+async function saveTemplates(options) {
+  const quiet = options && options.quiet;
+  const payload = panelPayload();
+  ['pass_font_px', 'fail_font_px'].forEach((key) => {
+    if (payload[key]) payload[key] = latinDigits(payload[key]);
+    // در ذخیرهٔ خودکار، یک فونت نامعتبر نباید جلوی ذخیره‌شدن متن را بگیرد
+    if (quiet && !fontIsValid(payload[key])) delete payload[key];
+  });
+  const data = await call('save_templates', payload);
+  if (!data) return;
+  applyPrint(data, quiet);
+  if (!quiet) tplState(data.message, data.ok !== false);
+  else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
+}
+
+/* ذخیرهٔ خودکار: با هر تغییر (۷۰۰ms بعد از آخرین کلید) تا هیچ متنی گم نشود */
+let templateTimer = null;
+function queueTemplateSave() {
+  clearTimeout(templateTimer);
+  templateTimer = setTimeout(() => saveTemplates({ quiet: true }), 700);
+}
+
+['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', queueTemplateSave);
+});
 
 /* ------------------------------------------------------------ پایش خودکار */
 function applyWatch(data) {
@@ -1341,7 +1409,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.42.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.42.1', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1387,7 +1455,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.42.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.42.1', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true,

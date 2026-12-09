@@ -98,11 +98,11 @@
       <button class="tab active" data-view="print" type="button">
         <svg class="ico"><use href="#i-printer"/></svg><span>چاپ</span>
       </button>
-      <button class="tab" data-view="history" data-perm="history" type="button">
-        <svg class="ico"><use href="#i-history"/></svg><span>تاریخچه</span>
-      </button>
       <button class="tab" data-view="position" data-perm="print" type="button">
         <svg class="ico"><use href="#i-target"/></svg><span>پیش‌نمایش جایگاه</span>
+      </button>
+      <button class="tab" data-view="history" data-perm="history" type="button">
+        <svg class="ico"><use href="#i-history"/></svg><span>تاریخچه</span>
       </button>
       <button class="tab" data-view="witness" data-perm="witness" type="button">
         <svg class="ico"><use href="#i-shield"/></svg><span>نمونه‌های شاهد</span>
@@ -150,6 +150,7 @@
           <p>پرینتر، پوشهٔ گزارش‌ها و متن لیبل PASS / FAIL</p>
         </div>
         <div class="page-actions">
+          <span class="muted" id="tpl-state"></span>
           <button class="btn btn-ghost" id="btn-test-text" data-need="print" type="button">
             <svg class="ico"><use href="#i-file-text"/></svg><span>چاپ آزمایشی</span>
           </button>
@@ -781,7 +782,7 @@
 
     <footer class="statusbar">
       <div class="status-main"><span class="status-dot" id="status-dot"></span><span id="status">آماده</span></div>
-      <div class="status-side"><span class="muted" id="stats"></span><span class="muted" id="mode"></span></div>
+      <div class="status-side"><span class="muted" id="stats"></span></div>
     </footer>
   </div>
 </div>

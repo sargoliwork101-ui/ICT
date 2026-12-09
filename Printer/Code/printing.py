@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -175,11 +175,22 @@ def get_default_printer():
         return ""
 
 
+# ارقام فارسی/عربی → لاتین (۱.۴۲.۱): کاربر با کیبورد فارسی «۴۸» می‌نویسد و قبلاً
+# همان مقدار بی‌صدا نامعتبر می‌شد و فونت به پیش‌فرض برمی‌گشت («فونت ذخیره نمی‌شود»).
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def normalize_digits(text):
+    """ارقام فارسی/عربی و ممیز «٫» را به شکل لاتین برمی‌گرداند (بدون تغییر بقیهٔ متن)."""
+    raw = str(text if text is not None else "").strip()
+    return raw.translate(_DIGITS).replace("٫", ".")
+
+
 def parse_font_px(text):
     """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
     try:
-        value = int(float(raw.replace("٬", "").replace(",", ".")))
+        value = int(float(normalize_digits(raw).replace("٬", "").replace(",", ".")))
     except (TypeError, ValueError):
         raise ValueError(f"اندازهٔ فونت «{text}» عدد معتبری نیست (پیکسل)")
     if not (6 <= value <= 120):
@@ -207,7 +218,7 @@ def parse_offset(text):
     if not raw:
         return 0.0
     try:
-        value = float(raw.replace("٬", "").replace(",", "."))
+        value = float(normalize_digits(raw).replace("٬", "").replace(",", "."))
     except ValueError:
         raise ValueError(f"مقدار «{text}» یک عدد معتبر نیست (میلی‌متر وارد کنید)")
     if abs(value) > 100:

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.42.0
+# Version: 1.42.1
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -310,6 +310,32 @@ class TestWatch(ApiBase):
 
     def test_watch_events_needs_login(self):
         self.assertTrue(self.api.watch_events(0).get("auth_required"))
+
+
+class TestTemplatesThroughApi(ApiBase):
+    """۱.۴۲.۱: متن/فونتِ روی صفحه از درگاه رد می‌شود و «همان که می‌بینی» چاپ می‌شود."""
+
+    def test_print_test_forwards_the_on_screen_text_and_font(self):
+        self.login()
+        result = self.api.print_test("pass", "از صفحه {serial}", "۴۴")
+        self.assertTrue(result["ok"], result["message"])
+        call = self.printer.calls[-1]
+        self.assertEqual(call["text"], "از صفحه 123456")
+        self.assertEqual(call["font"], 44)
+
+    def test_print_test_text_forwards_the_settings_text(self):
+        self.login()
+        result = self.api.print_test_text("متن آزمایشی از صفحه", "۲۰")
+        self.assertTrue(result["ok"], result["message"])
+        call = self.printer.calls[-1]
+        self.assertEqual(call["text"], "متن آزمایشی از صفحه")
+        self.assertEqual(call["font"], 20)
+
+    def test_save_templates_normalizes_persian_font_digits(self):
+        self.login()
+        result = self.api.save_templates({"pass_font_px": "۳۶"})
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(self.api.print_state()["fonts"]["pass"], "36")
 
 
 class TestHistory(ApiBase):

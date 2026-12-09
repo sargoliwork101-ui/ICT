@@ -521,3 +521,8 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 
 /* ردیف‌های فقط‌خواندنی (تاریخچه/لاگ) */
 tbody tr.static{cursor:default}
+
+/* نشان پایدار «ذخیره شد» کنار دکمه‌های صفحهٔ چاپ (۱.۴۲.۱) */
+#tpl-state { font-size: 12px; opacity: .85; }
+#tpl-state.is-ok { color: var(--success); }
+#tpl-state.is-error { color: var(--danger); }
