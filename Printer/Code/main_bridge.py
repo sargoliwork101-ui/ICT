@@ -1,0 +1,229 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: پل پنجرهٔ اصلی (چاپ) برای رابط تازه — بدون tkinter، بدون سرور
+# Version: 1.39.0
+# -------------------------------------------------------------------
+"""کارهایی که پنجرهٔ اصلی Tk انجام می‌داد، حالا از طریق یک پل به رابط HTML.
+
+عمداً هیچ منطق چاپی این‌جا بازنویسی نشده است: `printing.list_windows_printers`،
+`printing.print_label`، `printing.resolve_font_px`، `printing.detect_paper_mm` و
+`templates_text.render_template` همان‌هایی هستند که پنجرهٔ Tk صدا می‌زند. تفاوت
+فقط در «چه‌کسی دکمه را می‌زند» است، نه در «چه اتفاقی می‌افتد».
+
+هم‌چنین `printer_app.py` دست‌نخورده است؛ این پل مسیر موازی و آزمایشی است.
+"""
+from datetime import datetime
+
+import printing
+import templates_text
+
+PASS_TEMPLATE_KEY = "pass_template"
+FAIL_TEMPLATE_KEY = "fail_template"
+
+
+class MainBridge:
+    """API پنجرهٔ اصلی (چاپ) برای رابط تازه."""
+
+    def __init__(self, history, username="", role="", code="", permissions=None,
+                 window=None, folder_picker=None):
+        self.history = history
+        self.username = username or ""
+        self.role = role or ""
+        self.code = code or ""
+        self.permissions = list(permissions or [])
+        self.window = window          # پنجرهٔ webview (برای دیالوگ‌های بومی)
+        # انتخاب پوشه از بیرون تزریق می‌شود تا این پل هیچ وابستگی‌ای به webview نداشته باشد
+        self.folder_picker = folder_picker
+        self.printer = self.history.get_kv("printer", "") or printing.get_default_printer() or ""
+        self.folder = self.history.get_kv("folder", "") or ""
+
+    # ------------------------------------------------------------ کمکی
+    def can(self, permission):
+        return permission in self.permissions
+
+    def _templates(self):
+        return {
+            "pass": self.history.get_kv(PASS_TEMPLATE_KEY, "") or self._default_pass(),
+            "fail": self.history.get_kv(FAIL_TEMPLATE_KEY, "") or self._default_fail(),
+        }
+
+    @staticmethod
+    def _default_pass():
+        import config
+        return config.DEFAULT_PASS_TEMPLATE
+
+    @staticmethod
+    def _default_fail():
+        import config
+        return config.DEFAULT_FAIL_TEMPLATE
+
+    def _fonts(self):
+        return {"pass": self.history.get_kv("pass_font_px", "") or "",
+                "fail": self.history.get_kv("fail_font_px", "") or ""}
+
+    def _default_font_px(self):
+        try:
+            return printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
+        except Exception:
+            return 34
+
+    def _offsets(self):
+        """آفست هر کادر از تنظیمات (با پشتیبانی از کلید قدیمی مشترک)."""
+        legacy_x = self.history.get_kv("offset_x_mm", "0")
+        legacy_y = self.history.get_kv("offset_y_mm", "0")
+        out = {}
+        for kind in ("pass", "fail"):
+            try:
+                x = printing.parse_offset(self.history.get_kv(f"offset_{kind}_x_mm", legacy_x))
+                y = printing.parse_offset(self.history.get_kv(f"offset_{kind}_y_mm", legacy_y))
+            except Exception:
+                x = y = 0.0
+            out[kind] = [x, y]
+        return out
+
+    def _paper_kwargs(self, printer):
+        """همان قاعدهٔ printer_app._paper_kwargs: اول تنظیم ذخیره‌شده، بعد خودِ درایور."""
+        try:
+            w = float(str(self.history.get_kv("paper_w_mm", "")).replace("٫", ".").replace(",", "."))
+            h = float(str(self.history.get_kv("paper_h_mm", "")).replace("٫", ".").replace(",", "."))
+            if 5 <= w <= 300 and 5 <= h <= 300:
+                return {"paper_width_mm": w, "paper_height_mm": h}
+        except (ValueError, TypeError):
+            pass
+        try:
+            detected = printing.detect_paper_mm(printer)
+        except Exception:
+            detected = None
+        if detected:
+            try:
+                return {"paper_width_mm": detected[0], "paper_height_mm": detected[1]}
+            except (ValueError, TypeError, IndexError):
+                pass
+        return {}
+
+    # ------------------------------------------------------------ خواندن
+    def state(self):
+        names = list(printing.list_windows_printers() or [])
+        default = printing.get_default_printer() or ""
+        if default and default not in names:
+            names.append(default)
+        if self.printer and self.printer not in names:
+            names.append(self.printer)
+        if not self.printer and names:
+            self.printer = default or names[0]
+        return {
+            "ok": True,
+            "message": "",
+            "printers": names,
+            "printer": self.printer,
+            "folder": self.folder,
+            "templates": self._templates(),
+            "fonts": self._fonts(),
+            "default_font_px": self._default_font_px(),
+            "offsets": self._offsets(),
+            # همان شکلِ {serial} که در متن قالب‌ها استفاده می‌شود
+            "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES],
+            "user": {"username": self.username, "role": self.role, "code": self.code},
+            "can": {key: self.can(key) for key in
+                    ("print", "printer", "folder", "templates", "settings", "history")},
+        }
+
+    # ------------------------------------------------------------ تنظیمات
+    def choose_printer(self, name):
+        name = (name or "").strip()
+        data = self.state()
+        if name and name not in data["printers"]:
+            return dict(data, ok=False, message="این پرینتر در فهرست ویندوز نیست.")
+        self.printer = name
+        self.history.set_kv("printer", name)
+        return dict(self.state(), message=f"پرینتر انتخاب شد: {name}" if name else "پرینتر برداشته شد.")
+
+    def set_folder(self, path):
+        path = (path or "").strip()
+        if not path:
+            return dict(self.state(), ok=False, message="مسیری انتخاب نشد.")
+        import os
+        if not os.path.isdir(path):
+            return dict(self.state(), ok=False, message="این پوشه وجود ندارد.")
+        self.folder = path
+        self.history.set_kv("folder", path)
+        return dict(self.state(), message="پوشهٔ گزارش‌ها ثبت شد.")
+
+    def pick_folder(self):
+        """دیالوگ بومی انتخاب پوشه؛ تابعِ انتخاب از راه‌انداز تزریق می‌شود (بدون مرورگر)."""
+        if self.folder_picker is None:
+            return dict(self.state(), ok=False, message="انتخاب پوشه در دسترس نیست.")
+        try:
+            path = self.folder_picker()
+        except Exception as exc:
+            return dict(self.state(), ok=False, message=f"انتخاب پوشه ممکن نشد: {exc}")
+        if not path:
+            return dict(self.state(), ok=False, message="انتخابی انجام نشد.")
+        path = path[0] if isinstance(path, (list, tuple)) else path
+        return self.set_folder(path)
+
+    def save_templates(self, data=None):
+        data = data if isinstance(data, dict) else {}
+        mapping = {
+            "pass_template": PASS_TEMPLATE_KEY,
+            "fail_template": FAIL_TEMPLATE_KEY,
+            "pass_font_px": "pass_font_px",
+            "fail_font_px": "fail_font_px",
+        }
+        saved = 0
+        for key, kv_key in mapping.items():
+            if key in data:
+                self.history.set_kv(kv_key, str(data.get(key) or ""))
+                saved += 1
+        if not saved:
+            return dict(self.state(), ok=False, message="چیزی برای ذخیره نبود.")
+        return dict(self.state(), message="قالب‌ها ذخیره شد.")
+
+    # ------------------------------------------------------------ چاپ
+    def _sample_context(self, kind):
+        now = datetime.now()
+        status = "PASS" if kind == "pass" else "FAIL"
+        return status, {
+            "serial": "123456", "date": now.strftime("%d/%m/%y"),
+            "time": now.strftime("%H:%M:%S"), "status": status,
+            "filename": "sample_report.txt", "id": "123456",
+            "user": self.code, "username": self.username, "user_code": self.code,
+        }
+
+    def print_test(self, kind):
+        """چاپ آزمایشی کادر PASS/FAIL — دقیقاً مثل `printer_app.test_template_print`."""
+        kind = "fail" if str(kind).lower() == "fail" else "pass"
+        if not self.can("print"):
+            return dict(self.state(), ok=False, message="این کاربر مجوز چاپ ندارد.")
+        if not self.printer:
+            return dict(self.state(), ok=False, message="پرینتری انتخاب نشده است.")
+        template = self._templates()[kind]
+        if not template.strip():
+            return dict(self.state(), ok=False, message="متن کادر خالی است.")
+        status, ctx = self._sample_context(kind)
+        text = templates_text.render_template(template, ctx)
+        font = printing.resolve_font_px(self._fonts()[kind], self._default_font_px())
+        off_x, off_y = self._offsets()[kind]
+        try:
+            printing.print_label(self.printer, text, box=(kind == "pass"),
+                                 offset_x_mm=off_x, offset_y_mm=off_y,
+                                 font_height_px=font,
+                                 job_name=f"ICT Printer {status} TEST",
+                                 **self._paper_kwargs(self.printer))
+        except Exception as exc:
+            return dict(self.state(), ok=False,
+                        message=f"چاپ با خطا مواجه شد: {exc}")
+        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px")
+
+    def open_folder(self):
+        """باز کردن پوشهٔ گزارش‌ها در ویندوز (بدون مرورگر)."""
+        import os
+        if not self.folder or not os.path.isdir(self.folder):
+            return dict(self.state(), ok=False, message="پوشهٔ گزارش‌ها تنظیم نشده است.")
+        try:
+            os.startfile(self.folder)      # ویندوز
+        except AttributeError:
+            return dict(self.state(), ok=False, message="باز کردن پوشه فقط در ویندوز کار می‌کند.")
+        except Exception as exc:
+            return dict(self.state(), ok=False, message=f"باز شدن پوشه ممکن نشد: {exc}")
+        return dict(self.state(), message="پوشه باز شد.")

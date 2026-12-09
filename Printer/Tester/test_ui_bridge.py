@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های پل رابط وب — بدون tkinter، بدون مرورگر، بدون سرور
-# Version: 1.38.0
+# Version: 1.39.0
 # -------------------------------------------------------------------
 """پل «رابط مدرن» ↔ منطق برنامه.
 
@@ -172,7 +172,9 @@ class TestUiContract(unittest.TestCase):
         js = open(os.path.join(HERE, "..", "ui", "app.js"), encoding="utf-8").read()
         called = set(re.findall(r"call\('([a-z_]+)'", js)) | set(re.findall(r"api\.([a-z_]+)", js))
         called.discard("push")          # متدهای خود آرایه، نه پل
-        available = {m for m in dir(ui_bridge.UsersBridge) if not m.startswith("_")}
+        import ui_launcher
+        available = {m for m in dir(ui_launcher.DesktopApi) if not m.startswith("_")}
+        available |= {m for m in dir(ui_bridge.UsersBridge) if not m.startswith("_")}
         self.assertEqual(sorted(called - available), [], "متد پل در پایتون نیست")
 
 

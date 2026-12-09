@@ -21,7 +21,11 @@
           </div>
         </div>
         <div class="band-side">
-          <span class="count" id="count">—</span>
+          <nav class="tabs" id="tabs">
+            <button class="tab active" data-view="print">🖨 چاپ</button>
+            <button class="tab" data-view="users">👥 کاربران</button>
+          </nav>
+          <span class="count" id="count" hidden>—</span>
           <span class="me" id="me">—</span>
         </div>
       </div>
@@ -29,7 +33,7 @@
     </header>
 
     <!-- ================= نوار ابزار ================= -->
-    <div class="toolbar">
+    <div class="toolbar" id="toolbar-users" hidden>
       <div class="search">
         <span class="search-icon">🔍</span>
         <input id="search" type="search" autocomplete="off"
@@ -43,7 +47,68 @@
     </div>
 
     <!-- ================= بدنه ================= -->
-    <main class="content">
+
+    <!-- ================= نمای چاپ ================= -->
+    <main class="content print-view" id="view-print">
+      <section class="card">
+        <div class="card-head"><h2>🖨 پرینتر و پوشهٔ گزارش‌ها</h2>
+          <span class="muted">تنظیمات از دیتابیس برنامه خوانده می‌شود</span></div>
+        <div class="row-2">
+          <div class="row-inline">
+            <label class="field grow"><span>پرینتر ویندوز</span>
+              <select id="printer"></select></label>
+            <button class="btn btn-ghost" id="btn-printers" title="تازه‌سازی فهرست">⟳</button>
+          </div>
+          <div class="row-inline">
+            <label class="field grow"><span>پوشهٔ گزارش‌های تست</span>
+              <input id="folder" readonly placeholder="انتخاب نشده"></label>
+            <button class="btn btn-ghost" id="btn-folder">انتخاب پوشه…</button>
+            <button class="btn btn-ghost" id="btn-open-folder" title="باز کردن پوشه">📂</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="panels">
+        <section class="card panel">
+          <div class="card-head">
+            <h2>متن جاب PASS — داخل کادر</h2>
+            <label class="field inline"><span>فونت (px)</span>
+              <input id="font-pass" inputmode="numeric" placeholder="خودکار"></label>
+          </div>
+          <textarea id="tpl-pass" spellcheck="false"></textarea>
+          <div class="panel-foot">
+            <span class="muted" id="off-pass">جایگاه: —</span>
+            <button class="btn btn-primary" id="btn-print-pass">🖨 چاپ تست</button>
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div class="card-head">
+            <h2>متن جاب FAIL — بدون کادر</h2>
+            <label class="field inline"><span>فونت (px)</span>
+              <input id="font-fail" inputmode="numeric" placeholder="خودکار"></label>
+          </div>
+          <textarea id="tpl-fail" spellcheck="false"></textarea>
+          <div class="panel-foot">
+            <span class="muted" id="off-fail">جایگاه: —</span>
+            <button class="btn btn-primary" id="btn-print-fail">🖨 چاپ تست</button>
+          </div>
+        </section>
+      </div>
+
+      <section class="card vars-card">
+        <div class="vars-head">
+          <span class="muted">متغیرها — هنگام چاپ جایگزین می‌شوند:</span>
+          <div class="chips" id="vars"></div>
+        </div>
+        <div class="row-inline">
+          <span class="muted" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود.</span>
+          <button class="btn btn-ghost" id="btn-save-tpl">💾 ذخیرهٔ قالب‌ها</button>
+        </div>
+      </section>
+    </main>
+
+    <main class="content" id="view-users" hidden>
       <section class="card table-card">
         <div class="card-head">
           <h2>کاربران ثبت‌شده</h2>

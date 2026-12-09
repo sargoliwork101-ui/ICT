@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: راه‌انداز رابط تازهٔ دسکتاپ (WebView2) — پنجرهٔ بومی، بدون مرورگر و بدون سرور
-# Version: 1.38.0
+# Version: 1.39.0
 # -------------------------------------------------------------------
 """پنجرهٔ «مدیریت کاربران» با رابط HTML/CSS داخل WebView2 ویندوز.
 
@@ -28,26 +28,119 @@ if HERE not in sys.path:
 
 import auth            # noqa: E402
 import config          # noqa: E402
+import main_bridge     # noqa: E402
+import storage         # noqa: E402
 import ui_bridge       # noqa: E402
 
 UI_DIR = os.path.abspath(os.path.join(HERE, os.pardir, "ui"))
 INDEX_PATH = os.path.join(UI_DIR, "index.html")
-WINDOW_TITLE = "ICT Printer — مدیریت کاربران"
+WINDOW_TITLE = "ICT Printer — چاپ و کاربران"
 
 
-def create_bridge(current_user=None):
-    """پل را روی دیتابیس واقعی برنامه می‌سازد (همان فایلی که Tk استفاده می‌کند)."""
+def _folder_dialog():
+    """تابع انتخاب پوشهٔ بومی؛ به main_bridge تزریق می‌شود تا پل به webview وابسته نباشد.
+
+    پنجره در لحظهٔ فراخوانی از `webview.windows` گرفته می‌شود؛ این‌طور لازم نیست
+    اول پنجره ساخته شود و بعد پل — که در pywebview ترتیب اشتباهی است.
+    """
+    def pick():
+        import webview
+        window = webview.windows[0] if getattr(webview, "windows", None) else None
+        if window is None:
+            return None
+        return window.create_file_dialog(webview.FOLDER_DIALOG)
+    return pick
+
+
+def create_bridges(current_user=None):
+    """دو پل روی همان دیتابیس واقعی: پنجرهٔ اصلی (چاپ) + پنجرهٔ کاربران."""
     store = auth.UserStore(config.DB_PATH)
-    return ui_bridge.UsersBridge(store, current_user=current_user or os.environ.get("ICT_USER", ""))
+    history = storage.PrintHistory(config.DB_PATH)
+    who = current_user if current_user is not None else os.environ.get("ICT_USER", "")
+    user = store.get_user(who) if who else None
+    users = ui_bridge.UsersBridge(store, current_user=who)
+    main = main_bridge.MainBridge(
+        history,
+        username=(user or {}).get("username", who),
+        role=(user or {}).get("role", "admin"),
+        code=(user or {}).get("code", ""),
+        permissions=(user or {}).get("permissions", []),
+        folder_picker=_folder_dialog(),
+    )
+    return main, users, store
 
 
-def build_window(webview, current_user=None, bridge=None):
+class DesktopApi:
+    """یک شیء برای JavaScript — متدهای هر دو پنجره با پیشوند جدا می‌شوند.
+
+    چرا یک کلاس؟ چون `js_api` در pywebview فقط متدهای یک شیء را در معرض می‌گذارد؛
+    با این پوشش، `pywebview.api.print_test(...)` و `pywebview.api.snapshot()` هر دو
+    کار می‌کنند و هیچ‌کدام از متدهای قبلی عوض نشده است.
+    """
+
+    def __init__(self, main, users, store=None):
+        self._main = main
+        self._users = users
+        self._store = store
+
+    # ------------------------------ پنجرهٔ اصلی (چاپ)
+    def print_state(self):
+        return self._main.state()
+
+    def refresh_printers(self):
+        return self._main.state()
+
+    def choose_printer(self, name):
+        return self._main.choose_printer(name)
+
+    def pick_folder(self):
+        return self._main.pick_folder()
+
+    def set_folder(self, path):
+        return self._main.set_folder(path)
+
+    def open_folder(self):
+        return self._main.open_folder()
+
+    def save_templates(self, data=None):
+        return self._main.save_templates(data)
+
+    def print_test(self, kind):
+        return self._main.print_test(kind)
+
+    # ------------------------------ پنجرهٔ کاربران
+    def snapshot(self):
+        return self._users.snapshot()
+
+    def list_users(self, query=""):
+        return self._users.list_users(query)
+
+    def role_defaults(self, role):
+        return self._users.role_defaults(role)
+
+    def create_user(self, data=None):
+        return self._users.create_user(data)
+
+    def update_user(self, data=None):
+        return self._users.update_user(data)
+
+    def change_password(self, data=None):
+        return self._users.change_password(data)
+
+    def delete_user(self, data=None):
+        return self._users.delete_user(data)
+
+
+def build_window(webview, current_user=None, api=None):
     """پنجرهٔ بومی را می‌سازد (از main جدا است تا بدون نمایشگر هم قابل تست باشد)."""
+    if api is None:
+        main, users, store = create_bridges(current_user)
+        api = DesktopApi(main, users, store)
     return webview.create_window(
         WINDOW_TITLE,
         url=INDEX_PATH,
-        js_api=bridge or create_bridge(current_user),
-        width=1180, height=840, min_size=(980, 640),
+        js_api=api,
+        width=1240, height=860, min_size=(1000, 660),
         background_color="#0b1120",
     )
 
