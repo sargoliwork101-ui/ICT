@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.0
+# Version: 1.31.1
 # -------------------------------------------------------------------
 
 import os
@@ -134,6 +134,10 @@ class PrinterApp:
         self.ent_folder.pack(side="right", fill="x", expand=True, ipady=3, padx=(0, 6))
         self.btn_folder = self._flat_button(frm_folder, "انتخاب پوشه…", self.choose_folder)
         self.btn_folder.pack(side="right")
+        # «OPEN»: همان پوشهٔ انتخاب‌شده را در Explorer باز می‌کند (بدون گشتن دستی مسیر)
+        self.btn_open_folder = self._flat_button(frm_folder, "📂 باز کردن", self.open_report_folder,
+                                                 kind="accent")
+        self.btn_open_folder.pack(side="right", padx=(0, 4))
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -307,6 +311,7 @@ class PrinterApp:
         if not self.can("folder"):
             self.ent_folder.config(state="disabled")
             self.btn_folder.config(state="disabled")
+            self.btn_open_folder.config(state="disabled")
         if not self.can("printer"):
             self.cmb_printer.config(state="disabled")
             self.btn_refresh.config(state="disabled")
@@ -1200,6 +1205,17 @@ class PrinterApp:
         if path:
             self.var_folder.set(path)
             self._save_settings()
+
+    def open_report_folder(self):
+        """«📂 باز کردن» — پوشهٔ گزارش‌های تست را همین‌جا در Explorer باز می‌کند."""
+        if not self.can("folder"):
+            return self._admin_only("باز کردن پوشهٔ گزارش‌ها")
+        try:
+            opened = printing.open_folder(self.var_folder.get())
+        except RuntimeError as exc:
+            self._set_status(f"باز کردن پوشه ناموفق بود — {exc}", ok=False)
+            return
+        self._set_status(f"پوشه در پنجرهٔ ویندوز باز شد: {opened}", ok=True)
 
     def start_watch(self, mark_existing=True):
         """پایش خودکار و همیشه‌فعال — بدون دکمه؛ با بودنِ پوشه و پرینتر خودش کار می‌کند."""
