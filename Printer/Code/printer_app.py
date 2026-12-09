@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.7
+# Version: 1.31.8
 # -------------------------------------------------------------------
 
 import os
@@ -650,6 +650,16 @@ class PrinterApp:
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(10, 2))
 
+        def _mm(text):
+            raw = str(text or "").strip().replace("٬", "").replace(",", ".")
+            try:
+                v = float(raw)
+            except ValueError:
+                raise ValueError("ابعاد لیبل باید عدد باشند (مثلاً ۴۰ و ۳۰)")
+            if not (5 <= v <= 300):
+                raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+            return v
+
         # --- ابعاد لیبل: نمایش + اعمال مستقیم روی درایور ---
         tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر) — با «ذخیره» علاوه بر برنامه، همین‌جا مستقیماً روی درایور پرینتر انتخابی هم اعمال می‌شود:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
@@ -676,6 +686,49 @@ class PrinterApp:
                  font=("Vazirmatn", 9)).pack(side="left")
         tk.Entry(paper_row, textvariable=var_ph, width=5, font=("Vazirmatn", 11),
                  justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
+        # --- ابعاد «صفحهٔ سفید» (محدودهٔ مجاز جابه‌جایی) — v1.31.8 ---
+        # درخواست: «نباید بشه تا بی‌نهایت رفت؛ دو تا عدد دیگه برای ابعاد این صفحهٔ
+        # سفید … حداقل باید ۱۰ میلی‌متر بزرگ‌تر از ابعاد لیبل باشه از هر طرف.»
+        _saved_cw = self.history.get_kv("preview_canvas_w_mm", "")
+        _saved_ch = self.history.get_kv("preview_canvas_h_mm", "")
+        var_cw = tk.StringVar(value=_saved_cw)
+        var_ch = tk.StringVar(value=_saved_ch)
+        canvas_lbl = tk.Label(
+            tab_print,
+            text="ابعاد صفحهٔ سفید پیش‌نمایش (میلی‌متر) — محدوده‌ای که کادر می‌تواند در آن جابه‌جا شود. "
+                 "حداقل ۱۰ میلی‌متر بزرگ‌تر از لیبل از هر طرف (خالی = خودکار):",
+            bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right", wraplength=430)
+        canvas_lbl.pack(anchor="e", padx=20, pady=(8, 4))
+        canvas_row = tk.Frame(tab_print, bg=_CARD)
+        canvas_row.pack(anchor="e", padx=20)
+        tk.Label(canvas_row, text="عرض صفحه:", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="left")
+        tk.Entry(canvas_row, textvariable=var_cw, width=5, font=("Vazirmatn", 11),
+                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
+        tk.Label(canvas_row, text="ارتفاع صفحه:", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="left")
+        tk.Entry(canvas_row, textvariable=var_ch, width=5, font=("Vazirmatn", 11),
+                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
+        canvas_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
+                               justify="right", wraplength=430)
+        canvas_hint.pack(anchor="e", padx=20, pady=(2, 4))
+
+        def _refresh_canvas_hint(*_args):
+            """حداقل مجاز را زنده نشان می‌دهد تا کاربر بداند چرا عددش بالا می‌رود."""
+            try:
+                lw = _mm(var_pw.get())
+                lh = _mm(var_ph.get())
+                cw, ch = printing.preview_canvas_mm(lw, lh, var_cw.get(), var_ch.get())
+                canvas_hint.config(
+                    text=f"حداقل مجاز: {lw + 20:g}×{lh + 20:g}mm — مقدار فعلی: {cw:g}×{ch:g}mm "
+                         f"(فضای حرکت {(cw - lw) / 2:g}mm از هر طرف)", fg=_P["MUTED"])
+            except (ValueError, TypeError):
+                canvas_hint.config(text="(ابتدا ابعاد لیبل را درست وارد کنید)", fg=_P["DANGER_BTN"])
+
+        for _v in (var_pw, var_ph, var_cw, var_ch):
+            _v.trace_add("write", _refresh_canvas_hint)
+        _refresh_canvas_hint()
+
         driver_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
                                justify="right", wraplength=430)
         driver_hint.pack(anchor="e", padx=20, pady=(2, 4))
@@ -802,16 +855,6 @@ class PrinterApp:
                 widget.config(state="disabled")
             lbl_backup.config(text="پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است.", fg=_ERR)
 
-        def _mm(text):
-            raw = str(text or "").strip().replace("٬", "").replace(",", ".")
-            try:
-                v = float(raw)
-            except ValueError:
-                raise ValueError("ابعاد لیبل باید عدد باشند (مثلاً ۴۰ و ۳۰)")
-            if not (5 <= v <= 300):
-                raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
-            return v
-
         # --- اندازهٔ فونت چاپ ---
         tk.Label(tab_print, text="اندازهٔ فونت چاپ عمومی (پیکسل، ۶ تا ۱۲۰) — اگر برای یک کادر فونت جدا تنظیم کنید، آن کادر از همین‌جا پیروی نمی‌کند:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
@@ -881,6 +924,19 @@ class PrinterApp:
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
             self.history.set_kv("dedup_parts", ",".join(self._dedup_parts))
+            # ابعاد صفحهٔ سفید: خالی = خودکار (لیبل + ۱۰mm از هر طرف)
+            cw_raw, ch_raw = var_cw.get().strip(), var_ch.get().strip()
+            if cw_raw or ch_raw:
+                try:
+                    cw, ch = printing.preview_canvas_mm(w, h, cw_raw, ch_raw)
+                except ValueError as exc:
+                    messagebox.showwarning("تنظیمات", str(exc), parent=win)
+                    return
+                self.history.set_kv("preview_canvas_w_mm", f"{cw:g}")
+                self.history.set_kv("preview_canvas_h_mm", f"{ch:g}")
+            else:
+                self.history.set_kv("preview_canvas_w_mm", "")
+                self.history.set_kv("preview_canvas_h_mm", "")
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             printer_name = self.var_printer.get().strip()
@@ -927,6 +983,21 @@ class PrinterApp:
         if not (5 <= paper_w <= 300 and 5 <= paper_h <= 300):
             paper_w, paper_h = 40.0, 30.0   # آخرین چاره برای پیش‌نمایش (فقط نمایشی)
 
+        # ---- ابعاد «صفحهٔ سفید» = محدودهٔ مجاز جابه‌جایی (v1.31.8) ----
+        # درخواست: «نباید بشه تا بی‌نهایت رفت؛ دو تا عدد دیگه برای ابعاد این صفحهٔ
+        # سفید … حداقل باید ۱۰ میلی‌متر بزرگ‌تر از ابعاد لیبل باشه از هر طرف.»
+        canvas_w_mm, canvas_h_mm = printing.preview_canvas_mm(
+            paper_w, paper_h,
+            self.history.get_kv("preview_canvas_w_mm", ""),
+            self.history.get_kv("preview_canvas_h_mm", ""))
+
+        def limit_offset(x_mm, y_mm):
+            """آفست را به فضای صفحهٔ سفید محدود می‌کند."""
+            return printing.clamp_offset_to_canvas(x_mm, y_mm, paper_w, paper_h,
+                                                   canvas_w_mm, canvas_h_mm)
+
+        off_x, off_y = limit_offset(off_x, off_y)
+
         win = tk.Toplevel(self.root)
         win.title(theme.rtl("🎯 پیش‌نمایش جایگاه چاپ"))
         win.configure(bg=_CARD)
@@ -966,9 +1037,16 @@ class PrinterApp:
             dev_h = max(1, int(round(paper_h * 8)))
             page_w_mm, page_h_mm = paper_w, paper_h
 
-        scale = min(430.0 / page_w_mm, 300.0 / page_h_mm)
-        page_w_px, page_h_px = max(60, int(page_w_mm * scale)), max(60, int(page_h_mm * scale))
-        origin_x, origin_y = 24, 24   # حاشیهٔ ثابت دور لیبل (متنِ کمی بیرون‌رفته هم دیده شود)
+        # مقیاس بر اساس «صفحهٔ سفید» حساب می‌شود تا کل محدودهٔ حرکت در بوم جا شود
+        scale = min(430.0 / canvas_w_mm, 300.0 / canvas_h_mm)
+        page_w_px = max(60, int(page_w_mm * scale))
+        page_h_px = max(60, int(page_h_mm * scale))
+        # بوم = کل «صفحهٔ سفید» (باید قبل از مبدأ حساب شود)
+        canvas_w = max(page_w_px + 2, int(canvas_w_mm * scale))
+        canvas_h = max(page_h_px + 2, int(canvas_h_mm * scale))
+        # لیبل وسط صفحهٔ سفید می‌نشیند
+        origin_x = max(0, (canvas_w - page_w_px) // 2)
+        origin_y = max(0, (canvas_h - page_h_px) // 2)
         disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         # بدنهٔ پیش‌نمایش: فقط بوم
@@ -982,9 +1060,6 @@ class PrinterApp:
         #    جابه‌جایی/تغییر PASS↔FAIL هیچ اثری روی اندازه ندارد.
         # ۳) خط‌چین، مرز **لیبل** (کل ناحیهٔ چاپ) را نشان می‌دهد، نه دور کادر متن.
         #    حاشیه ۲۴px دور لیبل می‌ماند تا متنِ کمی بیرون‌رفته هم دیده شود.
-        _MARGIN_PX = 24
-        canvas_w = page_w_px + 2 * _MARGIN_PX
-        canvas_h = page_h_px + 2 * _MARGIN_PX
         canvas = tk.Canvas(body, width=canvas_w, height=canvas_h,
                            bg=theme.WHITE, highlightthickness=0)
         canvas.pack(expand=False)
@@ -1021,7 +1096,7 @@ class PrinterApp:
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
         def switch_kind(kind):
-            state["x"], state["y"] = self._offsets[kind]
+            state["x"], state["y"] = limit_offset(*self._offsets[kind])
             redraw()
 
         def sample_text(kind):
@@ -1081,15 +1156,6 @@ class PrinterApp:
                        bool(raw_meas["off_left"] or raw_meas["off_right"] or
                             raw_meas["off_top"] or raw_meas["off_bottom"])
 
-            # اگر آفست از صفحه بیرون می‌زد، همین‌جا (زیر پیش‌نمایش) به کاربر گفته شود
-            try:
-                page_mm = (dev_w / dev_per_mm, dev_h / dev_per_mm)
-                warn = printing.describe_offset_problem(
-                    state["x"], state["y"], page_mm, int(round(dev_per_mm * 25.4)),
-                    text=text, font_px=eff)
-                offset_note.config(text=warn, fg=_P["DANGER_BTN"] if warn else _P["MUTED"])
-            except Exception:
-                offset_note.config(text="")
 
             def DX(v):
                 return origin_x + v * k
@@ -1111,37 +1177,9 @@ class PrinterApp:
                 canvas.create_text(tx, ty, text=t, anchor="nw",
                                    fill=_P["BLACK"] if line_ok else _P["DANGER_BTN"],
                                    font=fnt, tags="content")
-            # چقدر و از کدام سمت بیرون زده؟ (اختلاف جای واقعی با جای چاپ‌شدنی)
-            cut_x_px = raw_meas["lines"][0][0] - printed["lines"][0][0] if off_page else 0
-            cut_y_px = raw_meas["lines"][0][1] - printed["lines"][0][1] if off_page else 0
-            hints = []
-            if cut_x_px:
-                px_per_mm_now = dev_w / page_w_mm
-                hints.append(f"{abs(cut_x_px) / px_per_mm_now:.1f}mm از لبهٔ "
-                             + ("چپ" if cut_x_px > 0 else "راست"))
-            if cut_y_px:
-                px_per_mm_now = dev_w / page_w_mm
-                hints.append(f"{abs(cut_y_px) / px_per_mm_now:.1f}mm از لبهٔ "
-                             + ("بالا" if cut_y_px > 0 else "پایین"))
-            if off_page and hints:
-                msg = "⚠ بیرون از ناحیهٔ چاپ: " + " و ".join(hints) + " — روی کاغذ تا لبه محدود می‌شود"
-                # نشانگر روی لبهٔ ناحیهٔ چاپ تا معلوم شود از کدام طرف بیرون رفته
-                if cut_y_px > 0:
-                    canvas.create_line(DX(0), DY(0), DX(dev_w), DY(0),
-                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
-                elif cut_y_px < 0:
-                    canvas.create_line(DX(0), DY(dev_h), DX(dev_w), DY(dev_h),
-                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
-                if cut_x_px > 0:
-                    canvas.create_line(DX(0), DY(0), DX(0), DY(dev_h),
-                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
-                elif cut_x_px < 0:
-                    canvas.create_line(DX(dev_w), DY(0), DX(dev_w), DY(dev_h),
-                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
-            else:
-                msg = "✓ داخل ناحیهٔ چاپ"
-            status_text = f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm    {msg}"
-            readout.config(text=status_text,
+            # فقط X و Y (v1.31.8): هشدارهای متنی بلند حذف شدند — «این نوشته‌های
+            # پایین رو به غیر از X و Y بردار، نیازی نیست باشن.»
+            readout.config(text=f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm",
                            fg=_P["DANGER_BTN"] if off_page else _P["OK"])
             btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
 
@@ -1157,10 +1195,12 @@ class PrinterApp:
                 return
             dx_mm = (event.x - drag["start_xy"][0]) / scale
             dy_mm = (event.y - drag["start_xy"][1]) / scale
-            new_x = max(-100.0, min(100.0, drag["start_off"][0] + dx_mm))
-            new_y = max(-100.0, min(100.0, drag["start_off"][1] - dy_mm))
+            # محدودیت واقعی (v1.31.8): فضای صفحهٔ سفید، نه ±۱۰۰ بی‌نهایت
+            new_x, new_y = limit_offset(drag["start_off"][0] + dx_mm,
+                                        drag["start_off"][1] - dy_mm)
             new_x = round(new_x * 2) / 2   # اسنپ نیم‌میلی‌متری
             new_y = round(new_y * 2) / 2
+            new_x, new_y = limit_offset(new_x, new_y)
             if (new_x, new_y) != (state["x"], state["y"]):
                 state["x"], state["y"] = new_x, new_y
                 redraw()
@@ -1200,11 +1240,6 @@ class PrinterApp:
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
         readout.pack(anchor="e", padx=18)
-
-        # هشدار آفست (v1.31.3): اگر آفست محتوا را به لبه/بیرون صفحه ببرد، همان‌جا گفته می‌شود
-        offset_note = tk.Label(win, text="", bg=_CARD, fg=_P["MUTED"],
-                               font=(fonts.UI_FONT, 8), wraplength=560, justify="right")
-        offset_note.pack(anchor="e", padx=18, pady=(2, 0))
 
 
         bar = tk.Frame(win, bg=_CARD)
@@ -1246,6 +1281,7 @@ class PrinterApp:
         def nudge(direction, fine=False):
             nx, ny = printing.nudge_offset((state["x"], state["y"]), direction,
                                            NUDGE_FINE_MM if fine else NUDGE_MM)
+            nx, ny = limit_offset(nx, ny)      # سقف = فضای صفحهٔ سفید
             if (nx, ny) != (state["x"], state["y"]):
                 state["x"], state["y"] = nx, ny
                 redraw()

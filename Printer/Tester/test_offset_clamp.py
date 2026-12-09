@@ -492,6 +492,85 @@ class TestPreviewAppearance(unittest.TestCase):
             self.assertGreaterEqual(v, 0)
 
 
+class TestPreviewCanvasSize(unittest.TestCase):
+    """ابعاد «صفحهٔ سفید» قابل تنظیم، ولی حداقل ۱۰mm بزرگ‌تر از لیبل از هر طرف.
+
+    درخواست: «برای این جابجایی کادر هم باید یک محدودیتی وجود داشته باشه، نباید بشه
+    تا بی‌نهایت رفت؛ به نظرم باید توی همون صفحه تنظیمات دو تا عدد دیگه داشته باشی
+    برای ابعاد این صفحه سفید که اونم کاربر بتونه بنویسه و حداقل باید ۱۰ میلی‌متر
+    بزرگ‌تر از ابعاد لیبل باشه از هر طرف.»
+    """
+
+    def test_default_is_label_plus_margin(self):
+        """پیش‌فرض: از هر طرف ۱۰mm بزرگ‌تر از لیبل."""
+        cw, ch = printing.preview_canvas_mm(label_w_mm=16, label_h_mm=10)
+        self.assertEqual((cw, ch), (36, 30))     # 16+10+10 و 10+10+10
+
+    def test_minimum_is_enforced(self):
+        """کمتر از ۱۰mm از هر طرف پذیرفته نیست — به حداقل بالا برده می‌شود."""
+        cw, ch = printing.preview_canvas_mm(16, 10, want_w_mm=20, want_h_mm=15)
+        self.assertEqual((cw, ch), (36, 30), "حداقل ۱۰mm از هر طرف رعایت نشد")
+
+    def test_custom_larger_is_accepted(self):
+        """ابعاد بزرگ‌تر از حداقل پذیرفته می‌شود (کاربر خودش می‌نویسد)."""
+        cw, ch = printing.preview_canvas_mm(16, 10, want_w_mm=60, want_h_mm=45)
+        self.assertEqual((cw, ch), (60, 45))
+
+    def test_invalid_input_falls_back_to_minimum(self):
+        """ورودی نامعتبر (خالی/صفر/متنی) نباید کرش کند — به حداقل برمی‌گردد."""
+        for bad in (None, "", 0, -5, "abc"):
+            cw, ch = printing.preview_canvas_mm(16, 10, want_w_mm=bad, want_h_mm=bad)
+            self.assertEqual((cw, ch), (36, 30), f"ورودی {bad!r} درست مدیریت نشد")
+
+    def test_preview_offset_limited_by_canvas(self):
+        """گام کیبورد نباید متن را از صفحهٔ سفید بیرون ببرد (محدودیت واقعی)."""
+        # صفحهٔ سفید 36×30mm، لیبل 16×10mm → فضای حرکت 10mm از هر طرف
+        self.assertTrue(hasattr(printing, "clamp_offset_to_canvas"),
+                        "printing.clamp_offset_to_canvas وجود ندارد")
+        # حرکت به راست بیشتر از ۱۰mm باید به ۱۰ محدود شود
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(50.0, 0.0, 16, 10, 36, 30), (10.0, 0.0))
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(-50.0, 0.0, 16, 10, 36, 30), (-10.0, 0.0))
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(0.0, 50.0, 16, 10, 36, 30), (0.0, 10.0))
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(0.0, -50.0, 16, 10, 36, 30), (0.0, -10.0))
+
+    def test_clamp_keeps_valid_offset_unchanged(self):
+        """آفست داخل محدوده دست‌نخورده می‌ماند (هیچ رفتاری عوض نشود)."""
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(3.0, -2.0, 16, 10, 36, 30), (3.0, -2.0))
+
+
+class TestPreviewNoNoisyText(unittest.TestCase):
+    """زیر پیش‌نمایش فقط X و Y باشد؛ هشدارهای متنی بلند حذف شوند.
+
+    درخواست: «این نوشته‌های پایین رو به غیر از X و Y بردار، نیازی نیست باشن.»
+    """
+
+    def test_readout_shows_only_x_and_y(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        # پیام‌های هشدار طولانی نباید در readout ساخته شوند
+        self.assertNotIn("بیرون از ناحیهٔ چاپ", body,
+                         "پیام هشدار متنی هنوز در readout ساخته می‌شود")
+        self.assertNotIn("داخل ناحیهٔ چاپ", body,
+                         "پیام «داخل ناحیهٔ چاپ» هنوز هست")
+        self.assertIn("X = {state['x']:+.2f} mm", body)
+
+    def test_offset_note_removed(self):
+        """برچسب هشدار جداگانه زیر پیش‌نمایش حذف شود."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertNotIn("offset_note", body,
+                         "برچسب هشدار offset_note هنوز در پیش‌نمایش است")
+
+
 class TestUserSearchOnline(unittest.TestCase):
     """پنجرهٔ «👥 کاربران» باید جستجوی آنلاین داشته باشد (با تایپ، همان‌جا فیلتر)."""
 

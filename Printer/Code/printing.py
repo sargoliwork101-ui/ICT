@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.7
+# Version: 1.31.8
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -213,6 +213,58 @@ def parse_offset(text):
     if abs(value) > 100:
         raise ValueError("حداکثر انحراف مجاز ۱۰۰ میلی‌متر است")
     return value
+
+
+PREVIEW_MARGIN_MM = 10.0        # حداقل فاصلهٔ صفحهٔ سفید از لیبل، از هر طرف
+
+
+def preview_canvas_mm(label_w_mm, label_h_mm, want_w_mm=None, want_h_mm=None):
+    """ابعاد صفحهٔ سفید (mm) را برمی‌گرداند؛ حداقل = لیبل + ۱۰mm از هر طرف.
+
+    چرا؟ جابه‌جایی باید محدود باشد؛ کاربر نباید بتواند تا بی‌نهایت کادر را ببرد.
+    هر چه صفحهٔ سفید بزرگ‌تر باشد، فضای حرکت بیشتر است. حداقل ۱۰mm از هر طرف
+    تضمین می‌کند حداقل یک نوار قابل‌دیدن دور لیبل برای تنظیم بماند.
+
+    ورودی نامعتبر، صفر، منفی یا کمتر از حداقل → به حداقل بالا می‌رود (نه خطا).
+    """
+    try:
+        lw, lh = float(label_w_mm), float(label_h_mm)
+    except (TypeError, ValueError):
+        raise ValueError("ابعاد لیبل نامعتبر است")
+    if lw <= 0 or lh <= 0:
+        raise ValueError("ابعاد لیبل باید مثبت باشد")
+    min_w = lw + 2 * PREVIEW_MARGIN_MM
+    min_h = lh + 2 * PREVIEW_MARGIN_MM
+
+    def pick(want, minimum):
+        try:
+            value = float(want)
+        except (TypeError, ValueError):
+            return minimum
+        if value != value or value <= 0:      # NaN یا غیرمثبت
+            return minimum
+        return max(minimum, value)
+
+    return round(pick(want_w_mm, min_w), 2), round(pick(want_h_mm, min_h), 2)
+
+
+def clamp_offset_to_canvas(offset_x_mm, offset_y_mm, label_w_mm, label_h_mm,
+                           canvas_w_mm, canvas_h_mm):
+    """آفست را به فضای موجود «صفحهٔ سفید منهای لیبل» محدود می‌کند (خالص).
+
+    مثلاً لیبل ۱۶×۱۰ روی صفحهٔ ۳۶×۳۰ → از هر طرف ۱۰mm فضای حرکت.
+    این محدودیت جلوی «تا بی‌نهایت رفتن» کادر را می‌گیرد.
+    """
+    try:
+        ox, oy = float(offset_x_mm), float(offset_y_mm)
+        lw, lh = float(label_w_mm), float(label_h_mm)
+        cw, ch = float(canvas_w_mm), float(canvas_h_mm)
+    except (TypeError, ValueError):
+        raise ValueError("مقادیر آفست/ابعاد نامعتبر است")
+    room_x = max(0.0, (cw - lw) / 2.0)
+    room_y = max(0.0, (ch - lh) / 2.0)
+    clamp = lambda v, room: max(-room, min(room, v))    # noqa: E731
+    return round(clamp(ox, room_x), 2), round(clamp(oy, room_y), 2)
 
 
 def label_border_rect(origin_x, origin_y, width, height):
