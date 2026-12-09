@@ -25,7 +25,7 @@ import tempfile
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTER_DIR = os.path.dirname(HERE)                 # …/Printer
@@ -38,6 +38,7 @@ import auth              # noqa: E402
 import jalali            # noqa: E402
 import backup            # noqa: E402
 import dedup  # noqa: E402
+import users_search  # noqa: E402
 import permissions as perms  # noqa: E402
 import storage           # noqa: E402
 import templates_text    # noqa: E402
@@ -168,7 +169,17 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/users":
-            self._send_json(users_payload())
+            # جستجوی آنلاین با همان منطق برنامهٔ ویندوزی (users_search.py)
+            query = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
+            payload = users_payload()
+            if query.strip():
+                shown = users_search.filter_users(payload["users"], query)
+                payload["visible"] = [row["username"] for row in shown]
+            else:
+                payload["visible"] = [row["username"] for row in payload["users"]]
+            payload["query"] = query
+            payload["total"] = len(payload["users"])
+            self._send_json(payload)
             return
 
         if path == "/api/events":

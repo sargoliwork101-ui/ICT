@@ -11,6 +11,8 @@ import نمی‌شود. این ماژول فقط منطق «کدام ردیف ب
 """
 
 import auth
+import dedup
+import jalali
 import permissions as perms
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -33,6 +35,14 @@ def haystack(user):
         str(auth.role_label(user.get("role") or "")),
         str(user.get("code") or ""),
         str(user.get("created_at") or ""),
+        # همان چیزی که در جدول دیده می‌شود: تاریخ شمسی، آخرین ورود و خلاصهٔ تکرار
+        # (اگر رابط از قبل متن آماده داده باشد، همان استفاده می‌شود)
+        str(user.get("created_at_text")
+            or jalali.format_date(user.get("created_at"))),
+        str(user.get("last_login_text")
+            or (jalali.format_datetime(user["last_login"]) if user.get("last_login") else "")),
+        str(user.get("dedup_text")
+            or dedup.summary(user.get("dedup_parts"))),
         str(perms.summary(user.get("permissions"), limit=2)),
         str(perms.summary(user.get("permissions"))),
     ]))

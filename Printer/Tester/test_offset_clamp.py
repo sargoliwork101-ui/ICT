@@ -1258,6 +1258,32 @@ class TestUserSearchOnline(unittest.TestCase):
         self.assertEqual(len(users_search.filter_users(rows, "")), 2)
         self.assertEqual(len(users_search.filter_users(rows, "چیزی که نیست")), 0)
 
+    def test_search_finds_persian_date_shown_in_table(self):
+        """تاریخ در جدول شمسی نشان داده می‌شود؛ جستجو باید همان تاریخ شمسی را هم پیدا کند."""
+        import users_search
+        rows = [{"username": "ali", "role": "operator", "code": "",
+                 "created_at": "2026-12-09T10:00:00", "permissions": []}]
+        self.assertEqual(len(users_search.filter_users(rows, "۱۴۰۵")), 1,
+                         "جستجو با سال شمسیِ نمایش‌داده‌شده باید ردیف را پیدا کند")
+
+    def test_search_finds_dedup_summary(self):
+        """ستون « تشخیص تکرار PASS» در جدول هست؛ جستجوی «خاموش» باید همان ردیف را بیاورد."""
+        import users_search
+        rows = [{"username": "ali", "role": "operator", "code": "",
+                 "created_at": "", "permissions": [], "dedup_parts": []},
+                {"username": "sara", "role": "operator", "code": "",
+                 "created_at": "", "permissions": [], "dedup_parts": ["date", "time"]}]
+        self.assertEqual([u["username"] for u in users_search.filter_users(rows, "خاموش")], ["ali"])
+        self.assertEqual([u["username"] for u in users_search.filter_users(rows, "تاریخ")], ["sara"])
+
+    def test_search_finds_last_login_text(self):
+        """ستون «آخرین ورود» هم قابل جستجو باشد (همان چیزی که کاربر می‌بیند)."""
+        import users_search
+        rows = [{"username": "ali", "role": "operator", "code": "", "created_at": "",
+                 "permissions": [], "last_login": "2026-12-09T08:30:00"}]
+        self.assertEqual(len(users_search.filter_users(rows, "۰۸:۳۰")), 1,
+                         "ساعت شمسیِ نمایش‌داده‌شده باید قابل جستجو باشد")
+
     def test_persian_digits_match(self):
         import users_search
         rows = [{"username": "u1", "role": "operator", "code": "1234",

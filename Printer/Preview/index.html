@@ -206,6 +206,11 @@ User: {USER}</textarea>
 
     <div class="section" id="users-section">
       <h2> 👥 کاربران (فقط ادمین) <span class="badge" id="users-count" style="margin-right:8px"></span></h2>
+      <div class="row" style="margin-bottom:8px; align-items:center;">
+        <label class="muted" for="users-search">🔍 جستجو در کاربران:</label>
+        <input id="users-search" type="text" class="grow" placeholder="نام کاربری، نقش، کد، تاریخ، سطح دسترسی…">
+        <span class="muted" id="users-search-count" style="min-width:120px; text-align:left;"></span>
+      </div>
       <table>
         <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th></tr></thead>
         <tbody id="users-body"></tbody>
@@ -329,6 +334,8 @@ User: {USER}</textarea>
 <script>
 const $ = (id) => document.getElementById(id);
 let USERS = [];
+let USERS_VISIBLE = null;   /* null = بدون فیلتر (همه) */
+let SEARCH_QUERY = '';
 let SELECTED = null;
 let PALETTES = {};
 let CURRENT_THEME = 'teal';
@@ -399,12 +406,14 @@ async function loadPalettes() {
 function renderUsers() {
   const body = $('users-body');
   body.innerHTML = '';
-  USERS.forEach((user) => {
+  const showAll = !USERS_VISIBLE || (SEARCH_QUERY === '');
+  const rows = showAll ? USERS : USERS.filter((u) => USERS_VISIBLE.includes(u.username));
+  rows.forEach((user) => {
     const tr = document.createElement('tr');
     if (SELECTED === user.username) tr.className = 'selected';
     tr.onclick = () => selectUser(user.username);
     tr.className = (SELECTED === user.username ? 'selected' : '') +
-      (USERS.indexOf(user) % 2 ? ' odd' : '');
+      (rows.indexOf(user) % 2 ? ' odd' : '');
     tr.innerHTML = `<td>${user.username}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
@@ -418,6 +427,12 @@ function renderUsers() {
   if (count) {
     const admins = USERS.filter((u) => u.role === 'admin').length;
     count.textContent = `${USERS.length} کاربر · ${admins} ادمین`;
+  }
+  const sc = $('users-search-count');
+  if (sc) {
+    sc.textContent = (showAll || rows.length === USERS.length)
+      ? `${USERS.length} کاربر`
+      : `${rows.length} از ${USERS.length} — فیلتر`;
   }
   fillLoginUsers();
 }
@@ -545,6 +560,8 @@ function fillRoleOptions() {
 
 function applyUsersData(data) {
   USERS = data.users;
+  USERS_VISIBLE = Array.isArray(data.visible) ? data.visible : null;
+  SEARCH_QUERY = data.query || '';
   if (data.permissions_catalog) PERM_CATALOG = data.permissions_catalog;
   if (data.default_operator_permissions) DEFAULT_OPERATOR_PERMS = data.default_operator_permissions;
   if (data.defaults_by_role) DEFAULTS_BY_ROLE = data.defaults_by_role;
@@ -560,7 +577,8 @@ function applyUsersData(data) {
 }
 
 async function loadUsers() {
-  const data = await api('/api/users');
+  const q = SEARCH_QUERY ? `?q=${encodeURIComponent(SEARCH_QUERY)}` : '';
+  const data = await api('/api/users' + q);
   applyUsersData(data);
   if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
   renderUsers();
@@ -649,7 +667,7 @@ function renderOps() {
   rows.forEach((user) => {
     const tr = document.createElement('tr');
     tr.className = (SELECTED === user.username ? 'selected' : '') +
-      (USERS.indexOf(user) % 2 ? ' odd' : '');
+      (rows.indexOf(user) % 2 ? ' odd' : '');
     tr.innerHTML = `<td>${user.username}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
@@ -765,6 +783,22 @@ function focusUsers() {
     $('f-role').addEventListener('change', () => {
       // نقش عوض شد: چک‌باکس‌ها به پیش‌فرض همان نقش برگردند (نقش‌های تازه: هیچ)
       loadPerms(null);
+    });
+    // جستجوی آنلاین کاربران — مثل پنجرهٔ ویندوزی: با هر کلید، سرور با همان
+    // منطق users_search فیلتر می‌کند و جدول همان لحظه به‌روز می‌شود.
+    let searchTimer = null;
+    const searchBox = $('users-search');
+    searchBox.addEventListener('input', () => {
+      SEARCH_QUERY = searchBox.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { loadUsers().catch(() => {}); }, 160);
+    });
+    searchBox.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        searchBox.value = '';
+        SEARCH_QUERY = '';
+        loadUsers().catch(() => {});
+      }
     });
     $('log-search').addEventListener('input', loadEvents);
     $('tpl-pass').addEventListener('input', scheduleRender);
