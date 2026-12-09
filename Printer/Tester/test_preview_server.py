@@ -1,0 +1,154 @@
+# -*- coding: utf-8 -*-
+"""تست پیش‌نمایش مرورگری پرینتر (`Preview/preview_server.py`).
+
+پیش‌نمایش باید همان منطق واقعی برنامه را صدا بزند؛ پس این تست بررسی می‌کند که
+{user} واقعاً کدِ کاربر را برگرداند، fallback نام کاربری درست باشد و APIها
+(کاربران، رندر، محافظت آخرین ادمین) همان چیزهایی را بدهند که رابط مرورگری می‌خواهد.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import helpers  # noqa: F401,E402
+
+PREVIEW_DIR = os.path.abspath(os.path.join(HERE, "..", "Preview"))
+sys.path.insert(0, PREVIEW_DIR)
+
+_TMP = tempfile.mkdtemp(prefix="ict_preview_db_")
+os.environ["PREVIEW_DB"] = os.path.join(_TMP, "preview.db")
+
+import preview_server  # noqa: E402
+
+
+class TestRenderLogic(unittest.TestCase):
+    def setUp(self):
+        self.users = preview_server.USERS
+        for name in ("ali", "sara"):
+            self.users.delete_user(name, current_user="admin")
+
+    def tearDown(self):
+        for name in ("ali", "sara"):
+            self.users.delete_user(name, current_user="admin")
+
+    def test_user_variable_prints_code(self):
+        self.assertTrue(self.users.create_user("ali", "pass1234", "operator", code="1024")[0])
+        out = preview_server.render_label("User: {USER}", "ali", "PASS")
+        self.assertEqual(out["text"], "User: 1024")
+        self.assertEqual(out["code"], "1024")
+
+    def test_user_variable_falls_back_to_username(self):
+        self.assertTrue(self.users.create_user("sara", "pass1234", "operator")[0])
+        out = preview_server.render_label("{user}|{username}|{user_code}", "sara")
+        self.assertEqual(out["text"], "sara|sara|")
+
+    def test_unknown_user_falls_back_to_name(self):
+        # کاربری که در دیتابیس نیست، کد ندارد؛ پس {user} همان نام می‌شود (مثل برنامه)
+        out = preview_server.render_label("U=[{user}]", "ghost")
+        self.assertEqual(out["text"], "U=[ghost]")
+        self.assertEqual(out["code"], "")
+
+    def test_sample_context_is_filled(self):
+        ctx = preview_server.render_label("{serial} {status} {date}", "admin")["context"]
+        self.assertEqual(ctx["serial"], "123456")
+        self.assertEqual(ctx["status"], "PASS")
+        self.assertRegex(ctx["date"], r"^\d{2}/\d{2}/\d{2}$")
+
+
+class TestPreviewApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), preview_server.PreviewHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    # ------------------------------------------------------------ کمکی‌ها
+    def get(self, path):
+        with urllib.request.urlopen(self.base + path, timeout=10) as res:
+            return res.status, res.read()
+
+    def post(self, path, payload):
+        request = urllib.request.Request(
+            self.base + path, data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=10) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read())
+
+    def tearDown(self):
+        preview_server.USERS.delete_user("omid", current_user="admin")
+
+    # ------------------------------------------------------------ تست‌ها
+    def test_index_page_served(self):
+        status, body = self.get("/")
+        self.assertEqual(status, 200)
+        text = body.decode("utf-8")
+        self.assertIn("ICT Printer", text)
+        self.assertIn("پیش‌نمایش", text)
+        self.assertIn("/api/render", text)
+
+    def test_health(self):
+        status, body = self.get("/api/health")
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)["ok"])
+
+    def test_palettes_are_the_real_themes(self):
+        status, body = self.get("/api/palettes")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertIn("teal", data["palettes"])
+        self.assertEqual(len(data["palettes"]), 5)
+        self.assertIn("BG", data["palettes"]["teal"])
+
+    def test_font_is_served(self):
+        status, body = self.get("/fonts/Vazirmatn-Regular.ttf")
+        self.assertEqual(status, 200)
+        self.assertGreater(len(body), 1000)
+
+    def test_create_user_and_render(self):
+        status, data = self.post("/api/users/create",
+                                 {"username": "omid", "password": "pass1234",
+                                  "role": "operator", "code": "OM-3"})
+        self.assertEqual(status, 200, data.get("message"))
+        self.assertEqual(len(data["users"]), 3)
+        status, rendered = self.post("/api/render",
+                                     {"template": "U={user}", "username": "omid"})
+        self.assertEqual(rendered["text"], "U=OM-3")
+
+    def test_duplicate_username_rejected(self):
+        status, data = self.post("/api/users/create",
+                                 {"username": "admin", "password": "pass1234",
+                                  "role": "operator"})
+        self.assertEqual(status, 400)
+        self.assertIn("وجود دارد", data["message"])
+
+    def test_last_admin_guard_via_api(self):
+        status, data = self.post("/api/users/delete",
+                                 {"username": "admin", "current": "operator"})
+        self.assertEqual(status, 400)
+        self.assertIn("آخرین ادمین", data["message"])
+
+    def test_delete_unknown_user(self):
+        status, data = self.post("/api/users/delete", {"username": "nobody"})
+        self.assertEqual(status, 400)
+        self.assertIn("پیدا نشد", data["message"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
