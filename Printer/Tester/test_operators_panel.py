@@ -200,7 +200,7 @@ class PanelHookTest(unittest.TestCase):
         self.assertIn("self.panel_operators.refresh()", block)
 
     def test_manage_button_only_admin(self):
-        self.assertIn("can_manage=self.is_admin", self.source)
+        self.assertIn('can_manage=self.can("manage_users")', self.source)
 
 
 if __name__ == "__main__":

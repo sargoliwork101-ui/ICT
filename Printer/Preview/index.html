@@ -68,6 +68,11 @@
   .row > label { color:var(--muted); font-size:11.5px; min-width:74px; }
   .grow { flex:1; }
   .muted { color:var(--muted); font-size:11px; }
+  .perm-box { border:1px solid var(--line); border-radius:10px; padding:8px 12px 4px; margin:10px 0; }
+  .perm-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:4px 14px; }
+  .perm-grid label { display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; }
+  .perm-grid input { accent-color:var(--accent); }
+  .perm-grid.disabled label { opacity:.55; cursor:not-allowed; }
   .hint { color:var(--muted); font-size:10.5px; margin-top:6px; }
 
   /* کادرهای PASS / FAIL */
@@ -200,7 +205,7 @@ User: {USER}</textarea>
     <div class="section" id="users-section">
       <h2> 👥 کاربران (فقط ادمین)</h2>
       <table>
-        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th></tr></thead>
+        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th><th>سطح دسترسی</th></tr></thead>
         <tbody id="users-body"></tbody>
       </table>
       <div class="row" style="margin-top:10px">
@@ -215,9 +220,13 @@ User: {USER}</textarea>
         <input id="f-password" type="password" placeholder="رمز" class="grow">
         <input id="f-confirm" type="password" placeholder="تکرار رمز" class="grow">
       </div>
+      <div class="perm-box" id="perm-box">
+        <div class="hint" style="margin-bottom:6px">سطح دسترسی (ادمین همیشه همهٔ دسترسی‌ها را دارد)</div>
+        <div class="perm-grid" id="perm-grid"></div>
+      </div>
       <div class="row">
         <button class="btn accent" onclick="addUser()">➕ افزودن کاربر</button>
-        <button class="btn" onclick="saveUser()">💾 ذخیرهٔ نقش و کد</button>
+        <button class="btn" onclick="saveUser()">💾 ذخیرهٔ نقش، کد و دسترسی</button>
         <button class="btn" onclick="changePassword()">🔑 تغییر رمز</button>
         <button class="btn danger" onclick="deleteUser()">🗑 حذف کاربر</button>
       </div>
@@ -263,7 +272,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.30.0</span>
+    <span>ICT Printer 1.30.1</span>
   </div>
 
   <div class="foot">
@@ -282,6 +291,8 @@ let PALETTES = {};
 let CURRENT_THEME = 'teal';
 
 const ROLE_FA = { admin: 'ادمین', operator: 'اپراتور' };
+let PERM_CATALOG = [];
+let DEFAULT_OPERATOR_PERMS = [];
 
 function setStatus(text, kind) {
   const el = $('status-line');
@@ -348,7 +359,8 @@ function renderUsers() {
     tr.innerHTML = `<td>${user.username}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
-      <td class="muted">${(user.created_at || '').replace('T', ' ')}</td>`;
+      <td class="muted">${(user.created_at || '').replace('T', ' ')}</td>
+      <td class="muted">${permissionSummary(user)}</td>`;
     body.appendChild(tr);
   });
   fillLoginUsers();
@@ -367,6 +379,58 @@ function fillLoginUsers() {
   if (previous && USERS.some((u) => u.username === previous)) select.value = previous;
 }
 
+function permissionSummary(user) {
+  if (user.role === 'admin') return 'همهٔ دسترسی‌ها';
+  const chosen = (user.permissions || []).map(permissionLabel);
+  if (!chosen.length) return '—';
+  if (chosen.length <= 2) return chosen.join('، ');
+  return `${chosen.slice(0, 2).join('، ')} و ${chosen.length - 2} مورد دیگر`;
+}
+
+function permissionLabel(key) {
+  const found = PERM_CATALOG.find((item) => item.key === key);
+  return found ? found.label : key;
+}
+
+function renderPermBox() {
+  const grid = $('perm-grid');
+  grid.innerHTML = '';
+  PERM_CATALOG.forEach((item, index) => {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" id="perm-${item.key}" ${DEFAULT_OPERATOR_PERMS.includes(item.key) ? 'checked' : ''}> <span>${item.label}</span>`;
+    label.title = item.key;
+    const input = label.querySelector('input');
+    input.disabled = true;
+    grid.appendChild(label);
+  });
+}
+
+function setPermMode(isAdmin) {
+  $('perm-grid').classList.toggle('disabled', isAdmin);
+  PERM_CATALOG.forEach((item) => {
+    const input = $(`perm-${item.key}`);
+    if (!input) return;
+    if (isAdmin) input.checked = true;
+    input.disabled = isAdmin;
+  });
+}
+
+function loadPerms(user) {
+  const isAdmin = user ? user.role === 'admin' : false;
+  const chosen = user ? (isAdmin ? PERM_CATALOG.map((i) => i.key) : (user.permissions || []))
+    : DEFAULT_OPERATOR_PERMS;
+  PERM_CATALOG.forEach((item) => {
+    const input = $(`perm-${item.key}`);
+    if (input) input.checked = chosen.includes(item.key);
+  });
+  setPermMode(isAdmin);
+}
+
+function collectPerms() {
+  if ($('f-role').value === 'admin') return null;   // ادمین همیشه همه را دارد
+  return PERM_CATALOG.filter((item) => $(`perm-${item.key}`).checked).map((item) => item.key);
+}
+
 function selectUser(username) {
   const user = USERS.find((u) => u.username === username);
   if (!user) return;
@@ -376,13 +440,24 @@ function selectUser(username) {
   $('f-role').value = user.role;
   $('f-password').value = '';
   $('f-confirm').value = '';
+  loadPerms(user);
   renderUsers();
   setStatus(`«${username}» انتخاب شد.`);
 }
 
+function applyUsersData(data) {
+  USERS = data.users;
+  if (data.permissions_catalog) PERM_CATALOG = data.permissions_catalog;
+  if (data.default_operator_permissions) DEFAULT_OPERATOR_PERMS = data.default_operator_permissions;
+  if (!PERM_CATALOG.length) return;
+  renderPermBox();
+  const chosen = SELECTED ? USERS.find((u) => u.username === SELECTED) : null;
+  loadPerms(chosen);
+}
+
 async function loadUsers() {
   const data = await api('/api/users');
-  USERS = data.users;
+  applyUsersData(data);
   if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
   renderUsers();
   renderOps();
@@ -400,7 +475,7 @@ function updateChip() {
 async function afterUserAction(fn) {
   try {
     const data = await fn();
-    USERS = data.users;
+    applyUsersData(data);
     if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
     renderUsers();
     renderOps();
@@ -417,14 +492,16 @@ function addUser() {
     username: $('f-username').value.trim(),
     password: $('f-password').value,
     role: $('f-role').value,
-    code: $('f-code').value
+    code: $('f-code').value,
+    permissions: collectPerms()
   }));
 }
 
 function saveUser() {
   if (!SELECTED) { setStatus('اول یک ردیف از جدول را انتخاب کنید.', 'err'); return; }
   afterUserAction(() => api('/api/users/update', {
-    username: SELECTED, role: $('f-role').value, code: $('f-code').value
+    username: SELECTED, role: $('f-role').value, code: $('f-code').value,
+    permissions: collectPerms()
   }));
 }
 
@@ -515,6 +592,7 @@ function focusUsers() {
     $('db-path').textContent = health.db;
     await loadPalettes();
     await loadUsers();
+    $('f-role').addEventListener('change', () => setPermMode($('f-role').value === 'admin'));
     $('tpl-pass').addEventListener('input', scheduleRender);
     $('tpl-fail').addEventListener('input', scheduleRender);
     await render();

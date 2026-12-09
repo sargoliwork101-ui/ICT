@@ -35,7 +35,7 @@ class TestUsersAdminModule(unittest.TestCase):
             self.assertIn(call, self.source, f"{call} در صفحهٔ مدیریت کاربران نیست")
 
     def test_has_all_admin_actions(self):
-        for label in ("افزودن کاربر", "ذخیرهٔ نقش و کد", "تغییر رمز", "حذف کاربر"):
+        for label in ("افزودن کاربر", "ذخیرهٔ نقش، کد و دسترسی", "تغییر رمز", "حذف کاربر"):
             self.assertIn(label, self.source, f"دکمهٔ «{label}» نیست")
 
     def test_no_external_resources(self):
@@ -57,7 +57,9 @@ class TestUsersAdminModule(unittest.TestCase):
     def test_login_passes_code_to_main_window(self):
         app_source = open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8").read()
         self.assertIn('creds.get("code"', app_source)
-        self.assertRegex(app_source, r"PrinterApp\(root, username=username, role=role, code=code\)")
+        self.assertRegex(app_source,
+                         r"PrinterApp\(root, username=username, role=role, code=code, "
+                         r"permissions=permissions\)")
 
     def test_printer_app_uses_code_for_label_variable(self):
         app_source = open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8").read()

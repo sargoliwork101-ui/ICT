@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.30.0
+# Version: 1.30.1
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -33,6 +33,7 @@ sys.path.insert(0, CODE_DIR)
 
 import app_core          # noqa: E402
 import auth              # noqa: E402
+import permissions as perms  # noqa: E402
 import templates_text    # noqa: E402
 import theme             # noqa: E402
 
@@ -91,11 +92,14 @@ def users_payload(message="", ok=True):
         rows = USERS.list_users_detailed()
         admins = USERS.count_admins()
     return {"ok": ok, "message": message, "users": rows, "admins": admins,
-            "roles": ["admin", "operator"]}
+            "roles": ["admin", "operator"],
+            "permissions_catalog": [{"key": key, "label": label}
+                                    for key, label in perms.CATALOG],
+            "default_operator_permissions": list(perms.DEFAULT_OPERATOR)}
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.30.0"
+    server_version = "ICTPrinterPreview/1.30.1"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -140,7 +144,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.30.0", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.30.1", "db": DB_PATH})
             return
 
         if path == "/api/users":
@@ -177,7 +181,8 @@ class PreviewHandler(BaseHTTPRequestHandler):
             with USERS_LOCK:
                 ok, message = USERS.create_user(
                     data.get("username", ""), data.get("password", ""),
-                    data.get("role", "operator"), code=data.get("code", ""))
+                    data.get("role", "operator"), code=data.get("code", ""),
+                    permissions=data.get("permissions"))
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 
@@ -185,7 +190,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             with USERS_LOCK:
                 ok, message = USERS.update_user(
                     data.get("username", ""), role=data.get("role"),
-                    code=data.get("code"))
+                    code=data.get("code"), permissions=data.get("permissions"))
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 

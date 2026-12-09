@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.30.0
+# Version: 1.30.1
 # -------------------------------------------------------------------
 
 import os
@@ -24,6 +24,7 @@ import templates_text
 import theme
 import users_admin
 import operators_panel
+import permissions as perms
 from watcher import EventFolderWatcher
 from storage import PrintHistory
 
@@ -46,7 +47,7 @@ ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
 
 
 class PrinterApp:
-    def __init__(self, root, username, role, code=None):
+    def __init__(self, root, username, role, code=None, permissions=None):
         self.root = root
         self.username = username
         self.role = role
@@ -65,6 +66,8 @@ class PrinterApp:
         self.users = auth.UserStore(config.DB_PATH)
         # کدِ چاپیِ همین کاربر (برای {user} روی لیبل) — اگر کد نداشته باشد نام کاربری
         self.user_code = (code or "").strip() or self.users.code_for(username) or username
+        # سطح دسترسی مؤثر: admin = همه، operator = تیک‌خورده‌های ادمین
+        self.permissions = perms.effective(role, permissions)
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
@@ -103,7 +106,7 @@ class PrinterApp:
         row1 = tk.Frame(body, bg=_BG)
         row1.pack(fill="x")
 
-        frm_printer = self._section(row1, " پرینتر ویندوز " + ("" if self.is_admin else _LOCK_NOTE),
+        frm_printer = self._section(row1, " پرینتر ویندوز " + ("" if self.can("printer") else _LOCK_NOTE),
                                     side="right")
         self.var_printer = tk.StringVar()
         self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
@@ -120,7 +123,7 @@ class PrinterApp:
                                              kind="accent")
         self.btn_preview.pack(side="right", padx=(4, 0))
 
-        frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.is_admin else _LOCK_NOTE),
+        frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.can("folder") else _LOCK_NOTE),
                                    side="right", padx=(0, 8))
         self.var_folder = tk.StringVar()
         self.ent_folder = tk.Entry(frm_folder, textvariable=self.var_folder,
@@ -134,10 +137,10 @@ class PrinterApp:
         frm_texts = tk.Frame(body, bg=_BG)
         frm_texts.pack(fill="both", expand=True, pady=(10, 0))
         self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" +
-                                         ("" if self.is_admin else _LOCK_NOTE),
+                                         ("" if self.can("templates") else _LOCK_NOTE),
                                          kind="pass", right=False)
         self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" +
-                                         ("" if self.is_admin else _LOCK_NOTE),
+                                         ("" if self.can("templates") else _LOCK_NOTE),
                                          kind="fail", right=True)
 
         tk.Label(body,
@@ -146,9 +149,11 @@ class PrinterApp:
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
 
         # پنل «اپراتورها»: فهرست خواندنیِ کاربران و کدها با جستجو (برای ادمین و اپراتور)
-        self.panel_operators = operators_panel.build(
-            body, self.users, palette=_P, can_manage=self.is_admin,
-            on_manage=self.open_users)
+        self.panel_operators = None
+        if self.can("view_codes"):
+            self.panel_operators = operators_panel.build(
+                body, self.users, palette=_P, can_manage=self.can("manage_users"),
+                on_manage=self.open_users)
 
         self._build_statusbar()
 
@@ -179,6 +184,10 @@ class PrinterApp:
         self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
         self._banner_button(right, "خروج", self.on_close, kind="danger").pack(side="left", padx=4)
 
+    def can(self, permission):
+        """آیا کاربر جاری این مجوز را دارد؟ (منبع واحد: permissions.py)"""
+        return permission in self.permissions
+
     def _user_chip_text(self):
         """متن بنر: نام کاربری + کدِ چاپی + نقش (در حالت بدون ورود، حالت کامل)."""
         if not config.LOGIN_REQUIRED:
@@ -206,7 +215,7 @@ class PrinterApp:
 
     def open_users(self):
         """پنجرهٔ مدیریت کاربران — فقط ادمین."""
-        if not self.is_admin:
+        if not self.can("manage_users"):
             return self._admin_only("مدیریت کاربران")
         return users_admin.open_users_window(
             self.root, self.users, self.username, on_changed=self._refresh_user_code)
@@ -228,8 +237,9 @@ class PrinterApp:
         self.btn_export_csv = self._flat_button(statusbar, "خروجی CSV تاریخچه", self.export_csv,
                                                 kind="muted", font=("Vazirmatn", 8))
         self.btn_export_csv.pack(side="left", padx=2)
-        self._flat_button(statusbar, "تاریخچهٔ چاپ…", self.show_history,
-                          kind="muted", font=("Vazirmatn", 8)).pack(side="left", padx=2)
+        self.btn_history = self._flat_button(statusbar, "تاریخچهٔ چاپ…", self.show_history,
+                                             kind="muted", font=("Vazirmatn", 8))
+        self.btn_history.pack(side="left", padx=2)
 
     # ------------------------------------------------ سازنده‌های کوچک ویجت ---
     def _section(self, parent, title, side="right", padx=None):
@@ -291,26 +301,32 @@ class PrinterApp:
 
     # ------------------------------------------------ قفل نقش -----------
     def _apply_role(self):
-        """اپراتور فقط می‌تواند پایش/پردازش/مشاهده کند؛ تغییر تنظیمات فقط ادمین."""
-        if self.is_admin:
-            return
-        self.ent_folder.config(state="disabled")
-        self.btn_folder.config(state="disabled")
-        self.cmb_printer.config(state="disabled")
-        self.btn_refresh.config(state="disabled")
-        self.btn_test.config(state="disabled")
-        self.btn_driver.config(state="disabled")
-        self.txt_pass.config(state="disabled")
-        self.txt_fail.config(state="disabled")
-        self.btn_export_csv.config(state="disabled")
-        self.btn_settings.config(state="disabled")
-        self.btn_users.config(state="disabled")
-        self.ent_font_pass.config(state="disabled")
-        self.ent_font_fail.config(state="disabled")
-        self.btn_test_pass.config(state="disabled")
-        self.btn_test_fail.config(state="disabled")
-        self.btn_preview.config(state="disabled")
-
+        """قفل ویجت‌ها بر اساس «سطح دسترسی» هر کاربر (نه فقط نقش)."""
+        if not self.can("folder"):
+            self.ent_folder.config(state="disabled")
+            self.btn_folder.config(state="disabled")
+        if not self.can("printer"):
+            self.cmb_printer.config(state="disabled")
+            self.btn_refresh.config(state="disabled")
+        if not self.can("settings"):
+            self.btn_driver.config(state="disabled")
+            self.btn_settings.config(state="disabled")
+        if not self.can("print"):
+            self.btn_test.config(state="disabled")
+            self.btn_preview.config(state="disabled")
+            self.btn_test_pass.config(state="disabled")
+            self.btn_test_fail.config(state="disabled")
+        if not self.can("templates"):
+            self.txt_pass.config(state="disabled")
+            self.txt_fail.config(state="disabled")
+            self.ent_font_pass.config(state="disabled")
+            self.ent_font_fail.config(state="disabled")
+        if not self.can("export_csv"):
+            self.btn_export_csv.config(state="disabled")
+        if not self.can("history"):
+            self.btn_history.config(state="disabled")
+        if not self.can("manage_users"):
+            self.btn_users.config(state="disabled")
 
     def _paper_kwargs(self):
         """ابعاد لیبل از تنظیمات (میلی‌متر) به‌شکل kwargs برای print_label — در خطا خالی."""
@@ -324,8 +340,10 @@ class PrinterApp:
         return {}
 
     def _admin_only(self, what):
-        messagebox.showinfo("فقط ادمین",
-                            theme.ui(f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید."))
+        """پیام «بدون مجوز» — نام تابع برای سازگاری با کدهای قبلی حفظ شده است."""
+        messagebox.showinfo("بدون دسترسی",
+                            theme.ui(f"دسترسی «{what}» برای حساب شما فعال نیست.\n"
+                                     "از ادمین بخواهید در پنجرهٔ «👥 کاربران» آن را فعال کند."))
 
     # ------------------------------------------------ کش وضعیت ----------
     def _sync_state_from_widgets(self):
@@ -390,7 +408,7 @@ class PrinterApp:
 
     def _save_settings(self):
         self._sync_state_from_widgets()
-        if self.is_admin:
+        if any(self.can(key) for key in ("folder", "printer", "templates", "settings")):
             self.history.set_kv("folder", self.var_folder.get())
             self.history.set_kv("printer", self.var_printer.get())
             self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
@@ -424,7 +442,7 @@ class PrinterApp:
         tk.Label(win, text="تغییر رمز عبور", bg=_CARD, fg=_TEXT,
                  font=("Vazirmatn", 11, "bold")).pack(pady=(14, 10), padx=24)
 
-        if self.is_admin:
+        if self.can("manage_users"):
             tk.Label(win, text="حساب", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
             var_user = tk.StringVar(value=self.username)
             ttk.Combobox(win, textvariable=var_user, state="readonly",
@@ -438,7 +456,7 @@ class PrinterApp:
         var_new = tk.StringVar()
         var_new2 = tk.StringVar()
 
-        if not self.is_admin:
+        if not self.can("manage_users"):
             tk.Label(win, text="رمز فعلی", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
             tk.Entry(win, textvariable=var_old, show="●", width=32, justify="right",
                      **theme.entry_widget_kwargs(_P)).pack(ipady=3, pady=(2, 8), padx=24)
@@ -460,8 +478,8 @@ class PrinterApp:
             if new != new2:
                 lbl_err.config(text="تکرار رمز جدید یکسان نیست.")
                 return
-            if not self.is_admin:
-                # اپراتور: رمز فعلی باید درست باشد
+            if not self.can("manage_users"):
+                # بدون مجوز مدیریت کاربران: رمز فعلی خودش باید درست باشد
                 if self.users.verify(user, var_old.get()) is None:
                     lbl_err.config(text="رمز فعلی اشتباه است.")
                     return
@@ -488,7 +506,7 @@ class PrinterApp:
         self._sync_state_from_widgets()
 
     def test_print(self):
-        if not self.is_admin:
+        if not self.can("print"):
             return self._admin_only("چاپ آزمایشی")
         printer = self.var_printer.get().strip()
         if not printer:
@@ -509,7 +527,7 @@ class PrinterApp:
     # ------------------------------------------------ چاپ تستِ کادر ----------
     def test_template_print(self, kind):
         """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند."""
-        if not self.is_admin:
+        if not self.can("print"):
             return self._admin_only(f"چاپ تست {kind.upper()}")
         printer = self.var_printer.get().strip()
         if not printer:
@@ -546,7 +564,7 @@ class PrinterApp:
     # ------------------------------------------------ ⚙ منوی تنظیمات --------
     def open_settings(self):
         """منوی تنظیمات (چرخ‌دنده) — موارد ریز برنامه؛ فقط ادمین."""
-        if not self.is_admin:
+        if not self.can("settings"):
             return self._admin_only("تنظیمات")
         win = tk.Toplevel(self.root)
         win.title(theme.rtl("⚙ تنظیمات — ICT Printer"))
@@ -759,7 +777,7 @@ class PrinterApp:
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
     def open_position_preview(self):
         """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند (ادمین)."""
-        if not self.is_admin:
+        if not self.can("print"):
             return self._admin_only("پیش‌نمایش جایگاه")
         off_x, off_y = self._offsets["pass"]
 
@@ -999,7 +1017,7 @@ class PrinterApp:
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
-        if not self.is_admin:
+        if not self.can("settings"):
             return self._admin_only("تنظیمات درایور")
         name = self.var_printer.get().strip()
         if not name:
@@ -1088,7 +1106,7 @@ class PrinterApp:
 
     # ------------------------------------------------ پوشه و پایش -------
     def choose_folder(self):
-        if not self.is_admin:
+        if not self.can("folder"):
             return self._admin_only("پوشهٔ گزارش‌ها")
         path = filedialog.askdirectory(title="انتخاب پوشهٔ گزارش‌های تست")
         if path:
@@ -1166,6 +1184,8 @@ class PrinterApp:
         self.lbl_dot.config(fg=color)
 
     def show_history(self):
+        if not self.can("history"):
+            return self._admin_only("تاریخچهٔ چاپ")
         win = tk.Toplevel(self.root)
         win.title(theme.rtl("تاریخچهٔ چاپ — نگهداری تا ابد"))
         win.configure(bg=_BG)
@@ -1197,7 +1217,7 @@ class PrinterApp:
         reload_tree()
 
     def export_csv(self):
-        if not self.is_admin:
+        if not self.can("export_csv"):
             return self._admin_only("خروجی CSV تاریخچه")
         path = filedialog.asksaveasfilename(
             title="خروجی CSV تاریخچه", defaultextension=".csv",
@@ -1223,11 +1243,12 @@ def main():
             return  # کاربر پنجرهٔ ورود را بست
         username, role = creds["username"], creds["role"]
         code = creds.get("code", "")
+        permissions = creds.get("permissions")
     else:
         # حالت کامل بدون ورود (LOGIN_REQUIRED = False در config.py)
-        username, role, code = "admin", "admin", ""
+        username, role, code, permissions = "admin", "admin", "", None
     root = tk.Tk()
-    PrinterApp(root, username=username, role=role, code=code)
+    PrinterApp(root, username=username, role=role, code=code, permissions=permissions)
     root.mainloop()
 
 

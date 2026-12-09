@@ -19,12 +19,14 @@ import helpers  # noqa: F401,E402  (Code را به sys.path اضافه می‌ک
 # ---------------------------------------------------------------------------
 # tkinter جعلی
 # ---------------------------------------------------------------------------
-from tk_stubs import (CREATED, MESSAGEBOX, Button, Combobox, Entry, Label,
-                      Toplevel, Treeview, Widget)
+from tk_stubs import (CREATED, MESSAGEBOX, Button, Checkbutton, Combobox, Entry,
+                      Label, Toplevel, Treeview, Widget)
 import tk_stubs      # noqa: E402
 tk_stubs.install()
 
 import auth          # noqa: E402
+import permissions as perms   # noqa: E402
+import theme         # noqa: E402
 import users_admin   # noqa: E402
 
 
@@ -194,6 +196,64 @@ class UsersWindowTest(unittest.TestCase):
         self.button("حذف کاربر").invoke()
         self.assertIsNone(self.users.get_user("omid"))
         self.assertIsNone(self.tree.row_of("omid"))
+
+    # ------------------------------------------------- سطح دسترسی
+    def perm_check(self, key):
+        title = theme.ui(perms.label(key))
+        for widget in CREATED:
+            if isinstance(widget, Checkbutton) and title in str(widget.kw.get("text", "")):
+                return widget
+        raise AssertionError(f"چک‌باکس «{title}» پیدا نشد")
+
+    def perm_var(self, key):
+        return self.perm_check(key).kw["variable"]
+
+    def test_permission_boxes_exist_for_all_permissions(self):
+        for key in perms.KEYS:
+            self.assertIsNotNone(self.perm_check(key))
+
+    def test_add_user_with_selected_permissions(self):
+        self.var_username().set("kamran")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        for key in perms.KEYS:
+            self.perm_var(key).set(key in ("print", "folder"))
+        self.button("افزودن کاربر").invoke()
+        self.assertEqual(self.users.permissions_for("kamran"), frozenset({"print", "folder"}))
+
+    def test_default_operator_permissions_preselected(self):
+        # بدون انتخاب دستی، کاربر جدید پیش‌فرض اپراتور را می‌گیرد
+        self.var_username().set("sina")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.assertEqual(self.users.permissions_for("sina"),
+                         frozenset(perms.DEFAULT_OPERATOR))
+
+    def test_select_admin_locks_permission_boxes(self):
+        self.select("admin")
+        self.assertEqual(self.perm_check("print").kw.get("state"), "disabled")
+        self.assertTrue(self.perm_var("print").get())
+        self.assertTrue(self.perm_var("settings").get())
+
+    def test_select_operator_enables_boxes(self):
+        self.select("operator")
+        self.assertIn(self.perm_check("print").kw.get("state"), (None, "normal"))
+        self.assertTrue(self.perm_var("print").get())
+        self.assertFalse(self.perm_var("settings").get())
+
+    def test_save_updates_permissions(self):
+        self.assertTrue(self.users.create_user("nima", "pass1234", "operator")[0])
+        self.select("nima")
+        for key in perms.KEYS:
+            self.perm_var(key).set(key == "export_csv")
+        self.button("ذخیره").invoke()
+        self.assertEqual(self.users.permissions_for("nima"), frozenset({"export_csv"}))
+
+    def test_role_table_shows_permission_summary(self):
+        row = self.tree.item(self.tree.row_of("operator"), "values")
+        self.assertEqual(len(row), 5)
+        self.assertNotEqual(row[4], "")
 
     def _role_var(self):
         for widget in CREATED:

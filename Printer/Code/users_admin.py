@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.30.0
+# Version: 1.30.1
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -16,6 +16,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import auth
+import permissions as perms
 import theme
 
 try:
@@ -45,7 +46,8 @@ _COLUMNS = (
     ("username", "نام کاربری", 150),
     ("role", "نقش", 90),
     ("code", "کد ({user})", 170),
-    ("created_at", "ساخته‌شده", 160),
+    ("created_at", "ساخته‌شده", 150),
+    ("permissions", "سطح دسترسی", 240),
 )
 
 
@@ -144,9 +146,34 @@ def open_users_window(parent, users, current_username, on_changed=None):
     ent_confirm = _entry(var_confirm, 2, 3, show="●")
 
     hint = tk.Label(grid, text=theme.ui("برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
-                                        "برای «تغییر رمز» فقط رمز و تکرار آن."),
+                                        "برای «تغییر رمز» فقط رمز و تکرار آن. "
+                                        "سطح دسترسی را از کادر پایین تیک بزنید."),
                     bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right")
     hint.grid(row=3, column=0, columnspan=4, sticky="e", pady=(4, 0))
+
+    # ---------------- سطح دسترسی ----------------
+    perm_box = tk.LabelFrame(form, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
+                             font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
+                             labelanchor="ne")
+    perm_box.pack(fill="x", padx=12, pady=(0, 8))
+    perm_grid = tk.Frame(perm_box, bg=_CARD)
+    perm_grid.pack(fill="x", padx=8, pady=(4, 6))
+
+    var_perms = {}
+    perm_widgets = {}
+    for index, (key, title) in enumerate(perms.CATALOG):
+        # پیش‌فرض چک‌باکس‌ها = دسترسی‌های پیش‌فرض نقش «اپراتور»
+        var = tk.BooleanVar(value=key in perms.DEFAULT_OPERATOR)
+        var_perms[key] = var
+        check = tk.Checkbutton(perm_grid, text=theme.ui(title), variable=var,
+                               bg=_CARD, fg=_TEXT, activebackground=_CARD,
+                               activeforeground=_ACCENT, selectcolor=_SURFACE,
+                               font=(_UI_FONT, 9), anchor="e", justify="right")
+        check.grid(row=index // 3, column=index % 3, sticky="e", padx=6, pady=2)
+        perm_widgets[key] = check
+    tk.Label(perm_grid, text=theme.ui("ادمین همیشه همهٔ دسترسی‌ها را دارد."),
+             bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).grid(
+        row=3, column=0, columnspan=3, sticky="e", padx=6, pady=(4, 0))
 
     status = tk.Label(win, text="", bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), anchor="e")
     status.pack(fill="x", padx=18)
@@ -171,7 +198,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
                 user["username"],
                 auth.role_label(user["role"]),
                 user["code"] or "—",
-                user["created_at"] or "—",
+                (user["created_at"] or "—").replace("T", " ")[:16],
+                perms.summary(user.get("permissions"), limit=2),
             ))
         if select and select in rows:
             for item in tree.get_children():
@@ -192,9 +220,18 @@ def open_users_window(parent, users, current_username, on_changed=None):
         var_role.set(_ROLE_FA.get(user["role"], _ROLE_FA["operator"]))
         var_password.set("")
         var_confirm.set("")
+        is_admin_row = user["role"] == "admin"
+        chosen = set(perms.KEYS) if is_admin_row else set(user.get("permissions") or ())
+        for key, var in var_perms.items():
+            var.set(key in chosen)
+            perm_widgets[key].config(state="disabled" if is_admin_row else "normal")
         # پیام وضعیت دست نمی‌خورد؛ نتیجهٔ آخرین عملیات باید خوانده شود
 
     tree.bind("<<TreeviewSelect>>", _on_select)
+
+    def _selected_permissions():
+        """مجوزهای تیک‌خورده (برای ادمین None = همه، چون قابل محدودشدن نیست)."""
+        return [key for key, var in var_perms.items() if var.get()]
 
     def _role_value():
         """نقش انتخاب‌شده در کمبوباکس → کلید انگلیسی دیتابیس."""
@@ -212,7 +249,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         username = auth.normalize_username(var_username.get())
         password = var_password.get()
         ok, message = users.create_user(username, password, _role_value(),
-                                        code=var_code.get())
+                                        code=var_code.get(),
+                                        permissions=_selected_permissions())
         if not ok:
             _say(message, ok=False)
             return
@@ -226,7 +264,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
         if not username:
             _say("اول یک کاربر را از جدول انتخاب کنید.", ok=False)
             return
-        ok, message = users.update_user(username, role=_role_value(), code=var_code.get())
+        ok, message = users.update_user(username, role=_role_value(), code=var_code.get(),
+                                        permissions=(None if _role_value() == "admin"
+                                                      else _selected_permissions()))
         if not ok:
             _say(message, ok=False)
             return
@@ -280,7 +320,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
         return btn
 
     _button("➕ افزودن کاربر", add_user, kind="save")
-    _button("💾 ذخیرهٔ نقش و کد", save_user, kind="accent")
+    _button("💾 ذخیرهٔ نقش، کد و دسترسی", save_user, kind="accent")
     _button("🔑 تغییر رمز", reset_password)
     _button("🗑 حذف کاربر", delete_user, kind="danger")
 

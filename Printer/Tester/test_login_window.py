@@ -65,6 +65,18 @@ class LoginWindowTest(unittest.TestCase):
         self.assertEqual(result["role"], "operator")
         self.assertEqual(result["code"], "1024")
 
+    def test_login_returns_permissions(self):
+        self.assertTrue(self.users.set_permissions("operator", ["print", "folder"])[0])
+        self.drive("operator", "operator")
+        result = self.run_login()
+        self.assertEqual(result["permissions"], ["folder", "print"])
+
+    def test_login_admin_has_all_permissions(self):
+        self.drive("admin", "admin")
+        result = self.run_login()
+        self.assertEqual(len(result["permissions"]), 9)
+        self.assertIn("manage_users", result["permissions"])
+
     def test_login_without_code_returns_empty_string(self):
         self.drive("admin", "admin")
         result = self.run_login()

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، کد کاربر، رمزهای هش‌شده
-# Version: 1.30.0
+# Version: 1.30.1
 # -------------------------------------------------------------------
 
 import hashlib
@@ -10,6 +10,8 @@ import re
 import secrets
 import sqlite3
 from datetime import datetime
+
+import permissions as perms
 
 _ITERATIONS = 200_000
 _ROLES = ("admin", "operator")
@@ -123,11 +125,20 @@ class UserStore:
                 salt TEXT NOT NULL,
                 hash TEXT NOT NULL,
                 code TEXT NOT NULL DEFAULT '',
+                permissions TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL)""")
             # Migration امن: ستون «کد» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
             if "code" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN code TEXT NOT NULL DEFAULT ''")
+            # Migration امن: ستون «سطح دسترسی» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
+            if "permissions" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT ''")
+            # هر ردیف قدیمی که خالی است، پیش‌فرض نقش خودش را می‌گیرد
+            for row in conn.execute("SELECT username, role FROM users WHERE permissions=''"):
+                conn.execute("UPDATE users SET permissions=? WHERE username=?",
+                             (perms.serialize(perms.defaults_for(row["role"])),
+                              row["username"]))
         self.ensure_default_users()
 
     # -- ساخت و مدیریت ----------------------------------------------------
@@ -139,9 +150,10 @@ class UserStore:
             for username, password, role in _DEFAULT_USERS:
                 salt = secrets.token_hex(16)
                 conn.execute(
-                    "INSERT INTO users(username, role, salt, hash, code, created_at) "
-                    "VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO users(username, role, salt, hash, code, permissions, "
+                    "created_at) VALUES(?,?,?,?,?,?,?)",
                     (username, role, salt, _hash(password, salt), "",
+                     perms.serialize(perms.defaults_for(role)),
                      datetime.now().isoformat(timespec="seconds")))
 
     def verify(self, username, password):
@@ -197,25 +209,42 @@ class UserStore:
         """فهرست کامل برای صفحهٔ مدیریت کاربران (بدون salt و هش)."""
         with _connect(self.db_path) as conn:
             rows = conn.execute(
-                "SELECT username, role, code, created_at FROM users "
+                "SELECT username, role, code, permissions, created_at FROM users "
                 "ORDER BY role, username").fetchall()
         return [{"username": r["username"], "role": r["role"],
-                 "code": r["code"] or "", "created_at": r["created_at"]} for r in rows]
+                 "code": r["code"] or "",
+                 "permissions": list(perms.parse(r["permissions"])),
+                 "permissions_text": r["permissions"] or "",
+                 "created_at": r["created_at"]} for r in rows]
 
     def get_user(self, username):
         with _connect(self.db_path) as conn:
             row = conn.execute(
-                "SELECT username, role, code, created_at FROM users "
+                "SELECT username, role, code, permissions, created_at FROM users "
                 "WHERE username=? COLLATE NOCASE", (normalize_username(username),)).fetchone()
         if row is None:
             return None
         return {"username": row["username"], "role": row["role"],
-                "code": row["code"] or "", "created_at": row["created_at"]}
+                "code": row["code"] or "",
+                "permissions": list(perms.parse(row["permissions"])),
+                "permissions_text": row["permissions"] or "",
+                "created_at": row["created_at"]}
 
     def code_for(self, username):
         """کدِ چاپیِ کاربر (برای متغیر {user})؛ اگر کد نداشته باشد رشتهٔ خالی."""
         user = self.get_user(username)
         return (user or {}).get("code", "")
+
+    def permissions_for(self, username):
+        """مجوزهای مؤثر کاربر (admin = همه، operator = تیک‌خورده‌ها)."""
+        user = self.get_user(username)
+        if user is None:
+            return frozenset()
+        return perms.effective(user["role"], user["permissions_text"])
+
+    def set_permissions(self, username, values):
+        """ذخیرهٔ سطح دسترسی؛ خروجی: (موفق؟, پیام فارسی)."""
+        return self.update_user(username, permissions=values)
 
     def count_admins(self):
         with _connect(self.db_path) as conn:
@@ -223,7 +252,7 @@ class UserStore:
                 "SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"])
 
     # -- نوشتن (مدیریت کاربران) --------------------------------------------
-    def create_user(self, username, password, role, code=""):
+    def create_user(self, username, password, role, code="", permissions=None):
         """ساخت کاربر جدید. خروجی: (موفق؟, پیام فارسی)."""
         username = normalize_username(username)
         problem = validate_username(username) or validate_password(password)
@@ -236,20 +265,25 @@ class UserStore:
             return False, "نقش انتخاب‌شده معتبر نیست."
         if self.get_user(username) is not None:
             return False, "کاربری با این نام از قبل وجود دارد."
+        bad = perms.unknown(permissions)
+        if bad:
+            return False, f"مجوز ناشناخته: {bad[0]}"
+        allowed = perms.defaults_for(role) if permissions is None else perms.normalize(permissions)
 
         salt = secrets.token_hex(16)
         try:
             with _connect(self.db_path) as conn:
                 conn.execute(
-                    "INSERT INTO users(username, role, salt, hash, code, created_at) "
-                    "VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO users(username, role, salt, hash, code, permissions, "
+                    "created_at) VALUES(?,?,?,?,?,?,?)",
                     (username, role, salt, _hash(password, salt), normalize_code(code),
+                     perms.serialize(allowed),
                      datetime.now().isoformat(timespec="seconds")))
         except sqlite3.IntegrityError:
             return False, "کاربری با این نام از قبل وجود دارد."
         return True, "کاربر ساخته شد."
 
-    def update_user(self, username, role=None, code=None):
+    def update_user(self, username, role=None, code=None, permissions=None):
         """ویرایش نقش و/یا کد. خروجی: (موفق؟, پیام فارسی)."""
         user = self.get_user(username)
         if user is None:
@@ -266,10 +300,23 @@ class UserStore:
         if user["role"] == "admin" and new_role != "admin" and self.count_admins() <= 1:
             return False, "آخرین ادمین را نمی‌توان از نقش ادمین خارج کرد."
 
+        if permissions is None:
+            # اگر نقش عوض شده و سطح دسترسی دستی داده نشده، پیش‌فرض نقش جدید
+            if new_role != user["role"]:
+                new_permissions = perms.defaults_for(new_role)
+            else:
+                new_permissions = perms.parse(user["permissions_text"])
+        else:
+            bad = perms.unknown(permissions)
+            if bad:
+                return False, f"مجوز ناشناخته: {bad[0]}"
+            new_permissions = perms.normalize(permissions)
+
         with _connect(self.db_path) as conn:
             conn.execute(
-                "UPDATE users SET role=?, code=? WHERE username=? COLLATE NOCASE",
-                (new_role, new_code, user["username"]))
+                "UPDATE users SET role=?, code=?, permissions=? "
+                "WHERE username=? COLLATE NOCASE",
+                (new_role, new_code, perms.serialize(new_permissions), user["username"]))
         return True, "تغییرات ذخیره شد."
 
     def set_code(self, username, code):
