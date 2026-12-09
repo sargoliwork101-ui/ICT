@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.28.4
+# Version: 1.28.5
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -397,11 +397,49 @@ if sys.platform == "win32":
         ]
 
 
-def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
-    """DEVMODE واقعیِ کاربر را می‌گیرد و فقط ابعاد کاغذ را DMPAPER_USER می‌کند.
+def build_custom_devmode(info, width_mm, height_mm):
+    """کپیِ DEVMODE با اندازهٔ سفارشی برمی‌گرداند — منطق خالص (بدون ویندوز/ctypes).
 
-    خروجی: (buffer, size_bytes). بافر را تا پایان عمرِ DC باید زنده نگه داشت.
-    روی خطا RuntimeError — فراخواننده معمولاً به CreatePrinterDC برمی‌گردد.
+    چرا جدا شد؟ در v1.28.4 همین منطق فقط داخل تابع ctypes بود و چون آن مسیر روی
+    ویندوزِ مشتری کار نمی‌کرد (`winspool` بارگذاری نمی‌شد)، هیچ تستی هم نمی‌توانست
+    درستیِ محاسبهٔ ابعاد را بررسی کند. حالا منطق خالص و تست‌پذیر است.
+
+    ورودی: دیکشنری DEVMODE (از GetPrinter pywin32). خروجی: دیکشنری جدید؛
+    ورودی تغییر نمی‌کند. ابعاد خارج از ۵..۳۰۰mm ← ValueError.
+    """
+    try:
+        w = float(width_mm)
+        h = float(height_mm)
+    except (TypeError, ValueError):
+        raise ValueError("ابعاد لیبل باید عدد باشند (میلی‌متر)")
+    if not (5 <= w <= 300 and 5 <= h <= 300):
+        raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+    dm = dict(info or {})
+    dm["PaperSize"] = DMPAPER_USER
+    dm["PaperWidth"] = int(round(w * 10))    # دهم میلی‌متر
+    dm["PaperHeight"] = int(round(h * 10))
+    try:
+        dm["Fields"] = int(dm.get("Fields", 0) or 0) | DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
+    except (TypeError, ValueError):
+        dm["Fields"] = DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
+    return dm
+
+
+def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
+    """DEVMODE کاربر را می‌گیرد، ابعاد لیبل را در آن می‌نشاند و آن را **روی خود درایور**
+    ذخیره می‌کند؛ سپس هیچ بافری لازم نیست و DC عادی ساخته می‌شود.
+
+    **درس گرفته‌شده (v1.28.5):** نسخهٔ قبلی از ctypes برای بارگذاری مستقیم
+    کتابخانهٔ چاپ ویندوز استفاده می‌کرد و روی ویندوز مشتری با
+        FileNotFoundError: Could not find module 'winspool'
+    شکست می‌خورد — **۱۵۷ بار از ۱۵۷ بار**. نتیجه: اندازهٔ لیبل هرگز اعمال نمی‌شد و
+    درایور همیشه فرم ۲۰٫۱۵×۱۰٫۰۸mm را می‌داد، در حالی که لیبل ۱۶×۱۰mm بود.
+    حالا با pywin32 (همان مسیری که پنل «تنظیمات درایور» در همین سیستم جواب می‌داد)
+    DEVMODE خوانده، اصلاح و با `SetPrinter` روی سطح ۸/۹/۲ نوشته می‌شود — دقیقاً
+    همان کاری که `set_custom_paper_size` می‌کند و ثابت شده کار می‌کند.
+
+    خروجی: (devmode_dict, 0) — فراخواننده نیازی به نگه‌داشتن بافر ندارد.
+    روی خطا RuntimeError — فراخواننده به CreatePrinterDC برمی‌گردد.
     """
     if sys.platform != "win32":
         raise RuntimeError("DEVMODE صریح فقط روی ویندوز در دسترس است")
@@ -411,50 +449,174 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
         raise ValueError("ابعاد لیبل باید عدد باشند (میلی‌متر)")
     if not (5 <= w <= 300 and 5 <= h <= 300):
         raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
-    winspool = _ctypes.windll.winspool.drv
-    hPrinter = _wintypes.HANDLE()
-    if not winspool.OpenPrinterW(printer_name, _ctypes.byref(hPrinter), None):
-        raise RuntimeError(f"باز کردن پرینتر «{printer_name}» ناموفق بود")
+    win32print, _, _ = _load_win32()
     try:
-        n = int(winspool.DocumentPropertiesW(0, hPrinter, printer_name, None, None, 0))
-        if n <= 0:
-            raise RuntimeError("DocumentProperties اندازهٔ بافر DEVMODE را نداد")
-        buf = (_ctypes.c_byte * n)()
-        if int(winspool.DocumentPropertiesW(0, hPrinter, printer_name, buf, None,
-                                            _DM_OUT_DEFAULT)) < 0:
-            raise RuntimeError("خواندن DEVMODE پیش‌فرض کاربر ناموفق بود")
-        dm = _ctypes.cast(buf, _ctypes.POINTER(DEVMODEW)).contents
-        if int(dm.dmSize) > n:
-            raise RuntimeError(f"dmSize ({dm.dmSize}) از اندازهٔ بافر ({n}) بزرگ‌تر است")
-        dm.dmFields = int(dm.dmFields) | DM_PAPERSIZE | DM_PAPERLENGTH | DM_PAPERWIDTH
-        dm.dmPaperSize = DMPAPER_USER
-        dm.dmPaperLength = int(round(h * 10))   # دهم میلی‌متر
-        dm.dmPaperWidth = int(round(w * 10))
-        # اعتبارسنجی/ادغام با درایور — مانند نمونهٔ رسمی مایکروسافت
-        try:
-            winspool.DocumentPropertiesW(0, hPrinter, printer_name, buf, buf,
-                                          _DM_IN_BUFFER | _DM_OUT_BUFFER)
-        except Exception:
-            debug_log("هشدار: ادغام DEVMODE با درایور ناموفق بود؛ از بافر تنظیم‌شده استفاده می‌شود")
-        return buf, n
+        handle = win32print.OpenPrinter(printer_name)
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پرینتر «{printer_name}» ناموفق بود: {exc}")
+    try:
+        last_error = None
+        for level in (8, 9, 2):
+            try:
+                info = win32print.GetPrinter(handle, level)
+            except Exception as exc:
+                last_error = exc
+                continue
+            if not isinstance(info, dict):
+                continue
+            current = info.get("pDevMode")
+            source = current if isinstance(current, dict) and current else info
+            if not (isinstance(current, dict) and current) and \
+                    not any(k in info for k, _, _ in _DM_FIELDS):
+                continue
+            patched = build_custom_devmode(source, w, h)
+            info = dict(info)
+            if isinstance(current, dict) and current:
+                info["pDevMode"] = patched
+            else:
+                info.update(patched)
+            try:
+                win32print.SetPrinter(handle, level, info, 0)
+                debug_log(f"DEVMODE اعمال شد (pywin32، سطح {level}) — لیبل {w:g}×{h:g}mm")
+                return patched, level
+            except Exception as exc:
+                last_error = exc
+                continue
+        raise RuntimeError(f"ذخیرهٔ DEVMODE روی درایور ناموفق بود: {last_error}")
     finally:
-        winspool.ClosePrinter(hPrinter)
+        win32print.ClosePrinter(handle)
 
 
 def _create_dc_with_devmode(printer_name, width_mm, height_mm):
-    """CDC با DEVMODE صریح می‌سازد (روش Word/Chromium). خروجی: (cdc, buffer)."""
-    buf, _n = _build_custom_devmode_buffer(printer_name, width_mm, height_mm)
-    gdi32 = _ctypes.windll.gdi32
-    hdc = gdi32.CreateDCW("WINSPOOL", printer_name, None, buf)
-    if not hdc:
-        raise RuntimeError("CreateDCW با DEVMODE صریح شکست خورد")
+    """اندازهٔ لیبل را روی درایور اعمال و سپس DC عادی می‌سازد.
+
+    پس از موفقیت `_build_custom_devmode_buffer`، درایور خودش همان ابعاد را در
+    DEVMODE پیش‌فرضِ کاربر دارد؛ بنابراین `CreatePrinterDC` صفحهٔ درست می‌دهد
+    (بدون نیاز به بافر خام CreateDCW و بدون ریسک ناسازگاری درایور).
+
+    خروجی: (cdc, keepalive). keepalive برای سازگاری با امضای قبلی نگه داشته شده.
+    """
+    devmode, level = _build_custom_devmode_buffer(printer_name, width_mm, height_mm)
+    _, win32ui, _ = _load_win32()
+    cdc = win32ui.CreateDC()
+    cdc.CreatePrinterDC(printer_name)
+    # راستی‌آزمایی: آیا درایور واقعاً همان اندازه را می‌دهد؟
     try:
-        win32print, win32ui, win32con = _load_win32()
-        cdc = win32ui.CreateDCFromHandle(hdc)
-        return cdc, buf
+        caps = get_physical_caps(printer_name)
+        if caps:
+            dpi = caps.get("dpi", (0, 0))[0] or PRINT_DPI
+            got = caps.get("printable_mm") or (0, 0)
+            mismatch = describe_paper_mismatch((width_mm, height_mm), got, dpi)
+            if mismatch:
+                debug_log(mismatch)
     except Exception:
-        gdi32.DeleteDC(hdc)
-        raise
+        pass
+    return cdc, (devmode, level)
+
+
+def paper_mm_from_devmode(dm):
+    """ابعاد کاغذ (میلی‌متر) را از دیکشنری DEVMODE می‌خواند: (عرض, ارتفاع) یا None.
+
+    PaperWidth/PaperHeight در DEVMODE به **دهم میلی‌متر** هستند.
+    """
+    if not isinstance(dm, dict):
+        return None
+    try:
+        w = float(dm.get("PaperWidth") or 0) / 10.0
+        h = float(dm.get("PaperHeight") or 0) / 10.0
+    except (TypeError, ValueError):
+        return None
+    if w <= 1 or h <= 1:      # ۰ یا مقدار نامعتبر ← چیزی برای خواندن نیست
+        return None
+    return (round(w, 2), round(h, 2))
+
+
+def paper_mm_from_caps(caps):
+    """ابعاد ناحیهٔ چاپی (میلی‌متر) را از خروجی `get_physical_caps` می‌خواند یا None."""
+    if not isinstance(caps, dict):
+        return None
+    try:
+        w, h = caps.get("printable_mm") or (0, 0)
+        w, h = float(w), float(h)
+    except (TypeError, ValueError):
+        return None
+    if w <= 1 or h <= 1:
+        return None
+    return (round(w, 2), round(h, 2))
+
+
+def choose_paper_mm(devmode, caps):
+    """بهترین منبع موجود را انتخاب می‌کند: DEVMODE ← GetDeviceCaps ← None.
+
+    «هر چی مربوط به پرینتر هست باید از خودش خوانده شود»: این تابع تضمین می‌کند
+    مقدار پیش‌فرض ابعاد لیبل از درایور بیاید، نه از عدد ثابت در کد.
+    """
+    return paper_mm_from_devmode(devmode) or paper_mm_from_caps(caps)
+
+
+def detect_paper_mm(printer_name):
+    """ابعاد لیبل را مستقیماً از درایور پرینتر می‌خواند — بهترین تلاش، فقط ویندوز.
+
+    خروجی: (عرض, ارتفاع) میلی‌متر یا None. هرگز استثنا نمی‌دهد.
+    """
+    if sys.platform != "win32" or not printer_name:
+        return None
+    devmode = None
+    try:
+        win32print, _, _ = _load_win32()
+        handle = win32print.OpenPrinter(printer_name)
+        try:
+            for level in (8, 9, 2):
+                try:
+                    info = win32print.GetPrinter(handle, level)
+                except Exception:
+                    continue
+                if not isinstance(info, dict):
+                    continue
+                candidate = info.get("pDevMode")
+                if isinstance(candidate, dict) and candidate:
+                    devmode = candidate
+                    break
+                if any(k in info for k, _, _ in _DM_FIELDS):
+                    devmode = info
+                    break
+        finally:
+            win32print.ClosePrinter(handle)
+    except Exception:
+        devmode = None
+    try:
+        caps = get_physical_caps(printer_name)
+    except Exception:
+        caps = None
+    return choose_paper_mm(devmode, caps)
+
+
+def describe_paper_mismatch(saved_mm, driver_mm, dpi):
+    """ناهم‌خوانی ابعاد تنظیمات با ابعاد واقعی درایور را به پیام فارسی تبدیل می‌کند.
+
+    ورودی: saved_mm=(عرض, ارتفاع) از تنظیمات، driver_mm=(عرض, ارتفاع) از درایور، dpi.
+    خروجی: رشتهٔ هشدار (شامل هر دو عدد) یا رشتهٔ خالی اگر داده ناقص/هم‌خوان بود.
+    آستانه: ۱ میلی‌متر — کمتر از آن نویز گرد‌کردن است و هشدار نمی‌دهیم.
+    """
+    try:
+        sw, sh = (float(saved_mm[0]), float(saved_mm[1]))
+        dw, dh = (float(driver_mm[0]), float(driver_mm[1]))
+        dpi = float(dpi or 0)
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if sw <= 0 or sh <= 0 or dw <= 0 or dh <= 0 or dpi <= 0:
+        return ""
+    diff_w, diff_h = dw - sw, dh - sh
+    if abs(diff_w) <= 1.0 and abs(diff_h) <= 1.0:
+        return ""
+    parts = ["⚠ هشدار: ابعاد لیبل با تنظیمات هم‌خوان نیست —"]
+    parts.append(f"تنظیمات {sw:g}×{sh:g}mm ولی درایور {dw:.2f}×{dh:.2f}mm")
+    if abs(diff_h) > 1.0:
+        parts.append(f"| اختلاف ارتفاع {diff_h:+.2f}mm یعنی هر job همین‌قدر جلو/عقب می‌رود (کاغذ جا می‌ماند)")
+    if abs(diff_w) > 1.0:
+        parts.append(f"| اختلاف عرض {diff_w:+.2f}mm یعنی محتوا از لبهٔ لیبل بیرون می‌زند")
+    parts.append("| «⚙ تنظیمات» را با اندازهٔ واقعی پر کنید، سپس یک‌بار «ذخیره» و یک‌بار کالیبراسیون دستگاه")
+    return " ".join(parts)
 
 
 def get_physical_caps(printer_name):
@@ -570,9 +732,19 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         except Exception:
             off_x_px = off_y_px = 0
         debug_log(f"صفحه={page_w}x{page_h}px | آفست=({offset_x_mm:g},{offset_y_mm:g})mm→({off_x_px},{off_y_px})px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
-        if page_w < 400 or page_h < 200:
-            debug_log("هشدار: «صفحهٔ» درایور بسیار کوچک است — احتمالاً Paper size در Printing Preferences روی برچسب/کاغذ کوچک تنظیم شده؛"
-                      " اندازهٔ واقعی لیبل را آنجا انتخاب کنید، سپس روی خود دستگاه «Feed/Calibration» را ۴ ثانیه نگه دارید")
+        # مقایسهٔ ابعاد درایور با تنظیمات (آستانهٔ قدیمی ۴۰۰×۲۰۰ برای لیبل ۱۶×۱۰ مثبت کاذب بود)
+        if paper_width_mm is not None and paper_height_mm is not None:
+            try:
+                got_mm = (page_w / PX_PER_MM, page_h / PX_PER_MM)
+                mismatch = describe_paper_mismatch(
+                    (paper_width_mm, paper_height_mm), got_mm, PRINT_DPI)
+                if mismatch:
+                    debug_log(mismatch)
+                else:
+                    debug_log(f"ابعاد هم‌خوان — تنظیمات {paper_width_mm:g}×{paper_height_mm:g}mm، "
+                              f"درایور {got_mm[0]:.2f}×{got_mm[1]:.2f}mm")
+            except Exception:
+                pass
         font = None
         try:
             font = win32ui.CreateFont({"name": PRINT_FONT, "height": -int(font_height_px),
@@ -692,6 +864,29 @@ def _print_ui_entry(switch, printer_name):
         subprocess.Popen(["rundll32.exe", "printui.dll,PrintUIEntry", switch, "/n", printer_name])
     except Exception as exc:
         raise RuntimeError(f"باز کردن پنجرهٔ ویندوز ناموفق بود: {exc}")
+
+
+def _open_document(path):
+    """فایل را با برنامهٔ پیش‌فرض سیستم باز می‌کند (ویندوز: startfile؛ مک: open؛ لینوکس: xdg-open)."""
+    if sys.platform == "win32":
+        os.startfile(path)          # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
+def open_log_file(path=None):
+    """`print_debug.log` را برای دیدن باز می‌کند؛ اگر فایل نبود، پوشه‌اش را باز می‌کند.
+
+    خروجی: مسیر فایل (اگر باز شد) یا None (اگر فقط پوشه باز شد).
+    """
+    target = str(path or debug_log_path())
+    if os.path.isfile(target):
+        _open_document(target)
+        return target
+    open_folder(os.path.dirname(target))
+    return None
 
 
 def open_folder(path):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.28.4
+# Version: 1.28.5
 # -------------------------------------------------------------------
 
 import os
@@ -129,6 +129,9 @@ class PrinterApp:
         self.btn_open_folder = self._flat_button(frm_folder, "📂 باز کردن", self.open_report_folder,
                                                  kind="accent")
         self.btn_open_folder.pack(side="right", padx=(0, 4))
+        # «مشاهدهٔ لاگ»: print_debug.log را مستقیم باز می‌کند (عیب‌یابی چاپ)
+        self.btn_view_log = self._flat_button(frm_folder, "📄 مشاهدهٔ لاگ", self.open_print_log)
+        self.btn_view_log.pack(side="right", padx=(0, 4))
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -148,19 +151,23 @@ class PrinterApp:
         self._build_statusbar()
 
     def _build_banner(self):
-        """بنر دوطبقه: نوار عنوان نازک با اسم برنامه + نوار لهجهٔ رنگی (بدون متن سفیدِ کم‌کنتراست)."""
-        banner = tk.Frame(self.root, bg=_BANNER, height=64)
+        """بنر دوطبقه: نوار عنوان با اسم برنامه + زیرنویس خوانا (بدون متن سفیدِ کم‌کنتراست).
+
+        **v1.28.5:** ارتفاع از ۶۴ به ۸۴px و زیرنویس از ۸ به ۱۲pt بزرگ شد. قبلاً
+        زیرنویس «چاپ خودکار نتیجهٔ تست ICT» زیر کادر/لبه می‌افتاد و دیده نمی‌شد.
+        """
+        banner = tk.Frame(self.root, bg=_BANNER, height=84)
         banner.pack(fill="x")
         banner.pack_propagate(False)
         # نوار لهجهٔ پایین بنر (خط نازک تزئینی)
         accent_line = tk.Frame(self.root, bg=_P["ACCENT"], height=3)
         accent_line.pack(fill="x")
         left = tk.Frame(banner, bg=_BANNER)
-        left.pack(side="right", padx=18, pady=8)
+        left.pack(side="right", padx=18, pady=6)
         tk.Label(left, text="ICT Printer", bg=_BANNER, fg=_TEXT,
-                 font=("Vazirmatn", 17, "bold")).pack(anchor="e")
+                 font=("Vazirmatn", 18, "bold")).pack(anchor="e")
         tk.Label(left, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
-                 font=("Vazirmatn", 8)).pack(anchor="e")
+                 font=("Vazirmatn", 12)).pack(anchor="e", pady=(2, 0))
 
         right = tk.Frame(banner, bg=_BANNER)
         right.pack(side="left", padx=18, pady=10)
@@ -276,14 +283,30 @@ class PrinterApp:
 
 
     def _paper_kwargs(self):
-        """ابعاد لیبل از تنظیمات (میلی‌متر) به‌شکل kwargs برای print_label — در خطا خالی."""
+        """ابعاد لیبل برای print_label — اولویت با تنظیمات ذخیره‌شده، بعد خودِ درایور.
+
+        **v1.28.5:** دیگر عدد ثابت ۴۰×۳۰ در کد نیست. اگر کاربر ذخیره نکرده باشد،
+        ابعاد از درایور پرینتر خوانده می‌شود (خواستهٔ صاحب پروژه: «هر چی مربوط به
+        پرینتر هست رو باید از خودش بخونی»). اگر هیچ‌کدام نبود، خالی برمی‌گردد تا
+        `CreatePrinterDC` با پیش‌فرض درایور کار کند.
+        """
         try:
-            w = float(str(self.history.get_kv("paper_w_mm", "40")).replace("٫", ".").replace(",", "."))
-            h = float(str(self.history.get_kv("paper_h_mm", "30")).replace("٫", ".").replace(",", "."))
+            w = float(str(self.history.get_kv("paper_w_mm", "")).replace("٫", ".").replace(",", "."))
+            h = float(str(self.history.get_kv("paper_h_mm", "")).replace("٫", ".").replace(",", "."))
             if 5 <= w <= 300 and 5 <= h <= 300:
                 return {"paper_width_mm": w, "paper_height_mm": h}
         except (ValueError, TypeError):
             pass
+        # تنظیمات ذخیره نشده ← از خود درایور بخوان
+        try:
+            detected = printing.detect_paper_mm(self.var_printer.get().strip())
+        except Exception:
+            detected = None
+        if detected:
+            try:
+                return {"paper_width_mm": detected[0], "paper_height_mm": detected[1]}
+            except (ValueError, TypeError, IndexError):
+                pass
         return {}
 
     def _admin_only(self, what):
@@ -563,8 +586,18 @@ class PrinterApp:
         tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر) — با «ذخیره» علاوه بر برنامه، همین‌جا مستقیماً روی درایور پرینتر انتخابی هم اعمال می‌شود:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(4, 4))
-        var_pw = tk.StringVar(value=self.history.get_kv("paper_w_mm", "40"))
-        var_ph = tk.StringVar(value=self.history.get_kv("paper_h_mm", "30"))
+        # مقدار پیش‌فرض: تنظیمات ذخیره‌شده ← درایور خود پرینتر (نه عدد ثابت ۴۰×۳۰)
+        saved_w = self.history.get_kv("paper_w_mm", "")
+        saved_h = self.history.get_kv("paper_h_mm", "")
+        if not (saved_w and saved_h):
+            try:
+                _detected = printing.detect_paper_mm(self.var_printer.get().strip())
+            except Exception:
+                _detected = None
+            if _detected:
+                saved_w, saved_h = f"{_detected[0]:g}", f"{_detected[1]:g}"
+        var_pw = tk.StringVar(value=saved_w)
+        var_ph = tk.StringVar(value=saved_h)
         paper_row = tk.Frame(tab_print, bg=_CARD)
         paper_row.pack(anchor="e", padx=20)
         tk.Label(paper_row, text="عرض:", bg=_CARD, fg=_TEXT,
@@ -726,12 +759,21 @@ class PrinterApp:
         off_x, off_y = self._offsets["pass"]
 
         try:
-            paper_w = float(str(self.history.get_kv("paper_w_mm", "40")).replace("٫", ".").replace(",", "."))
-            paper_h = float(str(self.history.get_kv("paper_h_mm", "30")).replace("٫", ".").replace(",", "."))
+            paper_w = float(str(self.history.get_kv("paper_w_mm", "")).replace("٫", ".").replace(",", "."))
+            paper_h = float(str(self.history.get_kv("paper_h_mm", "")).replace("٫", ".").replace(",", "."))
             if not (5 <= paper_w <= 300 and 5 <= paper_h <= 300):
-                paper_w, paper_h = 40.0, 30.0
-        except ValueError:
-            paper_w, paper_h = 40.0, 30.0
+                paper_w = paper_h = 0.0
+        except (ValueError, TypeError):
+            paper_w = paper_h = 0.0
+        if not paper_w or not paper_h:
+            # از خود درایور بخوان (v1.28.5)
+            try:
+                detected = printing.detect_paper_mm(self.var_printer.get().strip())
+            except Exception:
+                detected = None
+            paper_w, paper_h = (detected if detected else (0.0, 0.0))
+        if not (5 <= paper_w <= 300 and 5 <= paper_h <= 300):
+            paper_w, paper_h = 40.0, 30.0   # آخرین چاره برای پیش‌نمایش (فقط نمایشی)
 
         win = tk.Toplevel(self.root)
         win.title(theme.rtl("🎯 پیش‌نمایش جایگاه چاپ"))
@@ -1066,6 +1108,22 @@ class PrinterApp:
             self._set_status(f"باز کردن پوشه ناموفق بود — {exc}", ok=False)
             return
         self._set_status(f"پوشه در پنجرهٔ ویندوز باز شد: {opened}", ok=True)
+
+    def open_print_log(self):
+        """«📄 مشاهدهٔ لاگ» — print_debug.log را باز می‌کند (اگر نبود، پوشه‌اش را)."""
+        if not self.is_admin:
+            return self._admin_only("مشاهدهٔ لاگ چاپ")
+        path = printing.debug_log_path()
+        try:
+            opened = printing.open_log_file(path)
+        except RuntimeError as exc:
+            self._set_status(f"باز کردن لاگ ناموفق بود — {exc}", ok=False)
+            return
+        if opened:
+            self._set_status(f"فایل لاگ باز شد: {opened}", ok=True)
+        else:
+            self._set_status(f"فایل لاگ هنوز ساخته نشده — پوشه‌اش باز شد: {os.path.dirname(path)}",
+                             ok=None)
 
     def start_watch(self, mark_existing=True):
         """پایش خودکار و همیشه‌فعال — بدون دکمه؛ با بودنِ پوشه و پرینتر خودش کار می‌کند."""

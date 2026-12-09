@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دکمهٔ «باز کردن پوشه» — باز شدن پوشهٔ گزارش‌ها در Explorer
-# Version: 1.28.4
+# Version: 1.28.5
 # -------------------------------------------------------------------
 """تست دکمهٔ «📂 باز کردن پوشه» — بدون ویندوز و بدون باز کردن واقعی Explorer.
 
@@ -89,6 +89,41 @@ class TestOpenFolderCore(unittest.TestCase):
                 with mock.patch.object(printing.subprocess, "Popen", _FakePopen):
                     printing.open_folder(folder)
         self.assertEqual(_FakePopen.calls[0][0], "open")
+
+
+class TestOpenLogFile(unittest.TestCase):
+    """دکمهٔ «📄 مشاهدهٔ لاگ» — باز کردن print_debug.log با برنامهٔ پیش‌فرض ویندوز."""
+
+    def test_missing_log_opens_its_folder(self):
+        """اگر فایل لاگ هنوز ساخته نشده، همان پوشه‌اش باز شود (نه خطا)."""
+        opened = []
+        from unittest import mock
+        with mock.patch.object(printing, "open_folder", lambda p: opened.append(p) or p):
+            with mock.patch.object(printing.os.path, "isfile", lambda p: False):
+                result = printing.open_log_file(path=os.path.join(os.sep, "x", "y", "print_debug.log"))
+        self.assertEqual(opened, [os.path.join(os.sep, "x", "y")])
+        self.assertIsNone(result)   # چیزی برای باز کردن نبود، فقط پوشه
+
+    def test_existing_log_uses_shell_open(self):
+        """فایل موجود ← با بازکنندهٔ پیش‌فرض سیستم (startfile/open/xdg-open)."""
+        calls = []
+        from unittest import mock
+        log = os.path.join(os.sep, "x", "print_debug.log")
+        with mock.patch.object(printing.os.path, "isfile", lambda p: True), \
+                mock.patch.object(printing, "_open_document", lambda p: calls.append(p)):
+            result = printing.open_log_file(path=log)
+        self.assertEqual(calls, [log])
+        self.assertEqual(result, log)
+
+    def test_custom_path_accepted(self):
+        """مسیر سفارشی (برای پشتیبانی/تست) پذیرفته شود."""
+        calls = []
+        from unittest import mock
+        log = os.path.join(os.sep, "custom", "my.log")
+        with mock.patch.object(printing.os.path, "isfile", lambda p: True), \
+                mock.patch.object(printing, "_open_document", lambda p: calls.append(p)):
+            printing.open_log_file(path=log)
+        self.assertEqual(calls, [log])
 
 
 if __name__ == "__main__":

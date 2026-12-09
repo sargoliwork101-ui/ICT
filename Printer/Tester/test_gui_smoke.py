@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.4
+# Version: 1.28.5
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -454,6 +454,25 @@ class TestGuiSmoke(unittest.TestCase):
         app.var_folder.set(os.path.join(os.sep, "nope", "_ict_no_such_dir_"))
         app.open_report_folder()
         self.assertIn("پیدا نشد", app.var_status.get())
+
+    def test_view_log_button_exists(self):
+        """دکمهٔ «📄 مشاهدهٔ لاگ» باید ساخته شود (درخواست صاحب پروژه)."""
+        app = self._make_app()
+        self.assertTrue(hasattr(app, "btn_view_log"), "دکمهٔ مشاهدهٔ لاگ ساخته نشد")
+
+    def test_view_log_opens_the_real_log_path(self):
+        """کلیک باید همان مسیر print_debug.log واقعی را باز کند."""
+        import printer_app
+        app = self._make_app()
+        opened = []
+        original = printer_app.printing.open_log_file
+        printer_app.printing.open_log_file = lambda p: opened.append(p) or p
+        try:
+            app.open_print_log()
+        finally:
+            printer_app.printing.open_log_file = original
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].endswith("print_debug.log"), opened[0])
 
     def test_open_folder_blocked_for_operator(self):
         """اپراتور ← فقط هشدار «فقط ادمین»، بدون باز کردن پوشه."""
