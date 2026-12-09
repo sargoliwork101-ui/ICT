@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICT Printer — مدیریت کاربران</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+
+    <!-- ================= سربرگ ================= -->
+    <header class="band">
+      <div class="band-glow"></div>
+      <div class="band-inner">
+        <div class="brand">
+          <span class="brand-mark">👥</span>
+          <div>
+            <h1>مدیریت کاربران</h1>
+            <p>کد هر کاربر همان چیزی است که با <code>{user}</code> روی لیبل چاپ می‌شود.</p>
+          </div>
+        </div>
+        <div class="band-side">
+          <span class="count" id="count">—</span>
+          <span class="me" id="me">—</span>
+        </div>
+      </div>
+      <div class="neon-line"></div>
+    </header>
+
+    <!-- ================= نوار ابزار ================= -->
+    <div class="toolbar">
+      <div class="search">
+        <span class="search-icon">🔍</span>
+        <input id="search" type="search" autocomplete="off"
+               placeholder="جستجو در نام، نقش، کد، تاریخ، سطح دسترسی…">
+        <span class="search-hint" id="search-count"></span>
+      </div>
+      <div class="toolbar-actions">
+        <button class="btn btn-ghost" id="btn-new">＋ کاربر تازه</button>
+        <button class="btn btn-ghost" id="btn-refresh" title="تازه‌سازی">⟳</button>
+      </div>
+    </div>
+
+    <!-- ================= بدنه ================= -->
+    <main class="content">
+      <section class="card table-card">
+        <div class="card-head">
+          <h2>کاربران ثبت‌شده</h2>
+          <span class="muted" id="table-note">همهٔ کاربران</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>نام کاربری</th><th>نقش</th><th>کد</th><th>ساخته‌شده</th>
+                <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="empty" hidden>
+            <div class="empty-icon">🗂</div>
+            <p>کاربری با این جستجو پیدا نشد.</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="card form-card" id="form-card">
+        <div class="card-head">
+          <h2 id="form-title">اطلاعات کاربر</h2>
+          <button class="icon-btn" id="btn-clear" title="پاک‌کردن فرم">✕</button>
+        </div>
+
+        <form id="form" autocomplete="off">
+          <div class="grid2">
+            <label class="field">
+              <span>نام کاربری</span>
+              <input id="f-username" name="username" placeholder="مثلاً tech1" required>
+            </label>
+            <label class="field">
+              <span>نقش</span>
+              <select id="f-role"></select>
+            </label>
+            <label class="field">
+              <span>کد کاربر <em>({user})</em></span>
+              <input id="f-code" placeholder="مثلاً T-11">
+            </label>
+            <label class="field">
+              <span>رمز</span>
+              <input id="f-password" type="password" placeholder="حداقل ۸ کاراکتر">
+            </label>
+            <label class="field">
+              <span>تکرار رمز</span>
+              <input id="f-confirm" type="password" placeholder="همان رمز">
+            </label>
+          </div>
+
+          <h3 class="group-title">سطح دسترسی</h3>
+          <div class="pills" id="perms"></div>
+
+          <h3 class="group-title">تشخیص تکرار PASS <small>بدون تیک = خاموش</small></h3>
+          <div class="pills" id="dedup"></div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="btn-save">ذخیره</button>
+            <button type="button" class="btn btn-ghost" id="btn-password">تغییر رمز</button>
+            <button type="button" class="btn btn-danger" id="btn-delete">حذف کاربر</button>
+          </div>
+        </form>
+      </aside>
+    </main>
+
+    <footer class="statusbar">
+      <span id="status">آماده</span>
+      <span class="muted" id="mode"></span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
