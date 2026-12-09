@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.11
+# Version: 1.31.12
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -248,12 +248,84 @@ def preview_canvas_mm(label_w_mm, label_h_mm, want_w_mm=None, want_h_mm=None):
     return round(pick(want_w_mm, min_w), 2), round(pick(want_h_mm, min_h), 2)
 
 
+def offset_room_for_text(label_w_mm, label_h_mm, canvas_w_mm, canvas_h_mm,
+                         text_w_mm=0.0, text_h_mm=0.0,
+                         text_x_mm=0.0, text_y_mm=0.0):
+    """بازهٔ مجاز آفست را طوری می‌دهد که **خودِ متن** در صفحهٔ سفید بماند.
+
+    این تابع جای فرمول قدیمی `(canvas - label) / 2` را گرفته است. آن فرمول
+    ابعاد **لیبل** را از صفحه کم می‌کرد، یعنی آفست را محدود می‌کرد نه متن را.
+    نتیجه: متن به لبهٔ صفحه نمی‌رسید و همیشه یک حاشیهٔ مرده باقی می‌ماند —
+    گزارش صاحب پروژه: «باید خود متن رو توی همه کادر سفید جابجا کنی و داری
+    ابعاد لیبل رو ازش کم می‌کنی».
+
+    همهٔ مختصات بر حسب mm و در فضای لیبل:
+      - `canvas_w_mm × canvas_h_mm` اندازهٔ صفحهٔ سفید
+      - `label_w_mm × label_h_mm` اندازهٔ لیبل (وسط صفحه نشسته)
+      - `text_w_mm × text_h_mm` اندازهٔ جعبهٔ متن
+      - `text_x_mm, text_y_mm` موقعیت طبیعی متن وقتی آفست صفر است
+
+    خروجی: `(min_x, max_x, min_y, max_y)` — بازهٔ مجاز آفست.
+
+    ریاضیات: لبهٔ چپ صفحه در مختصات لیبل `-(canvas_w-label_w)/2` است و لبهٔ
+    راست `+(canvas_w+label_w)/2`. متن با آفست `o` از `text_x + o` شروع می‌شود،
+    پس هر دو سر متن باید داخل صفحه بمانند.
+    """
+    try:
+        lw, lh = float(label_w_mm), float(label_h_mm)
+        cw, ch = float(canvas_w_mm), float(canvas_h_mm)
+        tw, th = max(0.0, float(text_w_mm)), max(0.0, float(text_h_mm))
+        tx, ty = float(text_x_mm), float(text_y_mm)
+    except (TypeError, ValueError):
+        raise ValueError("مقادیر ابعاد نامعتبر است")
+    if lw <= 0 or lh <= 0 or cw <= 0 or ch <= 0:
+        raise ValueError("ابعاد باید مثبت باشد")
+
+    # لبه‌های صفحهٔ سفید در مختصات لیبل
+    left = -(cw - lw) / 2.0
+    right = lw + (cw - lw) / 2.0
+    top = -(ch - lh) / 2.0
+    bottom = lh + (ch - lh) / 2.0
+
+    # ⚠ دو دستگاه مختصات:
+    #   - `ty` گوشهٔ بالا-چپ متن است با محور Y رو به **پایین** (y0=65px یعنی
+    #     ۵.۵mm از بالای لیبل).
+    #   - قرارداد آفست: Y مثبت = بالا، پس آفست مثبت `ty` را کم می‌کند.
+    # بالای متن روی لبهٔ بالا: ty - o = top ⇒ o = ty - top
+    # پایین متن روی لبهٔ پایین: ty + th - o = bottom ⇒ o = ty + th - bottom
+    min_x = left - tx
+    max_x = right - tx - tw
+    min_y = ty + th - bottom
+    max_y = ty - top
+
+    if min_x > max_x:               # متن از صفحه پهن‌تر است
+        mid = (min_x + max_x) / 2.0
+        min_x = max_x = mid
+    if min_y > max_y:
+        mid = (min_y + max_y) / 2.0
+        min_y = max_y = mid
+
+    return round(min_x, 2), round(max_x, 2), round(min_y, 2), round(max_y, 2)
+
+
+def clamp_offset_to_room(offset_x_mm, offset_y_mm, room):
+    """آفست را داخل بازهٔ `(min_x, max_x, min_y, max_y)` نگه می‌دارد (خالص)."""
+    try:
+        ox, oy = float(offset_x_mm), float(offset_y_mm)
+        min_x, max_x, min_y, max_y = (float(v) for v in room)
+    except (TypeError, ValueError):
+        raise ValueError("آفست یا بازهٔ مجاز نامعتبر است")
+    clamp = lambda v, lo, hi: max(lo, min(hi, v))       # noqa: E731
+    return round(clamp(ox, min_x, max_x), 2), round(clamp(oy, min_y, max_y), 2)
+
+
 def clamp_offset_to_canvas(offset_x_mm, offset_y_mm, label_w_mm, label_h_mm,
                            canvas_w_mm, canvas_h_mm):
-    """آفست را به فضای موجود «صفحهٔ سفید منهای لیبل» محدود می‌کند (خالص).
+    """آفست را به فضای «صفحهٔ سفید منهای لیبل» محدود می‌کند (خالص، بدون متن).
 
-    مثلاً لیبل ۱۶×۱۰ روی صفحهٔ ۳۶×۳۰ → از هر طرف ۱۰mm فضای حرکت.
-    این محدودیت جلوی «تا بی‌نهایت رفتن» کادر را می‌گیرد.
+    ⚠ این تابع **خود متن** را در نظر نمی‌گیرد. از v1.31.12 پیش‌نمایش از
+    `offset_room_for_text` استفاده می‌کند، وگرنه متن هرگز به لبهٔ صفحه نمی‌رسد.
+    برای محاسباتی می‌ماند که متن ندارند (مثل محدود کردن مقدار ذخیره‌شده).
     """
     try:
         ox, oy = float(offset_x_mm), float(offset_y_mm)

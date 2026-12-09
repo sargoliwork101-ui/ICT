@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست آفست ایمن (clamp) + جستجوی آنلاین پنجرهٔ کاربران
-# Version: 1.31.11
+# Version: 1.31.12
 # -------------------------------------------------------------------
 """تست‌های v1.31.3 — دو گزارش واقعی صاحب پروژه.
 
@@ -941,6 +941,216 @@ class TestPreviewRealLayoutEngine(unittest.TestCase):
         layout(w4, 400, 300)
         self.assertEqual((b4.w, b4.h), (400, 300))
         self.assertEqual((c4.w, c4.h), (50, 50))
+
+
+class TestTextTraversesWholePage(unittest.TestCase):
+    """متن باید در **کل** صفحهٔ سفید حرکت کند — نه فقط تا مرز لیبل.
+
+    گزارش صاحب پروژه: «تو نفهمیدی که باید خود متن رو توی همه کادر سفید جابجا
+    کنی و داری ابعاد لیبل رو ازش کم می‌کنی.»
+
+    باگ: `clamp_offset_to_canvas` از فرمول `(canvas - label)/2` استفاده می‌کرد.
+    آن فرمول **آفست** را محدود می‌کند نه **متن** را؛ چون متن به‌طور طبیعی با
+    فاصله از بالای لیبل شروع می‌شود (y≈۵.۵mm)، همیشه یک حاشیهٔ مرده می‌ماند و
+    متن هرگز به لبهٔ صفحهٔ سفید نمی‌رسد.
+
+    اصلاح: `printing.offset_room_for_text` بازه را از روی جعبهٔ خود متن و
+    موقعیت طبیعی‌اش حساب می‌کند.
+    """
+
+    LABEL_W, LABEL_H = 16, 10
+    DPI = 300
+
+    def _setup(self, canvas_setting=("40", "40")):
+        import printing
+        dpm = self.DPI / 25.4
+        dev_w = int(self.LABEL_W * dpm)
+        dev_h = int(self.LABEL_H * dpm)
+        cw, ch = printing.preview_canvas_mm(self.LABEL_W, self.LABEL_H, *canvas_setting)
+        meas = printing.measure_layout("PASSED", True, dev_w, dev_h, clamp=False)
+        x0, y0, _t, w = meas["lines"][0]
+        fh = meas["font_height"]
+        room = printing.offset_room_for_text(
+            self.LABEL_W, self.LABEL_H, cw, ch,
+            text_w_mm=w / dpm, text_h_mm=fh / dpm,
+            text_x_mm=x0 / dpm, text_y_mm=y0 / dpm)
+        edges = (left, right, top, bottom) = (
+            -(cw - self.LABEL_W) / 2, self.LABEL_W + (cw - self.LABEL_W) / 2,
+            -(ch - self.LABEL_H) / 2, self.LABEL_H + (ch - self.LABEL_H) / 2)
+        geo = {"tx": x0 / dpm, "ty": y0 / dpm, "tw": w / dpm,
+               "th": fh / dpm, "dpm": dpm}
+        return printing, room, edges, geo
+
+    def _text_box(self, geo, off_x, off_y):
+        """جعبهٔ متن بعد از اعمال آفست (Y مثبت = بالا)."""
+        x1 = geo["tx"] + off_x
+        x2 = x1 + geo["tw"]
+        y1 = geo["ty"] - off_y
+        return x1, x2, y1, y1 + geo["th"]
+
+    # ---- آزمون اصلی: متن به هر چهار لبه می‌رسد ----
+    def test_text_reaches_top_edge(self):
+        printing, room, (left, right, top, bottom), geo = self._setup()
+        _x1, _x2, y1, _y2 = self._text_box(geo, 0, room[3])
+        self.assertAlmostEqual(y1, top, places=1,
+                               msg="متن به لبهٔ بالای صفحهٔ سفید نمی‌رسد")
+
+    def test_text_reaches_bottom_edge(self):
+        printing, room, (left, right, top, bottom), geo = self._setup()
+        _x1, _x2, _y1, y2 = self._text_box(geo, 0, room[2])
+        self.assertAlmostEqual(y2, bottom, places=1,
+                               msg="متن به لبهٔ پایین صفحهٔ سفید نمی‌رسد")
+
+    def test_text_reaches_left_and_right_edges(self):
+        printing, room, (left, right, top, bottom), geo = self._setup()
+        x1, _x2, _y1, _y2 = self._text_box(geo, room[0], 0)
+        self.assertAlmostEqual(x1, left, places=1, msg="متن به لبهٔ چپ نمی‌رسد")
+        _x1, x2, _y1, _y2 = self._text_box(geo, room[1], 0)
+        self.assertAlmostEqual(x2, right, places=1, msg="متن به لبهٔ راست نمی‌رسد")
+
+    # ---- متن هرگز بیرون نمی‌زند ----
+    def test_text_never_leaves_page(self):
+        printing, room, (left, right, top, bottom), geo = self._setup()
+        for ox in (room[0], room[1], 0):
+            for oy in (room[2], room[3], 0):
+                x1, x2, y1, y2 = self._text_box(geo, ox, oy)
+                self.assertGreaterEqual(x1, left - 0.05, f"چپ بیرون: ({ox},{oy})")
+                self.assertLessEqual(x2, right + 0.05, f"راست بیرون: ({ox},{oy})")
+                self.assertGreaterEqual(y1, top - 0.05, f"بالا بیرون: ({ox},{oy})")
+                self.assertLessEqual(y2, bottom + 0.05, f"پایین بیرون: ({ox},{oy})")
+
+    # ---- بازهٔ جدید باید بزرگ‌تر از فرمول قدیمی باشد ----
+    def test_new_room_is_larger_than_label_based(self):
+        import printing
+        _p, room, _edges, geo = self._setup()
+        old = printing.clamp_offset_to_canvas(999, 999, self.LABEL_W, self.LABEL_H, 40, 40)
+        new_height_range = room[3] - room[2]
+        old_height_range = 2 * old[1]
+        self.assertGreater(new_height_range, old_height_range,
+                           "بازهٔ جدید باید بیشتر از فرمول مبتنی بر لیبل باشد")
+
+    def test_old_formula_leaves_dead_margin(self):
+        """فرمول قدیمی حتماً حاشیهٔ مرده می‌گذارد — این باگ واقعی بود."""
+        import printing
+        printing_mod, room, (left, right, top, bottom), geo = self._setup()
+        old_y = printing.clamp_offset_to_canvas(999, 999, self.LABEL_W, self.LABEL_H, 40, 40)[1]
+        _x1, _x2, y1, _y2 = self._text_box(geo, 0, old_y)
+        self.assertGreater(y1 - top, 1.0,
+                           "با فرمول قدیمی باید متن بیش از ۱mm از لبهٔ بالا دور بماند")
+
+    # ---- تابع کمکی هم درست کار کند ----
+    def test_clamp_offset_to_room(self):
+        import printing
+        room = (-5.0, 15.0, -20.0, 20.0)
+        self.assertEqual(printing.clamp_offset_to_room(999, 999, room), (15.0, 20.0))
+        self.assertEqual(printing.clamp_offset_to_room(-999, -999, room), (-5.0, -20.0))
+        self.assertEqual(printing.clamp_offset_to_room(0, 0, room), (0.0, 0.0))
+
+    def test_room_rejects_bad_input(self):
+        import printing
+        with self.assertRaises(ValueError):
+            printing.offset_room_for_text(0, 10, 40, 40)
+        with self.assertRaises(ValueError):
+            printing.clamp_offset_to_room("abc", 1, (0, 1, 0, 1))
+
+    # ---- پیش‌نمایش باید از تابع درست استفاده کند ----
+    def test_preview_uses_text_aware_room(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("offset_room_for_text", body,
+                      "پیش‌نمایش از بازهٔ متن‌محور استفاده نمی‌کند")
+        self.assertIn("clamp_offset_to_room", body,
+                      "پیش‌نمایش آفست را با تابع درست محدود نمی‌کند")
+
+
+class TestTextTraversalEndToEnd(unittest.TestCase):
+    """مسیر کامل: اندازه‌گیری متن ← بازهٔ مجاز ← رسم. باید لبه‌به‌لبه باشد.
+
+    تست‌های واحد تابع را مستقیم صدا می‌زنند؛ این‌ها همان کاری را می‌کنند که
+    `open_position_preview` می‌کند تا اگر کد مسیر را عوض کرد باز هم بگیرد.
+    """
+
+    def _simulate(self, text, kind_pass, label_w=16, label_h=10,
+                  canvas=("40", "40"), dpi=300):
+        """همان زنجیرهٔ compute_room → limit_offset → رسم را بازسازی می‌کند."""
+        import printing
+        dpm = dpi / 25.4
+        dev_w = int(label_w * dpm)
+        dev_h = int(label_h * dpm)
+        cw, ch = printing.preview_canvas_mm(label_w, label_h, *canvas)
+
+        meas = printing.measure_layout(text, kind_pass, dev_w, dev_h, clamp=False)
+        lines = meas.get("lines") or []
+        if lines:
+            x0 = min(l[0] for l in lines)
+            y0 = min(l[1] for l in lines)
+            box_w = max(l[0] + l[3] for l in lines) - x0
+        else:
+            x0 = y0 = 0.0
+            box_w = 0.0
+        box_h = float(meas.get("text_block_height") or meas.get("font_height") or 0)
+
+        room = printing.offset_room_for_text(
+            label_w, label_h, cw, ch,
+            text_w_mm=box_w / dpm, text_h_mm=box_h / dpm,
+            text_x_mm=x0 / dpm, text_y_mm=y0 / dpm)
+        return printing, room, (x0 / dpm, y0 / dpm, box_w / dpm, box_h / dpm), (cw, ch, label_w, label_h)
+
+    def _box(self, geo, off):
+        tx, ty, tw, th = geo
+        x1 = tx + off[0]
+        return x1, x1 + tw, ty - off[1], ty - off[1] + th
+
+    def test_pass_text_reaches_all_four_edges(self):
+        printing, room, geo, (cw, ch, lw, lh) = self._simulate("PASSED", True)
+        left, right = -(cw - lw) / 2, lw + (cw - lw) / 2
+        top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
+        corners = {
+            "چپ": (room[0], 0, lambda b: b[0], left),
+            "راست": (room[1], 0, lambda b: b[1], right),
+            "بالا": (0, room[3], lambda b: b[2], top),
+            "پایین": (0, room[2], lambda b: b[3], bottom),
+        }
+        for name, (ox, oy, pick, edge) in corners.items():
+            box = self._box(geo, (ox, oy))
+            self.assertAlmostEqual(pick(box), edge, places=1,
+                                   msg=f"متن به لبهٔ {name} صفحهٔ سفید نمی‌رسد")
+
+    def test_fail_text_also_traverses(self):
+        printing, room, geo, (cw, ch, lw, lh) = self._simulate("FAIL", False)
+        top = -(ch - lh) / 2
+        box = self._box(geo, (0, room[3]))
+        self.assertAlmostEqual(box[2], top, places=1,
+                               msg="متن FAIL هم باید به لبهٔ بالا برسد")
+
+    def test_multiline_text_traverses(self):
+        printing, room, geo, (cw, ch, lw, lh) = self._simulate("PASS\nSERIAL 123", True)
+        top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
+        self.assertAlmostEqual(self._box(geo, (0, room[3]))[2], top, places=1)
+        self.assertAlmostEqual(self._box(geo, (0, room[2]))[3], bottom, places=1)
+
+    def test_traversal_room_not_based_on_label(self):
+        """بازه نباید برابر (canvas-label)/2 باشد — این خودِ باگ بود."""
+        printing, room, geo, (cw, ch, lw, lh) = self._simulate("PASSED", True)
+        label_based = (ch - lh) / 2
+        self.assertNotAlmostEqual(room[3], label_based, places=2,
+                                  msg="بازه هنوز از فرمول مبتنی بر لیبل می‌آید")
+
+    def test_page_edges_respected_at_every_setting(self):
+        """با هر اندازهٔ صفحهٔ سفید، متن باید کامل داخل بماند."""
+        for setting in (("40", "40"), ("36", "30"), ("50", "45"), ("", "")):
+            printing, room, geo, (cw, ch, lw, lh) = self._simulate(
+                "PASSED", True, canvas=setting)
+            left, right = -(cw - lw) / 2, lw + (cw - lw) / 2
+            top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
+            for ox in (room[0], room[1], 0):
+                for oy in (room[2], room[3], 0):
+                    b = self._box(geo, (ox, oy))
+                    self.assertGreaterEqual(b[0], left - 0.05, f"{setting}: چپ")
+                    self.assertLessEqual(b[1], right + 0.05, f"{setting}: راست")
+                    self.assertGreaterEqual(b[2], top - 0.05, f"{setting}: بالا")
+                    self.assertLessEqual(b[3], bottom + 0.05, f"{setting}: پایین")
 
 
 class TestPreviewRegressionGuards(unittest.TestCase):

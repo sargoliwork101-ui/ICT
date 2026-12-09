@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.11
+# Version: 1.31.12
 # -------------------------------------------------------------------
 
 import os
@@ -30,6 +30,10 @@ from watcher import EventFolderWatcher
 from storage import PrintHistory
 
 # رنگ‌ها از ماژول theme می‌آیند (منبع واحد — قانون ۴). کاربر تم را در «⚙ تنظیمات» عوض می‌کند.
+# بازهٔ احتیاطی حرکت (mm) تا وقتی ابعاد متن اندازه‌گیری نشده؛ بعد از اولین
+# محاسبه با printing.offset_room_for_text جایگزین می‌شود.
+OFFSET_ROOM_FALLBACK = 100.0
+
 _P = theme.current()
 _BG = _P["BG"]
 _SURFACE = _P["SURFACE"]
@@ -991,12 +995,6 @@ class PrinterApp:
             self.history.get_kv("preview_canvas_w_mm", ""),
             self.history.get_kv("preview_canvas_h_mm", ""))
 
-        def limit_offset(x_mm, y_mm):
-            """آفست را به فضای صفحهٔ سفید محدود می‌کند."""
-            return printing.clamp_offset_to_canvas(x_mm, y_mm, paper_w, paper_h,
-                                                   canvas_w_mm, canvas_h_mm)
-
-        off_x, off_y = limit_offset(off_x, off_y)
 
         win = tk.Toplevel(self.root)
         win.title(theme.rtl("🎯 پیش‌نمایش جایگاه چاپ"))
@@ -1133,6 +1131,7 @@ class PrinterApp:
                 win.geometry(f"{size[0]}x{size[1]}")
 
         def switch_kind(kind):
+            refresh_room(kind)          # متن PASS و FAIL اندازهٔ متفاوتی دارد
             state["x"], state["y"] = limit_offset(*self._offsets[kind])
             redraw()
 
@@ -1147,6 +1146,50 @@ class PrinterApp:
                    "user_code": self.user_code}
             return templates_text.render_template(tmpl or "", ctx)
 
+        # ---- بازهٔ مجاز حرکت: از روی **خود متن**، نه ابعاد لیبل (v1.31.12) ----
+        # گزارش صاحب پروژه: «تو نفهمیدی که باید خود متن رو توی همه کادر سفید
+        # جابجا کنی و داری ابعاد لیبل رو ازش کم می‌کنی.»
+        # دقیقاً همین بود: فرمول قدیمی (canvas-label)/2 آفست را محدود می‌کرد و
+        # متن هرگز به لبهٔ صفحهٔ سفید نمی‌رسید (۵.۵mm همیشه حاشیهٔ مرده می‌ماند).
+        # حالا بازه را از اندازهٔ جعبهٔ متن و موقعیت طبیعی‌اش حساب می‌کنیم.
+        # مقادیر: (min_x, max_x, min_y, max_y) — تا اولین اندازه‌گیری احتیاطی
+        room = {"box": (-OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK,
+                        -OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK)}
+
+        def compute_room(kind):
+            """بازهٔ مجاز آفست را برای متنِ همین کادر حساب می‌کند."""
+            text = sample_text(kind)
+            panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+            eff = printing.resolve_font_px(panel_font, self._font_px)
+            dev_per_mm = dev_w / page_w_mm
+            meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+                                           font_height=eff, clamp=False)
+            lines = meas.get("lines") or []
+            if lines:
+                x0 = min(l[0] for l in lines)
+                y0 = min(l[1] for l in lines)
+                box_w = max(l[0] + l[3] for l in lines) - x0
+            else:
+                x0 = y0 = 0.0
+                box_w = 0.0
+            box_h = float(meas.get("text_block_height") or meas.get("font_height") or 0)
+            min_x, max_x, min_y, max_y = printing.offset_room_for_text(
+                paper_w, paper_h, canvas_w_mm, canvas_h_mm,
+                text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
+                text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
+            return (min_x, max_x, min_y, max_y)
+
+        def refresh_room(kind):
+            """بازه را برای کادر جاری تازه می‌کند (PASS و FAIL متن متفاوتی دارند)."""
+            room["box"] = compute_room(kind)
+
+        def limit_offset(x_mm, y_mm):
+            """آفست را طوری محدود می‌کند که **متن** در صفحهٔ سفید بماند."""
+            return printing.clamp_offset_to_room(x_mm, y_mm, room["box"])
+
+        off_x, off_y = limit_offset(off_x, off_y)
+
+        refresh_room("pass")
         def redraw():
             canvas.delete("content")
             # هندسه را هر بار تثبیت می‌کنیم؛ اگر Tk در اثر محتوا اندازه را عوض کند،
