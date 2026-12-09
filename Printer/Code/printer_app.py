@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.2
+# Version: 1.31.3
 # -------------------------------------------------------------------
 
 import os
@@ -319,6 +319,7 @@ class PrinterApp:
             self.ent_folder.config(state="disabled")
             self.btn_folder.config(state="disabled")
             self.btn_open_folder.config(state="disabled")
+            self.btn_view_log.config(state="disabled")
         if not self.can("printer"):
             self.cmb_printer.config(state="disabled")
             self.btn_refresh.config(state="disabled")

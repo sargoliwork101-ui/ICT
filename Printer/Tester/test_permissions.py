@@ -186,6 +186,10 @@ class TestAppWiring(unittest.TestCase):
     def test_disabled_widgets_follow_permissions(self):
         block = self.src[self.src.index("def _apply_role"):]
         block = block[:block.index("def _paper_kwargs")]
+        start = block.index('if not self.can("folder")')
+        block_folder = block[start:block.index("if not self.can(", start + 5)]
+        self.assertIn("btn_open_folder", block_folder)
+        self.assertIn("btn_view_log", block_folder)
         for permission in ("folder", "printer", "settings", "print",
                            "templates", "export_csv", "history", "manage_users"):
             self.assertIn(f'self.can("{permission}")', block)
