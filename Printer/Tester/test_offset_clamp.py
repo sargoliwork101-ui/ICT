@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست آفست ایمن (clamp) + جستجوی آنلاین پنجرهٔ کاربران
-# Version: 1.31.10
+# Version: 1.31.11
 # -------------------------------------------------------------------
 """تست‌های v1.31.3 — دو گزارش واقعی صاحب پروژه.
 
@@ -809,6 +809,138 @@ class TestPreviewLayoutAlignment(unittest.TestCase):
         i = body.index("def pin_window")
         chunk = body[i:i + 500]
         self.assertIn("> 50", chunk, "اندازهٔ حل‌نشده (۱×۱) فیلتر نمی‌شود")
+
+
+class TestPreviewRealLayoutEngine(unittest.TestCase):
+    """هندسهٔ واقعی با موتور چیدمان Tk — نه جست‌وجوی رشته در سورس.
+
+    چرا لازم شد: تست‌های قبلی فقط وجود `pack_propagate(False)` را در فایل
+    می‌سنجیدند. آن رشته بود و با این حال پیش‌نمایش ناپدید شد، چون خودِ
+    `pack_propagate(False)` بدون اندازهٔ صریح، reqsize فریم را ۱×۱ می‌کند و
+    پنجره را جمع می‌کند. `tk_stubs` هم `winfo_width()` را همیشه ۱۱۰۰
+    برمی‌گرداند و هندسه را حل نمی‌کند، پس باگ از تست رد شد.
+
+    `tk_layout` الگوریتم pack تی‌کی را پیاده می‌کند: reqsize، propagate،
+    fill، expand، side و padx/pady. این تست‌ها نتیجهٔ نهایی را می‌سنجند.
+    """
+
+    LABEL_W, LABEL_H = 16, 10
+    CANVAS_SETTING = ("40", "40")
+
+    def _dims(self):
+        import printing
+        cw_mm, ch_mm = printing.preview_canvas_mm(
+            self.LABEL_W, self.LABEL_H, *self.CANVAS_SETTING)
+        scale = min(430.0 / cw_mm, 300.0 / ch_mm)
+        return int(cw_mm * scale), int(ch_mm * scale)
+
+    def _build(self, explicit_body):
+        """درخت ویجت‌ها را مثل open_position_preview می‌سازد."""
+        from tk_layout import Node
+        cw, ch = self._dims()
+        win = Node("win")
+        Node("header", win, width=200, height=28).pack(padx=18, pady=(12, 4))
+        if explicit_body:
+            body = Node("body", win, width=cw, height=ch)
+            body.pack(padx=14, pady=4)
+        else:
+            body = Node("body", win)
+            body.pack(fill="both", expand=True, padx=14, pady=4)
+        body.pack_propagate(False)
+        canvas = Node("canvas", body, width=cw, height=ch)
+        canvas.pack(expand=False)
+        Node("readout", win, width=150, height=20).pack(padx=18)
+        Node("bar", win, width=250, height=34).pack(padx=18, pady=(8, 14))
+        return win, body, canvas
+
+    def _window_size(self, win):
+        """پنجرهٔ بدون geometry اندازه‌اش را از reqsize فرزندان می‌گیرد."""
+        w = max(c.reqwidth() + 2 * c.pack_opts["padx"] for c in win.children)
+        h = sum(c.reqheight() + 2 * c.pack_opts["pady"] for c in win.children)
+        return w, h
+
+    # ---- ثبت باگ ----
+    def test_bug_reproduced_without_explicit_size(self):
+        """بدون اندازهٔ صریح، بوم باید ناپدید شود (این باگ واقعی بود)."""
+        import tk_layout as L
+        win, body, canvas = self._build(explicit_body=False)
+        W, H = self._window_size(win)
+        L.layout(win, W, H)
+        self.assertEqual(body.reqwidth(), 1,
+                         "reqsize فریم بدون اندازهٔ صریح باید ۱ باشد")
+        visible = L.visible_area(canvas, body.w, body.h)
+        full = self._dims()[0] * self._dims()[1]
+        # بومی که فقط ۱px ارتفاع دارد عملاً ناپدید است (کاربر هم همین را دید)
+        self.assertLess(visible / full, 0.01,
+                        "بوم در این سناریو باید عملاً ناپدید شود (کمتر از ۱٪) — "
+                        "اگر دیده می‌شود موتور چیدمان باگ دارد")
+        self.assertEqual(canvas.h, 1,
+                         "ارتفاع بوم باید به ۱px جمع شود (اثر reqsize=۱×۱)")
+
+    def test_fixed_version_shows_full_canvas(self):
+        """با اندازهٔ صریح، کل بوم باید دیده شود."""
+        import tk_layout as L
+        win, body, canvas = self._build(explicit_body=True)
+        W, H = self._window_size(win)
+        L.layout(win, W, H)
+        cw, ch = self._dims()
+        self.assertEqual((canvas.w, canvas.h), (cw, ch),
+                         "بوم باید دقیقاً به اندازهٔ خودش جا بگیرد")
+        self.assertEqual(L.visible_area(canvas, body.w, body.h), cw * ch,
+                         "کل بوم باید دیده شود")
+
+    def test_window_not_collapsed(self):
+        """پنجره نباید جمع شود — این همان چیزی بود که کاربر دید."""
+        import tk_layout as L
+        win, body, canvas = self._build(explicit_body=True)
+        W, H = self._window_size(win)
+        L.layout(win, W, H)
+        cw, ch = self._dims()
+        self.assertGreater(W, cw, "عرض پنجره باید از بوم بزرگ‌تر باشد")
+        self.assertGreater(H, ch, "ارتفاع پنجره باید از بوم بزرگ‌تر باشد")
+
+    def test_body_matches_canvas_exactly(self):
+        """body و canvas باید هم‌اندازه باشند تا بوم نه کشیده شود نه بریده."""
+        import tk_layout as L
+        win, body, canvas = self._build(explicit_body=True)
+        W, H = self._window_size(win)
+        L.layout(win, W, H)
+        self.assertEqual((body.w, body.h), (canvas.w, canvas.h))
+
+    # ---- اعتبار خود موتور ----
+    def test_engine_matches_tk_semantics(self):
+        """موتور چیدمان باید چهار رفتار پایهٔ Tk را درست مدل کند."""
+        from tk_layout import Node, layout
+
+        # ۱) propagate=True → اندازه از فرزند
+        w = Node("w")
+        b = Node("b", w)
+        Node("c", b, width=200, height=100).pack()
+        self.assertEqual((b.reqwidth(), b.reqheight()), (200, 100))
+
+        # ۲) propagate=False بدون صریح → ۱×۱ (باگ)
+        w2 = Node("w2")
+        b2 = Node("b2", w2)
+        b2.pack()
+        b2.pack_propagate(False)
+        Node("c2", b2, width=200, height=100).pack()
+        self.assertEqual((b2.reqwidth(), b2.reqheight()), (1, 1))
+
+        # ۳) propagate=False با صریح → اندازهٔ صریح
+        w3 = Node("w3")
+        b3 = Node("b3", w3, width=200, height=100)
+        b3.pack_propagate(False)
+        self.assertEqual((b3.reqwidth(), b3.reqheight()), (200, 100))
+
+        # ۴) fill=both → پر کردن پنجره
+        w4 = Node("w4")
+        b4 = Node("b4", w4)
+        b4.pack(fill="both", expand=True)
+        c4 = Node("c4", b4, width=50, height=50)
+        c4.pack()
+        layout(w4, 400, 300)
+        self.assertEqual((b4.w, b4.h), (400, 300))
+        self.assertEqual((c4.w, c4.h), (50, 50))
 
 
 class TestPreviewRegressionGuards(unittest.TestCase):
