@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.5
+# Version: 1.31.6
 # -------------------------------------------------------------------
 
 import os
@@ -968,19 +968,36 @@ class PrinterApp:
 
         scale = min(430.0 / page_w_mm, 300.0 / page_h_mm)
         page_w_px, page_h_px = max(60, int(page_w_mm * scale)), max(60, int(page_h_mm * scale))
-        origin_x, origin_y = 55, 40   # فضای کافی برای دیدن متنِ بیرون‌رفته
+        origin_x, origin_y = 24, 24   # حاشیهٔ ثابت دور لیبل (متنِ کمی بیرون‌رفته هم دیده شود)
         disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         # بدنهٔ پیش‌نمایش: فقط بوم
         body = tk.Frame(win, bg=_CARD)
         body.pack(fill="both", expand=True, padx=14, pady=4)
 
-        # حاشیهٔ بوم عمداً بزرگ است تا متنِ بیرون‌رفته هم دیده شود (نه اینکه ناپدید شود)
-        canvas = tk.Canvas(body, width=page_w_px + 110, height=page_h_px + 130,
-                           bg=_P["CANVAS"], highlightthickness=0)
-        canvas.pack(expand=True)
-        canvas.create_rectangle(origin_x, origin_y, origin_x + page_w_px, origin_y + page_h_px,
-                                fill=theme.WHITE, outline=_P["BORDER"], width=2, tags="page")
+        # ---- ظاهر پیش‌نمایش (v1.31.6) ----
+        # «این کادر مشکی رو کلا سفید کن و اندازشو ثابت؛ بعد اون خط‌چین میشه اندازه لیبل.»
+        # ۱) کل بوم سفید است (شبیه کاغذ؛ ناحیهٔ تیرهٔ اذیت‌کننده حذف شد).
+        # ۲) اندازهٔ بوم **یک بار** از ابعاد صفحه حساب می‌شود و دیگر عوض نمی‌شود؛
+        #    جابه‌جایی/تغییر PASS↔FAIL هیچ اثری روی اندازه ندارد.
+        # ۳) خط‌چین، مرز **لیبل** (کل ناحیهٔ چاپ) را نشان می‌دهد، نه دور کادر متن.
+        #    حاشیه ۲۴px دور لیبل می‌ماند تا متنِ کمی بیرون‌رفته هم دیده شود.
+        _MARGIN_PX = 24
+        canvas_w = page_w_px + 2 * _MARGIN_PX
+        canvas_h = page_h_px + 2 * _MARGIN_PX
+        canvas = tk.Canvas(body, width=canvas_w, height=canvas_h,
+                           bg=theme.WHITE, highlightthickness=0)
+        canvas.pack(expand=False)
+        # پس‌زمینهٔ کاغذی: کل ناحیهٔ چاپ سفید (نه فقط داخل مستطیل)
+        canvas.create_rectangle(0, 0, canvas_w, canvas_h,
+                                fill=theme.WHITE, outline="", tags="page")
+        # خط‌چین = اندازهٔ لیبل (مرز ناحیهٔ چاپی از درایور)
+        _lx1, _ly1, _lx2, _ly2 = printing.label_border_rect(
+            origin_x, origin_y, page_w_px, page_h_px)
+        # رنگ خط‌چین: خاکستری تیره — روی کاغذ سفید واضح دیده شود (خط‌چین سبزِ
+        # کمرنگ روی سفید گم می‌شد). ضخامت ۲px تا در نگاه اول مرز لیبل باشد.
+        canvas.create_rectangle(_lx1, _ly1, _lx2, _ly2,
+                                outline=_P["BORDER"], dash=(6, 4), width=2, tags="page")
         if using_driver_area:
             try:
                 _dpi = dpi_eff
@@ -989,16 +1006,17 @@ class PrinterApp:
                 _pw_mm = caps["physical_px"][0] / _dpi * 25.4
                 _ph_mm = caps["physical_px"][1] / _dpi * 25.4
                 if abs(_ox_mm) > 0.2 or abs(_oy_mm) > 0.2 or abs(_pw_mm - page_w_mm) > 0.5 or abs(_ph_mm - page_h_mm) > 0.5:
-                    # لبهٔ فیزیکی لیبل نسبت به مبدأ (ناحیهٔ چاپی)
+                    # لبهٔ فیزیکی لیبل اگر با ناحیهٔ چاپی فرق دارد (خط‌چین نازک خاکستری)
                     canvas.create_rectangle(origin_x - _ox_mm * scale, origin_y - _oy_mm * scale,
                                             origin_x + (_pw_mm - _ox_mm) * scale,
                                             origin_y + (_ph_mm - _oy_mm) * scale,
-                                            outline=_P["WARN"], dash=(6, 4), width=1, tags="page")
-                    canvas.create_text(origin_x + 2, origin_y + page_h_px + 14,
-                                       text="کادر زرد خط‌چین = لبهٔ فیزیکی لیبل (از درایور)",
-                                       anchor="w", fill=_P["WARN"], font=("Vazirmatn", 8), tags="page")
+                                            outline=_P["BORDER"], dash=(2, 3), width=1, tags="page")
+                    canvas.create_text(origin_x + 2, _ly2 + 10,
+                                       text="خط‌چین خاکستری = لبهٔ فیزیکی لیبل (از درایور)",
+                                       anchor="w", fill=_P["MUTED"], font=("Vazirmatn", 8), tags="page")
             except Exception:
                 pass
+        # اندازه **ثابت** می‌ماند: canvas_w/h هیچ‌جا در redraw عوض نمی‌شود.
 
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
@@ -1079,16 +1097,18 @@ class PrinterApp:
             def DY(v):
                 return origin_y + v * k
 
-            if meas["box"]:
-                x1, y1, x2, y2 = meas["box"]
-                canvas.create_rectangle(DX(x1), DY(y1), DX(x2), DY(y2),
-                                        outline=_P["ACCENT_DEEP"], dash=(4, 3), width=2,
-                                        tags="content")
+            # کادر داخلی دور متن دیگر کشیده نمی‌شود (v1.31.6): خط‌چین فقط **یک** بار
+            # و به‌اندازهٔ لیبل است، نه دور متن — همان خواستهٔ «اون خط چین میشه اندازه لیبل».
             fnt = ("Vazirmatn", tk_size, "bold")
             for x, y, t, w_dev in meas["lines"]:
                 # متنِ بیرون‌زده قرمز دیده می‌شود تا معلوم شود از کادر/صفحه گذشته
                 line_ok = (x >= 0) and (x + w_dev <= dev_w) and (y >= 0) and (y < dev_h)
-                canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
+                tx, ty = DX(x), DY(y)
+                # اگر متن از بوم بیرون بزد بریده نشود: در لبهٔ بوم نگه داشته می‌شود
+                if tx < 0 or ty < 0 or tx > canvas_w or ty > canvas_h:
+                    tx = max(2, min(tx, canvas_w - 2))
+                    ty = max(2, min(ty, canvas_h - 2))
+                canvas.create_text(tx, ty, text=t, anchor="nw",
                                    fill=_P["BLACK"] if line_ok else _P["DANGER_BTN"],
                                    font=fnt, tags="content")
             # چقدر و از کدام سمت بیرون زده؟ (اختلاف جای واقعی با جای چاپ‌شدنی)

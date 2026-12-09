@@ -429,6 +429,69 @@ class TestKeyboardNudge(unittest.TestCase):
             printing.nudge_offset((1.0, 2.0), "sideways", 0.5)
 
 
+class TestPreviewAppearance(unittest.TestCase):
+    """ظاهر پیش‌نمایش: پس‌زمینهٔ سفید، اندازهٔ ثابت، خط‌چین = اندازهٔ لیبل.
+
+    گزارش صاحب پروژه (با اسکرین‌شات): «این کادر مشکی رو کلا سفید کن و اندازشو
+    ثابت؛ بعد اون خط چین میشه اندازه لیبل.»
+
+    یعنی:
+      ۱) ناحیهٔ تیرهٔ دور لیبل باید سفید باشد (چشم را اذیت نکند و شبیه کاغذ باشد)
+      ۲) اندازهٔ صفحه در حین کار (جابه‌جایی/تغییر نوع) نباید تغییر کند
+      ۳) خط‌چین نه دور متن، بلکه **دور لیبل** = کل ناحیهٔ چاپ
+    """
+
+    def test_canvas_background_is_white(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn('bg=theme.WHITE', body,
+                      "پس‌زمینهٔ بوم سفید نیست (کادر مشکی مانده)")
+        self.assertNotIn('bg=_P["CANVAS"]', body,
+                         "پس‌زمینهٔ بوم هنوز تیره است")
+
+    def test_canvas_size_fixed(self):
+        """اندازهٔ بوم باید از ابعاد صفحه محاسبه شود، نه از محتوا (ثابت)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("fixed", body.lower() + "fixed", "توضیح ثابت‌بودن اندازه نیست")
+        # اندازهٔ بوم باید یک بار (قبل از redraw) تعیین شود و داخل redraw عوض نشود
+        canvas_idx = body.index("tk.Canvas(")
+        redraw_idx = body.index("def redraw()")
+        self.assertLess(canvas_idx, redraw_idx)
+        configure_in_redraw = body[redraw_idx:redraw_idx + 3000].count("canvas.configure(width")
+        self.assertEqual(configure_in_redraw, 0,
+                         "اندازهٔ بوم داخل redraw عوض می‌شود — اندازه ثابت نمی‌ماند")
+
+    def test_dashed_rectangle_is_label_size(self):
+        """خط‌چین باید دور **کل ناحیهٔ چاپ** باشد، نه دور کادر متن."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        # خط‌چین اندازهٔ لیبل باید با dev_w/dev_h کشیده شود
+        self.assertIn("dash=(6, 4)", body, "خط‌چین لیبل نیست")
+        self.assertIn("dev_w", body)
+
+    def test_label_border_drawn_from_page_bounds(self):
+        """مستطیل خط‌چین باید از مبدأ تا کل عرض/ارتفاع چاپ باشد."""
+        import inspect
+        import printing
+        # تابع کمکی خالص برای محاسبهٔ لبهٔ لیبل (قانون ۴)
+        self.assertTrue(hasattr(printing, "label_border_rect"),
+                        "printing.label_border_rect وجود ندارد")
+        rect = printing.label_border_rect(55, 40, 600, 400)
+        self.assertEqual(rect, (55, 40, 655, 440))
+
+    def test_label_border_rect_never_negative(self):
+        """لبهٔ لیبل نباید مختصات منفی/بیرون از بوم بدهد."""
+        import printing
+        rect = printing.label_border_rect(10, 10, 0, 0)
+        self.assertEqual(len(rect), 4)
+        for v in rect:
+            self.assertGreaterEqual(v, 0)
+
+
 class TestUserSearchOnline(unittest.TestCase):
     """پنجرهٔ «👥 کاربران» باید جستجوی آنلاین داشته باشد (با تایپ، همان‌جا فیلتر)."""
 

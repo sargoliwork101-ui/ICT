@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.5
+# Version: 1.31.6
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -213,6 +213,19 @@ def parse_offset(text):
     if abs(value) > 100:
         raise ValueError("حداکثر انحراف مجاز ۱۰۰ میلی‌متر است")
     return value
+
+
+def label_border_rect(origin_x, origin_y, width, height):
+    """مستطیل «اندازهٔ لیبل» برای نمایش در پیش‌نمایش (خالص، بدون UI).
+
+    خط‌چین دور همین مستطیل کشیده می‌شود تا کاربر مرز واقعی لیبل را ببیند،
+    نه دور کادر متن. عرض/ارتفاع هر چه باشد، هیچ‌گاه مقدار منفی نمی‌دهد.
+    """
+    x1 = max(0, int(origin_x))
+    y1 = max(0, int(origin_y))
+    x2 = max(x1, int(origin_x) + max(0, int(width)))
+    y2 = max(y1, int(origin_y) + max(0, int(height)))
+    return x1, y1, x2, y2
 
 
 OFFSET_LIMIT_MM = 100.0          # همان سقف parse_offset
