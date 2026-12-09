@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.26.0
+# Version: 1.27.0
 # -------------------------------------------------------------------
 
 import os
@@ -21,19 +21,24 @@ import printing
 import fonts
 import app_core
 import templates_text
+import theme
 from watcher import EventFolderWatcher
 from storage import PrintHistory
 
-_BG = "#0f1115"
-_CARD = "#1a1f27"
-_BRAND = "#0d9488"
-_BRAND_DARK = "#0f766e"
-_DANGER = "#7f1d1d"
-_TEXT = "#e8eaed"
-_MUTED = "#9aa3af"
-_OK = "#2dd4bf"
-_ERR = "#f87171"
+# رنگ‌ها از ماژول theme می‌آیند (منبع واحد — قانون ۴). کاربر تم را در «⚙ تنظیمات» عوض می‌کند.
+_P = theme.current()
+_BG = _P["BG"]
+_SURFACE = _P["SURFACE"]
+_CARD = _P["CARD"]
+_FIELD = _P["FIELD"]
+_BORDER = _P["BORDER"]
+_TEXT = _P["TEXT"]
+_MUTED = _P["MUTED"]
+_OK = _P["OK"]
+_ERR = _P["ERROR"]
+_BANNER = _P["BANNER"]
 _LOCK_NOTE = "  🔒 فقط ادمین"
+
 
 ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
 
@@ -48,7 +53,7 @@ class PrinterApp:
         root.title(f"{config.APP_NAME} v{config.APP_VERSION}")
         root.geometry("1180x700")
         root.minsize(980, 640)
-        root.configure(bg=_BG)
+        theme.init_window(root, _P)
 
         self.history = PrintHistory(config.DB_PATH)
         self.users = auth.UserStore(config.DB_PATH)
@@ -74,155 +79,148 @@ class PrinterApp:
 
     # ------------------------------------------------ استایل‌ها ---------
     def _init_styles(self):
+        # همهٔ استایل‌های ttk از ماژول theme (تیره، بدون تکهٔ سفید) — قانون ۴
         style = ttk.Style(self.root)
-        try:
-            style.theme_use("clam")
-        except Exception:
-            pass
-        # پیش‌فرض‌های کل برنامه (مکان‌نمای سفید + هایلایت انتخاب)
-        self.root.option_add("*insertBackground", "#e8eaed")
-        self.root.option_add("*selectBackground", "#0f766e")
-        self.root.option_add("*selectForeground", "white")
-
-        style.configure("TLabelframe", background=_CARD, bordercolor="#2a3340",
-                        borderwidth=1, relief="solid")
-        style.configure("TLabelframe.Label", background=_CARD, foreground=_BRAND,
-                        font=("Vazirmatn", 9, "bold"))
-        style.configure("TButton", font=("Vazirmatn", 9), padding=5,
-                        background="#2c3440", foreground=_TEXT)
-        style.map("TButton", background=[("active", "#39424f")])
-        style.configure("TCombobox", padding=4, fieldbackground="#232a35",
-                        background="#2c3440", foreground=_TEXT, arrowcolor=_MUTED)
-        style.configure("TNotebook", background=_CARD, borderwidth=0)
-        style.configure("TNotebook.Tab", background="#232a35", foreground=_MUTED,
-                        padding=(14, 6), font=("Vazirmatn", 9, "bold"))
-        style.map("TNotebook.Tab",
-                  background=[("selected", _CARD), ("active", "#2c3440")],
-                  foreground=[("selected", _BRAND), ("active", _TEXT)])
-        style.configure("Treeview", rowheight=26, font=("Vazirmatn", 9),
-                        background=_CARD, fieldbackground=_CARD,
-                        foreground=_TEXT)
-        style.map("Treeview", background=[("selected", _BRAND_DARK)],
-                  foreground=[("selected", "white")])
-        style.configure("Treeview.Heading", font=("Vazirmatn", 9, "bold"),
-                        background="#232a35", foreground=_TEXT)
+        theme.configure_ttk(style, _P)
 
     # ------------------------------------------------ UI ----------------
     def _build_ui(self):
-        # بنر سربرگ
-        banner = tk.Frame(self.root, bg=_BRAND, height=64)
+        """چیدمان اصلی (RTL) — همهٔ رنگ‌ها از پالت تم؛ هیچ ویجتی بدون bg نمی‌ماند."""
+        self._build_banner()
+
+        body = tk.Frame(self.root, bg=_BG)
+        body.pack(fill="both", expand=True, padx=14, pady=10)
+
+        # ردیف ۱: پرینتر + پوشه
+        row1 = tk.Frame(body, bg=_BG)
+        row1.pack(fill="x")
+
+        frm_printer = self._section(row1, " پرینتر ویندوز " + ("" if self.is_admin else _LOCK_NOTE),
+                                    side="right")
+        self.var_printer = tk.StringVar()
+        self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
+                                        state="readonly", font=("Vazirmatn", 9))
+        self.cmb_printer.pack(side="right", fill="x", expand=True, padx=(0, 6))
+        self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
+        self.btn_refresh = self._flat_button(frm_printer, "تازه‌سازی", self.refresh_printers)
+        self.btn_refresh.pack(side="right", padx=(4, 0))
+        self.btn_test = self._flat_button(frm_printer, "چاپ آزمایشی", self.test_print)
+        self.btn_test.pack(side="right", padx=(4, 0))
+        self.btn_driver = self._flat_button(frm_printer, "تنظیمات درایور…", self.show_driver_settings)
+        self.btn_driver.pack(side="right", padx=(4, 0))
+        self.btn_preview = self._flat_button(frm_printer, "🎯 پیش‌نمایش", self.open_position_preview,
+                                             kind="accent")
+        self.btn_preview.pack(side="right", padx=(4, 0))
+
+        frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.is_admin else _LOCK_NOTE),
+                                   side="right", padx=(0, 8))
+        self.var_folder = tk.StringVar()
+        self.ent_folder = tk.Entry(frm_folder, textvariable=self.var_folder,
+                                   font=("Vazirmatn", 10),
+                                   **theme.entry_widget_kwargs(_P))
+        self.ent_folder.pack(side="right", fill="x", expand=True, ipady=3, padx=(0, 6))
+        self.btn_folder = self._flat_button(frm_folder, "انتخاب پوشه…", self.choose_folder)
+        self.btn_folder.pack(side="right")
+
+        # ردیف ۲: متن‌های PASS/FAIL
+        frm_texts = tk.Frame(body, bg=_BG)
+        frm_texts.pack(fill="both", expand=True, pady=(10, 0))
+        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" +
+                                         ("" if self.is_admin else _LOCK_NOTE),
+                                         kind="pass", right=False)
+        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" +
+                                         ("" if self.is_admin else _LOCK_NOTE),
+                                         kind="fail", right=True)
+
+        tk.Label(body,
+                 text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  {user}   "
+                      "—   حین چاپ جایگزین می‌شوند",
+                 fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
+
+        self._build_statusbar()
+
+    def _build_banner(self):
+        """بنر دوطبقه: نوار عنوان نازک با اسم برنامه + نوار لهجهٔ رنگی (بدون متن سفیدِ کم‌کنتراست)."""
+        banner = tk.Frame(self.root, bg=_BANNER, height=64)
         banner.pack(fill="x")
         banner.pack_propagate(False)
-        left = tk.Frame(banner, bg=_BRAND)
+        # نوار لهجهٔ پایین بنر (خط نازک تزئینی)
+        accent_line = tk.Frame(self.root, bg=_P["ACCENT"], height=3)
+        accent_line.pack(fill="x")
+        left = tk.Frame(banner, bg=_BANNER)
         left.pack(side="right", padx=18, pady=8)
-        tk.Label(left, text="ICT Printer", bg=_BRAND, fg="white",
+        tk.Label(left, text="ICT Printer", bg=_BANNER, fg=_TEXT,
                  font=("Vazirmatn", 17, "bold")).pack(anchor="e")
-        tk.Label(left, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BRAND, fg="#ccfbf1",
+        tk.Label(left, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
                  font=("Vazirmatn", 8)).pack(anchor="e")
-        right = tk.Frame(banner, bg=_BRAND)
+
+        right = tk.Frame(banner, bg=_BANNER)
         right.pack(side="left", padx=18, pady=10)
         if config.LOGIN_REQUIRED:
             chip = f"{self.username}  ·  {ROLE_FA.get(self.role, self.role)}"
         else:
             chip = "حالت کامل — بدون ورود"
-        tk.Label(right, text=chip,
-                 bg=_BRAND, fg="#ccfbf1", font=("Vazirmatn", 9, "bold")).pack(side="left", padx=(0, 10))
-        tk.Button(right, text="خروج", command=self.on_close, bg=_BRAND_DARK, fg="white",
-                  font=("Vazirmatn", 8, "bold"), relief="flat", cursor="hand2",
-                  activebackground="#0f4a44", activeforeground="white").pack(side="left", padx=4, ipady=2, ipadx=8)
-        self.btn_settings = tk.Button(right, text="⚙ تنظیمات", command=self.open_settings, bg=_BRAND_DARK, fg="white",
-                  font=("Vazirmatn", 8, "bold"), relief="flat", cursor="hand2",
-                  activebackground="#0f4a44", activeforeground="white")
-        self.btn_settings.pack(side="left", padx=4, ipady=2, ipadx=8)
-        tk.Button(right, text="تغییر رمز", command=self.change_password, bg=_BRAND_DARK, fg="white",
-                  font=("Vazirmatn", 8, "bold"), relief="flat", cursor="hand2",
-                  activebackground="#0f4a44", activeforeground="white").pack(side="left", padx=4, ipady=2, ipadx=8)
+        tk.Label(right, text=chip, bg=_BANNER, fg=_P["BANNER_SUB"],
+                 font=("Vazirmatn", 9, "bold")).pack(side="left", padx=(0, 12))
+        self.btn_settings = self._banner_button(right, "⚙ تنظیمات", self.open_settings)
+        self.btn_settings.pack(side="left", padx=4)
+        self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
+        self._banner_button(right, "خروج", self.on_close, kind="danger").pack(side="left", padx=4)
 
-        body = tk.Frame(self.root, bg=_BG)
-        body.pack(fill="both", expand=True, padx=14, pady=10)
-
-        # ردیف ۱: پوشه + پرینتر
-        row1 = tk.Frame(body, bg=_BG)
-        row1.pack(fill="x")
-
-        frm_folder = tk.LabelFrame(row1, text=" پوشهٔ گزارش‌های تست " + ("" if self.is_admin else _LOCK_NOTE),
-                                   bg=_CARD, padx=8, pady=8)
-        frm_folder.pack(side="left", fill="x", expand=True, padx=(7, 0))
-        self.var_folder = tk.StringVar()
-        self.ent_folder = tk.Entry(frm_folder, textvariable=self.var_folder,
-                                   font=("Vazirmatn", 10), relief="flat",
-                                   highlightthickness=1, highlightbackground="#39424f")
-        self.ent_folder.pack(side="left", fill="x", expand=True, ipady=3, padx=(6, 0))
-        self.btn_folder = tk.Button(frm_folder, text="انتخاب پوشه…", command=self.choose_folder,
-                                    relief="flat", bg="#2c3440", fg=_TEXT,
-                                    font=("Vazirmatn", 9), cursor="hand2")
-        self.btn_folder.pack(side="left")
-
-        frm_printer = tk.LabelFrame(row1, text=" پرینتر ویندوز " + ("" if self.is_admin else _LOCK_NOTE),
-                                    bg=_CARD, padx=8, pady=8)
-        frm_printer.pack(side="left", fill="x", expand=True)
-        self.var_printer = tk.StringVar()
-        self.cmb_printer = ttk.Combobox(frm_printer, textvariable=self.var_printer,
-                                        state="readonly", font=("Vazirmatn", 9))
-        self.cmb_printer.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        self.cmb_printer.bind("<<ComboboxSelected>>", lambda e: self._sync_state_from_widgets())
-        self.btn_refresh = tk.Button(frm_printer, text="تازه‌سازی", command=self.refresh_printers,
-                                     relief="flat", bg="#2c3440", fg=_TEXT,
-                                     font=("Vazirmatn", 9), cursor="hand2")
-        self.btn_refresh.pack(side="left", padx=(4, 0))
-        self.btn_test = tk.Button(frm_printer, text="چاپ آزمایشی", command=self.test_print,
-                                  relief="flat", bg="#2c3440", fg=_TEXT,
-                                  font=("Vazirmatn", 9), cursor="hand2")
-        self.btn_test.pack(side="left", padx=(4, 0))
-        self.btn_driver = tk.Button(frm_printer, text="تنظیمات درایور…", command=self.show_driver_settings,
-                                    relief="flat", bg="#2c3440", fg=_TEXT,
-                                    font=("Vazirmatn", 9), cursor="hand2")
-        self.btn_driver.pack(side="left", padx=(4, 0))
-        self.btn_preview = tk.Button(frm_printer, text="🎯 پیش‌نمایش", command=self.open_position_preview,
-                                     relief="flat", bg="#2c3440", fg=_TEXT,
-                                     font=("Vazirmatn", 9, "bold"), cursor="hand2")
-        self.btn_preview.pack(side="left", padx=(4, 0))
-
-        # ردیف ۲: متن‌های PASS/FAIL
-        frm_texts = tk.Frame(body, bg=_BG)
-        frm_texts.pack(fill="both", expand=True, pady=(10, 0))
-        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" + ("" if self.is_admin else _LOCK_NOTE),
-                                         kind="pass", right=False)
-        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" + ("" if self.is_admin else _LOCK_NOTE),
-                                         kind="fail", right=True)
-
-        tk.Label(body,
-                 text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  {user}   —   حین چاپ جایگزین می‌شوند",
-                 fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
-
-        # نوار وضعیت پایین
-        statusbar = tk.Frame(self.root, bg="#141a22", height=30)
+    def _build_statusbar(self):
+        statusbar = tk.Frame(self.root, bg=_SURFACE, height=32)
         statusbar.pack(side="bottom", fill="x")
         statusbar.pack_propagate(False)
-        self.lbl_dot = tk.Label(statusbar, text="●", bg="#141a22", fg=_MUTED, font=("Vazirmatn", 10))
-        self.lbl_dot.pack(side="left", padx=(12, 6))
+        self.lbl_dot = tk.Label(statusbar, text="●", bg=_SURFACE, fg=_MUTED,
+                                font=("Vazirmatn", 10))
+        self.lbl_dot.pack(side="right", padx=(6, 10))
         self.var_status = tk.StringVar(value="در حال راه‌اندازی پایش خودکار…")
-        self.lbl_status = tk.Label(statusbar, textvariable=self.var_status, bg="#141a22",
+        self.lbl_status = tk.Label(statusbar, textvariable=self.var_status, bg=_SURFACE,
                                    fg=_TEXT, font=("Vazirmatn", 9))
-        self.lbl_status.pack(side="left")
+        self.lbl_status.pack(side="right")
         self.var_stats = tk.StringVar(value="")
-        tk.Label(statusbar, textvariable=self.var_stats, bg="#141a22", fg=_MUTED,
-                 font=("Vazirmatn", 8)).pack(side="right", padx=10)
-        self.btn_export_csv = tk.Button(statusbar, text="خروجی CSV تاریخچه", command=self.export_csv,
-                                        relief="flat", bg="#141a22", fg=_TEXT, font=("Vazirmatn", 8),
-                                        cursor="hand2", activebackground="#39424f")
-        self.btn_export_csv.pack(side="right", padx=2)
-        tk.Button(statusbar, text="تاریخچهٔ چاپ…", command=self.show_history,
-                  relief="flat", bg="#141a22", fg=_TEXT, font=("Vazirmatn", 8),
-                  cursor="hand2", activebackground="#39424f").pack(side="right", padx=2)
+        tk.Label(statusbar, textvariable=self.var_stats, bg=_SURFACE, fg=_MUTED,
+                 font=("Vazirmatn", 8)).pack(side="left", padx=10)
+        self.btn_export_csv = self._flat_button(statusbar, "خروجی CSV تاریخچه", self.export_csv,
+                                                kind="muted", font=("Vazirmatn", 8))
+        self.btn_export_csv.pack(side="left", padx=2)
+        self._flat_button(statusbar, "تاریخچهٔ چاپ…", self.show_history,
+                          kind="muted", font=("Vazirmatn", 8)).pack(side="left", padx=2)
+
+    # ------------------------------------------------ سازنده‌های کوچک ویجت ---
+    def _section(self, parent, title, side="right", padx=None):
+        """کارت LabelFrame تیره با عنوان لهجه‌ای (یک‌دست در کل برنامه)."""
+        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, fg=_P["ACCENT"],
+                             labelanchor="ne", padx=8, pady=8,
+                             highlightthickness=1, highlightbackground=_BORDER)
+        frame.pack(side=side, fill="x", expand=True, padx=padx if padx is not None else (6, 0))
+        return frame
+
+    def _flat_button(self, parent, text, command, kind="neutral", font=("Vazirmatn", 9),
+                     **extras):
+        """دکمهٔ تخت با رنگ‌های تم (bg/fg/hover از theme.flat_button)."""
+        bg, fg, hover = theme.flat_button(kind, _P)
+        button = tk.Button(parent, text=text, command=command, relief="flat",
+                           bg=bg, fg=fg, activebackground=hover, activeforeground=fg,
+                           font=font, cursor="hand2", bd=0, padx=8, pady=2, **extras)
+        return button
+
+    def _banner_button(self, parent, text, command, kind="ghost"):
+        """دکمهٔ داخل بنر — پس‌زمینهٔ بنر با هاور روشن‌تر."""
+        bg, fg, hover = theme.flat_button(kind, _P)
+        return tk.Button(parent, text=text, command=command, relief="flat", bd=0,
+                         bg=bg, fg=fg, activebackground=hover, activeforeground=fg,
+                         font=("Vazirmatn", 8, "bold"), cursor="hand2",
+                         padx=10, pady=3)
 
     def _text_panel(self, parent, title, kind, right):
-        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, padx=6, pady=6)
-        frame.pack(side="left" if right else "right", fill="both", expand=True,
-                   padx=(7, 0) if right else (0, 7))
-        txt = tk.Text(frame, height=6, width=38, font=("Vazirmatn", 11), relief="flat",
-                      bg="#232a35", highlightthickness=1, highlightbackground="#39424f",
-                      padx=6, pady=6)
+        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, fg=_P["ACCENT"],
+                              labelanchor="ne", padx=6, pady=6,
+                              highlightthickness=1, highlightbackground=_BORDER)
+        frame.pack(side="right" if right else "left", fill="both", expand=True,
+                   padx=(0, 7) if right else (7, 0))
+        txt = tk.Text(frame, height=6, width=38, font=("Vazirmatn", 11),
+                      padx=6, pady=6, wrap="word", **theme.entry_widget_kwargs(_P))
         txt.pack(fill="both", expand=True)
         txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
         # پاورقی کادر: فونت اختصاصی + دکمهٔ چاپ تست (ادمین)
@@ -231,16 +229,15 @@ class PrinterApp:
         var_font = tk.StringVar(value="")
         setattr(self, f"var_font_{kind}", var_font)
         tk.Label(foot, text="فونت کادر (خالی=عمومی):", bg=_CARD, fg=_MUTED,
-                 font=("Vazirmatn", 8)).pack(side="left")
+                 font=("Vazirmatn", 8)).pack(side="right")
         ent = tk.Entry(foot, textvariable=var_font, width=4, font=("Vazirmatn", 9),
-                       relief="flat", justify="center",
-                       highlightthickness=1, highlightbackground="#39424f")
-        ent.pack(side="left", ipady=2, padx=(6, 0))
+                       justify="center", **theme.entry_widget_kwargs(_P))
+        ent.pack(side="right", ipady=2, padx=(6, 0))
         setattr(self, f"ent_font_{kind}", ent)
-        btn = tk.Button(foot, text="🖨 چاپ تست", command=lambda: self.test_template_print(kind),
-                        relief="flat", bg="#2c3440", fg=_TEXT, font=("Vazirmatn", 8, "bold"),
-                        cursor="hand2")
-        btn.pack(side="right")
+        btn = self._flat_button(foot, "🖨 چاپ تست",
+                                lambda: self.test_template_print(kind),
+                                font=("Vazirmatn", 8, "bold"), padx=6)
+        btn.pack(side="left")
         setattr(self, f"btn_test_{kind}", btn)
         return txt
 
@@ -371,6 +368,7 @@ class PrinterApp:
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
+        theme.darken_window_frame(win)
 
         users = self.users.list_users()
         tk.Label(win, text="تغییر رمز عبور", bg=_CARD, fg=_TEXT,
@@ -392,13 +390,13 @@ class PrinterApp:
 
         if not self.is_admin:
             tk.Label(win, text="رمز فعلی", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
-            tk.Entry(win, textvariable=var_old, show="●", width=32, relief="flat",
-                     highlightthickness=1, highlightbackground="#39424f").pack(ipady=3, pady=(2, 8), padx=24)
+            tk.Entry(win, textvariable=var_old, show="●", width=32,
+                     **theme.entry_widget_kwargs(_P)).pack(ipady=3, pady=(2, 8), padx=24)
 
         for label, var in (("رمز جدید", var_new), ("تکرار رمز جدید", var_new2)):
             tk.Label(win, text=label, bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
-            tk.Entry(win, textvariable=var, show="●", width=32, relief="flat",
-                     highlightthickness=1, highlightbackground="#39424f").pack(ipady=3, pady=(2, 8), padx=24)
+            tk.Entry(win, textvariable=var, show="●", width=32,
+                     **theme.entry_widget_kwargs(_P)).pack(ipady=3, pady=(2, 8), padx=24)
 
         lbl_err = tk.Label(win, text="", bg=_CARD, fg=_ERR, font=("Vazirmatn", 8))
         lbl_err.pack()
@@ -421,9 +419,8 @@ class PrinterApp:
             messagebox.showinfo("تغییر رمز", f"رمز «{user}» با موفقیت عوض شد.", parent=win)
             win.destroy()
 
-        tk.Button(win, text="ذخیرهٔ رمز", command=save, bg=_BRAND, fg="white",
-                  relief="flat", cursor="hand2", font=("Vazirmatn", 10, "bold"),
-                  activebackground=_BRAND_DARK, activeforeground="white").pack(ipady=5, ipadx=20, pady=(2, 16))
+        self._flat_button(win, "ذخیرهٔ رمز", save, kind="accent",
+                          font=("Vazirmatn", 10, "bold")).pack(ipady=4, ipadx=16, pady=(2, 16))
 
     # ------------------------------------------------ پرینتر ------------
     def refresh_printers(self, select=None):
@@ -504,6 +501,7 @@ class PrinterApp:
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
+        theme.darken_window_frame(win)
 
         tk.Label(win, text="تنظیمات برنامه", bg=_CARD, fg=_TEXT,
                  font=("Vazirmatn", 12, "bold")).pack(anchor="e", padx=20, pady=(14, 2))
@@ -515,9 +513,35 @@ class PrinterApp:
         tab_print = tk.Frame(nb, bg=_CARD)
         tab_text = tk.Frame(nb, bg=_CARD)
         tab_dedup = tk.Frame(nb, bg=_CARD)
+        tab_theme = tk.Frame(nb, bg=_CARD)
+        nb.add(tab_theme, text=" 🎨 ظاهر برنامه ")
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
         nb.add(tab_dedup, text=" 🔁 تشخیص تکرار PASS ")
+
+        # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
+        tk.Label(tab_theme, text="تم رنگی برنامه — پس از «ذخیره»، برنامه با همین تم دوباره باز می‌شود:",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(10, 6))
+        var_theme = tk.StringVar(value=theme.current_name())
+        for name in theme.theme_names():
+            row = tk.Frame(tab_theme, bg=_CARD)
+            row.pack(anchor="e", fill="x", padx=24, pady=2)
+            palette = theme.THEMES[name]
+            # نمونهٔ رنگ‌های همان تم (قابل دیدن قبل از انتخاب)
+            swatch = tk.Frame(row, bg=palette["CARD"], highlightthickness=1,
+                              highlightbackground=palette["BORDER"])
+            swatch.pack(side="right", padx=(0, 8))
+            for color in (palette["BG"], palette["CARD"], palette["FIELD"],
+                          palette["ACCENT"], palette["ACCENT_DEEP"], palette["ERROR"]):
+                tk.Frame(swatch, bg=color, width=14, height=14).pack(side="right", padx=1, pady=1)
+            ttk.Radiobutton(row, text=f"{theme.theme_label(name)}  ({name})", value=name,
+                            variable=var_theme,
+                            style="Dark.TRadiobutton").pack(side="right")
+        tk.Label(tab_theme, text="«مشکی خالص» تیره‌ترین حالت است؛ اگر روی مانیتور خط تولید تیره به‌نظر می‌رسد، "
+                                 "از فیروزه‌ای یا آبی آسمانی استفاده کنید.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(10, 2))
 
         # --- ابعاد لیبل: نمایش + اعمال مستقیم روی درایور ---
         tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر) — با «ذخیره» علاوه بر برنامه، همین‌جا مستقیماً روی درایور پرینتر انتخابی هم اعمال می‌شود:",
@@ -530,13 +554,11 @@ class PrinterApp:
         tk.Label(paper_row, text="عرض:", bg=_CARD, fg=_TEXT,
                  font=("Vazirmatn", 9)).pack(side="left")
         tk.Entry(paper_row, textvariable=var_pw, width=5, font=("Vazirmatn", 11),
-                 relief="flat", justify="center",
-                 highlightthickness=1, highlightbackground="#39424f").pack(side="left", ipady=3, padx=(8, 0))
+                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
         tk.Label(paper_row, text="ارتفاع:", bg=_CARD, fg=_TEXT,
                  font=("Vazirmatn", 9)).pack(side="left")
         tk.Entry(paper_row, textvariable=var_ph, width=5, font=("Vazirmatn", 11),
-                 relief="flat", justify="center",
-                 highlightthickness=1, highlightbackground="#39424f").pack(side="left", ipady=3, padx=(8, 0))
+                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
         driver_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
                                justify="right", wraplength=430)
         driver_hint.pack(anchor="e", padx=20, pady=(2, 4))
@@ -571,10 +593,8 @@ class PrinterApp:
                                 ("تاریخ (Date)", var_d_date),
                                 ("ساعت (Time)", var_d_time),
                                 ("نام فایل", var_d_filename)):
-            tk.Checkbutton(tab_dedup, text=value_text, variable=var,
-                           bg=_CARD, fg=_TEXT, activebackground=_CARD,
-                           selectcolor="#232a35", activeforeground=_TEXT,
-                           font=("Vazirmatn", 10), anchor="e").pack(anchor="e", padx=26, pady=2)
+            ttk.Checkbutton(tab_dedup, text=value_text, variable=var,
+                            style="Dark.TCheckbutton").pack(anchor="e", padx=26, pady=2)
         tk.Label(tab_dedup, text="نمونه: «123456 | 01/05/26 | 07:28:43»",
                  bg=_CARD, fg=_MUTED, font=("Consolas", 8)).pack(anchor="e", padx=26, pady=(6, 0))
         tk.Label(tab_dedup, text="اگر هیچ‌کدام تیک نخورده باشند، ضدتکرار خاموش است — هر PASS هم مثل FAIL هر بار چاپ می‌شود.",
@@ -606,20 +626,19 @@ class PrinterApp:
                 cur = 34
             var_font.set(str(max(6, min(120, cur + delta))))
 
-        tk.Button(font_row, text="+", command=lambda: bump(2), relief="flat", bg="#2c3440",
-                  fg=_TEXT, font=("Vazirmatn", 10, "bold"), width=3, cursor="hand2").pack(side="left")
+        self._flat_button(font_row, "+", lambda: bump(2),
+                          font=("Vazirmatn", 10, "bold"), width=3).pack(side="left")
         ent_font = tk.Entry(font_row, textvariable=var_font, width=5, font=("Vazirmatn", 11),
-                            relief="flat", justify="center",
-                            highlightthickness=1, highlightbackground="#39424f")
+                            justify="center", **theme.entry_widget_kwargs(_P))
         ent_font.pack(side="left", ipady=3, padx=6)
-        tk.Button(font_row, text="−", command=lambda: bump(-2), relief="flat", bg="#2c3440",
-                  fg=_TEXT, font=("Vazirmatn", 10, "bold"), width=3, cursor="hand2").pack(side="left")
+        self._flat_button(font_row, "−", lambda: bump(-2),
+                          font=("Vazirmatn", 10, "bold"), width=3).pack(side="left")
 
         # --- متن چاپ آزمایشی ---
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
-        txt_test = tk.Text(tab_text, height=3, width=52, font=("Vazirmatn", 10), relief="flat",
-                           bg="#232a35", highlightthickness=1, highlightbackground="#39424f")
+        txt_test = tk.Text(tab_text, height=3, width=52, font=("Vazirmatn", 10),
+                           **theme.entry_widget_kwargs(_P))
         txt_test.pack(fill="x", padx=20)
         txt_test.insert("1.0", self._test_text)
 
@@ -648,6 +667,13 @@ class PrinterApp:
             self._dedup_parts = [name for name, var in (("serial", var_d_serial), ("date", var_d_date),
                                                         ("time", var_d_time), ("filename", var_d_filename))
                                  if var.get()]
+            theme_changed = var_theme.get() != theme.current_name()
+            if theme_changed:
+                try:
+                    theme.set_theme(var_theme.get())
+                except (ValueError, OSError) as exc:
+                    messagebox.showwarning("تنظیمات", f"ذخیرهٔ تم ناموفق بود: {exc}", parent=win)
+                    return
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
             self.history.set_kv("dedup_parts", ",".join(self._dedup_parts))
@@ -662,14 +688,15 @@ class PrinterApp:
                     driver_msg = f" — ولی درایور اعمال نشد: {exc}"
             else:
                 driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
-            self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}", ok=True)
+            theme_msg = (" — 🎨 تم عوض شد؛ برای اعمال کامل، برنامه را ببندید و دوباره باز کنید"
+                         if theme_changed else "")
+            self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}{theme_msg}",
+                             ok=True)
             win.destroy()
 
-        tk.Button(bar, text="ذخیره", command=save, relief="flat", bg=_BRAND, fg="white",
-                  font=("Vazirmatn", 9, "bold"), cursor="hand2",
-                  activebackground=_BRAND_DARK, activeforeground="white").pack(side="left")
-        tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#2c3440", fg=_TEXT,
-                  font=("Vazirmatn", 9), cursor="hand2").pack(side="right")
+        self._flat_button(bar, "ذخیره", save, kind="accent",
+                          font=("Vazirmatn", 9, "bold")).pack(side="left")
+        self._flat_button(bar, "بستن", win.destroy).pack(side="right")
         self._center_on_root(win)
 
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
@@ -691,6 +718,7 @@ class PrinterApp:
         win.title("🎯 پیش‌نمایش جایگاه چاپ")
         win.configure(bg=_CARD)
         win.transient(self.root)
+        theme.darken_window_frame(win)
         win.resizable(False, False)
 
         header = tk.Frame(win, bg=_CARD)
@@ -735,10 +763,10 @@ class PrinterApp:
         body.pack(fill="both", expand=True, padx=14, pady=4)
 
         canvas = tk.Canvas(body, width=page_w_px + 60, height=page_h_px + 76,
-                           bg="#10151c", highlightthickness=0)
+                           bg=_P["CANVAS"], highlightthickness=0)
         canvas.pack(expand=True)
         canvas.create_rectangle(origin_x, origin_y, origin_x + page_w_px, origin_y + page_h_px,
-                                fill="#ffffff", outline="#94a3b8", width=2, tags="page")
+                                fill=theme.WHITE, outline=_P["BORDER"], width=2, tags="page")
         if using_driver_area:
             try:
                 _dpi = dpi_eff
@@ -751,10 +779,10 @@ class PrinterApp:
                     canvas.create_rectangle(origin_x - _ox_mm * scale, origin_y - _oy_mm * scale,
                                             origin_x + (_pw_mm - _ox_mm) * scale,
                                             origin_y + (_ph_mm - _oy_mm) * scale,
-                                            outline="#f59e0b", dash=(6, 4), width=1, tags="page")
+                                            outline=_P["WARN"], dash=(6, 4), width=1, tags="page")
                     canvas.create_text(origin_x + 2, origin_y + page_h_px + 14,
                                        text="کادر زرد خط‌چین = لبهٔ فیزیکی لیبل (از درایور)",
-                                       anchor="w", fill="#fbbf24", font=("Vazirmatn", 8), tags="page")
+                                       anchor="w", fill=_P["WARN"], font=("Vazirmatn", 8), tags="page")
             except Exception:
                 pass
 
@@ -811,12 +839,13 @@ class PrinterApp:
             if meas["box"]:
                 x1, y1, x2, y2 = meas["box"]
                 canvas.create_rectangle(DX(x1), DY(y1), DX(x2), DY(y2),
-                                        outline="#0f766e", dash=(4, 3), width=2, tags="content")
+                                        outline=_P["ACCENT_DEEP"], dash=(4, 3), width=2,
+                                        tags="content")
             fnt = ("Vazirmatn", tk_size, "bold")
             for x, y, t, w_dev in meas["lines"]:
                 line_ok = (x >= 0) and (x + w_dev <= dev_w)
                 canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
-                                   fill="#1f2937" if line_ok else "#b91c1c",
+                                   fill=_P["BLACK"] if line_ok else _P["DANGER_BTN"],
                                    font=fnt, tags="content")
             readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
             btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
@@ -870,10 +899,9 @@ class PrinterApp:
         canvas.bind("<ButtonRelease-1>", on_release)
 
         for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
-            tk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
-                           command=lambda v=value: switch_kind(v), bg=_CARD,
-                           font=("Vazirmatn", 9),
-                           activebackground=_CARD).pack(side="left", padx=6)
+            ttk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
+                            command=lambda v=value: switch_kind(v),
+                            style="Dark.TRadiobutton").pack(side="left", padx=6)
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
         readout.pack(anchor="e", padx=18)
@@ -886,16 +914,13 @@ class PrinterApp:
             state["x"] = state["y"] = 0.0
             redraw()
 
-        tk.Button(bar, text="💾 ثبت جایگاه", command=lambda: (commit(), win.destroy()),
-                  relief="flat", bg="#15803d", fg="white", font=("Vazirmatn", 9, "bold"),
-                  cursor="hand2", activebackground="#166534", activeforeground="white").pack(side="left")
-        btn_print = tk.Button(bar, text="🖨 چاپ همین (PASS)",
-                              command=lambda: (commit(), self.test_template_print(var_kind.get())),
-                              relief="flat", bg=_BRAND, fg="white", font=("Vazirmatn", 9, "bold"),
-                              cursor="hand2")
+        self._flat_button(bar, "💾 ثبت جایگاه", lambda: (commit(), win.destroy()),
+                          kind="save", font=("Vazirmatn", 9, "bold")).pack(side="left")
+        btn_print = self._flat_button(bar, "🖨 چاپ همین (PASS)",
+                                      lambda: (commit(), self.test_template_print(var_kind.get())),
+                                      kind="accent", font=("Vazirmatn", 9, "bold"))
         btn_print.pack(side="left", padx=6)
-        tk.Button(bar, text="صفر کردن", command=zero, relief="flat", bg="#2c3440", fg=_TEXT,
-                  font=("Vazirmatn", 9), cursor="hand2").pack(side="left", padx=6)
+        self._flat_button(bar, "صفر کردن", zero).pack(side="left", padx=6)
         def close():
             if is_dirty():
                 answer = messagebox.askyesnocancel(
@@ -909,8 +934,7 @@ class PrinterApp:
                     commit()
             win.destroy()
 
-        tk.Button(bar, text="بستن", command=close, relief="flat", bg="#2c3440", fg=_TEXT,
-                  font=("Vazirmatn", 9), cursor="hand2").pack(side="right")
+        self._flat_button(bar, "بستن", close).pack(side="right")
 
         redraw()
         self._center_on_root(win)
@@ -928,6 +952,7 @@ class PrinterApp:
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
+        theme.darken_window_frame(win)
 
         tk.Label(win, text=f"«{name}» — خلاصهٔ تنظیمات پیش‌فرض درایور:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 10, "bold")).pack(anchor="e", padx=18, pady=(14, 6))
@@ -957,8 +982,8 @@ class PrinterApp:
             forms = []
             tk.Label(win, text=str(exc), bg=_CARD, fg=_ERR,
                      font=("Vazirmatn", 9)).pack(anchor="e", padx=18)
-        txt = tk.Text(win, height=5, width=64, font=("Consolas", 9), relief="flat",
-                      bg="#232a35", highlightthickness=1, highlightbackground="#39424f")
+        txt = tk.Text(win, height=5, width=64, font=("Consolas", 9),
+                      **theme.entry_widget_kwargs(_P))
         txt.pack(fill="x", padx=18)
         txt.insert("1.0", "\n".join(forms) if forms else "(هیچ فرمی گزارش نشد)")
         txt.config(state="disabled")
@@ -969,17 +994,16 @@ class PrinterApp:
 
         bar = tk.Frame(win, bg=_CARD)
         bar.pack(fill="x", padx=18, pady=(4, 14))
-        tk.Button(bar, text="باز کردن Printing Preferences…", command=lambda: self._driver_action(printing.open_printer_preferences, name),
-                  relief="flat", bg=_BRAND, fg="white", font=("Vazirmatn", 9, "bold"),
-                  cursor="hand2").pack(side="left")
-        tk.Button(bar, text="خصویات پرینتر…", command=lambda: self._driver_action(printing.open_printer_properties, name),
-                  relief="flat", bg="#2c3440", fg=_TEXT, font=("Vazirmatn", 9),
-                  cursor="hand2").pack(side="left", padx=6)
-        tk.Button(bar, text="چاپ صفحهٔ تست ویندوز", command=lambda: self._driver_action(printing.print_windows_test_page, name),
-                  relief="flat", bg="#2c3440", fg=_TEXT, font=("Vazirmatn", 9),
-                  cursor="hand2").pack(side="left", padx=6)
-        tk.Button(bar, text="بستن", command=win.destroy, relief="flat", bg="#2c3440", fg=_TEXT,
-                  font=("Vazirmatn", 9), cursor="hand2").pack(side="right")
+        self._flat_button(bar, "باز کردن Printing Preferences…",
+                          lambda: self._driver_action(printing.open_printer_preferences, name),
+                          kind="accent", font=("Vazirmatn", 9, "bold")).pack(side="left")
+        self._flat_button(bar, "خصویات پرینتر…",
+                          lambda: self._driver_action(printing.open_printer_properties, name)
+                          ).pack(side="left", padx=6)
+        self._flat_button(bar, "چاپ صفحهٔ تست ویندوز",
+                          lambda: self._driver_action(printing.print_windows_test_page, name)
+                          ).pack(side="left", padx=6)
+        self._flat_button(bar, "بستن", win.destroy).pack(side="right")
         self._center_on_root(win)
 
     def _driver_action(self, action, name):
@@ -1104,11 +1128,10 @@ class PrinterApp:
         bar = tk.Frame(win, bg=_BG)
         bar.pack(fill="x", padx=10, pady=(0, 10))
         tk.Label(bar, text="جستجو:", bg=_BG, fg=_MUTED, font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(bar, textvariable=search_var, relief="flat",
-                 highlightthickness=1, highlightbackground="#39424f").pack(
+        tk.Entry(bar, textvariable=search_var,
+                 **theme.entry_widget_kwargs(_P)).pack(
             side="left", fill="x", expand=True, padx=6, ipady=3)
-        tk.Button(bar, text="نمایش", command=reload_tree, relief="flat",
-                  bg="#2c3440", fg=_TEXT, font=("Vazirmatn", 9), cursor="hand2").pack(side="left", ipady=2, ipadx=10)
+        self._flat_button(bar, "نمایش", reload_tree).pack(side="left", ipady=2, ipadx=10)
         reload_tree()
 
     def export_csv(self):

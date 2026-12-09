@@ -1,13 +1,14 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.26.0
+# Version: 1.27.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
 from tkinter import ttk
 
 import auth
+import theme
 try:
     import fonts
     fonts.register_fonts()
@@ -15,27 +16,23 @@ try:
 except Exception:
     UI_FONT = "Vazirmatn"
 
-_BRAND = "#0d9488"       # سبزِ اصلی
-_BRAND_DARK = "#0f766e"
-_BG = "#0f1115"
-_CARD = "#1a1f27"
-_TEXT = "#e8eaed"
-_MUTED = "#9aa3af"
-_ERROR = "#f87171"
+_P = theme.current()
+_BANNER = _P["BANNER"]
+_BG = _P["BG"]
+_CARD = _P["CARD"]
+_TEXT = _P["TEXT"]
+_MUTED = _P["MUTED"]
+_ERROR = _P["ERROR"]
 
 
 def run_login(db_path):
     """پنجرهٔ ورود را نشان می‌دهد. خروجی: {'username':..., 'role':...} یا None (بستن پنجره)."""
     result = {}
 
-    try:
-        ttk.Style().theme_use("clam")
-    except Exception:
-        pass
-
     win = tk.Tk()
     win.title("ICT Printer — ورود")
-    win.configure(bg=_BG)
+    theme.init_window(win, _P)
+    theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
 
     W, H = 440, 400
@@ -45,13 +42,14 @@ def run_login(db_path):
     win.geometry(f"{W}x{H}+{x}+{y}")
 
     # نوار بالایی برند
-    banner = tk.Frame(win, bg=_BRAND, height=78)
+    banner = tk.Frame(win, bg=_BANNER, height=78)
     banner.pack(fill="x")
     banner.pack_propagate(False)
-    tk.Label(banner, text="ICT Printer", bg=_BRAND, fg="white",
+    tk.Label(banner, text="ICT Printer", bg=_BANNER, fg=_TEXT,
              font=("Vazirmatn", 20, "bold")).pack(pady=(14, 0))
-    tk.Label(banner, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BRAND, fg="#ccfbf1",
+    tk.Label(banner, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
              font=("Vazirmatn", 9)).pack()
+    tk.Frame(win, bg=_P["ACCENT"], height=3).pack(fill="x")
 
     card = tk.Frame(win, bg=_CARD)
     card.pack(fill="both", expand=True, padx=28, pady=18)
@@ -65,16 +63,14 @@ def run_login(db_path):
              font=("Vazirmatn", 9)).pack(anchor="e")
     var_user = tk.StringVar()
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
-                        width=30, relief="flat", highlightthickness=1,
-                        highlightbackground="#39424f", highlightcolor=_BRAND)
+                        width=30, **theme.entry_widget_kwargs(_P))
     ent_user.pack(ipady=4, pady=(2, 10))
 
     tk.Label(inner, text="رمز عبور", bg=_CARD, fg=_MUTED,
              font=("Vazirmatn", 9)).pack(anchor="e")
     var_pass = tk.StringVar()
     ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Vazirmatn", 11),
-                        width=30, show="●", relief="flat", highlightthickness=1,
-                        highlightbackground="#39424f", highlightcolor=_BRAND)
+                        width=30, show="●", **theme.entry_widget_kwargs(_P))
     ent_pass.pack(ipady=4, pady=(2, 4))
 
     var_show = tk.BooleanVar(value=False)
@@ -82,9 +78,8 @@ def run_login(db_path):
     def toggle_show():
         ent_pass.config(show="" if var_show.get() else "●")
 
-    tk.Checkbutton(inner, text="نمایش رمز", variable=var_show, command=toggle_show,
-                   bg=_CARD, fg=_MUTED, activebackground=_CARD,
-                   font=("Vazirmatn", 8)).pack(anchor="e")
+    ttk.Checkbutton(inner, text="نمایش رمز", variable=var_show, command=toggle_show,
+                    style="Dark.TCheckbutton").pack(anchor="e")
 
     lbl_error = tk.Label(inner, text="", bg=_CARD, fg=_ERROR, font=("Vazirmatn", 9))
     lbl_error.pack(pady=(6, 0))
@@ -105,9 +100,10 @@ def run_login(db_path):
         result.update({"username": username, "role": role})
         win.destroy()
 
-    btn = tk.Button(inner, text="ورود", command=submit, bg=_BRAND, fg="white",
+    bg, fg, hover = theme.flat_button("accent", _P)
+    btn = tk.Button(inner, text="ورود", command=submit, bg=bg, fg=fg,
                     font=("Vazirmatn", 11, "bold"), relief="flat", cursor="hand2",
-                    activebackground=_BRAND_DARK, activeforeground="white", width=28)
+                    activebackground=hover, activeforeground=fg, width=28)
     btn.pack(ipady=6, pady=(4, 2))
 
     def show_recovery():
@@ -133,9 +129,9 @@ def run_login(db_path):
         except Exception as exc:
             messagebox.showerror("بازیابی دسترسی", f"بازنشانی انجام نشد:\n{exc}", parent=win)
 
-    tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat",
-              bg=_CARD, fg=_MUTED, activebackground=_CARD, cursor="hand2",
-              font=("Vazirmatn", 8, "underline")).pack()
+    tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat", bd=0,
+              bg=_CARD, fg=_MUTED, activebackground=_CARD, activeforeground=_P["ACCENT"],
+              cursor="hand2", font=("Vazirmatn", 8, "underline")).pack()
 
     ent_user.focus_set()
     ent_user.bind("<Return>", lambda e: ent_pass.focus_set())
