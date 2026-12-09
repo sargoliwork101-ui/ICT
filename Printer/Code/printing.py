@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.8
+# Version: 1.31.9
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -473,14 +473,17 @@ def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_p
 
 def layout_lines(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0):
+                 offset_x_px=0, offset_y_px=0, clamp=True):
     """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
 
     offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).
+    clamp=True (پیش‌فرض، مسیر چاپ): آفست به ناحیهٔ چاپ محدود می‌شود.
+    clamp=False (فقط نمایش/تست): آفست کامل اعمال می‌شود تا کاربر ببیند کجا می‌رود.
     خروجی: dict شامل lines (لیست (x, y, text)) و box (x1, y1, x2, y2) یا None.
     """
     core = _layout_core(text, box, page_width_px, page_height_px,
-                        margin, font_height, spacing, offset_x_px, offset_y_px)
+                        margin, font_height, spacing, offset_x_px, offset_y_px,
+                        clamp=clamp)
     return {"lines": core["lines"], "box": core["box"]}
 
 

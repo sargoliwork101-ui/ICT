@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.8
+# Version: 1.31.9
 # -------------------------------------------------------------------
 
 import os
@@ -1050,8 +1050,11 @@ class PrinterApp:
         disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         # بدنهٔ پیش‌نمایش: فقط بوم
+        # ⚠ v1.31.9: pack_propagate(False) حیاتی است — بدون آن، اندازهٔ بوم به اندازهٔ
+        # محتوایش وابسته می‌شود و با بیرون‌زدن متن، پنجره «هی بزرگ و کوچیک» می‌شود.
         body = tk.Frame(win, bg=_CARD)
         body.pack(fill="both", expand=True, padx=14, pady=4)
+        body.pack_propagate(False)
 
         # ---- ظاهر پیش‌نمایش (v1.31.6) ----
         # «این کادر مشکی رو کلا سفید کن و اندازشو ثابت؛ بعد اون خط‌چین میشه اندازه لیبل.»
@@ -1112,6 +1115,10 @@ class PrinterApp:
 
         def redraw():
             canvas.delete("content")
+            # هندسه را هر بار تثبیت می‌کنیم؛ اگر Tk در اثر محتوا اندازه را عوض کند،
+            # اینجا به مقدار درست برمی‌گردد (منشأ «پنجره بزرگ و کوچیک می‌شود»).
+            canvas.configure(width=canvas_w, height=canvas_h,
+                             scrollregion=(0, 0, canvas_w, canvas_h))
             kind = var_kind.get()
             text = sample_text(kind)
             panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
@@ -1138,6 +1145,10 @@ class PrinterApp:
             # می‌ماند. حالا چیدمان **خام** رسم می‌شود (همان چیزی که خواسته‌اید) و
             # اگر از کادر/صفحه بیرون بزند، با رنگ هشدار دیده می‌شود. منطق چاپ
             # دست‌نخورده است؛ این فقط نمایش است.
+            # clamp=False → حرکت **آزاد** در کل صفحهٔ سفید (v1.31.9)
+            # «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه.» قبلاً clamp
+            # داخلی متن را داخل لیبل حبس می‌کرد و از ~۵mm به بالا متوقف می‌شد.
+            # محدودیت واقعی همان است که در limit_offset اعمال می‌شود (صفحهٔ سفید).
             raw_meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
                                                font_height=eff,
                                                offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1167,13 +1178,15 @@ class PrinterApp:
             # و به‌اندازهٔ لیبل است، نه دور متن — همان خواستهٔ «اون خط چین میشه اندازه لیبل».
             fnt = ("Vazirmatn", tk_size, "bold")
             for x, y, t, w_dev in meas["lines"]:
-                # متنِ بیرون‌زده قرمز دیده می‌شود تا معلوم شود از کادر/صفحه گذشته
+                # «داخل ناحیهٔ چاپ» یعنی داخل **لیبل**؛ بیرون از آن ولی داخل صفحهٔ
+                # سفید هم قابل حرکت است (قرمز = روی کاغذ بریده می‌شود).
                 line_ok = (x >= 0) and (x + w_dev <= dev_w) and (y >= 0) and (y < dev_h)
                 tx, ty = DX(x), DY(y)
-                # اگر متن از بوم بیرون بزد بریده نشود: در لبهٔ بوم نگه داشته می‌شود
-                if tx < 0 or ty < 0 or tx > canvas_w or ty > canvas_h:
-                    tx = max(2, min(tx, canvas_w - 2))
-                    ty = max(2, min(ty, canvas_h - 2))
+                # ⚠ v1.31.9: متنِ بیرون از بوم **رسم نمی‌شود** (قبلاً به لبه clamp
+                # می‌شد). شکلِ بیرون از محدودهٔ بوم، bbox را بزرگ می‌کرد و Tk اندازهٔ
+                # پنجره را تغییر می‌داد — همان «بزرگ و کوچیک شدن».
+                if tx + w_dev * k < 0 or ty + tk_size < 0 or tx > canvas_w or ty > canvas_h:
+                    continue
                 canvas.create_text(tx, ty, text=t, anchor="nw",
                                    fill=_P["BLACK"] if line_ok else _P["DANGER_BTN"],
                                    font=fnt, tags="content")

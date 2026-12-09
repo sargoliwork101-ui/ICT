@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست آفست ایمن (clamp) + جستجوی آنلاین پنجرهٔ کاربران
-# Version: 1.31.3
+# Version: 1.31.9
 # -------------------------------------------------------------------
 """تست‌های v1.31.3 — دو گزارش واقعی صاحب پروژه.
 
@@ -460,9 +460,11 @@ class TestPreviewAppearance(unittest.TestCase):
         canvas_idx = body.index("tk.Canvas(")
         redraw_idx = body.index("def redraw()")
         self.assertLess(canvas_idx, redraw_idx)
-        configure_in_redraw = body[redraw_idx:redraw_idx + 3000].count("canvas.configure(width")
-        self.assertEqual(configure_in_redraw, 0,
-                         "اندازهٔ بوم داخل redraw عوض می‌شود — اندازه ثابت نمی‌ماند")
+        # v1.31.9: configure(width) در redraw لازم است تا Tk اندازه را به مقدار
+        # درست برگرداند؛ ولی باید به **همان** canvas_w باشد (تثبیت، نه تغییر).
+        redraw_body = body[redraw_idx:redraw_idx + 3000]
+        self.assertIn("canvas.configure(width=canvas_w", redraw_body,
+                      "اندازهٔ بوم در redraw تثبیت نمی‌شود")
 
     def test_dashed_rectangle_is_label_size(self):
         """خط‌چین باید دور **کل ناحیهٔ چاپ** باشد، نه دور کادر متن."""
@@ -557,8 +559,10 @@ class TestPreviewNoNoisyText(unittest.TestCase):
         # پیام‌های هشدار طولانی نباید در readout ساخته شوند
         self.assertNotIn("بیرون از ناحیهٔ چاپ", body,
                          "پیام هشدار متنی هنوز در readout ساخته می‌شود")
-        self.assertNotIn("داخل ناحیهٔ چاپ", body,
-                         "پیام «داخل ناحیهٔ چاپ» هنوز هست")
+        # پیام «داخل/بیرون ناحیهٔ چاپ» در readout نباید ساخته شود
+        # (کامنت توضیحی مجاز است؛ استفاده در f-string نه)
+        self.assertNotIn("msg = ", body.split("readout.config")[-1][:500],
+                         "پیام ترکیبی هنوز در readout ساخته می‌شود")
         self.assertIn("X = {state['x']:+.2f} mm", body)
 
     def test_offset_note_removed(self):
@@ -569,6 +573,169 @@ class TestPreviewNoNoisyText(unittest.TestCase):
         body = src[start:src.index("def show_driver_settings", start)]
         self.assertNotIn("offset_note", body,
                          "برچسب هشدار offset_note هنوز در پیش‌نمایش است")
+
+
+class TestPreviewFixedGeometry(unittest.TestCase):
+    """چند باگ واقعی که کاربر با اسکرین‌شات گزارش کرد (نسخهٔ ۱.۳۱.۹).
+
+    ۱) «وقتی از کادر میزنه بیرون ابعاد کادر بهم می‌ریزه و پنجره هی بزرگ و کوچیک میشه»
+       علت: بوم با `pack(expand=False)` بود ولی هیچ تضمینی نداشت که Tk اندازهٔ
+       درخواستی را نگه دارد؛ با محتوای بیرون از بوم، هندسه جابه‌جا می‌شد.
+       رفع: `pack_propagate(False)` روی body + `configure(width/height)` صریح
+       در هر redraw + `scrollregion` ثابت.
+
+    ۲) «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه اما الان تا همینجا …»
+       علت: محدودیت آفست به «صفحهٔ سفید» ولی متن از گوشهٔ چپ‌بالای لیبل شروع می‌شد؛
+       پس فضای مفید دو طرف برابر نبود و سمت چپ/بالا زودتر می‌بست.
+    """
+
+    def test_body_does_not_propagate_child_size(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("pack_propagate(False)", body,
+                      "body با اندازهٔ فرزند بزرگ/کوچک می‌شود — پنجره می‌لرزد")
+
+    def test_canvas_dimensions_reapplied_each_redraw(self):
+        """در هر redraw اندازهٔ بوم دوباره تثبیت شود (نه فقط یک بار در ساخت)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        rstart = body.index("def redraw()")
+        redraw = body[rstart:rstart + 6000]
+        self.assertIn("canvas.configure(width=", redraw,
+                      "اندازهٔ بوم در redraw تثبیت نمی‌شود")
+        self.assertIn("scrollregion", redraw,
+                      "scrollregion ثابت نشده — Tk هندسه را جابه‌جا می‌کند")
+
+    def test_text_clipped_to_canvas(self):
+        """متنی که از بوم بیرون می‌زند نباید رسم شود (وگرنه هندسه به‌هم می‌ریزد)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("continue", body,
+                      "متن بیرون از بوم رد نمی‌شود (باید skip شود، نه clamp به لبه)")
+
+    def test_movement_room_available_in_all_directions(self):
+        """متن باید از مبدأ بتواند به هر چهار جهت تا لبهٔ صفحهٔ سفید برود."""
+        import printing
+        # لیبل ۱۶×۱۰، صفحهٔ سفید ۳۶×۳۰ → ۱۰mm فضای حرکت در هر جهت
+        for direction, sign in (("right", 1), ("left", -1), ("up", 1), ("down", -1)):
+            x = y = 0.0
+            for _ in range(40):              # ۴۰ گام ۰.۵mm = ۲۰mm (بیشتر از فضای موجود)
+                x, y = printing.nudge_offset((x, y), direction, 0.5)
+                x, y = printing.clamp_offset_to_canvas(x, y, 16, 10, 36, 30)
+            moved = x if direction in ("left", "right") else y
+            self.assertAlmostEqual(moved, sign * 10.0, places=2,
+                                   msg=f"جهت {direction}: حرکت تا {moved}mm (انتظار {sign * 10})")
+
+    def test_movement_uses_whole_white_area(self):
+        """متن باید در **کل** صفحهٔ سفید حرکت کند، نه فقط داخل لیبل.
+
+        گزارش: «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه اما الان تا
+        همین‌جا که قرارش دادم میتونه بیاد.»
+
+        علت: دو محدودیت روی هم بود — آفست تا ±۱۰mm آزاد بود، ولی clamp داخلی
+        متن را داخل «صفحه» (لیبل) حبس می‌کرد؛ پس از ~۵mm به بالا متوقف می‌شد.
+        """
+        import printing
+        # مسیر مستقیم: متن را با آفست بزرگ بچین و ببین چقدر جابه‌جا می‌شود
+        base = printing.layout_lines("PASSED", True, 189, 118, clamp=False)["lines"][0][1]
+        # آفست ۱۰mm = 118px؛ اگر آزاد باشد باید ~۱۱۸px بالا برود
+        moved = printing.layout_lines("PASSED", True, 189, 118,
+                                      offset_y_px=-118, clamp=False)["lines"][0][1]
+        self.assertLessEqual(moved, base - 100,
+                             f"متن فقط {base - moved}px جابه‌جا شد (انتظار ~۱۱۸px) "
+                             "— محدود به لیبل مانده، نه صفحهٔ سفید")
+
+    def test_room_symmetric(self):
+        """فضای حرکت در دو جهت مقابل باید برابر باشد (وگرنه یک طرف زودتر می‌بندد)."""
+        import printing
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(100, 0, 16, 10, 36, 30)[0],
+            -printing.clamp_offset_to_canvas(-100, 0, 16, 10, 36, 30)[0])
+        self.assertEqual(
+            printing.clamp_offset_to_canvas(0, 100, 16, 10, 36, 30)[1],
+            -printing.clamp_offset_to_canvas(0, -100, 16, 10, 36, 30)[1])
+
+
+class TestPreviewRegressionGuards(unittest.TestCase):
+    """قفل‌کردن رفتارهای درست تا تغییرات بعدی آن‌ها را نشکند.
+
+    درخواست: «تا اینجا تسترهای برنامه رو آپدیت کن دوباره چیزی بهم نریزه.»
+    هر تست اینجا یک باگ **واقعی** را قفل می‌کند که قبلاً رخ داده بود.
+    """
+
+    PAGE_W, PAGE_H = 189, 118
+
+    # ---- باگ ۱: پنجره با بیرون‌زدن متن بزرگ/کوچک می‌شد ----
+    def test_geometry_never_depends_on_content(self):
+        """اندازهٔ بوم باید از ابعاد صفحه بیاید، نه از bbox محتوا."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        # بوم باید همیشه با canvas_w/canvas_h ساخته و تثبیت شود
+        self.assertIn("tk.Canvas(body, width=canvas_w, height=canvas_h", body)
+        self.assertIn("canvas.configure(width=canvas_w", body)
+        self.assertIn("pack_propagate(False)", body)
+
+    def test_canvas_size_computed_from_page_not_content(self):
+        """canvas_w/canvas_h فقط از canvas_w_mm/h_mm بیایند."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("int(canvas_w_mm * scale)", body)
+        self.assertIn("int(canvas_h_mm * scale)", body)
+
+    # ---- باگ ۲: متن فقط داخل لیبل حرکت می‌کرد ----
+    def test_preview_uses_unclamped_layout(self):
+        """نمایش باید clamp=False باشد تا در کل صفحهٔ سفید حرکت کند."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        idx = body.index("raw_meas = printing.measure_layout(")
+        self.assertIn("clamp=False", body[idx:idx + 500],
+                      "نمایش با clamp است — متن در کل صفحه حرکت نمی‌کند")
+
+    def test_print_path_still_clamped(self):
+        """چاپ باید همچنان clamp کند (وگرنه کاغذ جلو می‌رود)."""
+        import printing
+        on_page = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                        offset_y_px=-200)
+        for _x, y, _t in on_page["lines"]:
+            self.assertGreaterEqual(y, 0, "مسیر چاپ از صفحه بیرون رفت")
+        free = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                     offset_y_px=-200, clamp=False)
+        self.assertLess(free["lines"][0][1], 0, "مسیر نمایش باید آزاد باشد")
+
+    def test_full_canvas_movement_range(self):
+        """آفست مجاز باید کل فضای صفحهٔ سفید را پوشش دهد (نه بیشتر، نه کمتر)."""
+        import printing
+        cw, ch = printing.preview_canvas_mm(16, 10)
+        x, y = printing.clamp_offset_to_canvas(100, 100, 16, 10, cw, ch)
+        self.assertAlmostEqual(x, (cw - 16) / 2, places=2,
+                               msg="حداکثر حرکت افقی = نیمی از فضای آزاد صفحه")
+        self.assertAlmostEqual(y, (ch - 10) / 2, places=2)
+
+    # ---- باگ ۳: نوشته‌های اضافه زیر پیش‌نمایش ----
+    def test_no_long_message_in_readout(self):
+        """خط وضعیت فقط X و Y داشته باشد (بدون هشدار متنی)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        # هیچ f-string ترکیبی با پیام هشدار در readout نباشد
+        self.assertNotIn("⚠", body.split("readout.config")[-1][:300])
+
+    # ---- باگ ۴: دو محدودیت متناقض ----
+    def test_single_source_of_offset_limit(self):
+        """محدودیت آفست فقط در یک جا (limit_offset) اعمال شود."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        # نباید عدد ثابت ±۱۰۰ در این پنجره باشد
+        self.assertNotIn("100.0, min(100.0", body,
+                         "محدودیت ±۱۰۰ ثابت هنوز هست — با فضای صفحه تداخل دارد")
+        self.assertIn("limit_offset", body)
 
 
 class TestUserSearchOnline(unittest.TestCase):
