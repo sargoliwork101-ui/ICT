@@ -121,12 +121,21 @@ class TestOffsetWarning(unittest.TestCase):
         self.assertEqual(
             printing.describe_offset_problem(1.0, 0.0, (16, 10), 300, text="PASS"), "")
 
-    def test_report_zero_offset_never_warns(self):
-        """آفست صفر یعنی مختصات دست‌نخورده — هرگز هشدار نمی‌دهد."""
-        for text in ("PASS", "PASS-1234", "اپراتور ۲۴ - خط ۱۲"):
-            self.assertEqual(
-                printing.describe_offset_problem(0, 0, (16, 10), 300, text=text), "",
-                f"آفست صفر نباید هشدار بدهد: {text}")
+    def test_report_zero_offset_never_warns_about_offset(self):
+        """آفست صفر = کاربر آفستی نداده؛ هشدار «آفست را کم کنید» بی‌معناست.
+
+        (اگر متن واقعاً از لیبل پهن‌تر باشد، پیام باید «متن بلند است» بدهد،
+        نه اینکه تقصیر را گردن آفستی بیندازد که صفر است.)
+        """
+        for text in ("PASS", "PASS-1234", "1234", "علی"):
+            msg = printing.describe_offset_problem(0, 0, (16, 10), 300, text=text)
+            self.assertNotIn("آفست را کمتر", msg, f"آفست صفر نباید «کم کنید» بگوید: {text}")
+
+    def test_report_zero_offset_says_text_too_long(self):
+        """متن پهن‌تر از لیبل: پیام باید مشکل واقعی (طول متن) را بگوید."""
+        msg = printing.describe_offset_problem(0, 0, (16, 10), 300, text="اپراتور ۲۴ - خط ۱۲")
+        self.assertIn("متن", msg, "پیام باید به متن اشاره کند")
+        self.assertIn("بلند", msg, "پیام باید بگوید متن بلند است")
 
 
 class TestPreviewMatchesPrint(unittest.TestCase):
@@ -152,6 +161,160 @@ class TestPreviewMatchesPrint(unittest.TestCase):
                              [(x, y) for x, y, _t, _w in meas["lines"]],
                              f"پیش‌نمایش با چاپ یکی نیست ({ox},{oy})")
             self.assertEqual(lay["box"], meas["box"], f"کادر یکی نیست ({ox},{oy})")
+
+
+class TestBoxStaysFixed(unittest.TestCase):
+    """کادر باید **ثابت** بماند و فقط نوشته جابه‌جا شود.
+
+    گزارش صاحب پروژه: «کادر سفید زیر نوشته چرا جابه‌جا می‌شه، اون باید ثابت بمونه
+    تا بتونم نوشته رو تنظیم کنم.»
+
+    چرا؟ کادر مرز لیبل است؛ اگر با آفست جابه‌جا شود، دیگر مرجعی برای تنظیم متن
+    نمی‌ماند. آفست باید فقط متن را داخل کادر جابه‌جا کند.
+    """
+
+    PAGE_W, PAGE_H = 189, 118          # لیبل 16×10mm @300dpi
+
+    def test_box_does_not_move_with_offset_x(self):
+        base = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H)["box"]
+        moved = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_x_px=30)["box"]
+        self.assertEqual(base, moved, "کادر با آفست افقی جابه‌جا شد")
+
+    def test_box_does_not_move_with_offset_y(self):
+        base = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H)["box"]
+        moved = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_y_px=-12)["box"]
+        self.assertEqual(base, moved, "کادر با آفست عمودی جابه‌جا شد")
+
+    def test_box_fixed_for_all_offsets(self):
+        base = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H)["box"]
+        for ox in (-100, -25, 0, 25, 100):
+            for oy in (-50, 0, 50):
+                box = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                            offset_x_px=ox, offset_y_px=oy)["box"]
+                self.assertEqual(box, base, f"کادر با آفست ({ox},{oy}) حرکت کرد")
+
+    def test_text_still_moves_inside_fixed_box(self):
+        """کادر ثابت، ولی متن واقعاً جابه‌جا می‌شود (وگرنه آفست بی‌اثر می‌شد)."""
+        base = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H)["lines"][0]
+        moved = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_x_px=20, offset_y_px=-6)["lines"][0]
+        self.assertEqual((moved[0] - base[0], moved[1] - base[1]), (20, -6),
+                         "متن با آفست جابه‌جا نشد")
+        self.assertEqual(moved[2], base[2], "متن نباید عوض شود")
+
+    def test_preview_box_also_fixed(self):
+        """پیش‌نمایش هم باید کادر ثابت نشان دهد (همان چیزی که چاپ می‌شود)."""
+        base = printing.measure_layout("PASS", True, self.PAGE_W, self.PAGE_H,
+                                       clamp=True)["box"]
+        moved = printing.measure_layout("PASS", True, self.PAGE_W, self.PAGE_H,
+                                        offset_x_px=30, clamp=True)["box"]
+        self.assertEqual(base, moved, "کادر در پیش‌نمایش حرکت کرد")
+
+    def test_offset_works_in_both_directions(self):
+        """آفست باید هم چپ/راست و هم بالا/پایین اثر کند — نه فقط یک طرف.
+
+        قرارداد مختصات پیکسلی: X مثبت = راست، Y مثبت = **پایین**. رابط کاربری
+        خودش علامت Y را برمی‌گرداند (`off_y_px = -state["y"]`) تا «+Y = بالا» شود.
+        """
+        base = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H)
+        bx, by = base["lines"][0][0], base["lines"][0][1]
+        right = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_x_px=15)["lines"][0][0]
+        left = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                     offset_x_px=-9)["lines"][0][0]
+        up = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                   offset_y_px=-15)["lines"][0][1]
+        down = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                     offset_y_px=6)["lines"][0][1]
+        self.assertGreater(right, bx, "آفست مثبت X متن را راست نبرد")
+        self.assertLess(left, bx, "آفست منفی X متن را چپ نبرد")
+        self.assertLess(up, by, "آفست منفی Y (بالا) متن را بالا نبرد")
+        self.assertGreater(down, by, "آفست مثبت Y (پایین) متن را پایین نبرد")
+
+    def test_offset_step_is_monotonic(self):
+        """آفست بزرگ‌تر باید جابه‌جایی بیشتری بدهد (تا مرز صفحه)."""
+        xs = [printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                    offset_x_px=ox)["lines"][0][0]
+              for ox in (0, 5, 10, 20, 40)]
+        self.assertEqual(xs, sorted(xs), f"آفست افقی یکنوا نیست: {xs}")
+        self.assertGreater(xs[-1], xs[0], "آفست اثر نکرد")
+
+    def test_box_inside_page_for_any_offset(self):
+        """ثابت‌بودن نباید باعث شود کادر از صفحه بیرون بزند."""
+        for ox, oy in ((0, 0), (200, -100), (-200, 100)):
+            box = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                        offset_x_px=ox, offset_y_px=oy)["box"]
+            x1, y1, x2, y2 = box
+            self.assertTrue(0 <= x1 < x2 <= self.PAGE_W, f"کادر افقی بیرون: {box}")
+            self.assertTrue(0 <= y1 < y2 <= self.PAGE_H, f"کادر عمودی بیرون: {box}")
+
+
+class TestOffsetPersistence(unittest.TestCase):
+    """آفست باید **ذخیره شود** و بعد از بستن و باز کردن برنامه برگردد.
+
+    خواستهٔ صاحب پروژه: «با کشیدن و رها کردن جاشو پیدا می‌کنه دیگه، فقط باید
+    تنظیمات ذخیره بشه.» پس ذخیره‌سازی مهم‌تر از مبدأ است.
+    """
+
+    def test_window_close_is_guarded(self):
+        """بستن پنجره با ✕ هم باید مسیر «ثبت یا دور نریختن» را طی کند.
+
+        قبلاً `close()` فقط به دکمهٔ «بستن» وصل بود؛ اگر کاربر پنجره را با ✕
+        می‌بست، درگ‌هایش بی‌صدا از بین می‌رفت.
+        """
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        end = src.index("def show_driver_settings", start)
+        body = src[start:end]
+        self.assertIn("WM_DELETE_WINDOW", body,
+                      "بستن با ✕ محافظت نشده — جایگاه ثبت‌نشده گم می‌شود")
+
+    def test_commit_writes_both_kinds(self):
+        """ثبت جایگاه باید هر دو کادر PASS و FAIL را جدا در تاریخچه بنویسد."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        self.assertIn('offset_{kind}_x_mm', src)
+        self.assertIn('offset_{kind}_y_mm', src)
+
+    def test_load_migrates_legacy_key(self):
+        """کلید قدیمی مشترک (offset_x_mm) باید خوانده شود تا آفست کاربر گم نشود."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        self.assertIn('get_kv("offset_x_mm"', src, "مهاجرت کلید قدیمی نیست")
+
+    def test_save_settings_not_gated_for_offsets(self):
+        """آفست تنظیم شخصی جایگاه است، نه تنظیم سیستم؛ نباید پشت مجوز بماند.
+
+        قبلاً کل `_save_settings` داخل شرط مجوز بود؛ اپراتوری که فقط چاپ دارد
+        جایگاهش را تنظیم می‌کرد ولی ذخیره نمی‌شد.
+        """
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def _save_settings")
+        end = src.index("def on_close", start)
+        body = src[start:end]
+        guard = body.index("if any(self.can(")
+        offset_write = body.index("offset_{kind}_x_mm")
+        self.assertLess(offset_write, guard,
+                        "ذخیرهٔ آفست داخل شرط مجوز مانده — برای اپراتور ذخیره نمی‌شود")
+
+    def test_store_roundtrip(self):
+        """تاریخچه باید مقدار را دقیق برگرداند (بدون تغییر اعشار و علامت)."""
+        import tempfile, shutil
+        import storage
+        tmp = tempfile.mkdtemp(prefix="ict_off_")
+        try:
+            store = storage.PrintHistory(os.path.join(tmp, "t.db"))
+            for x, y in ((2.5, -1.5), (0, 0), (-100, 100)):
+                store.set_kv("offset_pass_x_mm", f"{x:g}")
+                store.set_kv("offset_pass_y_mm", f"{y:g}")
+                self.assertEqual(printing.parse_offset(store.get_kv("offset_pass_x_mm")), x)
+                self.assertEqual(printing.parse_offset(store.get_kv("offset_pass_y_mm")), y)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestUserSearchOnline(unittest.TestCase):

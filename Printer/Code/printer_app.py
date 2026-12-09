@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.3
+# Version: 1.31.4
 # -------------------------------------------------------------------
 
 import os
@@ -438,6 +438,13 @@ class PrinterApp:
 
     def _save_settings(self):
         self._sync_state_from_widgets()
+        # جایگاه چاپ (آفست) **شخصی و مربوط به همین دستگاه** است، نه تنظیم سیستم؛
+        # پس همیشه ذخیره می‌شود. قبلاً داخل شرط مجوز بود و آفست اپراتوری که فقط
+        # مجوز چاپ داشت با بستن برنامه گم می‌شد («فقط باید تنظیمات ذخیره بشه»).
+        for kind in ("pass", "fail"):
+            ox, oy = self._offsets.get(kind, (0.0, 0.0))
+            self.history.set_kv(f"offset_{kind}_x_mm", f"{ox:g}")
+            self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
         if any(self.can(key) for key in ("folder", "printer", "templates", "settings")):
             self.history.set_kv("folder", self.var_folder.get())
             self.history.set_kv("printer", self.var_printer.get())
@@ -445,10 +452,6 @@ class PrinterApp:
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
             self.history.set_kv("pass_font_px", self.var_font_pass.get().strip())
             self.history.set_kv("fail_font_px", self.var_font_fail.get().strip())
-            for kind in ("pass", "fail"):
-                ox, oy = self._offsets[kind]
-                self.history.set_kv(f"offset_{kind}_x_mm", f"{ox:g}")
-                self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
         self._restart_watch()
 
     def on_close(self):
@@ -1164,6 +1167,9 @@ class PrinterApp:
             win.destroy()
 
         self._flat_button(bar, "بستن", close).pack(side="right")
+
+        # بستن با ✕ هم از همان مسیر برود؛ وگرنه درگ‌های ثبت‌نشده بی‌صدا گم می‌شوند.
+        win.protocol("WM_DELETE_WINDOW", close)
 
         redraw()
         self._center_on_root(win)
