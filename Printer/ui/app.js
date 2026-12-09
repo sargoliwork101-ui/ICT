@@ -693,14 +693,27 @@ function renderWitness() {
     tr.appendChild(el('td', 'muted', row.offset_text || '—'));
     tr.appendChild(el('td', 'muted', row.updated_text || '—'));
     const action = document.createElement('td');
+    action.className = 'row-actions';
+    /* ۱.۴۲.۲: دکمهٔ صریح «ویرایش» — تا انتخاب/ویرایش کد شاهد قابل کشف باشد
+       (قبلاً فقط کلیک روی ردیف بود و از دید کاربر «هیچ اتفاقی» نمی‌افتاد). */
+    const edit = el('button', 'btn btn-ghost btn-sm', 'ویرایش');
+    edit.type = 'button';
+    edit.title = 'باز کردن این کد برای ویرایش';
+    edit.addEventListener('click', (event) => {
+      event.stopPropagation();
+      selectWitness(row.id);
+    });
     const print = el('button', 'btn btn-ghost btn-sm', 'چاپ برگه');
     print.type = 'button';
+    print.title = 'چاپ برگهٔ همین کد';
     print.addEventListener('click', (event) => {
       event.stopPropagation();
       printWitness(row.id);
     });
+    action.appendChild(edit);
     action.appendChild(print);
     tr.appendChild(action);
+    tr.title = `برای ویرایش: ${row.code || ''}`;
     tr.addEventListener('click', () => selectWitness(row.id));
     body.appendChild(tr);
   });
@@ -713,23 +726,43 @@ function renderWitness() {
     : 'کد شاهد یکتاست؛ متن، فونت و جایگاه همین کد فقط برای برگهٔ خودش به کار می‌رود.';
 }
 
+function focusWitnessForm() {
+  /* فرم ممکن است زیر جدول (پنجرهٔ باریک) یا پایین‌تر از دید باشد؛ بعد از انتخاب،
+     کاربر باید ببیند چیزی باز شده است. */
+  const card = $('wit-form-card');
+  if (card && card.scrollIntoView) {
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    catch (err) { card.scrollIntoView(); }
+  }
+  const code = $('wit-code');
+  if (code && code.focus) {
+    try { code.focus({ preventScroll: true }); } catch (err) { code.focus(); }
+  }
+}
+
 function selectWitness(id) {
   const row = WITNESS.rows.find((item) => item.id === id);
-  if (!row) return;
+  if (!row) return false;
   WITNESS.selected = row.id;
-  $('wit-form-title').textContent = `برگهٔ چاپ — ${row.code}`;
+  $('wit-form-title').textContent = `ویرایش برگهٔ چاپ — ${row.code}`;
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
   $('wit-font').value = row.font_px || '';
   $('wit-x').value = row.offset_x_mm || '0';
   $('wit-y').value = row.offset_y_mm || '0';
-  $('wit-template').value = row.template || '';
+  /* متن برگه هرگز نباید با مقدار نامعلوم پاک شود (وگرنه ذخیرهٔ بعدی برگه را خالی می‌کرد) */
+  if (row.template !== undefined && row.template !== null) {
+    $('wit-template').value = row.template;
+  }
   renderWitness();
+  focusWitnessForm();
+  say(`کد «${row.code}» برای ویرایش باز شد — تغییرها را با «ذخیره» ثبت کنید.`, 'ok');
+  return true;
 }
 
 function clearWitnessForm() {
   WITNESS.selected = null;
-  $('wit-form-title').textContent = 'برگهٔ چاپ کد شاهد';
+  $('wit-form-title').textContent = 'برگهٔ چاپ کد شاهد (تازه)';
   $('wit-code').value = '';
   $('wit-title').value = '';
   $('wit-font').value = '';
@@ -1409,7 +1442,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.42.1', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.42.2', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1455,7 +1488,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.42.1', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.42.2', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true,

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.42.1
+# Version: 1.42.2
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -178,6 +178,37 @@ class TestModernStructure(unittest.TestCase):
         css = read("style.css")
         self.assertIn("@media", css)
         self.assertIn("prefers-reduced-motion", css)
+
+
+class TestWitnessEditing(unittest.TestCase):
+    """۱.۴۲.۲ — «نمی‌شود نمونه‌های شاهد را انتخاب و ویرایش کرد»."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+
+    def test_every_row_has_an_explicit_edit_button(self):
+        self.assertIn("el('button', 'btn btn-ghost btn-sm', 'ویرایش')", self.js)
+        self.assertIn("event.stopPropagation();\n      selectWitness(row.id);", self.js)
+
+    def test_row_click_opens_the_code_for_editing(self):
+        self.assertIn("tr.addEventListener('click', () => selectWitness(row.id));", self.js)
+
+    def test_selecting_scrolls_to_the_form_and_focuses_the_code(self):
+        self.assertIn("function focusWitnessForm()", self.js)
+        self.assertIn("card.scrollIntoView", self.js)
+        self.assertIn("code.focus(", self.js)
+        self.assertIn("focusWitnessForm();", self.js)
+
+    def test_selecting_is_confirmed_in_the_status_bar(self):
+        self.assertIn("برای ویرایش باز شد", self.js)
+        self.assertIn("id=\"wit-form-card\"", self.html)
+
+    def test_sheet_text_is_never_wiped_on_select(self):
+        self.assertIn("if (row.template !== undefined && row.template !== null)", self.js)
+
+    def test_page_tells_the_user_how_to_edit(self):
+        self.assertIn("روی ردیف کلیک کنید یا «ویرایش»", self.html)
 
 
 class TestPrintPageFeedback(unittest.TestCase):

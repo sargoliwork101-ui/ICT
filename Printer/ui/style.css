@@ -278,6 +278,7 @@ tbody tr{transition:background .15s var(--ease);cursor:pointer}
 tbody tr:nth-child(even){background:rgba(255,255,255,.018)}
 tbody tr:hover{background:rgba(var(--accent-rgb),.07)}
 tbody tr.selected{background:rgba(var(--accent-rgb),.12)}
+td.row-actions{display:flex;gap:6px;align-items:center}
 tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .role-tag{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;
   font-size:11px;font-weight:600;color:var(--primary-soft);

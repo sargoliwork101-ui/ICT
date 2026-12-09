@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.42.1
+# Version: 1.42.2
 # -------------------------------------------------------------------
 
 import os
@@ -1458,7 +1458,7 @@ class PrinterApp:
         win.configure(bg=_CARD)
         win.transient(self.root)
         theme.darken_window_frame(win)
-        win.geometry("920x660")
+        win.geometry("980x740")
 
         tk.Label(win,
                  text="هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد: متن، فونت و جایگاه X/Y جدا. "
@@ -1472,7 +1472,7 @@ class PrinterApp:
         list_frame = tk.Frame(body, bg=_CARD)
         list_frame.pack(fill="both", expand=True)
         tree = ttk.Treeview(list_frame, columns=("code", "title", "font", "offset", "updated"),
-                            show="headings", height=8)
+                            show="headings", height=6)
         for key, title, width in (("code", "کد شاهد", 110), ("title", "عنوان", 260),
                                   ("font", "فونت", 80), ("offset", "جایگاه", 130),
                                   ("updated", "آخرین ویرایش", 160)):
@@ -1503,7 +1503,7 @@ class PrinterApp:
 
         row = tk.Frame(form, bg=_CARD)
         row.pack(fill="x")
-        _field(row, "کد شاهد:", var_code, 14)
+        entry_code = _field(row, "کد شاهد:", var_code, 14)
         _field(row, "عنوان:", var_title, 24)
         _field(row, "فونت (px):", var_font, 6)
         _field(row, "X (mm):", var_x, 5)
@@ -1559,6 +1559,7 @@ class PrinterApp:
                     pass
 
         def on_select(_event=None):
+            """۱.۴۲.۲: با انتخاب هر ردیف، همان کد برای ویرایش باز می‌شود و نشانهٔ روشن می‌دهد."""
             picked = list(tree.selection() or ())
             if not picked:
                 return
@@ -1566,6 +1567,13 @@ class PrinterApp:
                 load(int(picked[0]))
             except (TypeError, ValueError):
                 return
+            try:                       # مکان‌نما مستقیم روی «کد شاهد» تا ویرایش فوری ممکن باشد
+                entry_code.focus_set()
+                entry_code.icursor("end")
+            except Exception:
+                pass
+            set_status(f"کد «{var_code.get()}» برای ویرایش باز شد — "
+                       "تغییرها را با «💾 ذخیره» ثبت کنید.", ok=True)
 
         def new_code():
             state["id"] = None
