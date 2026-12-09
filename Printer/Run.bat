@@ -12,15 +12,37 @@ if errorlevel 1 (
   exit /b 1
 )
 echo --- git pull (latest) ---
-git pull origin arena/6dc892d5-ict
+git pull origin arena/538dc7b0-ict
 echo.
 echo --- نسخه ---
 python "Printer\Code\printer_app.py" --version
 echo.
-echo --- اجرا ---
+python "Printer\Code\ui_launcher.py" --probe >nul 2>nul
+if errorlevel 1 (
+  echo [رابط تازه در دسترس نیست: pywebview نصب نیست] - رابط فعلی اجرا می‌شود.
+  goto :tk
+)
+echo کدام رابط؟
+echo   1) رابط تازه (WebView2)  - ظاهر مدرن؛ تنظیمات/تاریخچه هنوز در رابط فعلی است
+echo   2) رابط فعلی (Tk)        - همهٔ پنجره‌ها
+set /p CHOICE=انتخاب [1/2، پیش‌فرض 2]:
+if "%CHOICE%"=="1" goto :ui
+:tk
+echo.
+echo --- اجرا: رابط فعلی ---
 python "Printer\Code\printer_app.py"
 if errorlevel 1 (
   echo.
   echo [خطا] برنامه با خطا بسته شد - خروجی بالا را کپی و برای پشتیبانی بفرستید.
+  pause
+)
+exit /b 0
+:ui
+echo.
+echo --- اجرا: رابط تازه (WebView2) ---
+python "Printer\Code\ui_launcher.py"
+if errorlevel 1 (
+  echo.
+  echo [خطا] رابط تازه بالا نیامد. برای برگشت، همین فایل را دوباره اجرا و گزینهٔ ۲ را بزنید.
   pause
 )

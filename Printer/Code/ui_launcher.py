@@ -145,7 +145,23 @@ def build_window(webview, current_user=None, api=None):
     )
 
 
-def main():
+def can_run():
+    """آیا رابط تازه قابل اجراست؟ (برای انتخاب خودکار در Run.bat)"""
+    if not os.path.isfile(INDEX_PATH):
+        return False, "فایل رابط پیدا نشد."
+    try:
+        import webview  # noqa: F401
+    except ImportError:
+        return False, "pywebview نصب نیست."
+    return True, ""
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--probe" in argv:
+        ok, reason = can_run()
+        print("OK" if ok else "NO: " + reason)
+        return 0 if ok else 1
     if not os.path.isfile(INDEX_PATH):
         print("فایل رابط پیدا نشد:", INDEX_PATH)
         return 2
