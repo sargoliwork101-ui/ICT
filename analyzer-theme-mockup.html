@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>چاپگر ICT — مقایسهٔ ظاهر (Analyzer)</title>
+<style>
+  body { margin:0; padding:24px; background:#05080f; color:#e6edf5;
+         font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .lead { color:#8fa3b8; font-size:13px; margin:0 0 20px; line-height:1.9 }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start }
+  @media (max-width:1100px) { .grid { grid-template-columns:1fr } }
+  .label { font-size:13px; margin:0 0 8px; color:#9fb3c8 }
+  .win { border-radius:14px; overflow:hidden; box-shadow:0 18px 40px rgba(0,0,0,.45) }
+  .band { position:relative; padding:14px 18px 12px }
+  .band-gradient { position:absolute; inset:0 0 auto 0; height:4px }
+  .band-row { display:flex; justify-content:space-between; align-items:flex-start; padding-top:6px; gap:12px }
+  .band-title { font-size:16px; font-weight:700 }
+  .band-sub { font-size:12px; margin-top:4px; line-height:1.7; max-width:420px }
+  .count { font-size:12px; font-weight:700; padding:4px 12px; border-radius:8px; white-space:nowrap }
+  .body { padding:14px }
+  .card { border-radius:12px; overflow:hidden; margin-bottom:12px }
+  .card.pad { padding:12px }
+  .card-head { font-size:13px; font-weight:700; padding:10px 12px }
+  .card.pad .card-head { padding:0 0 8px }
+  table { width:100%; border-collapse:collapse; font-size:12px }
+  th { text-align:right; font-weight:600; padding:8px 10px; font-size:11px }
+  td { padding:7px 10px; white-space:nowrap }
+  .search { display:flex; gap:8px; align-items:center; padding:8px 10px; font-size:12px }
+  .search input { flex:1; padding:5px 8px; border-radius:7px; font-size:12px }
+  .forms { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+  label { display:block; font-size:11px; margin:6px 0 3px }
+  input { width:100%; box-sizing:border-box; padding:5px 8px; border-radius:7px; font-size:12px }
+  .btns { display:flex; gap:8px; margin-top:10px }
+  .btns button { border:0; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:600;
+                  font-family:inherit; cursor:pointer }
+  .checks { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; font-size:12px }
+  .checks label { display:flex; gap:6px; align-items:center; margin:0 }
+  .checks input { width:auto }
+  .status { border-radius:10px; padding:7px 12px; font-size:12px }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:26px 0 8px }
+  .chip { display:flex; align-items:center; gap:8px; background:#0d1420; border:1px solid #1c2a3d;
+           border-radius:999px; padding:4px 10px 4px 4px; font-size:11px }
+  .chip span { width:16px; height:16px; border-radius:50%; display:inline-block }
+  .chip code { color:#7f97ad; font-size:10px }
+  .foot { color:#7f97ad; font-size:12px; line-height:2; margin-top:10px }
+  .ok { color:#00ff99 }
+</style>
+</head>
+<body>
+  <h1>چاپگر ICT — «قبل» و «بعد» کنار هم</h1>
+  <p class="lead">هر دو پنل با همان داده و همان چیدمان واقعی پنجرهٔ «مدیریت کاربران» ساخته شده‌اند؛
+     تنها تفاوت، پالت رنگ است. چپ: تم فعلی (فیروزه‌ای) — راست: تم تازهٔ <b>«شب نئونی»</b> که توکن‌های
+     <code>style.css</code> برنامهٔ ICT Analyzer است.</p>
+
+  <div class="grid">
+    <div>
+      <p class="label">قبل — فیروزه‌ای (تم فعلی)</p>
+      
+  <section class="win" style="background:#0c0f13;border:1px solid #4a5564">
+    <div class="band" style="background:#0b2b28">
+      <div class="band-gradient" style="background:linear-gradient(90deg,#2dd4bf,#0f766e)"></div>
+      <div class="band-row">
+        <div>
+          <div class="band-title" style="color:#eef1f5">👥 مدیریت کاربران</div>
+          <div class="band-sub" style="color:#99f6e4">کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود.</div>
+        </div>
+        <span class="count" style="background:#123f3a;color:#eafffb">۴ کاربر · ۱ ادمین</span>
+      </div>
+    </div>
+    <div class="body" style="background:#0c0f13">
+      <div class="card" style="background:#1e242c;border:1px solid #4a5564">
+        <div class="card-head" style="color:#eef1f5">کاربران ثبت‌شده <span style="color:#9ba5b1;font-size:12px">(خودکار از دیتابیس)</span></div>
+        <table>
+          <thead>
+            <tr style="color:#9ba5b1">
+              <th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th>
+              <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
+            </tr>
+          </thead>
+          <tbody>
+        <tr style="background:#1e242c">
+          <td style="color:#eef1f5">admin</td>
+          <td style="color:#2dd4bf">ادمین</td>
+          <td><span style="background:#2b333d;color:#eef1f5;padding:1px 8px;border-radius:6px;
+                    border:1px solid #4a5564;font-size:12px">—</span></td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۸</td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲</td>
+          <td style="color:#9ba5b1">سریال + تاریخ + ساعت</td>
+          <td style="color:#eef1f5">همه</td>
+        </tr>
+        <tr style="background:#171b22">
+          <td style="color:#eef1f5">net2</td>
+          <td style="color:#2dd4bf">نت</td>
+          <td><span style="background:#2b333d;color:#eef1f5;padding:1px 8px;border-radius:6px;
+                    border:1px solid #4a5564;font-size:12px">N-204</span></td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۷</td>
+          <td style="color:#9ba5b1">—</td>
+          <td style="color:#9ba5b1">تاریخ + ساعت</td>
+          <td style="color:#eef1f5">۳ از ۹</td>
+        </tr>
+        <tr style="background:#1e242c">
+          <td style="color:#eef1f5">tech1</td>
+          <td style="color:#2dd4bf">تعمیرات</td>
+          <td><span style="background:#2b333d;color:#eef1f5;padding:1px 8px;border-radius:6px;
+                    border:1px solid #4a5564;font-size:12px">T-11</span></td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۶</td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۸ — ۰۷:۴۰</td>
+          <td style="color:#9ba5b1">خاموش</td>
+          <td style="color:#eef1f5">۲ از ۹</td>
+        </tr>
+        <tr style="background:#171b22">
+          <td style="color:#eef1f5">operator</td>
+          <td style="color:#2dd4bf">اپراتور</td>
+          <td><span style="background:#2b333d;color:#eef1f5;padding:1px 8px;border-radius:6px;
+                    border:1px solid #4a5564;font-size:12px">O-3</span></td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۵</td>
+          <td style="color:#9ba5b1">۱۴۰۵/۰۹/۱۷ — ۱۶:۰۵</td>
+          <td style="color:#9ba5b1">سریال</td>
+          <td style="color:#eef1f5">۳ از ۹</td>
+        </tr></tbody>
+        </table>
+        <div class="search" style="background:#1e242c;border-top:1px solid #4a5564">
+          <span style="color:#9ba5b1">🔍 جستجو در کاربران:</span>
+          <input readonly value="" placeholder="نام کاربری، نقش، کد، تاریخ…" style="background:#2b333d;color:#eef1f5;
+                 border:1px solid #4a5564">
+          <span style="color:#9ba5b1;font-size:12px">۴ کاربر</span>
+        </div>
+      </div>
+      <div class="forms">
+        <div class="card pad" style="background:#1e242c;border:1px solid #4a5564">
+          <div class="card-head" style="color:#eef1f5">اطلاعات کاربر</div>
+          <label style="color:#9ba5b1">نام کاربری</label>
+          <input readonly value="tech1" style="background:#2b333d;color:#eef1f5;border:1px solid #4a5564">
+          <label style="color:#9ba5b1">نقش</label>
+          <input readonly value="تعمیرات" style="background:#2b333d;color:#eef1f5;border:1px solid #4a5564">
+          <div class="btns">
+            <button style="background:#0f766e;color:#ffffff">ذخیره</button>
+            <button style="background:#333c47;color:#eef1f5">تغییر رمز</button>
+            <button style="background:#b91c1c;color:#ffffff">حذف کاربر</button>
+          </div>
+        </div>
+        <div class="card pad" style="background:#1e242c;border:1px solid #4a5564">
+          <div class="card-head" style="color:#eef1f5"> سطح دسترسی</div>
+          <div class="checks" style="color:#eef1f5">
+            <label><input type="checkbox" checked> چاپ</label>
+            <label><input type="checkbox" checked> انتخاب پرینتر</label>
+            <label><input type="checkbox"> پوشه</label>
+            <label><input type="checkbox"> قالب‌ها</label>
+            <label><input type="checkbox" checked> تنظیمات</label>
+            <label><input type="checkbox"> تاریخچه</label>
+          </div>
+        </div>
+      </div>
+      <div class="status" style="background:#171b22;color:#9ba5b1">آماده</div>
+    </div>
+  </section>
+    </div>
+    <div>
+      <p class="label">بعد — شب نئونی <span class="ok">(پیش‌فرض تازه)</span> = ICT Analyzer</p>
+      
+  <section class="win" style="background:#0b1120;border:1px solid #3f6482">
+    <div class="band" style="background:#0b1a2e">
+      <div class="band-gradient" style="background:linear-gradient(90deg,#00f2ff,#0072ff)"></div>
+      <div class="band-row">
+        <div>
+          <div class="band-title" style="color:#f8fafc">👥 مدیریت کاربران</div>
+          <div class="band-sub" style="color:#9fe3f7">کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود.</div>
+        </div>
+        <span class="count" style="background:#16324d;color:#e6f7ff">۴ کاربر · ۱ ادمین</span>
+      </div>
+    </div>
+    <div class="body" style="background:#0b1120">
+      <div class="card" style="background:#1e293b;border:1px solid #3f6482">
+        <div class="card-head" style="color:#f8fafc">کاربران ثبت‌شده <span style="color:#a9b6c6;font-size:12px">(خودکار از دیتابیس)</span></div>
+        <table>
+          <thead>
+            <tr style="color:#a9b6c6">
+              <th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th>
+              <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
+            </tr>
+          </thead>
+          <tbody>
+        <tr style="background:#1e293b">
+          <td style="color:#f8fafc">admin</td>
+          <td style="color:#00f2ff">ادمین</td>
+          <td><span style="background:#26385a;color:#f8fafc;padding:1px 8px;border-radius:6px;
+                    border:1px solid #3f6482;font-size:12px">—</span></td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۸</td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲</td>
+          <td style="color:#a9b6c6">سریال + تاریخ + ساعت</td>
+          <td style="color:#f8fafc">همه</td>
+        </tr>
+        <tr style="background:#0f172a">
+          <td style="color:#f8fafc">net2</td>
+          <td style="color:#00f2ff">نت</td>
+          <td><span style="background:#26385a;color:#f8fafc;padding:1px 8px;border-radius:6px;
+                    border:1px solid #3f6482;font-size:12px">N-204</span></td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۷</td>
+          <td style="color:#a9b6c6">—</td>
+          <td style="color:#a9b6c6">تاریخ + ساعت</td>
+          <td style="color:#f8fafc">۳ از ۹</td>
+        </tr>
+        <tr style="background:#1e293b">
+          <td style="color:#f8fafc">tech1</td>
+          <td style="color:#00f2ff">تعمیرات</td>
+          <td><span style="background:#26385a;color:#f8fafc;padding:1px 8px;border-radius:6px;
+                    border:1px solid #3f6482;font-size:12px">T-11</span></td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۶</td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۸ — ۰۷:۴۰</td>
+          <td style="color:#a9b6c6">خاموش</td>
+          <td style="color:#f8fafc">۲ از ۹</td>
+        </tr>
+        <tr style="background:#0f172a">
+          <td style="color:#f8fafc">operator</td>
+          <td style="color:#00f2ff">اپراتور</td>
+          <td><span style="background:#26385a;color:#f8fafc;padding:1px 8px;border-radius:6px;
+                    border:1px solid #3f6482;font-size:12px">O-3</span></td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۵</td>
+          <td style="color:#a9b6c6">۱۴۰۵/۰۹/۱۷ — ۱۶:۰۵</td>
+          <td style="color:#a9b6c6">سریال</td>
+          <td style="color:#f8fafc">۳ از ۹</td>
+        </tr></tbody>
+        </table>
+        <div class="search" style="background:#1e293b;border-top:1px solid #3f6482">
+          <span style="color:#a9b6c6">🔍 جستجو در کاربران:</span>
+          <input readonly value="" placeholder="نام کاربری، نقش، کد، تاریخ…" style="background:#26385a;color:#f8fafc;
+                 border:1px solid #3f6482">
+          <span style="color:#a9b6c6;font-size:12px">۴ کاربر</span>
+        </div>
+      </div>
+      <div class="forms">
+        <div class="card pad" style="background:#1e293b;border:1px solid #3f6482">
+          <div class="card-head" style="color:#f8fafc">اطلاعات کاربر</div>
+          <label style="color:#a9b6c6">نام کاربری</label>
+          <input readonly value="tech1" style="background:#26385a;color:#f8fafc;border:1px solid #3f6482">
+          <label style="color:#a9b6c6">نقش</label>
+          <input readonly value="تعمیرات" style="background:#26385a;color:#f8fafc;border:1px solid #3f6482">
+          <div class="btns">
+            <button style="background:#0072ff;color:#ffffff">ذخیره</button>
+            <button style="background:#1c3d66;color:#f8fafc">تغییر رمز</button>
+            <button style="background:#c81e4a;color:#ffffff">حذف کاربر</button>
+          </div>
+        </div>
+        <div class="card pad" style="background:#1e293b;border:1px solid #3f6482">
+          <div class="card-head" style="color:#f8fafc"> سطح دسترسی</div>
+          <div class="checks" style="color:#f8fafc">
+            <label><input type="checkbox" checked> چاپ</label>
+            <label><input type="checkbox" checked> انتخاب پرینتر</label>
+            <label><input type="checkbox"> پوشه</label>
+            <label><input type="checkbox"> قالب‌ها</label>
+            <label><input type="checkbox" checked> تنظیمات</label>
+            <label><input type="checkbox"> تاریخچه</label>
+          </div>
+        </div>
+      </div>
+      <div class="status" style="background:#0f172a;color:#a9b6c6">آماده</div>
+    </div>
+  </section>
+    </div>
+  </div>
+
+  <h2 style="font-size:15px;margin:26px 0 0">پالت تازه، دقیقاً از Analyzer</h2>
+  <div class="chips"><div class="chip"><span style="background:#0b1120"></span><b>BG</b><code>#0b1120</code></div><div class="chip"><span style="background:#0f172a"></span><b>SURFACE</b><code>#0f172a</code></div><div class="chip"><span style="background:#1e293b"></span><b>CARD</b><code>#1e293b</code></div><div class="chip"><span style="background:#26385a"></span><b>FIELD</b><code>#26385a</code></div><div class="chip"><span style="background:#1c3d66"></span><b>BUTTON</b><code>#1c3d66</code></div><div class="chip"><span style="background:#2d4b70"></span><b>BUTTON_HOVER</b><code>#2d4b70</code></div><div class="chip"><span style="background:#3f6482"></span><b>BORDER</b><code>#3f6482</code></div><div class="chip"><span style="background:#16202f"></span><b>SEPARATOR</b><code>#16202f</code></div><div class="chip"><span style="background:#f8fafc"></span><b>TEXT</b><code>#f8fafc</code></div><div class="chip"><span style="background:#a9b6c6"></span><b>MUTED</b><code>#a9b6c6</code></div><div class="chip"><span style="background:#ffcc00"></span><b>WARN</b><code>#ffcc00</code></div><div class="chip"><span style="background:#ff7095"></span><b>ERROR</b><code>#ff7095</code></div><div class="chip"><span style="background:#00ff99"></span><b>OK</b><code>#00ff99</code></div><div class="chip"><span style="background:#c81e4a"></span><b>DANGER_BTN</b><code>#c81e4a</code></div><div class="chip"><span style="background:#a3123a"></span><b>DANGER_BTN_HOVER</b><code>#a3123a</code></div><div class="chip"><span style="background:#070c16"></span><b>STATUS_BAR</b><code>#070c16</code></div><div class="chip"><span style="background:#050a13"></span><b>CANVAS</b><code>#050a13</code></div><div class="chip"><span style="background:#00f2ff"></span><b>ACCENT</b><code>#00f2ff</code></div><div class="chip"><span style="background:#7bfaff"></span><b>ACCENT_HOVER</b><code>#7bfaff</code></div><div class="chip"><span style="background:#04222a"></span><b>ON_ACCENT</b><code>#04222a</code></div><div class="chip"><span style="background:#0072ff"></span><b>ACCENT_DEEP</b><code>#0072ff</code></div><div class="chip"><span style="background:#0060d6"></span><b>ACCENT_DEEP_HOVER</b><code>#0060d6</code></div><div class="chip"><span style="background:#0b1a2e"></span><b>BANNER</b><code>#0b1a2e</code></div><div class="chip"><span style="background:#9fe3f7"></span><b>BANNER_SUB</b><code>#9fe3f7</code></div><div class="chip"><span style="background:#16324d"></span><b>BANNER_BTN</b><code>#16324d</code></div><div class="chip"><span style="background:#1e4363"></span><b>BANNER_BTN_HOVER</b><code>#1e4363</code></div><div class="chip"><span style="background:#e6f7ff"></span><b>BANNER_BTN_FG</b><code>#e6f7ff</code></div><div class="chip"><span style="background:#00f2ff"></span><b>TITLE_BAND</b><code>#00f2ff</code></div><div class="chip"><span style="background:#04222a"></span><b>BANNER_INK</b><code>#04222a</code></div><div class="chip"><span style="background:#0072ff"></span><b>SAVE_BTN</b><code>#0072ff</code></div><div class="chip"><span style="background:#0060d6"></span><b>SAVE_BTN_HOVER</b><code>#0060d6</code></div><div class="chip"><span style="background:#ffffff"></span><b>WHITE</b><code>#ffffff</code></div><div class="chip"><span style="background:#000000"></span><b>BLACK</b><code>#000000</code></div></div>
+  <p class="foot">
+    ✓ انتقال‌پذیر و انجام‌شده: رنگ‌ها، فونت Vazirmatn، خط‌های مویی نئونی، نوار گرادیانی سایان→آبی زیر سربرگ
+    (در Tk روی Canvas کشیده می‌شود، نه CSS).<br>
+    ✗ در Tk نیتیو ممکن نیست: گوشهٔ گرد ۱۶px، بلور شیشه‌ای، هالهٔ نئونی و انیمیشن هاور — در این ماکت
+    با CSS نشان داده شده‌اند تا «سقف» را ببینی؛ در برنامهٔ واقعی گوشه‌ها تیز می‌مانند.
+  </p>
+</body>
+</html>

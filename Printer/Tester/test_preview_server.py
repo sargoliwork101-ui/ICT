@@ -113,7 +113,8 @@ class TestPreviewApi(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual(status, 200)
         self.assertIn("teal", data["palettes"])
-        self.assertEqual(len(data["palettes"]), 5)
+        self.assertIn("analyzer", data["palettes"])
+        self.assertEqual(len(data["palettes"]), 6)
         self.assertIn("BG", data["palettes"]["teal"])
 
     def test_font_is_served(self):

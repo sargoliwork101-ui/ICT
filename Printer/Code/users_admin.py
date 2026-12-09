@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.36.0
+# Version: 1.37.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -119,7 +119,13 @@ def open_users_window(parent, users, current_username, on_changed=None):
     var_count = tk.StringVar(value="")
     tk.Label(head, textvariable=var_count, bg=_BANNER_BTN, fg=_BANNER_BTN_FG,
              font=(_UI_FONT, 9, "bold"), padx=12, pady=4).pack(side="left", padx=18)
-    tk.Frame(win, bg=_ACCENT, height=3).pack(fill="x")
+    # نوار نئونی زیر سربرگ — گرادیان سایان→آبی، همان حس ICT Analyzer.
+    # Tk گرادیان نیتیو ندارد؛ روی بوم باریک می‌کشیم و با تغییر عرض دوباره می‌کشیم.
+    strip = tk.Canvas(win, height=4, bg=_ACCENT, bd=0, highlightthickness=0)
+    strip.pack(fill="x")
+    strip.bind("<Configure>", lambda event: theme.paint_gradient(
+        strip, event.width, 4, _P["ACCENT"], _P["ACCENT_DEEP"]))
+    theme.paint_gradient(strip, 1200, 4, _P["ACCENT"], _P["ACCENT_DEEP"])
 
     # ---------------- جدول کاربران (کارت ثابت با اسکرول خودش) ----------------
     table_card = tk.Frame(win, bg=_CARD, highlightthickness=1,

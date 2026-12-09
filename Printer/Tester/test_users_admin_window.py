@@ -136,7 +136,8 @@ class UsersWindowTest(unittest.TestCase):
         """چیدمان تازه (۱.۳۴.۰): پنجره قابل تغییر اندازه + ناحیهٔ فرم اسکرول‌شونده."""
         self.assertEqual(self.win.resizable_spec, (True, True))
         self.assertEqual(self.win.minsize_spec, (900, 620))
-        canvases = [w for w in CREATED if isinstance(w, Canvas)]
+        # بوم اسکرول + بوم باریک نوار گرادیانی سربرگ (۱.۳۷.۰) — فقط اولی اسکرول دارد
+        canvases = [w for w in CREATED if isinstance(w, Canvas) and w.kw.get("height") != 4]
         self.assertEqual(len(canvases), 1, "بوم اسکرول ساخته نشد")
         self.assertIn("yscrollcommand", canvases[0].kw)
         self.assertIn("all:<MouseWheel>", self.win.binds, "چرخ ماوس وصل نشد")
@@ -161,6 +162,17 @@ class UsersWindowTest(unittest.TestCase):
         perm = labels[theme.ui(" سطح دسترسی ")]
         self.assertEqual(perm.kw.get("highlightbackground"), tk_stubs.PALETTE["BORDER"])
         self.assertEqual(perm.kw.get("bd"), 0)
+
+    def test_neon_gradient_strip_under_header(self):
+        """ظاهر Analyzer: نوار باریک گرادیانی (سایان→آبی) زیر سربرگ کشیده می‌شود."""
+        strip = next((w for w in CREATED if isinstance(w, tk_stubs.Canvas)
+                      and w.kw.get("height") == 4), None)
+        self.assertIsNotNone(strip, "نوار گرادیانی نئونی ساخته نشد")
+        self.assertIn("<Configure>", strip.binds, "گرادیان با تغییر عرض دوباره کشیده نمی‌شود")
+        canvas = tk_stubs.Canvas()
+        theme.paint_gradient(canvas, 300, 4, theme.current()["ACCENT"],
+                             theme.current()["ACCENT_DEEP"])
+        self.assertTrue(canvas.items, "هیچ قطعه‌ای روی بوم کشیده نشد")
 
     def test_permission_and_dedup_boxes_are_side_by_side(self):
         """دو کادر «سطح دسترسی» و «شناسهٔ تکرار» باید هم‌ردیف باشند (نه پشت هم)."""

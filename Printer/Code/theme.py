@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.36.0
+# Version: 1.37.0
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -132,10 +132,56 @@ _BLACK_BASE = {
     "CANVAS": "#000000",
 }
 
+
+# تم «شب نئونی» — برگردان توکن‌های CSS برنامهٔ ICT Analyzer به پالت چاپگر.
+# منبع: Code/static/CSS/style.css →  :root{ --bg-main:#0b1120; --glass-panel:#1e293b;
+# --primary:#00f2ff; --success:#00ff99; --danger:#ff0055; --warning:#ffcc00;
+# --text-main:#f8fafc; --text-muted:#94a3b8; --radius:16px }
+# یادداشت‌های لازم برای اینکه در Tk کنتراست AA هم حفظ شود:
+#  • MUTED کمی روشن‌تر شد (#a9b6c6) چون روی FIELD تیرهٔ ما #94a3b8 به 4.0 نمی‌رسد.
+#  • ERROR به #ff7095 روشن‌تر شد چون #ff0055 روی فیلد، متن خوانا نمی‌داد.
+#  • BORDER از rgba(56,189,248,.3) روی پنل blend شد تا خط مویی نئونی بماند.
+_ANALYZER_BASE = {
+    "BG": "#0b1120",            # --bg-main
+    "SURFACE": "#0f172a",       # نوار ابزار Analyzer: rgba(15,23,42,.95)
+    "CARD": "#1e293b",          # --glass-panel
+    "FIELD": "#26385a",         # فیلد ورودی — روشن‌تر از کارت تا «دیده شود»
+    "BUTTON": "#1c3d66",        # دکمهٔ خنثای نئونی
+    "BUTTON_HOVER": "#2d4b70",
+    "BORDER": "#3f6482",        # حاشیهٔ نئونی (blend همان rgba سایان)
+    "SEPARATOR": "#16202f",
+    "TEXT": "#f8fafc",          # --text-main
+    "MUTED": "#a9b6c6",         # --text-muted، کمی روشن‌تر برای AA
+    "WARN": "#ffcc00",          # --warning
+    "ERROR": "#ff7095",         # --danger، روشن‌ترشده برای خوانایی
+    "OK": "#00ff99",            # --success
+    "DANGER_BTN": "#c81e4a",
+    "DANGER_BTN_HOVER": "#a3123a",
+    "STATUS_BAR": "#070c16",
+    "CANVAS": "#050a13",
+}
+
 # -------------------------------------------------------------------
 # لهجه‌ها (Accent) — هر لهجه یک خانوادهٔ کامل و کنتراست‌سنجیده دارد
 # -------------------------------------------------------------------
 _ACCENTS = {
+    "analyzer": {
+        "label_fa": "شب نئونی",
+        "ACCENT": "#00f2ff",           # --primary (سایان نئون)
+        "ACCENT_HOVER": "#7bfaff",
+        "ON_ACCENT": "#04222a",        # مشکیِ سایان‌مایل روی دکمهٔ نئونی
+        "ACCENT_DEEP": "#0072ff",      # انتهای گرادیان .btn-primary
+        "ACCENT_DEEP_HOVER": "#0060d6",
+        "BANNER": "#0b1a2e",           # سربرگ: سرمه‌ای عمیق‌تر از پس‌زمینه
+        "BANNER_SUB": "#9fe3f7",
+        "BANNER_BTN": "#16324d",
+        "BANNER_BTN_HOVER": "#1e4363",
+        "BANNER_BTN_FG": "#e6f7ff",
+        "TITLE_BAND": "#00f2ff",
+        "BANNER_INK": "#04222a",
+        "SAVE_BTN": "#0072ff",
+        "SAVE_BTN_HOVER": "#0060d6",
+    },
     "teal": {
         "label_fa": "فیروزه‌ای",
         "ACCENT": "#2dd4bf",          # رنگ لهجه (متن لهجه روی کارت)
@@ -206,10 +252,11 @@ _ACCENTS = {
     },
 }
 
-DEFAULT_THEME = "teal"
+DEFAULT_THEME = "analyzer"
 
 #: تعریف تم‌های قابل انتخاب — کلید = شناسهٔ انگلیسی، مقدار = (پایه، لهجه، برچسب فارسی)
 THEME_DEFS = {
+    "analyzer": (_ANALYZER_BASE, "analyzer", "شب نئونی"),
     "teal": (_DARK_BASE, "teal", "فیروزه‌ای"),
     "violet": (_VIOLET_BASE, "violet", "بنفش"),
     "amber": (_AMBER_BASE, "amber", "کهربایی"),
@@ -442,6 +489,63 @@ def _to_hex(r, g, b):
     clamp = lambda v: max(0, min(255, int(round(v))))  # noqa: E731
     return f"#{clamp(r):02x}{clamp(g):02x}{clamp(b):02x}"
 
+
+
+# -------------------------------------------------------------------
+# گرادیان — آن بخشی از زیبایی «وب» که در Tk نیتیو نیست
+# -------------------------------------------------------------------
+# ICT Analyzer از گرادیان نئونی استفاده می‌کند (دکمهٔ اصلی و سربرگ). Tk نه گرادیان
+# دارد و نه گوشهٔ گرد؛ ولی روی یک بوم می‌شود نوار باریک گرادیانی کشید. این دو تابع
+# خالص‌اند (بدون tkinter) تا در تست‌ها سنجیده شوند و هر پنجره‌ای که خواست استفاده کند.
+
+
+def _hex_to_rgb(color):
+    value = normalize_hex(color).lstrip("#")
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _rgb_to_hex(rgb):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(round(c)))) for c in rgb)
+
+
+def lerp_hex(color_a, color_b, t):
+    """رنگ میانی بین دو رنگ؛ `t` بین ۰ (رنگ اول) و ۱ (رنگ دوم)."""
+    t = 0.0 if t < 0 else (1.0 if t > 1 else float(t))
+    a, b = _hex_to_rgb(color_a), _hex_to_rgb(color_b)
+    return _rgb_to_hex(tuple(a[i] + (b[i] - a[i]) * t for i in range(3)))
+
+
+def gradient_colors(color_a, color_b, steps):
+    """فهرست رنگ‌های یک گرادیان با تعداد مشخص؛ دو سرِ آن دقیقاً همان رنگ‌هاست."""
+    if steps < 1:
+        raise ValueError("تعداد گام‌های گرادیان باید حداقل ۱ باشد")
+    if steps == 1:
+        return [normalize_hex(color_a)]
+    return [lerp_hex(color_a, color_b, i / (steps - 1)) for i in range(steps)]
+
+
+def paint_gradient(canvas, width, height, color_a, color_b, steps=None):
+    """گرادیان افقی روی یک Canvas می‌کشد (نوار نئونی سربرگ).
+
+    چرا Canvas؟ تنها راه گرادیان در Tk همین است. عمداً نوار باریک (۴px) است تا
+    رسم سبک بماند و پنجره کند نشود. اگر بومِ واقعی در دسترس نباشد (تست‌ها با
+    Tk جعلی)، بی‌صدا کاری نمی‌کند.
+    """
+    if width <= 0 or height <= 0:
+        return []
+    steps = steps or max(2, min(120, int(width)))
+    colors = gradient_colors(color_a, color_b, steps)
+    try:
+        canvas.delete("gradient")
+        ids = []
+        for index, color in enumerate(colors):
+            x0 = width * index / steps
+            x1 = width * (index + 1) / steps + 1     # +۱ برای نبود شکاف بین قطعه‌ها
+            ids.append(canvas.create_rectangle(
+                x0, 0, x1, height, fill=color, outline=color, tags="gradient"))
+        return ids
+    except Exception:       # Tk جعلی/بوم بسته — ظاهر نباید برنامه را بشکند
+        return []
 
 def relative_luminance(color):
     r, g, b = (c / 255 for c in _channels(color))
