@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.28.3
+# Version: 1.28.4
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -13,6 +13,7 @@ PX_PER_MM = PRINT_DPI / 25.4
 
 import datetime
 import os
+import subprocess
 import sys
 import traceback
 
@@ -687,11 +688,33 @@ def list_forms(printer_name):
 
 def _print_ui_entry(switch, printer_name):
     """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصویات، /k صفحهٔ تست."""
-    import subprocess
     try:
         subprocess.Popen(["rundll32.exe", "printui.dll,PrintUIEntry", switch, "/n", printer_name])
     except Exception as exc:
         raise RuntimeError(f"باز کردن پنجرهٔ ویندوز ناموفق بود: {exc}")
+
+
+def open_folder(path):
+    """پوشه را در پنجرهٔ فایل‌منیجر سیستم باز می‌کند و همان مسیر را برمی‌گرداند.
+
+    ویندوز ← `os.startfile` (همان Explorer)؛ مک ← `open`؛ لینوکس ← `xdg-open`.
+    مسیر خالی/ناموجود ← `RuntimeError` با پیام فارسی (رابط آن را در نوار وضعیت نشان می‌دهد).
+    """
+    clean = str(path or "").strip()
+    if not clean:
+        raise RuntimeError("اول یک پوشه انتخاب کنید (هنوز مسیری خالی است)")
+    if not os.path.isdir(clean):
+        raise RuntimeError(f"پوشه پیدا نشد: {clean}")
+    try:
+        if sys.platform == "win32":
+            os.startfile(clean)          # noqa: S606 — تنها راه استاندارد Explorer
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", clean])
+        else:
+            subprocess.Popen(["xdg-open", clean])
+    except Exception as exc:
+        raise RuntimeError(f"باز کردن پوشه ناموفق بود: {exc}")
+    return clean
 
 
 def open_printer_preferences(printer_name):

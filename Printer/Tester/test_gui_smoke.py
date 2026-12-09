@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.3
+# Version: 1.28.4
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -430,6 +430,44 @@ class TestGuiSmoke(unittest.TestCase):
         import printer_app
         app = printer_app.PrinterApp(self.root, username="operator", role="operator")
         self.assertFalse(app.is_admin)
+
+    def test_open_folder_button_opens_current_folder(self):
+        """دکمهٔ «📂 باز کردن پوشه» ساخته شود و همان مسیر فیلد را باز کند."""
+        import printer_app
+        app = self._make_app()
+        self.assertTrue(hasattr(app, "btn_open_folder"),
+                        "دکمهٔ باز کردن پوشه ساخته نشد")
+        app.var_folder.set(os.getcwd())
+        opened = []
+        original = printer_app.printing.open_folder
+        printer_app.printing.open_folder = lambda p: opened.append(p) or p
+        try:
+            app.open_report_folder()
+        finally:
+            printer_app.printing.open_folder = original
+        self.assertEqual(opened, [os.getcwd()])
+
+    def test_open_folder_error_lands_in_statusbar(self):
+        """پوشهٔ ناموجود ← پیام در نوار وضعیت، بدون استثنای بیرون‌زده."""
+        import printer_app
+        app = self._make_app()
+        app.var_folder.set(os.path.join(os.sep, "nope", "_ict_no_such_dir_"))
+        app.open_report_folder()
+        self.assertIn("پیدا نشد", app.var_status.get())
+
+    def test_open_folder_blocked_for_operator(self):
+        """اپراتور ← فقط هشدار «فقط ادمین»، بدون باز کردن پوشه."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator")
+        app.var_folder.set(os.getcwd())
+        opened = []
+        original = printer_app.printing.open_folder
+        printer_app.printing.open_folder = lambda p: opened.append(p) or p
+        try:
+            app.open_report_folder()
+        finally:
+            printer_app.printing.open_folder = original
+        self.assertEqual(opened, [])
 
     def test_login_window_builds(self):
         """صفحهٔ ورود (login.py) هم باید بدون خطا ساخته شود."""
