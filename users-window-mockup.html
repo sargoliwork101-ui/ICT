@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ماکت چیدمان — پنجرهٔ مدیریت کاربران (۱.۳۵.۰)</title>
+<style>
+  :root{
+    --bg:#0c0f13; --surface:#171b22; --card:#1e242c; --field:#2b333d;
+    --border:#4a5564; --text:#eef1f5; --muted:#9ba5b1;
+    --accent:#2dd4bf; --accent-deep:#0f766e; --banner:#0b2b28;
+    --banner-sub:#99f6e4; --banner-btn:#123f3a; --banner-btn-fg:#eafffb;
+    --ok:#34d399; --err:#f87171; --save:#0f766e; --danger:#b91c1c;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif; font-size:13px;
+    padding:24px;
+  }
+  .win{
+    width:1040px; margin:0 auto; background:var(--bg);
+    border:1px solid var(--border); border-radius:8px; overflow:hidden;
+    box-shadow:0 18px 60px rgba(0,0,0,.55);
+  }
+  .titlebar{
+    display:flex; align-items:center; justify-content:space-between;
+    background:#0a0d11; color:var(--muted); padding:6px 12px; font-size:11px;
+    border-bottom:1px solid #000;
+  }
+  .titlebar .x{color:#c9d1d9; font-size:14px}
+  /* ---------- سرصفحه ---------- */
+  .head{background:var(--banner); padding:12px 18px; display:flex; align-items:center; justify-content:space-between}
+  .head h1{margin:0; font-size:18px; font-weight:700}
+  .head p{margin:4px 0 0; color:var(--banner-sub); font-size:11px; font-weight:400}
+  .chip{background:var(--banner-btn); color:var(--banner-btn-fg); padding:5px 12px;
+        border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap}
+  .accent-line{height:3px; background:var(--accent)}
+  /* ---------- بدنه ---------- */
+  .body{padding:0 16px}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:6px}
+  .card-head{display:flex; align-items:center; justify-content:space-between; padding:9px 12px 4px}
+  .card-head .t{color:var(--accent); font-weight:700; font-size:12px}
+  .card-head .h{color:var(--muted); font-size:10px}
+  table{width:100%; border-collapse:collapse; margin:0 0 8px}
+  th{
+    background:var(--surface); color:var(--text); font-size:11px; font-weight:700;
+    padding:7px 6px; text-align:center; border-bottom:1px solid var(--border);
+  }
+  td{padding:7px 6px; text-align:center; font-size:12px; border-bottom:1px solid #232a33}
+  tbody tr:nth-child(even){background:var(--surface)}
+  .muted{color:var(--muted)}
+  /* ---------- کارت‌های فرم ---------- */
+  .form-card{margin-top:12px}
+  .legend{
+    position:relative; top:-8px; margin:0 12px -2px; display:inline-block;
+    background:var(--card); color:var(--accent); font-size:11px; font-weight:700; padding:0 6px;
+  }
+  .fields{display:grid; grid-template-columns:auto 1fr auto 1fr; gap:8px 14px; padding:0 14px 4px; align-items:center}
+  .fields label{color:var(--muted); font-size:11px}
+  .fields input,.fields select{
+    background:var(--field); color:var(--text); border:1px solid var(--border);
+    border-radius:4px; padding:6px 8px; font:inherit; width:100%;
+  }
+  .fields input:focus,.fields select:focus{outline:none; border-color:var(--accent)}
+  .hint{color:var(--muted); font-size:10px; padding:2px 14px 10px; grid-column:1/-1}
+  .two{display:grid; grid-template-columns:3fr 2fr; gap:8px; margin-top:10px}
+  .two .card{padding:0 10px 10px}
+  .two .legend{margin:0 10px 2px}
+  .checks{display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; margin-top:6px}
+  .checks.one{grid-template-columns:1fr}
+  .check{display:flex; align-items:center; gap:8px; justify-content:flex-start; font-size:12px}
+  .box{
+    width:15px; height:15px; border-radius:3px; background:var(--field);
+    border:1px solid var(--border); display:inline-flex; align-items:center;
+    justify-content:center; color:var(--accent-deep); font-size:11px; font-weight:900;
+  }
+  .box.on{background:var(--accent-deep); border-color:var(--accent); color:#eafffb}
+  .note{color:var(--muted); font-size:10px; margin:8px 0 0}
+  /* ---------- فوتر ---------- */
+  .footer{border-top:1px solid var(--border); background:var(--surface); margin-top:12px}
+  .status{color:var(--muted); font-size:11px; padding:8px 20px 0; min-height:20px}
+  .buttons{display:flex; align-items:center; justify-content:flex-start; gap:8px;
+           padding:10px 14px; flex-wrap:wrap}
+  .btn{
+    border:0; border-radius:5px; padding:9px 16px; font:inherit; font-weight:700;
+    font-size:12px; color:#fff; cursor:pointer; background:#333c47;
+  }
+  .btn.save{background:var(--save)}
+  .btn.accent{background:var(--accent-deep)}
+  .btn.danger{background:var(--danger)}
+  .btn.neutral{background:#333c47}
+  .btn.close{background:var(--card); color:var(--text); margin-inline-start:auto}
+  .bullets{color:var(--muted); font-size:11px; line-height:1.9; margin:14px auto 0; width:1040px}
+</style>
+</head>
+<body>
+
+<div class="win">
+  <div class="titlebar"><span>👥 مدیریت کاربران — ICT Printer</span><span class="x">✕</span></div>
+
+  <!-- سرصفحه -->
+  <div class="head">
+    <div>
+      <h1>مدیریت کاربران</h1>
+      <p>کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ اگر کد خالی بماند، نام کاربری چاپ می‌شود.</p>
+    </div>
+    <span class="chip">۳ کاربر · ۱ ادمین</span>
+  </div>
+  <div class="accent-line"></div>
+
+  <div class="body">
+    <!-- کارت جدول -->
+    <div class="card" style="margin-top:12px">
+      <div class="card-head">
+        <span class="t">کاربران</span>
+        <span class="h">برای ویرایش، یک ردیف را از جدول انتخاب کنید</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th>
+            <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>admin</td><td>ادمین</td><td>00</td>
+            <td class="muted">۱۴۰۵/۰۹/۱۷</td><td class="muted">۱۴۰۵/۰۹/۱۸ — ۱۴:۳۴</td>
+            <td class="muted">سریال + تاریخ + ساعت</td><td class="muted">همه</td>
+          </tr>
+          <tr>
+            <td>ALI</td><td>اپراتور</td><td>11</td>
+            <td class="muted">۱۴۰۵/۰۹/۱۸</td><td class="muted">—</td>
+            <td class="muted">خاموش</td><td class="muted">۳ از ۹</td>
+          </tr>
+          <tr>
+            <td>operator</td><td>اپراتور</td><td>12</td>
+            <td class="muted">۱۴۰۵/۰۹/۱۷</td><td class="muted">—</td>
+            <td class="muted">تاریخ + ساعت</td><td class="muted">۳ از ۹</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- مشخصات -->
+    <div class="card form-card">
+      <span class="legend">مشخصات کاربر</span>
+      <div class="fields">
+        <label>نام کاربری</label><input value="ALI">
+        <label>نقش</label>
+        <select><option>اپراتور</option><option>ادمین</option><option>تعمیرات</option><option>نت</option><option>کیفیت</option></select>
+
+        <label>کد کاربر</label><input value="11">
+        <span class="muted" style="font-size:10px; text-align:left">(همین کد با {user} روی لیبل می‌آید)</span>
+
+        <label>رمز عبور</label><input type="password" value="">
+        <label>تکرار رمز</label><input type="password" value="">
+
+        <div class="hint">برای «افزودن کاربر» نام کاربری و رمز لازم است؛ برای «تغییر رمز» فقط رمز و تکرار آن.
+          سطح دسترسی و شناسهٔ تکرار را از کادرهای پایین تیک بزنید.</div>
+      </div>
+    </div>
+
+    <!-- دو کادر کنار هم -->
+    <div class="two">
+      <div class="card">
+        <span class="legend">سطح دسترسی</span>
+        <div class="checks">
+          <span class="check"><span class="box on">✓</span> چاپ و چاپ تست</span>
+          <span class="check"><span class="box">✓</span> انتخاب پرینتر</span>
+          <span class="check"><span class="box on">✓</span> انتخاب پوشهٔ گزارش‌ها</span>
+          <span class="check"><span class="box">✓</span> ویرایش متن PASS/FAIL</span>
+          <span class="check"><span class="box on">✓</span> تنظیمات و تنظیمات درایور</span>
+          <span class="check"><span class="box">✓</span> تاریخچهٔ چاپ</span>
+          <span class="check"><span class="box">✓</span> خروجی CSV تاریخچه</span>
+          <span class="check"><span class="box">✓</span> مدیریت کاربران</span>
+          <span class="check"><span class="box on">✓</span> دیدن کد کاربران</span>
+        </div>
+        <p class="note">ادمین همیشه همهٔ دسترسی‌ها را دارد · نقش‌های تازه (تعمیرات/نت/کیفیت) با هیچ دسترسی‌ای شروع می‌شوند.</p>
+      </div>
+
+      <div class="card">
+        <span class="legend">بخش‌های شناسهٔ تکرار PASS برای این کاربر</span>
+        <div class="checks one">
+          <span class="check"><span class="box on">✓</span> سریال (Serial Number)</span>
+          <span class="check"><span class="box on">✓</span> تاریخ (Date)</span>
+          <span class="check"><span class="box on">✓</span> ساعت (Time)</span>
+          <span class="check"><span class="box">✓</span> نام فایل</span>
+        </div>
+        <p class="note">هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر خاموش است.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- فوتر -->
+  <div class="footer">
+    <div class="status">کاربر «ALI» انتخاب شد.</div>
+    <div class="buttons">
+      <button class="btn save">➕ افزودن کاربر</button>
+      <button class="btn accent">💾 ذخیرهٔ نقش، کد، دسترسی و تکرار</button>
+      <button class="btn neutral">🔑 تغییر رمز</button>
+      <button class="btn danger">🗑 حذف کاربر</button>
+      <button class="btn neutral">📜 لاگ ورود</button>
+      <button class="btn close">بستن</button>
+    </div>
+  </div>
+</div>
+
+<div class="bullets">
+  <b>این فایل فقط ماکت طراحی است</b> (تصویر ذهنی از چیدمان تازهٔ نسخهٔ ۱.۳۵.۰)؛ پنجرهٔ واقعی همان برنامهٔ Tk است.
+  <br>• جدول ارتفاع ثابت دارد و با تعداد کاربران کم/زیاد می‌شود (دیگر فضای خالی غول‌آسا ندارد).
+  <br>• «سطح دسترسی» و «شناسهٔ تکرار PASS» کنار هم، داخل کارت با کادر نازک.
+  <br>• کل ناحیهٔ فرم اسکرول‌شونده است و پنجره قابل تغییر اندازه.
+  <br>• دکمه‌ها و نوار وضعیت در نوار پایین (فوتر) لنگر شده‌اند.
+</div>
+
+</body>
+</html>

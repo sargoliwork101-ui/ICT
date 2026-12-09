@@ -229,6 +229,9 @@ class Treeview(Widget):
     def heading(self, *a, **k):
         pass
 
+    def tag_configure(self, *a, **k):
+        pass
+
     def column(self, *a, **k):
         pass
 

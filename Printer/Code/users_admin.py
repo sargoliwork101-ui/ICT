@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.34.0
+# Version: 1.35.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -38,6 +38,12 @@ _MUTED = _P["MUTED"]
 _ERR = _P["ERROR"]
 _OK = _P["OK"]
 _ACCENT = _P["ACCENT"]
+_BANNER = _P["BANNER"]
+_BANNER_SUB = _P["BANNER_SUB"]
+_BANNER_BTN = _P["BANNER_BTN"]
+_BANNER_BTN_FG = _P["BANNER_BTN_FG"]
+_BORDER = _P["BORDER"]
+_FIELD = _P["FIELD"]
 
 _ROLE_VALUES = perms.ROLES
 # نقش‌ها در جدول/کمبوباکس فارسی نشان داده می‌شوند ولی در دیتابیس انگلیسی ذخیره می‌شوند
@@ -46,14 +52,25 @@ _ROLE_BY_FA = {fa: key for key, fa in _ROLE_FA.items()}
 
 # ترتیب ستون‌ها: (کلید، عنوان فارسی، عرض)
 _COLUMNS = (
-    ("username", "نام کاربری", 130),
-    ("role", "نقش", 80),
-    ("code", "کد ({user})", 140),
-    ("created_at", "ساخته‌شده", 105),
-    ("last_login", "آخرین ورود", 150),
-    ("dedup", "تشخیص تکرار PASS", 150),
-    ("permissions", "سطح دسترسی", 200),
+    ("username", "نام کاربری", 140),
+    ("role", "نقش", 85),
+    ("code", "کد ({user})", 120),
+    ("created_at", "ساخته‌شده", 110),
+    ("last_login", "آخرین ورود", 155),
+    ("dedup", "تشخیص تکرار PASS", 175),
+    ("permissions", "سطح دسترسی", 115),
 )
+
+
+def _permissions_short(user):
+    """خلاصهٔ کوتاه سطح دسترسی برای ستون جدول (جای متن بلندِ بریده‌شده).
+
+    ادمین همیشه همه را دارد → «همه»؛ بقیه «۳ از ۹».
+    """
+    if user.get("role") == "admin":
+        return "همه"
+    count = len(user.get("permissions") or ())
+    return f"{count} از {len(perms.KEYS)}"
 
 
 def _center_on(parent, win, width, height):
@@ -82,34 +99,57 @@ def open_users_window(parent, users, current_username, on_changed=None):
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(True, True)
     win.transient(parent)
-    win.minsize(820, 560)
-    _center_on(parent, win, 980, 780)
+    win.minsize(900, 620)
+    _center_on(parent, win, 1040, 830)
 
-    head = tk.Frame(win, bg=_BG)
-    head.pack(fill="x", padx=16, pady=(12, 6))
-    tk.Label(head, text=theme.ui("مدیریت کاربران"), bg=_BG, fg=_TEXT,
-             font=(_UI_FONT, 13, "bold")).pack(anchor="e")
-    tk.Label(head,
+    # ---------------- سرصفحه (بنر هم‌رنگ خود برنامه) ----------------
+    head = tk.Frame(win, bg=_BANNER, height=78)
+    head.pack(fill="x")
+    head.pack_propagate(False)
+    head_right = tk.Frame(head, bg=_BANNER)
+    head_right.pack(side="right", padx=18, pady=(12, 8))
+    tk.Label(head_right, text=theme.ui("👥 مدیریت کاربران"), bg=_BANNER, fg=_TEXT,
+             font=(_UI_FONT, 14, "bold")).pack(anchor="e")
+    tk.Label(head_right,
              text=theme.ui("کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ "
                            "اگر کد خالی بماند، نام کاربری چاپ می‌شود."),
-             bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), wraplength=720, justify="right").pack(anchor="e", pady=(2, 0))
+             bg=_BANNER, fg=_BANNER_SUB, font=(_UI_FONT, 9), justify="right",
+             wraplength=760).pack(anchor="e", pady=(2, 0))
+    var_count = tk.StringVar(value="")
+    tk.Label(head, textvariable=var_count, bg=_BANNER_BTN, fg=_BANNER_BTN_FG,
+             font=(_UI_FONT, 9, "bold"), padx=12, pady=4).pack(side="left", padx=18)
+    tk.Frame(win, bg=_ACCENT, height=3).pack(fill="x")
 
-    # ---------------- جدول کاربران ----------------
-    table_frame = tk.Frame(win, bg=_CARD, bd=0)
-    table_frame.pack(fill="both", expand=True, padx=16, pady=(6, 8))
+    # ---------------- جدول کاربران (کارت ثابت با اسکرول خودش) ----------------
+    table_card = tk.Frame(win, bg=_CARD, highlightthickness=1,
+                          highlightbackground=_BORDER, bd=0)
+    table_card.pack(fill="x", padx=16, pady=(12, 6))
+
+    table_head = tk.Frame(table_card, bg=_CARD)
+    table_head.pack(fill="x", padx=10, pady=(8, 2))
+    tk.Label(table_head, text=theme.ui("کاربران"), bg=_CARD, fg=_ACCENT,
+             font=(_UI_FONT, 10, "bold")).pack(side="right")
+    tk.Label(table_head, text=theme.ui("برای ویرایش، یک ردیف را از جدول انتخاب کنید"),
+             bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).pack(side="left")
+
+    table_frame = tk.Frame(table_card, bg=_CARD, bd=0)
+    table_frame.pack(fill="x", padx=8, pady=(0, 8))
 
     tree = ttk.Treeview(table_frame, columns=[c[0] for c in _COLUMNS],
-                        show="headings", height=6, selectmode="browse")
+                        show="headings", height=5, selectmode="browse")
     for key, title, width in _COLUMNS:
         tree.heading(key, text=title)
         tree.column(key, width=width, anchor="center", stretch=(key == "code"))
     scroll = ttk.Scrollbar(table_frame, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=scroll.set)
-    tree.pack(side="right", fill="both", expand=True)
+    tree.pack(side="right", fill="x", expand=True)
     scroll.pack(side="left", fill="y")
+    # ردیف‌های یک‌درمیان روشن‌تر — خواندن جدول راحت‌تر می‌شود
+    tree.tag_configure("odd", background=_SURFACE)
+    tree.tag_configure("even", background=_CARD)
 
     # ---------------- ناحیهٔ فرم (اسکرول‌شونده) ----------------
-    # چرا؟ در پنجرهٔ کوچک، محتوا بیشتر از ارتفاع بود و پایین پنجره بریده/بی‌نظم می‌شد.
+    # چرا؟ محتوا در پنجره‌های کوچک بیشتر از ارتفاع بود و پایین پنجره بریده می‌شد.
     form_area = tk.Frame(win, bg=_BG)
     form_area.pack(fill="both", expand=True, padx=0, pady=(0, 4))
     canvas = tk.Canvas(form_area, bg=_BG, highlightthickness=0, bd=0)
@@ -139,13 +179,23 @@ def open_users_window(parent, users, current_username, on_changed=None):
     win.bind_all("<MouseWheel>", _on_wheel)
     win.bind("<Destroy>", lambda _e: win.unbind_all("<MouseWheel>"))
 
-    form = tk.LabelFrame(body, text=theme.ui(" مشخصات کاربر "), bg=_CARD, fg=_ACCENT,
-                         font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
-                         labelanchor="ne")
-    form.pack(fill="x", padx=16, pady=(6, 8))
+    def _card(master, title, hint_text=""):
+        """کارت هم‌شکل با ظاهر برنامه: کادر نازک، عنوان فیروزه‌ای و توضیح محو."""
+        card = tk.LabelFrame(master, text=theme.ui(f" {title} "), bg=_CARD, fg=_ACCENT,
+                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             highlightthickness=1, highlightbackground=_BORDER,
+                             labelanchor="ne", padx=10, pady=8)
+        if hint_text:
+            tk.Label(card, text=theme.ui(hint_text), bg=_CARD, fg=_MUTED,
+                     font=(_UI_FONT, 8), justify="right",
+                     wraplength=880).pack(anchor="e", pady=(0, 4))
+        return card
+
+    form = _card(body, "مشخصات کاربر")
+    form.pack(fill="x", padx=16, pady=(4, 8))
 
     grid = tk.Frame(form, bg=_CARD)
-    grid.pack(fill="x", padx=12, pady=(6, 8))
+    grid.pack(fill="x", padx=6, pady=(0, 2))
 
     var_username = tk.StringVar()
     var_code = tk.StringVar()
@@ -155,26 +205,28 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     def _label(text, row, col):
         tk.Label(grid, text=text, bg=_CARD, fg=_MUTED,
-                 font=(_UI_FONT, 9)).grid(row=row, column=col, sticky="e", padx=(0, 6), pady=3)
+                 font=(_UI_FONT, 9)).grid(row=row, column=col, sticky="e",
+                                          padx=(0, 8), pady=5)
 
-    def _entry(var, row, col, show=None, width=22):
+    def _entry(var, row, col, show=None, width=24):
         entry = tk.Entry(grid, textvariable=var, width=width, show=show or "",
                          font=(_UI_FONT, 10), **theme.entry_widget_kwargs(_P))
-        entry.grid(row=row, column=col, sticky="e", pady=3)
+        entry.grid(row=row, column=col, sticky="e", padx=(0, 14), pady=5, ipady=3)
         return entry
 
     _label("نام کاربری", 0, 0)
     ent_username = _entry(var_username, 0, 1)
     _label("نقش", 0, 2)
     cmb_role = ttk.Combobox(grid, textvariable=var_role, state="readonly",
-                            values=[_ROLE_FA[r] for r in _ROLE_VALUES], width=19,
-                            font=(_UI_FONT, 9))
-    cmb_role.grid(row=0, column=3, sticky="e", padx=(10, 0), pady=3)
+                            values=[_ROLE_FA[r] for r in _ROLE_VALUES], width=20,
+                            font=(_UI_FONT, 10))
+    cmb_role.grid(row=0, column=3, sticky="e", padx=(0, 6), pady=5, ipady=3)
 
     _label("کد کاربر", 1, 0)
     ent_code = _entry(var_code, 1, 1)
-    tk.Label(grid, text=theme.ui("(همین کد با {user} روی لیبل می‌آید)"), bg=_CARD, fg=_MUTED,
-             font=(_UI_FONT, 8)).grid(row=1, column=2, columnspan=2, sticky="e", padx=(10, 0))
+    tk.Label(grid, text=theme.ui("(همین کد با {user} روی لیبل می‌آید)"), bg=_CARD,
+             fg=_MUTED, font=(_UI_FONT, 8)).grid(
+        row=1, column=2, columnspan=2, sticky="e", padx=(10, 6))
 
     _label("رمز عبور", 2, 0)
     ent_password = _entry(var_password, 2, 1, show="●")
@@ -183,20 +235,22 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     hint = tk.Label(grid, text=theme.ui("برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
                                         "برای «تغییر رمز» فقط رمز و تکرار آن. "
-                                        "سطح دسترسی را از کادر پایین تیک بزنید."),
-                    bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right")
-    hint.grid(row=3, column=0, columnspan=4, sticky="e", pady=(4, 0))
+                                        "سطح دسترسی و شناسهٔ تکرار را از کادرهای پایین تیک بزنید."),
+                    bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right",
+                    wraplength=860)
+    hint.grid(row=3, column=0, columnspan=4, sticky="e", pady=(6, 0))
 
     # ---------------- دو کادر کنار هم: سطح دسترسی | شناسهٔ تکرار ----------------
-    boxes = tk.Frame(form, bg=_CARD)
-    boxes.pack(fill="x", padx=12, pady=(0, 8))
+    boxes = tk.Frame(body, bg=_BG)
+    boxes.pack(fill="x", padx=16, pady=(0, 6))
     boxes.grid_columnconfigure(0, weight=3, uniform="side")
     boxes.grid_columnconfigure(1, weight=2, uniform="side")
 
     perm_box = tk.LabelFrame(boxes, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
-                             font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
-                             labelanchor="ne")
-    perm_box.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             highlightthickness=1, highlightbackground=_BORDER,
+                             labelanchor="ne", padx=10, pady=8)
+    perm_box.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
     perm_grid = tk.Frame(perm_box, bg=_CARD)
     perm_grid.pack(fill="x", padx=8, pady=(4, 6))
 
@@ -208,7 +262,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         var_perms[key] = var
         check = tk.Checkbutton(perm_grid, text=theme.ui(title), variable=var,
                                bg=_CARD, fg=_TEXT, activebackground=_CARD,
-                               activeforeground=_ACCENT, selectcolor=_SURFACE,
+                               activeforeground=_ACCENT, selectcolor=_FIELD,
+                               disabledforeground=_MUTED, cursor="hand2",
                                font=(_UI_FONT, 9), anchor="e", justify="right")
         check.grid(row=index // 3, column=index % 3, sticky="e", padx=6, pady=2)
         perm_widgets[key] = check
@@ -220,8 +275,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
     # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
     # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
     dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
-                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=1,
-                              relief="solid", labelanchor="ne")
+                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=0,
+                              relief="flat", highlightthickness=1,
+                              highlightbackground=_BORDER, labelanchor="ne",
+                              padx=10, pady=8)
     dedup_box.grid(row=0, column=1, sticky="nsew")
     dedup_grid = tk.Frame(dedup_box, bg=_CARD)
     dedup_grid.pack(fill="x", padx=8, pady=(4, 4))
@@ -232,9 +289,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
         var_parts[key] = var
         tk.Checkbutton(dedup_grid, text=theme.ui(title), variable=var,
                        bg=_CARD, fg=_TEXT, activebackground=_CARD,
-                       activeforeground=_ACCENT, selectcolor=_SURFACE,
-                       font=(_UI_FONT, 9), anchor="e", justify="right").grid(
-            row=index, column=0, sticky="e", padx=8, pady=2)
+                       activeforeground=_ACCENT, selectcolor=_FIELD,
+                       cursor="hand2", font=(_UI_FONT, 9), anchor="e",
+                       justify="right").grid(row=index, column=0, sticky="e",
+                                             padx=8, pady=3)
     tk.Label(dedup_grid, text=theme.ui("هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ "
                                        "می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر "
                                        "خاموش است."),
@@ -242,11 +300,14 @@ def open_users_window(parent, users, current_username, on_changed=None):
              wraplength=300).grid(row=len(dedup.CATALOG), column=0, sticky="e",
                                   padx=8, pady=(4, 0))
 
-    buttons = tk.Frame(win, bg=_BG)
-    buttons.pack(side="bottom", fill="x", padx=16, pady=(4, 12))
+    footer = tk.Frame(win, bg=_SURFACE, height=2)
+    footer.pack(side="bottom", fill="x")
+    buttons = tk.Frame(win, bg=_SURFACE)
+    buttons.pack(side="bottom", fill="x", padx=14, pady=(10, 8))
 
-    status = tk.Label(win, text="", bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), anchor="e")
-    status.pack(side="bottom", fill="x", padx=18, pady=(0, 2))
+    status = tk.Label(win, text="", bg=_SURFACE, fg=_MUTED, font=(_UI_FONT, 9),
+                      anchor="e")
+    status.pack(side="bottom", fill="x", padx=20, pady=(0, 4))
 
     def open_login_log():
         login_log.open_log_window(win, users, current_username)
@@ -265,7 +326,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     def _refresh(select=None):
         rows.clear()
         tree.delete(*tree.get_children())
-        for user in users.list_users_detailed():
+        for index, user in enumerate(users.list_users_detailed()):
             rows[user["username"]] = user
             tree.insert("", "end", values=(
                 user["username"],
@@ -274,8 +335,15 @@ def open_users_window(parent, users, current_username, on_changed=None):
                 jalali.format_date(user["created_at"]),
                 jalali.format_datetime(user.get("last_login")) if user.get("last_login") else "—",
                 dedup.summary(user.get("dedup_parts")),
-                perms.summary(user.get("permissions"), limit=2),
-            ))
+                _permissions_short(user),
+            ), tags=("odd" if index % 2 else "even",))
+        admins = sum(1 for u in rows.values() if u["role"] == "admin")
+        var_count.set(theme.ui(f"{len(rows)} کاربر · {admins} ادمین"))
+        # ارتفاع جدول به تعداد کاربران (بدون فضای خالی بزرگ در پایین)
+        try:
+            tree.config(height=min(6, max(3, len(rows) + 1)))
+        except tk.TclError:
+            pass
         if select and select in rows:
             for item in tree.get_children():
                 if tree.item(item, "values")[0] == select:
@@ -420,7 +488,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         bg, fg, hover = theme.flat_button(kind, _P)
         btn = tk.Button(buttons, text=text, command=command, bg=bg, fg=fg,
                         activebackground=hover, activeforeground=fg, relief="flat",
-                        bd=0, cursor="hand2", font=(_UI_FONT, 9, "bold"), padx=14, pady=5)
+                        bd=0, cursor="hand2", font=(_UI_FONT, 9, "bold"), padx=16,
+                        pady=7)
         btn.pack(side="right", padx=(0, 8))
         return btn
 
@@ -431,9 +500,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
     _button("📜 لاگ ورود", open_login_log)
 
     close_btn = tk.Button(buttons, text="بستن", command=win.destroy, relief="flat",
-                          bd=0, cursor="hand2", font=(_UI_FONT, 9),
-                          bg=_SURFACE, fg=_TEXT, activebackground=_CARD, activeforeground=_TEXT,
-                          padx=14, pady=5)
+                          bd=0, cursor="hand2", font=(_UI_FONT, 9, "bold"),
+                          bg=_CARD, fg=_TEXT, activebackground=_BORDER,
+                          activeforeground=_TEXT, padx=18, pady=7)
     close_btn.pack(side="left")
 
     cmb_role.bind("<<ComboboxSelected>>", _apply_role_defaults)

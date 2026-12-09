@@ -20,7 +20,7 @@ import helpers  # noqa: F401,E402  (Code را به sys.path اضافه می‌ک
 # tkinter جعلی
 # ---------------------------------------------------------------------------
 from tk_stubs import (CREATED, MESSAGEBOX, Button, Canvas, Checkbutton, Combobox, Entry,
-                      Label, LabelFrame, Toplevel, Treeview, Widget)
+                      Frame, Label, LabelFrame, Toplevel, Treeview, Widget)
 import tk_stubs      # noqa: E402
 tk_stubs.install()
 
@@ -109,11 +109,32 @@ class UsersWindowTest(unittest.TestCase):
     def test_window_is_resizable_and_has_scroll_area(self):
         """چیدمان تازه (۱.۳۴.۰): پنجره قابل تغییر اندازه + ناحیهٔ فرم اسکرول‌شونده."""
         self.assertEqual(self.win.resizable_spec, (True, True))
-        self.assertEqual(self.win.minsize_spec, (820, 560))
+        self.assertEqual(self.win.minsize_spec, (900, 620))
         canvases = [w for w in CREATED if isinstance(w, Canvas)]
         self.assertEqual(len(canvases), 1, "بوم اسکرول ساخته نشد")
         self.assertIn("yscrollcommand", canvases[0].kw)
         self.assertIn("all:<MouseWheel>", self.win.binds, "چرخ ماوس وصل نشد")
+
+    def test_table_does_not_stretch_to_fill_the_window(self):
+        """باگ «فضای خالی غول‌آسا زیر جدول» (۱.۳۵.۰): جدول باید ثابت باشد، فرم بزرگ شود."""
+        table_card = self.tree.master.master
+        self.assertNotIn("expand", table_card.pack_info)
+        self.assertEqual(table_card.pack_info.get("fill"), "x")
+        self.assertNotIn("expand", self.tree.master.master.pack_info)
+        # ارتفاع جدول با تعداد کاربران هماهنگ است (۲ کاربر پیش‌فرض → ۳ ردیف)
+        self.assertEqual(self.tree.kw.get("height"), 3)
+
+    def test_header_band_and_footer_cards_exist(self):
+        """ظاهر تازه: نوار سرصفحهٔ هم‌رنگ بنر + فوتر تیره + کارت‌های کادر نازک."""
+        header = next(w for w in CREATED if isinstance(w, Frame)
+                      and w.kw.get("bg") == tk_stubs.PALETTE["BANNER"]
+                      and w.pack_info.get("fill") == "x")
+        self.assertIsNotNone(header)
+        self.assertEqual(self.status.kw.get("bg"), tk_stubs.PALETTE["SURFACE"])
+        labels = {w.kw.get("text"): w for w in CREATED if isinstance(w, LabelFrame)}
+        perm = labels[theme.ui(" سطح دسترسی ")]
+        self.assertEqual(perm.kw.get("highlightbackground"), tk_stubs.PALETTE["BORDER"])
+        self.assertEqual(perm.kw.get("bd"), 0)
 
     def test_permission_and_dedup_boxes_are_side_by_side(self):
         """دو کادر «سطح دسترسی» و «شناسهٔ تکرار» باید هم‌ردیف باشند (نه پشت هم)."""
@@ -122,7 +143,7 @@ class UsersWindowTest(unittest.TestCase):
         dedup_box = labels[theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر ")]
         self.assertIs(perm.master, dedup_box.master)
         self.assertEqual(perm.geometry_info, {"row": 0, "column": 0, "sticky": "nsew",
-                                              "padx": (0, 6)})
+                                              "padx": (0, 8)})
         self.assertEqual(dedup_box.geometry_info, {"row": 0, "column": 1, "sticky": "nsew"})
 
     def test_status_and_buttons_are_anchored_to_bottom(self):

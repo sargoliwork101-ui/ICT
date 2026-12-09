@@ -100,6 +100,8 @@
   tbody tr { cursor:pointer; }
   tbody tr:hover { background:var(--surface); }
   tbody tr.selected { background:rgba(45,212,191,.12); }
+  tbody tr.odd { background:var(--surface); }
+  tbody tr.odd:hover, tbody tr.odd.selected { filter:brightness(1.05); }
   .role-admin { color:var(--accent); font-weight:700; }
   .role-operator { color:var(--muted); }
   code.badge {
@@ -203,7 +205,7 @@ User: {USER}</textarea>
     </div>
 
     <div class="section" id="users-section">
-      <h2> 👥 کاربران (فقط ادمین)</h2>
+      <h2> 👥 کاربران (فقط ادمین) <span class="badge" id="users-count" style="margin-right:8px"></span></h2>
       <table>
         <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th></tr></thead>
         <tbody id="users-body"></tbody>
@@ -313,7 +315,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.34.0</span>
+    <span>ICT Printer 1.35.0</span>
   </div>
 
   <div class="foot">
@@ -401,6 +403,8 @@ function renderUsers() {
     const tr = document.createElement('tr');
     if (SELECTED === user.username) tr.className = 'selected';
     tr.onclick = () => selectUser(user.username);
+    tr.className = (SELECTED === user.username ? 'selected' : '') +
+      (USERS.indexOf(user) % 2 ? ' odd' : '');
     tr.innerHTML = `<td>${user.username}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
@@ -410,6 +414,11 @@ function renderUsers() {
       <td class="muted">${permissionSummary(user)}</td>`;
     body.appendChild(tr);
   });
+  const count = $('users-count');
+  if (count) {
+    const admins = USERS.filter((u) => u.role === 'admin').length;
+    count.textContent = `${USERS.length} کاربر · ${admins} ادمین`;
+  }
   fillLoginUsers();
 }
 
@@ -427,11 +436,10 @@ function fillLoginUsers() {
 }
 
 function permissionSummary(user) {
-  if (user.role === 'admin') return 'همهٔ دسترسی‌ها';
-  const chosen = (user.permissions || []).map(permissionLabel);
-  if (!chosen.length) return '—';
-  if (chosen.length <= 2) return chosen.join('، ');
-  return `${chosen.slice(0, 2).join('، ')} و ${chosen.length - 2} مورد دیگر`;
+  // مثل ستون برنامه: ادمین «همه» — بقیه «۳ از ۹» (متن بلند در ستون بریده می‌شد)
+  if (user.role === 'admin') return 'همه';
+  const chosen = (user.permissions || []);
+  return `${chosen.length} از ${PERM_CATALOG.length || 9}`;
 }
 
 function permissionLabel(key) {
@@ -640,6 +648,8 @@ function renderOps() {
   body.innerHTML = '';
   rows.forEach((user) => {
     const tr = document.createElement('tr');
+    tr.className = (SELECTED === user.username ? 'selected' : '') +
+      (USERS.indexOf(user) % 2 ? ' odd' : '');
     tr.innerHTML = `<td>${user.username}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
