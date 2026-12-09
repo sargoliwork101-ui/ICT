@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ICT Analyzer Pro v1</title>
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>ICT Analyzer Pro</title>
     
     <!-- Libraries -->
     <script src="/static/offline-assets/chart.min.js"></script>
@@ -72,6 +73,8 @@
         <div class="side-panel-body" id="sidePanelBody"></div>
     </div>
 
+    {% include 'components/help.html' %}
+
     <!-- Toolbar -->
     <div class="toolbar">
         <div class="toolbar-group">
@@ -106,9 +109,9 @@
                 <span class="stat-title">Yield</span>
                 <span class="stat-val" id="lbl-yield" style="color: var(--warning)">0%</span>
             </div>
-            <div class="stat-card c-red">
+            <div class="stat-card c-orange">
                 <span class="stat-title">Fail Rate</span>
-                <span class="stat-val" id="lbl-rate" style="color: var(--danger)">0%</span>
+                <span class="stat-val" id="lbl-rate" style="color: #ff9900">0%</span>
             </div>
         </div>
     </div>
@@ -128,23 +131,21 @@
             <input type="text" class="filter-input" id="f_status" placeholder="Status..." style="text-align: center;">
             <input type="text" class="filter-input" id="f_count" placeholder="Errors..." style="text-align: center;">
         </div>
-        <div class="filter-section" style="flex-wrap: nowrap; gap: 2px; padding-left: 4px; padding-right: 4px; flex-grow: 2;">
+        <div class="filter-section" style="flex-wrap: nowrap; gap: 2px; padding-left: 4px; padding-right: 4px; flex-grow: 2; flex-basis: 0;">
             <div class="filter-label" style="margin-right: 2px;"><i class="fa-solid fa-microchip"></i></div>
-            <input type="text" class="filter-input" id="f_device" placeholder="Dev" style="padding: 0 2px; min-width: 35px; text-align:center;">
-            <input type="text" class="filter-input" id="f_type" placeholder="Typ" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_step" placeholder="Stp" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_ideal" placeholder="Idl" style="padding: 0 2px; min-width: 35px; text-align:center;">
-            <input type="text" class="filter-input" id="f_ch_plus" placeholder="CH+" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_ch_minus" placeholder="CH-" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_t_plus" placeholder="T+" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_t_minus" placeholder="T-" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_meas" placeholder="Mes" style="padding: 0 2px; min-width: 35px; text-align:center;">
-            <input type="text" class="filter-input" id="f_error" placeholder="Err" style="padding: 0 2px; min-width: 30px; text-align:center;">
-            <input type="text" class="filter-input" id="f_result" placeholder="Res" style="padding: 0 2px; min-width: 30px; text-align:center;">
-        </div>
-        <div class="filter-section" style="flex-grow: 0; background: transparent; border: none; padding: 0 4px;">
-            <button class="btn btn-primary btn-icon" id="btnSearch" title="Search" onclick="refreshData()" style="width:32px; height:32px;"><i class="fa-solid fa-search"></i></button>
-            <button class="btn btn-danger btn-icon" title="Clear Filters" onclick="clearFilters()" style="width:32px; height:32px;"><i class="fa-solid fa-eraser"></i></button>
+            <input type="text" class="filter-input" id="f_device" placeholder="Dev" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_type" placeholder="Typ" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_step" placeholder="Stp" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ideal" placeholder="Idl" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ch_plus" placeholder="CH+" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_ch_minus" placeholder="CH-" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_t_plus" placeholder="T+" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_t_minus" placeholder="T-" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_meas" placeholder="Mes" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_error" placeholder="Err" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <input type="text" class="filter-input" id="f_result" placeholder="Res" style="padding: 0 2px; min-width: 26px; flex: 1 1 40px; text-align:center;">
+            <button class="btn btn-primary btn-icon" id="btnSearch" title="Search" onclick="refreshData()" style="width:32px; height:32px; flex: 0 0 auto;"><i class="fa-solid fa-search"></i></button>
+            <button class="btn btn-danger btn-icon" title="Clear Filters" onclick="clearFilters()" style="width:32px; height:32px; flex: 0 0 auto;"><i class="fa-solid fa-eraser"></i></button>
         </div>
     </div>
 
@@ -255,5 +256,7 @@
     <script src="{{ url_for('static', filename='js/maintenance.js') }}"></script>
     <script src="{{ url_for('static', filename='js/optimizer.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script>window.ICT_APP_VERSION = {{ app_version | tojson }};</script>
+    <script src="{{ url_for('static', filename='js/help.js') }}"></script>
 </body>
 </html>

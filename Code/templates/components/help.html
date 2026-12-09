@@ -1,0 +1,30 @@
+<!-- Help Button (Floating, subtle) -->
+    <button id="helpButton" class="help-fab" title="راهنما (F1)" onclick="openHelp()" aria-label="راهنمای برنامه">
+        <i class="fa-regular fa-circle-question"></i>
+    </button>
+
+    <!-- Help Overlay -->
+    <div id="helpOverlay" class="help-overlay" dir="rtl" role="dialog" aria-modal="true" aria-label="راهنمای برنامه">
+        <div class="help-panel">
+            <div class="help-header">
+                <div class="help-title"><i class="fa-solid fa-book-open-reader"></i> راهنمای ICT Analyzer Pro</div>
+                <div class="help-search">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input id="helpSearch" type="text" placeholder="جستجو در راهنما..." autocomplete="off">
+                </div>
+                <button id="help-print" class="help-print" title="چاپ راهنما" onclick="window.print()" aria-label="چاپ راهنما">
+                    <i class="fa-solid fa-print"></i>
+                </button>
+                <i class="fa-solid fa-xmark close-btn help-close" onclick="closeHelp()" title="بستن (Esc)"></i>
+            </div>
+            <div class="help-body">
+                <aside class="help-sidebar" id="helpSidebar"></aside>
+                <main class="help-content" id="helpContent"></main>
+            </div>
+            <div class="help-footer">
+                <span>ICT Analyzer Pro — کاملاً آفلاین</span>
+                <span id="helpSearchInfo"></span>
+            </div>
+        </div>
+    </div>
+

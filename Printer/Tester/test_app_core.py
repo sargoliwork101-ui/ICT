@@ -1,0 +1,272 @@
+# -*- coding: utf-8 -*-
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+import helpers
+
+from app_core import build_context, process_report
+from storage import PrintHistory
+from templates_text import render_template
+
+
+class FakePrinterModule:
+    """جایگزین ماژول چاپ واقعی — ثبت فراخوانی‌ها به‌جای ارسال به پرینتر."""
+
+    def __init__(self, fail_with=None):
+        self.calls = []
+        self.fail_with = fail_with
+
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
+                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                    paper_width_mm=None, paper_height_mm=None):
+        if self.fail_with is not None:
+            raise RuntimeError(str(self.fail_with))
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "offset_x_mm": offset_x_mm, "offset_y_mm": offset_y_mm,
+                           "font_height_px": font_height_px,
+                           "paper_width_mm": paper_width_mm,
+                           "paper_height_mm": paper_height_mm})
+
+
+class TestBuildContext(unittest.TestCase):
+    """متغیرهای متن: {user} = کد کاربر، {username} = نام کاربری، {user_code} = کد خام."""
+
+    PARSED = {"serial": "S1", "date": "01/01/26", "time": "10:00:00",
+              "status": "PASS", "filename": "f.txt", "unique_id": "U1"}
+
+    def test_code_is_used_for_user(self):
+        ctx = build_context(self.PARSED, user="1024", username="ali")
+        self.assertEqual(ctx["user"], "1024")
+        self.assertEqual(ctx["username"], "ali")
+        self.assertEqual(ctx["user_code"], "1024")
+
+    def test_user_falls_back_to_username_when_code_empty(self):
+        ctx = build_context(self.PARSED, user="", username="ali")
+        self.assertEqual(ctx["user"], "ali")
+        self.assertEqual(ctx["user_code"], "")
+
+    def test_render_end_to_end(self):
+        ctx = build_context(self.PARSED, user="OP-7", username="ali")
+        out = render_template("U={user} N={username}", ctx)
+        self.assertEqual(out, "U=OP-7 N=ali")
+
+
+class TestProcessReport(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_core_")
+        self.db = os.path.join(self.tmp, "test.db")
+        self.history = PrintHistory(self.db)
+        self.src = helpers.sample_path("pass_sample.txt")
+        self.src_fail = helpers.sample_path("fail_sample.txt")
+        # کپی به پوشهٔ موقت تا از فایل نمونه دست نخورد
+        self.pass_file = os.path.join(self.tmp, "Board 1_260105_072843.txt")
+        self.fail_file = os.path.join(self.tmp, "Board 1_260105_191808.txt")
+        shutil.copyfile(self.src, self.pass_file)
+        shutil.copyfile(self.src_fail, self.fail_file)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_username_and_code_reach_template(self):
+        fake = FakePrinterModule()
+        result, _parsed = process_report(self.pass_file, self.history, "PRN",
+                                         "U={user} N={username}", "x",
+                                         printer_module=fake,
+                                         user="1024", username="ali")
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["text"], "U=1024 N=ali")
+
+    def test_pass_prints_with_box_and_records(self):
+        fake = FakePrinterModule()
+        result, parsed = process_report(self.pass_file, self.history, "PRN",
+                                        "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                        printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(len(fake.calls), 1)
+        self.assertTrue(fake.calls[0]["box"])
+        self.assertEqual(fake.calls[0]["text"], "PASS-TEXT 01/05/26")
+        self.assertTrue(self.history.is_printed("01/05/26 07:28:43"))
+
+    def test_offsets_passed_through_to_print_module(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.5, -1.0, printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
+
+    def test_dedup_parts_empty_prints_pass_every_time(self):
+        fake = FakePrinterModule()
+        r1, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_parts=[])
+        r2, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_parts=[])
+        self.assertEqual((r1, r2), ("printed", "printed"))
+
+    def test_dedup_parts_datetime_ignores_serial(self):
+        fake = FakePrinterModule()
+        # همان فایل (سریال SN یکسان) با حالت datetime: اولین‌بار چاپ، بار دوم رد
+        r1, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_parts=["date", "time"])
+        r2, _ = process_report(self.pass_file, self.history, "PRN",
+                               "P", "F", printer_module=fake, dedup_parts=["date", "time"])
+        self.assertEqual(r1, "printed")
+        self.assertEqual(r2, "duplicate")
+
+    def test_fail_uses_separate_offset_profile(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake,
+                                   fail_offset_x_mm=-3.5, fail_offset_y_mm=4.5)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], -3.5)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], 4.5)
+
+    def test_pass_uses_separate_offset_profile(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake,
+                                   pass_offset_x_mm=7.25, pass_offset_y_mm=-2.5)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 7.25)
+        self.assertEqual(fake.calls[0]["offset_y_mm"], -2.5)
+
+    def test_pass_without_profile_falls_back_to_generic(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 2.0, 1.0, printer_module=fake)
+        self.assertEqual(fake.calls[0]["offset_x_mm"], 2.0)
+
+    def test_font_size_passed_through(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 21, printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 21)
+
+    def test_fail_prints_without_box(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertFalse(fake.calls[0]["box"])
+        self.assertEqual(fake.calls[0]["text"], "FAIL-TEXT 01/05/26")
+
+    def test_duplicate_not_printed_twice(self):
+        fake = FakePrinterModule()
+        r1, _ = process_report(self.pass_file, self.history, "PRN",
+                               "X", "Y", printer_module=fake)
+        r2, _ = process_report(self.pass_file, self.history, "PRN",
+                               "X", "Y", printer_module=fake)
+        self.assertEqual(r1, "printed")
+        self.assertEqual(r2, "duplicate")
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_failed_print_can_be_retried(self):
+        fake = FakePrinterModule(fail_with="پرینتر خاموش است")
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "X", "Y", printer_module=fake)
+        self.assertEqual(result, "failed")
+        self.assertFalse(self.history.is_printed("01/05/26 07:28:43"))
+        # تلاش دوباره پس از رفع خرابی
+        fake.fail_with = None
+        result2, _ = process_report(self.pass_file, self.history, "PRN",
+                                    "X", "Y", printer_module=fake)
+        self.assertEqual(result2, "printed")
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_fail_prints_every_time_no_dedup(self):
+        fake = FakePrinterModule()
+        for _ in range(3):
+            result, _ = process_report(self.fail_file, self.history, "PRN",
+                                       "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                       printer_module=fake)
+            self.assertEqual(result, "printed")
+        self.assertEqual(len(fake.calls), 3)
+        # FAIL در جدول ضدتکرار ثبت نمی‌شود
+        self.assertFalse(self.history.is_printed("01/05/26 19:18:08"))
+
+    def test_empty_pass_template_skips_and_not_marked_printed(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "   ", "FAIL-TEXT", printer_module=fake)
+        self.assertEqual(result, "skipped_empty")
+        self.assertEqual(fake.calls, [])
+        self.assertFalse(self.history.is_printed("01/05/26 07:28:43"))
+        # بعد از پر شدن متن، با پردازش دوباره چاپ می‌شود
+        result2, _ = process_report(self.pass_file, self.history, "PRN",
+                                    "PASS-TEXT {date}", "FAIL-TEXT", printer_module=fake)
+        self.assertEqual(result2, "printed")
+
+    def test_empty_fail_template_skips(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "PASS-TEXT", "", printer_module=fake)
+        self.assertEqual(result, "skipped_empty")
+        self.assertEqual(fake.calls, [])
+
+    def test_duplicate_pass_still_reports_after_empty_skip(self):
+        # پرش اول: متن خالی ← رد چاپ؛ پرش دوم: تکرار PASS واقعی است، نه empty
+        fake = FakePrinterModule()
+        process_report(self.pass_file, self.history, "PRN", "", "F", printer_module=fake)
+        process_report(self.pass_file, self.history, "PRN", "P", "F", printer_module=fake)
+        result, _ = process_report(self.pass_file, self.history, "PRN", "P", "F", printer_module=fake)
+        self.assertEqual(result, "duplicate")
+
+    def test_broken_file_recorded_as_error(self):
+        broken = os.path.join(self.tmp, "broken.txt")
+        shutil.copyfile(helpers.sample_path("broken_sample.txt"), broken)
+        fake = FakePrinterModule()
+        result, _ = process_report(broken, self.history, "PRN", "X", "Y", printer_module=fake)
+        self.assertEqual(result, "error")
+        self.assertEqual(fake.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+class TestPanelFonts(unittest.TestCase):
+    """فونت کادر PASS/FAIL باید در چاپ واقعی هم اعمال شود."""
+
+    def setUp(self):
+        import tempfile, shutil, helpers
+        self._tmpmod = tempfile
+        self.tmp = tempfile.mkdtemp(prefix="ict_font_")
+        self.history = PrintHistory(os.path.join(self.tmp, "t.db"))
+        self.pass_file = os.path.join(self.tmp, "Board 1_260105_072843.txt")
+        self.fail_file = os.path.join(self.tmp, "Board 1_260105_191808.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), self.pass_file)
+        shutil.copyfile(helpers.sample_path("fail_sample.txt"), self.fail_file)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_pass_panel_font_used(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.pass_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 34, "21", "15",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 21)
+
+    def test_fail_panel_font_used(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 34, "21", "15",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 15)
+
+    def test_empty_panel_uses_global(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(self.fail_file, self.history, "PRN",
+                                   "P", "F", 0.0, 0.0, 40, "", "",
+                                   printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["font_height_px"], 40)

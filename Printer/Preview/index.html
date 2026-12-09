@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICT Printer — پیش‌نمایش</title>
+<style>
+  @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+
+  :root {
+    --bg:#0c0f13; --card:#1e242c; --surface:#171b22; --border:#4a5564;
+    --text:#eef1f5; --muted:#9ba5b1; --accent:#2dd4bf; --accent-deep:#0f766e;
+    --ok:#34d399; --error:#f87171; --warn:#fbbf24;
+    --banner:#0b2b28; --banner-sub:#99f6e4; --btn:#333c47; --btn-hover:#3f4957;
+    --banner-btn:#123f3a; --banner-btn-fg:#eafffb; --banner-btn-hover:#17514a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Vazirmatn', Tahoma, sans-serif; font-size:13px;
+  }
+  button, input, select, textarea { font-family:inherit; font-size:inherit; color:var(--text); }
+  .btn {
+    background:var(--btn); color:var(--text); border:1px solid var(--border);
+    border-radius:8px; padding:7px 12px; cursor:pointer; transition:background .15s;
+  }
+  .btn:hover { background:var(--btn-hover); }
+  .btn.accent { background:var(--accent-deep); border-color:var(--accent); }
+  .btn.accent:hover { background:var(--accent); color:#04211d; }
+  .btn.danger { background:#4a2222; border-color:#8c3b3b; color:#ffd9d9; }
+  .btn.ghost { background:var(--banner-btn); border-color:transparent; color:var(--banner-btn-fg); }
+  .btn.ghost:hover { background:var(--banner-btn-hover); }
+  .btn[disabled] { opacity:.45; cursor:not-allowed; }
+  input[type=text], input[type=password], select, textarea {
+    background:var(--surface); border:1px solid var(--border); border-radius:8px;
+    padding:7px 9px; outline:none; width:100%;
+  }
+  input:focus, textarea:focus, select:focus { border-color:var(--accent); }
+  textarea { resize:vertical; line-height:1.9; font-size:13px; }
+  .app { max-width:1280px; margin:0 auto; padding-bottom:28px; }
+
+  /* بنر بالایی — مثل پنجرهٔ اصلی برنامه */
+  .banner {
+    background:var(--banner); padding:12px 18px; display:flex; align-items:center;
+    gap:14px; flex-wrap:wrap; border-bottom:3px solid var(--accent);
+  }
+  .banner h1 { margin:0; font-size:19px; letter-spacing:.3px; }
+  .banner .sub { color:var(--banner-sub); font-size:11px; }
+  .banner .spacer { flex:1; }
+  .chip {
+    background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12);
+    color:var(--banner-sub); border-radius:999px; padding:5px 12px; font-size:11.5px;
+  }
+  .preview-tag {
+    background:var(--warn); color:#3a2600; font-weight:700; font-size:11px;
+    border-radius:6px; padding:3px 8px;
+  }
+
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:12px; padding:14px 18px 0; }
+  .grid.two { grid-template-columns: 1.15fr .85fr; }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; }
+  .section > h2 {
+    margin:0 0 10px; font-size:12.5px; color:var(--accent); font-weight:700;
+    border-bottom:1px solid var(--border); padding-bottom:7px;
+  }
+  .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  .row > label { color:var(--muted); font-size:11.5px; min-width:74px; }
+  .grow { flex:1; }
+  .muted { color:var(--muted); font-size:11px; }
+  .perm-box { border:1px solid var(--line); border-radius:10px; padding:8px 12px 4px; margin:10px 0; }
+  .perm-grid { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:4px 14px; }
+  .perm-grid label { display:flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; }
+  .perm-grid input { accent-color:var(--accent); }
+  .perm-grid.disabled label { opacity:.55; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:10.5px; margin-top:6px; }
+
+  /* کادرهای PASS / FAIL */
+  .tpl-pass > h2 { color:var(--ok); }
+  .tpl-fail > h2 { color:var(--error); }
+
+  /* لیبل */
+  .label-wrap { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+  .paper {
+    background:#fbfbf7; color:#111; border-radius:6px; padding:14px 16px;
+    min-width:230px; min-height:150px; box-shadow:0 6px 20px rgba(0,0,0,.35);
+    font-family:'Vazirmatn', 'Consolas', monospace; direction:ltr; text-align:center;
+  }
+  .paper .lines {
+    white-space:pre-wrap; word-break:break-word; font-size:14px; line-height:1.65;
+    color:#000; font-weight:700;
+  }
+  .paper.box { border:3px solid #000; }
+  .paper.fail .lines { color:#b00020; }
+
+  /* جدول کاربران */
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { padding:7px 8px; text-align:right; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:400; font-size:11px; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:var(--surface); }
+  tbody tr.selected { background:rgba(45,212,191,.12); }
+  tbody tr.odd { background:var(--surface); }
+  tbody tr.odd:hover, tbody tr.odd.selected { filter:brightness(1.05); }
+  .role-admin { color:var(--accent); font-weight:700; }
+  .role-operator { color:var(--muted); }
+  code.badge {
+    background:var(--surface); border:1px solid var(--border); border-radius:6px;
+    padding:1px 7px; font-family:monospace; direction:ltr; display:inline-block;
+  }
+
+  .statusbar {
+    margin:14px 18px 0; background:var(--surface); border:1px solid var(--border);
+    border-radius:10px; padding:8px 12px; color:var(--muted); font-size:11.5px;
+    display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  }
+  .msg-ok { color:var(--ok); }
+  .msg-err { color:var(--error); }
+  .foot { color:var(--muted); font-size:10.5px; padding:10px 18px 0; line-height:1.9; }
+  @media (max-width: 980px) { .grid, .grid.two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="banner">
+    <div>
+      <h1>ICT Printer</h1>
+      <div class="sub">چاپ خودکار نتیجهٔ تست ICT</div>
+    </div>
+    <span class="preview-tag">پیش‌نمایش مرورگری</span>
+    <div class="spacer"></div>
+    <span class="chip" id="chip">admin · ادمین</span>
+    <button class="btn ghost" onclick="focusUsers()">👥 کاربران</button>
+    <button class="btn ghost" onclick="fake('تنظیمات فقط در برنامهٔ ویندوزی کار می‌کند.')">⚙ تنظیمات</button>
+    <button class="btn ghost" onclick="fake('تغییر رمز در پنجرهٔ «کاربران» همین صفحه انجام می‌شود.')">تغییر رمز</button>
+    <button class="btn ghost" onclick="fake('خروج در پیش‌نمایش معنا ندارد.')">خروج</button>
+  </div>
+
+  <div class="grid">
+    <div class="section">
+      <h2> پرینتر ویندوز </h2>
+      <div class="row">
+        <select id="printer" class="grow">
+          <option>Zebra ZD230 (نمونه)</option>
+          <option>ZDesigner GT800 (نمونه)</option>
+          <option>Microsoft Print to PDF (نمونه)</option>
+        </select>
+        <button class="btn" onclick="fake('لیست پرینترها در ویندوز خوانده می‌شود.')">تازه‌سازی</button>
+        <button class="btn" onclick="fake('چاپ آزمایشی فقط روی ویندوز انجام می‌شود.')">چاپ آزمایشی</button>
+        <button class="btn accent" onclick="fake('پیش‌نمایش جایگاه، در برنامهٔ واقعی روی کاغذ تست چاپ می‌کند.')">🎯 پیش‌نمایش</button>
+      </div>
+    </div>
+    <div class="section">
+      <h2> پوشهٔ گزارش‌های تست </h2>
+      <div class="row">
+        <input type="text" class="grow" value="D:\\ICT\\Reports" readonly>
+        <button class="btn" onclick="fake('انتخاب پوشه پنجرهٔ ویندوزی است.')">انتخاب پوشه…</button>
+      </div>
+      <div class="hint">در پیش‌نمایش، فایلی پایش نمی‌شود؛ فقط متن و لیبل دیده می‌شود.</div>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="section tpl-pass">
+      <h2> متن کادر PASS</h2>
+      <textarea id="tpl-pass" rows="5">QC PASSED
+Date: {date}
+Time: {time}
+User: {USER}</textarea>
+      <div class="hint">متغیرها: {serial} {date} {time} {status} {filename} {id} {user} (= کد کاربر) {username}</div>
+    </div>
+    <div class="section tpl-fail">
+      <h2> متن کادر FAIL</h2>
+      <textarea id="tpl-fail" rows="5">QC FAILED
+Date: {date}
+Time: {time}
+User: {USER}</textarea>
+      <div class="hint">همان متغیرها؛ {USER} با کدِ کاربرِ واردشده جایگزین می‌شود.</div>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="section">
+      <h2> پیش‌نمایش لیبل (با منطق واقعی برنامه)</h2>
+      <div class="row">
+        <label>کاربر واردشده</label>
+        <select id="login-user" class="grow" onchange="onLoginChange()"></select>
+        <label>وضعیت</label>
+        <select id="status" onchange="render()">
+          <option value="PASS">PASS</option>
+          <option value="FAIL">FAIL</option>
+        </select>
+      </div>
+      <div class="label-wrap">
+        <div class="paper box" id="paper">
+          <div class="lines" id="paper-lines">…</div>
+        </div>
+        <div class="grow">
+          <div class="muted">مقادیر جایگزین‌شده:</div>
+          <div id="ctx" class="hint" style="direction:ltr; text-align:left; font-family:monospace;"></div>
+          <div class="hint" id="render-note"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="users-section">
+      <h2> 👥 کاربران (فقط ادمین) <span class="badge" id="users-count" style="margin-right:8px"></span></h2>
+      <div class="row" style="margin-bottom:8px; align-items:center;">
+        <label class="muted" for="users-search">🔍 جستجو در کاربران:</label>
+        <input id="users-search" type="text" class="grow" placeholder="نام کاربری، نقش، کد، تاریخ، سطح دسترسی…">
+        <span class="muted" id="users-search-count" style="min-width:120px; text-align:left;"></span>
+      </div>
+      <table>
+        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th></tr></thead>
+        <tbody id="users-body"></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <input id="f-username" type="text" placeholder="نام کاربری" class="grow">
+        <select id="f-role" style="max-width:130px">
+          <option value="operator">اپراتور</option>
+          <option value="admin">ادمین</option>
+          <option value="maintenance">تعمیرات</option>
+          <option value="network">نت</option>
+          <option value="quality">کیفیت</option>
+        </select>
+      </div>
+      <div class="row">
+        <input id="f-code" type="text" placeholder="کد کاربر (مثلاً 1024)" class="grow">
+        <input id="f-password" type="password" placeholder="رمز" class="grow">
+        <input id="f-confirm" type="password" placeholder="تکرار رمز" class="grow">
+      </div>
+      <div class="perm-box" id="perm-box">
+        <div class="hint" style="margin-bottom:6px">سطح دسترسی (ادمین همیشه همهٔ دسترسی‌ها را دارد)</div>
+        <div class="perm-grid" id="perm-grid"></div>
+      </div>
+      <div class="perm-box" id="dedup-box">
+        <div class="hint" style="margin-bottom:6px">
+          بخش‌های شناسهٔ تکرار PASS برای این کاربر — هر PASS با این شناسه فقط یک‌بار چاپ می‌شود
+          (FAIL همیشه چاپ می‌شود). اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر خاموش است.
+        </div>
+        <div class="perm-grid" id="dedup-grid"></div>
+      </div>
+      <div class="row">
+        <button class="btn accent" onclick="addUser()">➕ افزودن کاربر</button>
+        <button class="btn" onclick="saveUser()">💾 ذخیرهٔ نقش، کد، دسترسی و تکرار</button>
+        <button class="btn" onclick="changePassword()">🔑 تغییر رمز</button>
+        <button class="btn danger" onclick="deleteUser()">🗑 حذف کاربر</button>
+      </div>
+      <div class="hint">ردیف جدول را انتخاب کنید تا فرم پر شود. آخرین ادمین حذف/تنزل نمی‌شود و کاربر نمی‌تواند خودش را حذف کند.</div>
+    </div>
+  </div>
+
+  <div class="section" id="log-section">
+    <h2> 📜 لاگ ورود و رویدادهای حساب</h2>
+    <div class="hint">
+      همان رویدادهایی که در برنامه ثبت می‌شود: ورود موفق/ناموفق، خروج، تغییر رمز و
+      ساخت/ویرایش/حذف کاربر — با <b>تاریخ و ساعت شمسی</b>. دیدن آن فقط برای ادمین است.
+    </div>
+    <div class="row">
+      <input id="log-search" class="grow" placeholder="جستجو در کاربر، رویداد، توضیح یا تاریخ…">
+      <button class="btn" onclick="loadEvents()">🔄 تازه‌سازی</button>
+    </div>
+    <table>
+      <thead><tr><th>تاریخ و ساعت (شمسی)</th><th>کاربر</th><th>رویداد</th><th>توسط</th><th>توضیح</th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table>
+    <div class="hint" id="log-note">—</div>
+  </div>
+
+  <div class="section" id="backup-section">
+    <h2> 💾 پشتیبان و بازگردانی — تنظیمات + کاربران + تاریخچه</h2>
+    <div class="hint">
+      در برنامهٔ ویندوزی این بخش، تب «💾 پشتیبان و بازگردانی» پنجرهٔ ⚙ تنظیمات است و فقط ادمین به آن دسترسی دارد.
+      این‌جا همان ماژول واقعی برنامه اجرا می‌شود و همهٔ داده‌ها در یک فایل دیتابیس پشتیبان می‌شوند.
+    </div>
+    <div class="row">
+      <button class="btn accent" onclick="backupNow()">💾 ساخت و دریافت نسخهٔ پشتیبان</button>
+      <button class="btn" onclick="document.getElementById('restore-file').click()">♻ بازگردانی از فایل…</button>
+      <input type="file" id="restore-file" accept=".db" style="display:none" onchange="restoreNow(this)">
+    </div>
+    <div class="hint" id="backup-note">هنوز پشتیبانی در این نشست گرفته نشده است.</div>
+  </div>
+
+  <div class="grid">
+    <div class="section" style="grid-column:1/-1">
+      <h2> 👤 اپراتورها — پنل پایین پنجرهٔ اصلی</h2>
+      <div class="row">
+        <label>جستجو</label>
+        <input id="ops-search" class="grow" placeholder="نام کاربری، کد، نقش یا تاریخ…"
+               oninput="renderOps()">
+        <button class="btn" onclick="document.getElementById('ops-search').value=''; renderOps()">✖ پاک‌کردن</button>
+        <button class="btn" onclick="renderOps()">🔄 تازه‌سازی</button>
+        <span class="muted" id="ops-count"></span>
+      </div>
+      <table>
+        <thead><tr><th>نام کاربری</th><th>کد ({user})</th><th>نقش</th><th>تاریخ ساخت</th></tr></thead>
+        <tbody id="ops-body"></tbody>
+      </table>
+      <div class="hint">فقط خواندنی — در برنامهٔ واقعی همین پنل پایین پنجرهٔ اصلی است و تغییرات از پنجرهٔ «👥 کاربران» انجام می‌شود.</div>
+    </div>
+  </div>
+
+  <div class="grid two">
+    <div class="section">
+      <h2> تم برنامه</h2>
+      <div class="row">
+        <label>تم</label>
+        <select id="theme" class="grow" onchange="applyTheme(this.value)"></select>
+        <button class="btn" onclick="fake('چاپ تست در ویندوز انجام می‌شود.')">🖨 چاپ تست</button>
+      </div>
+      <div class="hint">همان ۵ تم تاریک برنامه؛ رنگ‌ها از `Printer/Code/theme.py` خوانده می‌شوند.</div>
+    </div>
+    <div class="section">
+      <h2> وضعیت</h2>
+      <div id="status-line" class="muted">آماده.</div>
+      <div class="hint">دیتابیس پیش‌نمایش: <code class="badge" id="db-path">…</code></div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
+    <span>ICT Printer 1.36.0</span>
+  </div>
+
+  <div class="foot">
+    این صفحه یک <b>پیش‌نمایش مرورگری</b> برای برنامهٔ ویندوزی (tkinter) است تا بدون ویندوز هم بشود ظاهر و
+    رفتار «کد کاربر» را دید. خروجی لیبل با همان ماژول‌های واقعی برنامه ساخته می‌شود
+    (<code class="badge">app_core.build_context</code> و <code class="badge">templates_text.render_template</code>)
+    و کاربران در یک دیتابیس جدا از دیتابیس اصلی ذخیره می‌شوند.
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let USERS = [];
+let USERS_VISIBLE = null;   /* null = بدون فیلتر (همه) */
+let SEARCH_QUERY = '';
+let SELECTED = null;
+let PALETTES = {};
+let CURRENT_THEME = 'teal';
+
+const ROLE_FA = { admin: 'ادمین', operator: 'اپراتور' };
+let PERM_CATALOG = [];
+let DEDUP_CATALOG = [];
+let DEDUP_DEFAULT = [];
+let DEFAULT_OPERATOR_PERMS = [];
+let DEFAULTS_BY_ROLE = {};
+let ROLE_LABELS = { admin: 'ادمین', operator: 'اپراتور' };
+
+function setStatus(text, kind) {
+  const el = $('status-line');
+  el.textContent = text;
+  el.className = kind === 'err' ? 'msg-err' : (kind === 'ok' ? 'msg-ok' : 'muted');
+}
+
+function fake(msg) { setStatus(msg); }
+
+async function api(path, body) {
+  const options = body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  };
+  const res = await fetch(path, options);
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* پاسخ غیر JSON */ }
+  if (!res.ok) throw Object.assign(new Error(data.message || 'خطا'), { data });
+  return data;
+}
+
+/* ------------------------------------------------------------- تم‌ها */
+function applyTheme(name) {
+  const p = PALETTES[name];
+  if (!p) return;
+  CURRENT_THEME = name;
+  const map = {
+    BG:'--bg', CARD:'--card', SURFACE:'--surface', BORDER:'--border', TEXT:'--text',
+    MUTED:'--muted', ACCENT:'--accent', ACCENT_DEEP:'--accent-deep', OK:'--ok',
+    ERROR:'--error', WARN:'--warn', BANNER:'--banner', BANNER_SUB:'--banner-sub',
+    BUTTON:'--btn', BUTTON_HOVER:'--btn-hover', BANNER_BTN:'--banner-btn',
+    BANNER_BTN_FG:'--banner-btn-fg', BANNER_BTN_HOVER:'--banner-btn-hover'
+  };
+  for (const [key, cssVar] of Object.entries(map)) {
+    if (p[key]) document.documentElement.style.setProperty(cssVar, p[key]);
+  }
+  document.documentElement.style.setProperty('--accent-deep', p.ACCENT_DEEP || p.ACCENT);
+  $('theme').value = name;
+}
+
+async function loadPalettes() {
+  const data = await api('/api/palettes');
+  PALETTES = data.palettes;
+  const select = $('theme');
+  select.innerHTML = '';
+  for (const name of Object.keys(PALETTES)) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    select.appendChild(opt);
+  }
+  applyTheme(data.current || 'teal');
+}
+
+/* ------------------------------------------------------------ کاربران */
+function renderUsers() {
+  const body = $('users-body');
+  body.innerHTML = '';
+  const showAll = !USERS_VISIBLE || (SEARCH_QUERY === '');
+  const rows = showAll ? USERS : USERS.filter((u) => USERS_VISIBLE.includes(u.username));
+  rows.forEach((user) => {
+    const tr = document.createElement('tr');
+    if (SELECTED === user.username) tr.className = 'selected';
+    tr.onclick = () => selectUser(user.username);
+    tr.className = (SELECTED === user.username ? 'selected' : '') +
+      (rows.indexOf(user) % 2 ? ' odd' : '');
+    tr.innerHTML = `<td>${user.username}</td>
+      <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
+      <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
+      <td class="muted">${user.last_login_text || '—'}</td>
+      <td class="muted">${user.created_at_text || (user.created_at || '').replace('T', ' ')}</td>
+      <td class="muted">${user.dedup_text || '—'}</td>
+      <td class="muted">${permissionSummary(user)}</td>`;
+    body.appendChild(tr);
+  });
+  const count = $('users-count');
+  if (count) {
+    const admins = USERS.filter((u) => u.role === 'admin').length;
+    count.textContent = `${USERS.length} کاربر · ${admins} ادمین`;
+  }
+  const sc = $('users-search-count');
+  if (sc) {
+    sc.textContent = (showAll || rows.length === USERS.length)
+      ? `${USERS.length} کاربر`
+      : `${rows.length} از ${USERS.length} — فیلتر`;
+  }
+  fillLoginUsers();
+}
+
+function fillLoginUsers() {
+  const select = $('login-user');
+  const previous = select.value;
+  select.innerHTML = '';
+  USERS.forEach((user) => {
+    const opt = document.createElement('option');
+    opt.value = user.username;
+    opt.textContent = user.code ? `${user.username} (${user.code})` : user.username;
+    select.appendChild(opt);
+  });
+  if (previous && USERS.some((u) => u.username === previous)) select.value = previous;
+}
+
+function permissionSummary(user) {
+  // مثل ستون برنامه: ادمین «همه» — بقیه «۳ از ۹» (متن بلند در ستون بریده می‌شد)
+  if (user.role === 'admin') return 'همه';
+  const chosen = (user.permissions || []);
+  return `${chosen.length} از ${PERM_CATALOG.length || 9}`;
+}
+
+function permissionLabel(key) {
+  const found = PERM_CATALOG.find((item) => item.key === key);
+  return found ? found.label : key;
+}
+
+function renderPermBox() {
+  const grid = $('perm-grid');
+  grid.innerHTML = '';
+  PERM_CATALOG.forEach((item, index) => {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" id="perm-${item.key}" ${DEFAULT_OPERATOR_PERMS.includes(item.key) ? 'checked' : ''}> <span>${item.label}</span>`;
+    label.title = item.key;
+    const input = label.querySelector('input');
+    input.disabled = true;
+    grid.appendChild(label);
+  });
+}
+
+function setPermMode(isAdmin) {
+  $('perm-grid').classList.toggle('disabled', isAdmin);
+  PERM_CATALOG.forEach((item) => {
+    const input = $(`perm-${item.key}`);
+    if (!input) return;
+    if (isAdmin) input.checked = true;
+    input.disabled = isAdmin;
+  });
+}
+
+function loadPerms(user) {
+  const role = user ? user.role : $('f-role').value;
+  const isAdmin = role === 'admin';
+  const chosen = user
+    ? (isAdmin ? PERM_CATALOG.map((i) => i.key) : (user.permissions || []))
+    : (DEFAULTS_BY_ROLE[role] || []);
+  PERM_CATALOG.forEach((item) => {
+    const input = $(`perm-${item.key}`);
+    if (input) input.checked = chosen.includes(item.key);
+  });
+  setPermMode(isAdmin);
+}
+
+function renderDedupBox() {
+  const grid = $('dedup-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  DEDUP_CATALOG.forEach((item) => {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" id="dedup-${item.key}" ${DEDUP_DEFAULT.includes(item.key) ? 'checked' : ''}> <span>${item.label}</span>`;
+    label.title = item.key;
+    grid.appendChild(label);
+  });
+}
+
+function loadDedupParts(user) {
+  const chosen = user ? (user.dedup_parts || []) : DEDUP_DEFAULT;
+  DEDUP_CATALOG.forEach((item) => {
+    const input = $(`dedup-${item.key}`);
+    if (input) input.checked = chosen.includes(item.key);
+  });
+}
+
+function collectDedup() {
+  return DEDUP_CATALOG.filter((item) => {
+    const input = $(`dedup-${item.key}`);
+    return input && input.checked;
+  }).map((item) => item.key);
+}
+
+function collectPerms() {
+  if ($('f-role').value === 'admin') return null;   // ادمین همیشه همه را دارد
+  return PERM_CATALOG.filter((item) => $(`perm-${item.key}`).checked).map((item) => item.key);
+}
+
+function selectUser(username) {
+  const user = USERS.find((u) => u.username === username);
+  if (!user) return;
+  SELECTED = username;
+  $('f-username').value = user.username;
+  $('f-code').value = user.code || '';
+  $('f-role').value = user.role;
+  $('f-password').value = '';
+  $('f-confirm').value = '';
+  loadPerms(user);
+  loadDedupParts(user);
+  renderUsers();
+  setStatus(`«${username}» انتخاب شد.`);
+}
+
+function fillRoleOptions() {
+  const select = $('f-role');
+  const previous = select.value;
+  select.innerHTML = '';
+  Object.keys(ROLE_LABELS).forEach((role) => {
+    const opt = document.createElement('option');
+    opt.value = role;
+    opt.textContent = ROLE_LABELS[role];
+    select.appendChild(opt);
+  });
+  if (previous && ROLE_LABELS[previous]) select.value = previous;
+}
+
+function applyUsersData(data) {
+  USERS = data.users;
+  USERS_VISIBLE = Array.isArray(data.visible) ? data.visible : null;
+  SEARCH_QUERY = data.query || '';
+  if (data.permissions_catalog) PERM_CATALOG = data.permissions_catalog;
+  if (data.default_operator_permissions) DEFAULT_OPERATOR_PERMS = data.default_operator_permissions;
+  if (data.defaults_by_role) DEFAULTS_BY_ROLE = data.defaults_by_role;
+  if (data.dedup_catalog) DEDUP_CATALOG = data.dedup_catalog;
+  if (data.dedup_default) DEDUP_DEFAULT = data.dedup_default;
+  if (data.role_labels) { ROLE_LABELS = data.role_labels; fillRoleOptions(); }
+  if (!PERM_CATALOG.length) return;
+  renderPermBox();
+  renderDedupBox();
+  const chosen = SELECTED ? USERS.find((u) => u.username === SELECTED) : null;
+  loadPerms(chosen);
+  loadDedupParts(chosen);
+}
+
+async function loadUsers() {
+  const q = SEARCH_QUERY ? `?q=${encodeURIComponent(SEARCH_QUERY)}` : '';
+  const data = await api('/api/users' + q);
+  applyUsersData(data);
+  if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
+  renderUsers();
+  renderOps();
+  updateChip();
+}
+
+function updateChip() {
+  const select = $('login-user');
+  const user = USERS.find((u) => u.username === select.value);
+  if (!user) { $('chip').textContent = '—'; return; }
+  const code = user.code ? ` (${user.code})` : '';
+  $('chip').textContent = `${user.username}${code} · ${ROLE_FA[user.role] || user.role}`;
+}
+
+async function afterUserAction(fn) {
+  try {
+    const data = await fn();
+    applyUsersData(data);
+    if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
+    renderUsers();
+    renderOps();
+    updateChip();
+    loadEvents();
+    setStatus(data.message, 'ok');
+    await render();
+  } catch (err) {
+    setStatus(err.message || 'انجام نشد.', 'err');
+  }
+}
+
+function addUser() {
+  afterUserAction(() => api('/api/users/create', {
+    username: $('f-username').value.trim(),
+    password: $('f-password').value,
+    role: $('f-role').value,
+    code: $('f-code').value,
+    permissions: collectPerms(),
+    dedup_parts: collectDedup()
+  }));
+}
+
+function saveUser() {
+  if (!SELECTED) { setStatus('اول یک ردیف از جدول را انتخاب کنید.', 'err'); return; }
+  afterUserAction(() => api('/api/users/update', {
+    username: SELECTED, role: $('f-role').value, code: $('f-code').value,
+    permissions: collectPerms(), dedup_parts: collectDedup()
+  }));
+}
+
+function changePassword() {
+  if (!SELECTED) { setStatus('اول یک ردیف از جدول را انتخاب کنید.', 'err'); return; }
+  afterUserAction(() => api('/api/users/password', {
+    username: SELECTED, password: $('f-password').value, confirm: $('f-confirm').value
+  }));
+}
+
+function deleteUser() {
+  if (!SELECTED) { setStatus('اول یک ردیف از جدول را انتخاب کنید.', 'err'); return; }
+  if (!confirm(`کاربر «${SELECTED}» حذف شود؟`)) return;
+  const current = $('login-user').value;
+  afterUserAction(() => api('/api/users/delete', { username: SELECTED, current }));
+}
+
+
+/* ------------------------------------------------- پنل اپراتورها (پایین پنجره) */
+function normDigits(text) {
+  return String(text || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLowerCase().trim();
+}
+
+function renderOps() {
+  const needle = normDigits($('ops-search').value);
+  const rows = USERS.filter((user) => {
+    if (!needle) return true;
+    const haystack = [
+      user.username, user.code, user.role, ROLE_FA[user.role] || '',
+      user.created_at, (user.created_at || '').replace('T', ' ')
+    ].map(normDigits).join(' | ');
+    return haystack.includes(needle);
+  });
+  const body = $('ops-body');
+  body.innerHTML = '';
+  rows.forEach((user) => {
+    const tr = document.createElement('tr');
+    tr.className = (SELECTED === user.username ? 'selected' : '') +
+      (rows.indexOf(user) % 2 ? ' odd' : '');
+    tr.innerHTML = `<td>${user.username}</td>
+      <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
+      <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
+      <td class="muted">${(user.created_at || '').replace('T', ' ').slice(0, 16)}</td>`;
+    body.appendChild(tr);
+  });
+  $('ops-count').textContent = rows.length === USERS.length
+    ? `${USERS.length} کاربر`
+    : `${rows.length} از ${USERS.length} کاربر (جستجو)`;
+}
+
+/* ------------------------------------------------------------- لیبل */
+function onLoginChange() { updateChip(); render(); }
+
+let renderTimer = null;
+function scheduleRender() {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 220);
+}
+
+async function render() {
+  const username = $('login-user').value;
+  const status = $('status').value;
+  const template = status === 'PASS' ? $('tpl-pass').value : $('tpl-fail').value;
+  try {
+    const data = await api('/api/render', { template, username, status });
+    $('paper-lines').textContent = data.text || '(خالی)';
+    $('paper').classList.toggle('fail', status === 'FAIL');
+    $('ctx').textContent = JSON.stringify(data.context, null, 0);
+    $('render-note').textContent = data.code
+      ? `{user} = کد کاربر «${username}» = ${data.code}`
+      : `کاربر «${username}» کد ندارد؛ {user} = نام کاربری.`;
+    updateChip();
+  } catch (err) {
+    setStatus('رندر لیبل انجام نشد: ' + err.message, 'err');
+  }
+}
+
+/* --------------------------------------------------- پشتیبان و بازگردانی */
+function backupNow() {
+  setStatus('در حال ساخت نسخهٔ پشتیبان…');
+  window.location.href = '/api/backup';
+  $('backup-note').textContent = 'فایل پشتیبان در حال دانلود است (تنظیمات + کاربران + تاریخچه).';
+}
+
+async function restoreNow(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!confirm(`همهٔ تنظیمات، کاربران و تاریخچهٔ فعلی با محتوای فایل «${file.name}» عوض می‌شود. ` +
+               'پیش از بازگردانی یک نسخهٔ ایمن از وضعیت فعلی ساخته می‌شود. ادامه می‌دهید؟')) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    const data = await api('/api/restore', { data: btoa(binary), filename: file.name });
+    applyUsersData(data);
+    renderUsers();
+    renderOps();
+    updateChip();
+    const safety = data.restore && data.restore.safety_path;
+    $('backup-note').textContent = safety
+      ? `بازگردانی شد — نسخهٔ ایمن وضعیت قبلی: ${safety}`
+      : 'بازگردانی انجام شد.';
+    setStatus(data.message || 'بازگردانی انجام شد.', 'ok');
+    await render();
+  } catch (err) {
+    $('backup-note').textContent = err.message || 'بازگردانی ناموفق بود.';
+    setStatus(err.message || 'بازگردانی ناموفق بود.', 'err');
+  }
+}
+
+/* ------------------------------------------------- لاگ ورود (فقط خواندنی) */
+let EVENTS = [];
+
+async function loadEvents() {
+  try {
+    const data = await api('/api/events');
+    const query = ($('log-search').value || '').trim();
+    EVENTS = data.events || [];
+    const rows = query ? EVENTS.filter((e) => [e.created_at_text, e.username, e.action_label,
+      e.actor, e.detail, e.action].join(' ').includes(query)) : EVENTS;
+    const body = $('log-body');
+    body.innerHTML = '';
+    rows.forEach((event) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="muted">${event.created_at_text || '—'}</td>
+        <td>${event.username}</td><td>${event.action_label || event.action}</td>
+        <td class="muted">${event.actor || '—'}</td><td class="muted">${event.detail || '—'}</td>`;
+      body.appendChild(tr);
+    });
+    $('log-note').textContent = `${rows.length} رویداد (۵۰۰ مورد آخر) — الآن: ${data.now}`;
+  } catch (err) {
+    $('log-note').textContent = 'خواندن لاگ انجام نشد: ' + (err.message || err);
+  }
+}
+
+function focusUsers() {
+  document.getElementById('users-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('f-username').focus();
+}
+
+/* ------------------------------------------------------------- شروع */
+(async function init() {
+  try {
+    const health = await api('/api/health');
+    $('db-path').textContent = health.db;
+    await loadPalettes();
+    await loadUsers();
+    $('f-role').addEventListener('change', () => {
+      // نقش عوض شد: چک‌باکس‌ها به پیش‌فرض همان نقش برگردند (نقش‌های تازه: هیچ)
+      loadPerms(null);
+    });
+    // جستجوی آنلاین کاربران — مثل پنجرهٔ ویندوزی: با هر کلید، سرور با همان
+    // منطق users_search فیلتر می‌کند و جدول همان لحظه به‌روز می‌شود.
+    let searchTimer = null;
+    const searchBox = $('users-search');
+    searchBox.addEventListener('input', () => {
+      SEARCH_QUERY = searchBox.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { loadUsers().catch(() => {}); }, 160);
+    });
+    searchBox.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        searchBox.value = '';
+        SEARCH_QUERY = '';
+        loadUsers().catch(() => {});
+      }
+    });
+    $('log-search').addEventListener('input', loadEvents);
+    $('tpl-pass').addEventListener('input', scheduleRender);
+    $('tpl-fail').addEventListener('input', scheduleRender);
+    await render();
+    setStatus('آماده — کد یک کاربر را عوض کنید و لیبل را ببینید.');
+  } catch (err) {
+    setStatus('اتصال به سرور پیش‌نمایش برقرار نشد: ' + err.message, 'err');
+  }
+})();
+</script>
+</body>
+</html>

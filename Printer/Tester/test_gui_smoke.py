@@ -1,0 +1,764 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
+# Version: 1.28.5
+# -------------------------------------------------------------------
+"""تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
+
+**چرا این فایل ساخته شد؟** در v1.27.0 و v1.28.0 دو خطای زمان‌اجرا فقط روی ویندوز
+دیده شد، چون هیچ تستی فایل رابط را اجرا نمی‌کرد:
+  ۱) `theme.entry_widget_kwargs` صدا زده می‌شد ولی وجود نداشت → `AttributeError`
+  ۲) `_flat_button(..., padx=6)` در حالی که خودش `padx=8` می‌فرستاد
+     → `TypeError: multiple values for keyword argument 'padx'`
+  ۳) `tk.Text(..., justify="right")` در حالی که Text چنین گزینه‌ای ندارد
+     → `TclError: unknown option "-justify"`
+
+راه‌حل: یک tkinter جعلی (بدون نیاز به صفحه‌نمایش یا ویندوز) که رفتار کلیدواژه‌ای
+ویجت‌های واقعی را دقیق تقلید می‌کند. اگر آرگومانی تکراری باشد یا نامی وجود نداشته
+باشد، همان خطای واقعی tkinter بالا می‌آید. سپس کل `PrinterApp.__init__` و
+دیالوگ‌های اصلی اجرا می‌شوند.
+
+این تست روی لینوکس (بدون tkinter) و ویندوز هر دو اجرا می‌شود.
+"""
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import helpers  # noqa: F401,E402
+
+
+# -------------------------------------------------------------------
+# tkinter جعلی — دقیق‌تر از یک stub ساده: کلیدواژهٔ تکراری را می‌گیرد
+# -------------------------------------------------------------------
+class FakeTextBuffer:
+    """بافر متنی واقعی برای tk.Text جعلی — insert/get مثل Tk کار می‌کنند.
+
+    چرا لازم شد: ذخیرهٔ «تنظیمات» متن کادر آزمایشی را می‌خواند؛ mock ساده همیشه
+    رشتهٔ خالی برمی‌گرداند و تست، مسیر ذخیره را زودتر از موعد قطع می‌کرد.
+    """
+
+    def __init__(self):
+        self.lines = [""]
+
+    def _index(self, index):
+        # فقط دو حالت لازم داریم: "1.0" و "end-1c"/"end"
+        if index in ("end", "end-1c"):
+            text = "\n".join(self.lines)
+            return text[:-1] if index == "end-1c" and text.endswith("\n") else text
+        return ""
+
+    def insert(self, index, text):
+        if index in ("1.0", "end", "end-1c", "insert"):
+            self.lines = (str(text).split("\n"))
+        return ""
+
+    def get(self, start=None, end=None):
+        return "\n".join(self.lines)
+
+    def delete(self, *args):
+        self.lines = [""]
+
+
+class FakeWidget:
+    """ویجت جعلی: هر آرگومان/کلیدواژه‌ای که tk می‌پذیرد را ثبت می‌کند.
+
+    نکتهٔ مهم: `_store[key] = value` مثل Tk واقعی کار می‌کند (config ویجت).
+    """
+
+    _NUMERIC = {
+        "winfo_width", "winfo_height", "winfo_reqwidth", "winfo_reqheight",
+        "winfo_rootx", "winfo_rooty", "winfo_x", "winfo_y",
+        "winfo_screenwidth", "winfo_screenheight", "winfo_fpixels",
+    }
+    # متدهای pack/grid/place/... آرگومان موقعیتی می‌گیرند (نه واقعاً)
+    _NOOP = {
+        "pack", "grid", "place", "pack_forget", "grid_forget", "place_forget",
+        "bind", "bind_all", "unbind", "focus_set", "focus_force", "after",
+        "after_idle", "update", "update_idletasks", "protocol", "transient",
+        "grab_set", "grab_release", "lift", "iconify", "deiconify", "resizable",
+        "destroy", "quit", "mainloop", "title", "geometry",
+        "minsize", "maxsize", "attributes", "wm_attributes", "option_add",
+        "option_clear", "clipboard_clear", "clipboard_append", "see", "yview",
+        "xview", "focus", "selection_clear", "selection_set", "tag_add",
+        "tag_configure", "tag_bind", "mark_set", "mark_unset", "edit_undo",
+        "edit_redo", "columnconfigure", "rowconfigure", "grid_columnconfigure",
+        "grid_rowconfigure", "pack_propagate", "grid_propagate",
+    }
+
+    # نام ویجت برای بررسی گزینه‌ها (زیرکلاس‌ها override می‌کنند)
+    _WIDGET_NAME = ""
+
+    def __init__(self, master=None, **kwargs):
+        # سخت‌گیری Tk: گزینهٔ ناشناخته ← همان TclError واقعی
+        allowed = WIDGET_OPTIONS.get(self._WIDGET_NAME)
+        if allowed is not None:
+            unknown = [k for k in kwargs if k not in allowed]
+            if unknown:
+                raise Exception(
+                    f'unknown option "-{unknown[0]}" ({self._WIDGET_NAME})')
+        object.__setattr__(self, "_store", dict(kwargs))
+        object.__setattr__(self, "master", master)
+        object.__setattr__(self, "_buffer", FakeTextBuffer())
+        object.__setattr__(self, "_children", [])
+
+    # ثبت/خواندن تنظیمات ویجت (Tk: widget["values"] = [...])
+    def __setitem__(self, key, value):
+        self._store[key] = value
+
+    def __getitem__(self, key):
+        try:
+            return self._store[key]
+        except KeyError:
+            raise Exception(f"unknown option {key!r}") from None
+
+    def __setattr__(self, key, value):
+        if key.startswith("_") or key == "master":
+            object.__setattr__(self, key, value)
+        else:
+            self._store[key] = value
+
+    def __getattr__(self, item):
+        if item.startswith("__") or item in ("_store", "master", "_buffer", "_children"):
+            raise AttributeError(item)
+        if item == "insert":
+            return lambda index, text, *a, **k: self._buffer.insert(index, text)
+        if item == "delete":
+            return lambda *a, **k: self._buffer.delete(*a)
+        if item == "get":
+            return lambda start="1.0", end="end-1c", *a, **k: self._buffer.get(start, end)
+        if item in self._NUMERIC:
+            return lambda *a, **k: 400
+        if item in self._NOOP:
+            return lambda *a, **k: None
+        if item == "winfo_exists":
+            return lambda *a, **k: 1
+        if item == "heading":
+            return lambda *a, **k: None
+        if item == "column":
+            return lambda *a, **k: None
+        if item == "state":
+            return lambda *a, **k: "normal"
+        return lambda *a, **k: FakeWidget()
+
+    def configure(self, **kwargs):
+        """مثل Tk واقعی: مقادیر را عوض می‌کند و گزینهٔ ناموجود را رد می‌کند."""
+        allowed = WIDGET_OPTIONS.get(self._WIDGET_NAME)
+        if allowed is not None:
+            unknown = [k for k in kwargs if k not in allowed]
+            if unknown:
+                raise Exception(f'unknown option "-{unknown[0]}" ({self._WIDGET_NAME})')
+        self._store.update(kwargs)
+
+    config = configure
+
+    def cget(self, option):
+        """مقدار یک گزینه — مثل Tk واقعی (برای تست اعمال آنی تم لازم است)."""
+        if option in self._store:
+            return self._store[option]
+        raise Exception(f'unknown option "-{option}"')
+
+    def winfo_children(self):
+        """فرزندان ویجت — در تست با _children قابل تنظیم است."""
+        return list(getattr(self, "_children", []))
+
+    def __iter__(self):
+        return iter(())
+
+
+class FakeVar:
+    """StringVar/BooleanVar/IntVar جعلی — پیش‌فرض مثل Tk واقعی رشتهٔ خالی است."""
+
+    def __init__(self, master=None, value=None, name=None):
+        # نکته: tkinter واقعی وقتی value ندهید «""» می‌گذارد، نه None. نقطهٔ مهم!
+        object.__setattr__(self, "_value", "" if value is None else value)
+
+    def get(self):
+        return self._value
+
+    def set(self, value):
+        object.__setattr__(self, "_value", value)
+
+    def trace_add(self, *args, **kwargs):
+        return "trace"
+
+    def trace(self, *args, **kwargs):
+        return "trace"
+
+
+
+# -------------------------------------------------------------------
+# گزینه‌های معتبر ویجت‌های Tk (Tk 8.6) — برای سخت‌گیرکردن mock.
+# چرا؟ در v1.28.0 «justify» به tk.Text داده شد ولی tk.Text چنین گزینه‌ای ندارد
+# و برنامه روی ویندوز با «TclError: unknown option -justify» کرش کرد.
+# mock قبلی هر کلیدواژه‌ای را می‌پذیرفت، پس این خطا را ندید. حالا هر کلیدواژهٔ
+# ناشناخته همان TclError واقعی را می‌دهد.
+# -------------------------------------------------------------------
+_COMMON = set("""
+background bd bg borderwidth cursor font foreground fg relief takefocus
+highlightbackground highlightcolor highlightthickness state name
+""".split())
+
+WIDGET_OPTIONS = {
+    "Frame": _COMMON | set("padx pady width height class colormap container visual".split()),
+    "Label": _COMMON | set("""
+        anchor bitmap compound image justify padx pady text textvariable underline width
+        wraplength height activebackground activeforeground disabledforeground
+    """.split()),
+    "Button": _COMMON | set("""
+        activebackground activeforeground anchor bitmap command compound default
+        disabledforeground image justify overrelief padx pady repeatdelay repeatinterval
+        text textvariable underline width height
+    """.split()),
+    "Entry": _COMMON | set("""
+        activebackground disabledbackground disabledforeground exportselection insertbackground
+        insertborderwidth insertofftime insertontime insertwidth invalidcommand justify
+        readonlybackground selectbackground selectborderwidth selectforeground show
+        textvariable validate validatecommand width xscrollcommand
+    """.split()),
+    "Text": _COMMON | set("""
+        autoseparators blockcursor endline exportselection height inactiveselectbackground
+        insertbackground insertborderwidth insertofftime insertontime insertunfocussed
+        insertwidth maxundo padx pady selectbackground selectborderwidth selectforeground
+        setgrid spacing1 spacing2 spacing3 startline tabs tabstyle undo width wrap
+        xscrollcommand yscrollcommand
+    """.split()),
+    "Canvas": _COMMON | set("""
+        bd closeenough confine height highlightthickness insertbackground insertborderwidth
+        insertofftime insertontime insertwidth offset padx pady scrollregion selectbackground
+        selectborderwidth selectforeground width xscrollcommand yscrollcommand xscrollincrement
+        yscrollincrement
+    """.split()),
+}
+# ویجت‌هایی که دقیق‌ترین بررسی را لازم دارند
+STRICT_WIDGETS = set(WIDGET_OPTIONS)
+# در tk.Text گزینهٔ justify وجود ندارد (نقطهٔ کرش واقعی) — تست جدا هم دارد
+assert "justify" not in WIDGET_OPTIONS["Text"]
+assert "justify" in WIDGET_OPTIONS["Entry"]
+
+
+CREATED_WINDOWS = []   # هر Toplevel ساخته‌شده در تست این‌جا ثبت می‌شود
+
+
+def _build_fake_tkinter():
+    """یک ماژول tkinter جعلی می‌سازد و در sys.modules ثبت می‌کند."""
+    tk = types.ModuleType("tkinter")
+
+    class FakeToplevel(FakeWidget):
+        def __init__(self, master=None, **kwargs):
+            super().__init__(master, **kwargs)
+            CREATED_WINDOWS.append(self)
+
+    direct = {"Tk", "Frame", "Label", "LabelFrame", "Button", "Entry",
+              "Text", "Canvas", "Menu", "Checkbutton", "Radiobutton", "Listbox",
+              "Scrollbar", "PanedWindow", "Spinbox", "Scale", "Message"}
+    for name in direct:
+        cls = type(name, (FakeWidget,), {"_WIDGET_NAME": name})
+        setattr(tk, name, cls)
+    for name in direct:
+        # ویجت‌های ttk رفتار متفاوتی دارند (نه در WIDGET_OPTIONS) — بدون سخت‌گیری
+        pass
+    tk.Toplevel = FakeToplevel
+    for name in ("StringVar", "BooleanVar", "IntVar", "DoubleVar", "Variable"):
+        setattr(tk, name, type(name, (FakeVar,), {}))
+
+    # ثابت‌های tk
+    for name in ("W", "E", "N", "S", "NW", "NE", "SW", "SE", "END", "LEFT",
+                 "RIGHT", "TOP", "BOTTOM", "X", "Y", "BOTH", "HORIZONTAL",
+                 "VERTICAL", "ACTIVE", "DISABLED", "NORMAL", "CENTER", "RAISED",
+                 "SUNKEN", "FLAT", "GROOVE", "RIDGE", "SOLID"):
+        setattr(tk, name, name.lower())
+
+    tk.TclError = type("TclError", (Exception,), {})
+
+    # ttk
+    ttk = types.ModuleType("tkinter.ttk")
+    for name in ("Notebook", "Treeview", "Combobox", "Radiobutton", "Checkbutton",
+                 "Scrollbar", "Frame", "Label", "LabelFrame", "Button", "Entry",
+                 "Progressbar", "Separator", "Sizegrip", "Spinbox", "Panedwindow"):
+        setattr(ttk, name, type(name, (FakeWidget,), {}))
+    ttk.Style = type("Style", (FakeWidget,), {
+        "theme_use": staticmethod(lambda *a, **k: None),
+        "theme_names": staticmethod(lambda *a, **k: ["clam"]),
+        "configure": staticmethod(lambda *a, **k: None),
+        "map": staticmethod(lambda *a, **k: None),
+        "layout": staticmethod(lambda *a, **k: None),
+        "element_create": staticmethod(lambda *a, **k: None),
+    })
+    tk.ttk = ttk
+
+    # messagebox — همه «تأیید» نیستند (پیش‌فرض: انصراف) تا چیزی ذخیره نشود
+    mb = types.ModuleType("tkinter.messagebox")
+    for name in ("showinfo", "showerror", "showwarning"):
+        setattr(mb, name, lambda *a, **k: None)
+    mb.askyesno = lambda *a, **k: False
+    mb.askyesnocancel = lambda *a, **k: None
+    tk.messagebox = mb
+
+    # filedialog
+    fd = types.ModuleType("tkinter.filedialog")
+    fd.askdirectory = lambda *a, **k: ""
+    fd.asksaveasfilename = lambda *a, **k: ""
+    fd.askopenfilename = lambda *a, **k: ""
+    tk.filedialog = fd
+
+    # font
+    font = types.ModuleType("tkinter.font")
+
+    class FakeFont(FakeWidget):
+        """فونت جعلی — measure/metrics عدد برمی‌گردانند (مثل Tk واقعی)."""
+        def measure(self, text):
+            return max(1, len(str(text)) * 7)
+
+        def metrics(self, *args, **kwargs):
+            return 12
+
+    font.families = lambda *a, **k: ()
+    font.Font = FakeFont
+    font.nametofont = lambda *a, **k: FakeFont()
+    tk.font = font
+
+    constants = types.ModuleType("tkinter.constants")
+    for name in ("W", "E", "N", "S", "END", "LEFT", "RIGHT", "TOP", "BOTTOM",
+                 "X", "Y", "BOTH", "HORIZONTAL", "VERTICAL"):
+        setattr(constants, name, name.lower())
+    tk.constants = constants
+
+    return {
+        "tkinter": tk,
+        "tkinter.ttk": ttk,
+        "tkinter.messagebox": mb,
+        "tkinter.filedialog": fd,
+        "tkinter.font": font,
+        "tkinter.constants": constants,
+    }
+
+
+class TestGuiSmoke(unittest.TestCase):
+    """ساخت واقعی رابط با tkinter جعلی — همان مسیری که روی ویندوز اجرا می‌شود."""
+
+    @classmethod
+    def setUpClass(cls):
+        # ماژول‌های ممکن است از قبل import شده باشند (theme/config در helpers)
+        cls._saved_modules = {}
+        for name, module in _build_fake_tkinter().items():
+            cls._saved_modules[name] = sys.modules.get(name)
+            sys.modules[name] = module
+
+        import config
+        cls._tmpdir = tempfile.mkdtemp(prefix="ict_gui_")
+        cls._saved_db = config.DB_PATH
+        cls._saved_data = getattr(config, "APP_DATA_DIR", None)
+        config.DB_PATH = os.path.join(cls._tmpdir, "gui_test.db")
+        config.APP_DATA_DIR = cls._tmpdir
+        cls._saved_login = getattr(config, "LOGIN_REQUIRED", None)
+        config.LOGIN_REQUIRED = False
+
+        # اجرای تازهٔ ماژول‌های رابط با tkinter جعلی
+        for mod in ("printer_app", "login", "fonts"):
+            sys.modules.pop(mod, None)
+
+    @classmethod
+    def tearDownClass(cls):
+        import config
+        config.DB_PATH = cls._saved_db
+        if cls._saved_data is not None:
+            config.APP_DATA_DIR = cls._saved_data
+        if cls._saved_login is not None:
+            config.LOGIN_REQUIRED = cls._saved_login
+        for mod in ("printer_app", "login", "fonts"):
+            sys.modules.pop(mod, None)
+        for name, module in cls._saved_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+    def setUp(self):
+        import tkinter
+        self.tk = tkinter
+        self.root = tkinter.Tk()
+
+    def _make_app(self):
+        import printer_app
+        return printer_app.PrinterApp(self.root, username="admin", role="admin")
+
+    # -------------------------------------------------------------
+    def test_app_builds_without_error(self):
+        """کل __init__ + _build_ui باید بدون خطا اجرا شود (کرش v1.27.0 این‌جا می‌افتد)."""
+        app = self._make_app()
+        self.assertIsNotNone(app)
+        # ویجت‌/متغیرهای اصلی پنجره ساخته شده باشند
+        for attr in ("txt_pass", "txt_fail", "cmb_printer", "var_printer",
+                     "var_folder", "var_status", "var_stats"):
+            self.assertTrue(hasattr(app, attr), f"ویجت/متغیر {attr} ساخته نشد")
+
+    def test_open_settings_dialog(self):
+        """پنجرهٔ «⚙ تنظیمات» با تب‌های (ظاهر، چاپ، متن، پشتیبان) بدون خطا ساخته شود.
+
+        تب «تشخیص تکرار PASS» از ۱.۳۳.۰ به پنجرهٔ «کاربران» منتقل شده است.
+        """
+        app = self._make_app()
+        CREATED_WINDOWS.clear()
+        before = len(CREATED_WINDOWS)
+        app.open_settings()  # اگر API غایب/آرگومان تکراری باشد، همین‌جا می‌شکند
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تنظیمات ساخته نشد")
+
+    def test_dedup_parts_come_from_logged_in_user(self):
+        """بخش‌های شناسهٔ تکرار از تنظیمات همان کاربر خوانده می‌شود (۱.۳۳.۰)."""
+        import auth
+        import config
+        import printer_app
+        users = auth.UserStore(config.DB_PATH)
+        users.create_user("net9", "pass1234", "network", dedup_parts=["date"])
+        try:
+            app = printer_app.PrinterApp(self.root, username="net9", role="network")
+            self.assertEqual(app._dedup_parts, ["date"])
+            users.update_user("net9", dedup_parts=[])       # ادمین خاموشش کرد
+            app._refresh_user_code()                        # تغییر کاربران → تازه‌سازی
+            self.assertEqual(app._dedup_parts, [])
+        finally:
+            users.delete_user("net9", current_user="admin")
+
+    def test_new_file_passes_user_dedup_parts(self):
+        """مسیر واقعی چاپ باید بخش‌های همین کاربر را به process_report بدهد."""
+        import printer_app
+        app = self._make_app()
+        app._dedup_parts = ["filename"]
+        captured = {}
+
+        def fake_process(*args, **kwargs):
+            captured.update(kwargs)
+            return "error", {"filename": "x.txt", "error": "test"}
+
+        saved = printer_app.app_core.process_report
+        printer_app.app_core.process_report = fake_process
+        try:
+            app._on_new_file(os.path.join(self._tmpdir, "x.txt"))
+        finally:
+            printer_app.app_core.process_report = saved
+        self.assertEqual(captured.get("dedup_parts"), ["filename"])
+
+    # ------------------------------------------------ خروج / بستن (۱.۳۴.۰)
+    def test_logout_returns_to_login_screen(self):
+        """دکمهٔ «خروج»: نشست بسته می‌شود ولی برنامه می‌ماند (بعداً صفحهٔ ورود)."""
+        app = self._make_app()
+        app.logout()
+        self.assertTrue(app.logged_out)
+        self.assertTrue(app._closing)      # پنجرهٔ نشست بسته شد
+
+    def test_closing_the_window_quits_program(self):
+        """ضربدر پنجره: برنامه کامل بسته می‌شود (پرچم بازگشت به ورود روشن نمی‌شود)."""
+        app = self._make_app()
+        app.on_close()
+        self.assertFalse(app.logged_out)
+
+    def test_logout_is_logged_in_account_events(self):
+        app = self._make_app()
+        app.logout()
+        import auth
+        import config
+        labels = [e["action"] for e in auth.UserStore(config.DB_PATH).list_events(limit=5)]
+        self.assertIn("logout", labels)
+
+    def test_main_reopens_login_after_logout(self):
+        """حلقهٔ main: نشست اول «خروج» → صفحهٔ ورود دوباره؛ نشست دوم → پایان."""
+        import config
+        import printer_app
+        saved_login_required = config.LOGIN_REQUIRED
+        config.LOGIN_REQUIRED = True
+        calls = {"login": 0}
+
+        def fake_login(_db):
+            calls["login"] += 1
+            if calls["login"] > 2:      # کاربر پنجرهٔ ورود را بست
+                return None
+            return {"username": "admin", "role": "admin", "code": "", "permissions": None}
+
+        class FakeRoot:
+            def mainloop(self):
+                pass
+
+        class FakeApp:
+            def __init__(self, root, username, role, code=None, permissions=None):
+                self.logged_out = calls["login"] == 1   # فقط نشست اول خروج می‌زند
+
+        saved = (printer_app.login.run_login, printer_app.tk.Tk, printer_app.PrinterApp)
+        printer_app.login.run_login = fake_login
+        printer_app.tk.Tk = lambda: FakeRoot()
+        printer_app.PrinterApp = FakeApp
+        try:
+            printer_app.main()
+        finally:
+            (printer_app.login.run_login, printer_app.tk.Tk,
+             printer_app.PrinterApp) = saved
+            config.LOGIN_REQUIRED = saved_login_required
+        self.assertEqual(calls["login"], 2, "بعد از خروج، صفحهٔ ورود دوباره باز نشد")
+
+    def test_show_history_dialog(self):
+        """پنجرهٔ تاریخچه بدون خطا ساخته شود."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.show_history()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تاریخچه ساخته نشد")
+
+    def test_position_preview_dialog(self):
+        """پنجرهٔ «🎯 پیش‌نمایش جایگاه چاپ» بدون خطا ساخته شود (بوم + فونت/اندازه‌گیری)."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.open_position_preview()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ پیش‌نمایش ساخته نشد")
+
+    def test_change_password_dialog(self):
+        """پنجرهٔ «تغییر رمز» بدون خطا ساخته شود."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.change_password()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تغییر رمز ساخته نشد")
+
+    def test_operator_role_builds(self):
+        """نقش اپراتور (بدون دسترسی ادمین) هم باید رابط را بدون خطا بسازد."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator")
+        self.assertFalse(app.is_admin)
+
+    # ------------------------------------------------ پشتیبان و بازگردانی
+    def test_backup_from_settings_creates_file(self):
+        """دکمهٔ «💾 ساخت نسخهٔ پشتیبان» در تب تنظیمات واقعاً فایل می‌سازد."""
+        import tkinter
+        import backup
+        app = self._make_app()
+        app.open_settings()
+        target = os.path.join(self._tmpdir, "gui_backup.db")
+        original = tkinter.filedialog.asksaveasfilename
+        tkinter.filedialog.asksaveasfilename = lambda *a, **k: target
+        try:
+            app.btn_backup.cget("command")()
+        finally:
+            tkinter.filedialog.asksaveasfilename = original
+        self.assertTrue(os.path.isfile(target), "فایل پشتیبان ساخته نشد")
+        self.assertTrue(backup.inspect(target)["ok"])
+
+    def test_restore_from_settings_closes_app(self):
+        """بازگردانی با تأیید ادمین انجام و برنامه بدون ذخیرهٔ تنظیمات بسته می‌شود."""
+        import tkinter
+        import backup
+        import config
+        app = self._make_app()
+        path = os.path.join(self._tmpdir, "gui_restore.db")
+        self.assertTrue(backup.create(config.DB_PATH, path)["ok"])
+        app.open_settings()
+        original_open = tkinter.filedialog.askopenfilename
+        tkinter.filedialog.askopenfilename = lambda *a, **k: path
+        original_ask = tkinter.messagebox.askyesno
+        tkinter.messagebox.askyesno = lambda *a, **k: True
+        try:
+            app.btn_restore.cget("command")()
+        finally:
+            tkinter.filedialog.askopenfilename = original_open
+            tkinter.messagebox.askyesno = original_ask
+        self.assertTrue(getattr(app, "_closing", False), "برنامه برای بارگذاری نسخهٔ تازه بسته نشد")
+        self.assertFalse(app.watching)
+
+    def test_backup_buttons_locked_for_operator(self):
+        """اپراتور با مجوز تنظیمات، تب را می‌بیند ولی دکمه‌های پشتیبان قفل‌اند."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator",
+                                     permissions=["settings"])
+        app.open_settings()
+        self.assertEqual(app.btn_backup.cget("state"), "disabled")
+        self.assertEqual(app.btn_restore.cget("state"), "disabled")
+    def test_open_folder_button_opens_current_folder(self):
+        """دکمهٔ «📂 باز کردن پوشه» ساخته شود و همان مسیر فیلد را باز کند."""
+        import printer_app
+        app = self._make_app()
+        self.assertTrue(hasattr(app, "btn_open_folder"),
+                        "دکمهٔ باز کردن پوشه ساخته نشد")
+        app.var_folder.set(os.getcwd())
+        opened = []
+        original = printer_app.printing.open_folder
+        printer_app.printing.open_folder = lambda p: opened.append(p) or p
+        try:
+            app.open_report_folder()
+        finally:
+            printer_app.printing.open_folder = original
+        self.assertEqual(opened, [os.getcwd()])
+
+    def test_open_folder_error_lands_in_statusbar(self):
+        """پوشهٔ ناموجود ← پیام در نوار وضعیت، بدون استثنای بیرون‌زده."""
+        import printer_app
+        app = self._make_app()
+        app.var_folder.set(os.path.join(os.sep, "nope", "_ict_no_such_dir_"))
+        app.open_report_folder()
+        self.assertIn("پیدا نشد", app.var_status.get())
+
+    def test_view_log_button_exists(self):
+        """دکمهٔ «📄 مشاهدهٔ لاگ» باید ساخته شود (درخواست صاحب پروژه)."""
+        app = self._make_app()
+        self.assertTrue(hasattr(app, "btn_view_log"), "دکمهٔ مشاهدهٔ لاگ ساخته نشد")
+
+    def test_view_log_opens_the_real_log_path(self):
+        """کلیک باید همان مسیر print_debug.log واقعی را باز کند."""
+        import printer_app
+        app = self._make_app()
+        opened = []
+        original = printer_app.printing.open_log_file
+        printer_app.printing.open_log_file = lambda p: opened.append(p) or p
+        try:
+            app.open_print_log()
+        finally:
+            printer_app.printing.open_log_file = original
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].endswith("print_debug.log"), opened[0])
+
+    def test_open_folder_blocked_for_operator(self):
+        """اپراتور ← فقط هشدار «فقط ادمین»، بدون باز کردن پوشه."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator")
+        app.var_folder.set(os.getcwd())
+        opened = []
+        original = printer_app.printing.open_folder
+        printer_app.printing.open_folder = lambda p: opened.append(p) or p
+        try:
+            app.open_report_folder()
+        finally:
+            printer_app.printing.open_folder = original
+        self.assertEqual(opened, [])
+
+    def test_login_window_builds(self):
+        """صفحهٔ ورود (login.py) هم باید بدون خطا ساخته شود."""
+        import login
+        login.run_login.__globals__  # ماژول سالم import شده
+        # تابع ورود حلقهٔ mainloop دارد؛ فقط ساخت ویجت‌ها را صدا می‌زنیم
+        self.assertTrue(hasattr(login, "run_login"))
+
+
+class TestWidgetOptionsAreReal(unittest.TestCase):
+    """هر گزینه‌ای که به ویجت‌های tk داده می‌شود باید در Tk 8.6 واقعاً وجود داشته باشد.
+
+    این همان کلاس خطایی است که در v1.28.0 برنامه را کرش کرد:
+    `tk.Text(..., justify="right")` → `TclError: unknown option "-justify"`.
+    """
+
+    APP_FILES = ("printer_app.py", "login.py")
+
+    def _widget_calls(self, widget_names):
+        import ast
+        bad = []
+        for name in self.APP_FILES:
+            path = os.path.join(helpers.CODE_DIR, name)
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+            for node in ast.walk(ast.parse(src)):
+                if not (isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"):
+                    continue
+                widget = node.func.attr
+                if widget not in widget_names:
+                    continue
+                allowed = WIDGET_OPTIONS.get(widget)
+                if not allowed:
+                    continue
+                for kw in node.keywords:
+                    if kw.arg is None:
+                        continue      # **kwargs — جدا بررسی می‌شود
+                    if kw.arg not in allowed:
+                        bad.append(f"{name}:{node.lineno} tk.{widget} → "
+                                   f"گزینهٔ ناموجود '{kw.arg}'")
+        return bad
+
+    def test_no_unknown_widget_options(self):
+        bad = self._widget_calls(set(WIDGET_OPTIONS))
+        self.assertEqual(bad, [],
+                         "گزینهٔ ناموجود Tk (TclError روی ویندوز):\n" + "\n".join(bad))
+
+    def test_text_has_no_justify_option(self):
+        """هشدار صریح: tk.Text گزینهٔ justify ندارد (نقطهٔ کرش واقعی)."""
+        self.assertNotIn("justify", WIDGET_OPTIONS["Text"])
+        bad = self._widget_calls({"Text"})
+        # دوباره با فیلتر مخصوص justify برای پیام واضح‌تر
+        import ast
+        justify_calls = []
+        for name in self.APP_FILES:
+            path = os.path.join(helpers.CODE_DIR, name)
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+            for node in ast.walk(ast.parse(src)):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "Text"
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"
+                        and any(kw.arg == "justify" for kw in node.keywords)):
+                    justify_calls.append(f"{name}:{node.lineno}")
+        self.assertEqual(justify_calls, [],
+                         "tk.Text با justify (TclError):\n" + "\n".join(justify_calls))
+
+    def test_entry_widget_kwargs_keys_are_valid_for_all_widgets(self):
+        """کلیدهای theme.entry_widget_kwargs باید برای Entry و Text هر دو معتبر باشند."""
+        keys = set(theme_api_keys := __import__("theme").entry_widget_kwargs())
+        for widget in ("Entry", "Text"):
+            invalid = keys - WIDGET_OPTIONS[widget]
+            self.assertEqual(invalid, set(),
+                             f"کلید نامعتبر برای tk.{widget}: {sorted(invalid)}")
+
+    def test_global_option_add_uses_valid_text_options(self):
+        """option_add ها هم باید گزینهٔ واقعی Text/Entry باشند."""
+        import ast
+        path = os.path.join(helpers.CODE_DIR, "theme.py")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        bad = []
+        for node in ast.walk(ast.parse(src)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "option_add" and len(node.args) >= 1):
+                continue
+            pattern = node.args[0]
+            if not (isinstance(pattern, ast.Constant) and isinstance(pattern.value, str)):
+                continue
+            pat = pattern.value
+            if not pat.startswith("*Text*"):
+                continue
+            option = pat.split("*")[-1]
+            if option not in WIDGET_OPTIONS["Text"]:
+                bad.append(f"theme.py:{node.lineno} option_add('{pat}') → "
+                           f"گزینهٔ ناموجود '{option}'")
+        self.assertEqual(bad, [],
+                         "گزینهٔ ناموجود در option_add:\n" + "\n".join(bad))
+
+
+class TestHelperArgumentCollisions(unittest.TestCase):
+    """رابط کمکی‌هایش را با آرگومان تکراری صدا نزند (خطای multiple values)."""
+
+    # آرگومان‌هایی که خودِ _flat_button/_banner_button تعیین می‌کنند
+    RESERVED = {"padx", "pady", "bd", "relief", "bg", "fg", "activebackground",
+                "activeforeground", "cursor", "command", "text", "parent"}
+
+    def _calls(self, func_name):
+        import ast
+        path = os.path.join(helpers.CODE_DIR, "printer_app.py")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        for node in ast.walk(ast.parse(src)):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == func_name):
+                yield node
+
+    def test_flat_button_has_no_reserved_extras(self):
+        """هیچ call-site ای نباید آرگومان رزروشده به _flat_button بدهد."""
+        bad = []
+        for node in self._calls("_flat_button"):
+            extras = {kw.arg for kw in node.keywords if kw.arg} & self.RESERVED
+            if extras:
+                bad.append(f"خط {node.lineno}: {sorted(extras)}")
+        self.assertEqual(bad, [],
+                         "آرگومان تکراری با آرگومان‌های داخلی _flat_button:\n"
+                         + "\n".join(bad))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

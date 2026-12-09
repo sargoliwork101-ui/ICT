@@ -15,6 +15,106 @@ function showPath(path) {
     el.classList.add('active');
 }
 
+// --- گزارش‌های ناقص (B4): بررسی دانه‌دانه + کلی در پایان اسکن ---
+function escapeHtmlLocal(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function _csrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+}
+let incompleteWizard = { index: 0, inserted: 0, discarded: 0, duplicates: 0 };
+
+function openIncompleteWizard() {
+    incompleteWizard = { index: 0, inserted: 0, discarded: 0, duplicates: 0 };
+    showIncompleteStep();
+}
+
+function showIncompleteStep() {
+    fetch('/api/scan/incomplete').then(r => r.json()).then(d => {
+        const reports = d.reports || [];
+        if (reports.length === 0) {
+            closeModal();
+            refreshData();
+            showModal('پایان عملیات', `رسیدگی به گزارش‌های ناقص تمام شد.<br>گزارش‌های ثبت‌شده: ${incompleteWizard.inserted} | تکراری (قبلاً ثبت شده): ${incompleteWizard.duplicates} | رد شده: ${incompleteWizard.discarded}`, 'alert');
+            return;
+        }
+        if (incompleteWizard.index >= reports.length) incompleteWizard.index = reports.length - 1;
+        if (incompleteWizard.index < 0) incompleteWizard.index = 0;
+        const idx = incompleteWizard.index;
+        fetch(`/api/scan/incomplete/${idx}`).then(r => r.json()).then(p => renderIncompleteStep(p, reports.length));
+    }).catch(() => showModal('خطا', 'مشکل در دریافت گزارش‌های ناقص.', 'alert'));
+}
+
+function renderIncompleteStep(p, total) {
+    const idx = p.index;
+    let body = '<div style="direction:rtl;text-align:right">'
+        + `<div style="margin-bottom:6px"><b>${escapeHtmlLocal(p.filename)}</b></div>`
+        + `<div style="opacity:.75;font-size:12px;margin-bottom:10px">تاریخ: ${escapeHtmlLocal(p.date || '—')} | وضعیت: ${escapeHtmlLocal(p.status || '—')}</div>`;
+    if (!(p.total_rows > 0)) {
+        body += '<div style="color:#f59e0b;margin-bottom:8px">⚠️ این گزارش هیچ ردیفی ندارد؛ داده‌ای برای ثبت نیست.</div>';
+    } else {
+        body += `<div style="margin-bottom:8px">✅ ردیف سالم: <b>${p.ok_rows}</b> از ${p.total_rows} — ❌ کامل‌نشده: <b>${p.rejected_rows}</b></div>`;
+    }
+    if ((p.issues || []).length) {
+        const rowsHtml = p.issues.map(it => `<tr>`
+            + `<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08)">${escapeHtmlLocal(it.step)}</td>`
+            + `<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08)">${escapeHtmlLocal(it.device)}</td>`
+            + `<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08)">${escapeHtmlLocal(it.field)}</td>`
+            + `<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08);max-width:170px;direction:ltr;text-align:left;word-break:break-all">${escapeHtmlLocal(it.value)}</td>`
+            + `<td style="padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.08)">${escapeHtmlLocal(it.reason)}</td>`
+            + `</tr>`).join('');
+        body += `<div style="max-height:220px;overflow:auto;border:1px solid rgba(255,255,255,.12);border-radius:8px">
+            <table style="width:100%;border-collapse:collapse;font-size:12px">
+                <thead><tr>
+                    <th style="padding:6px 8px;text-align:right">ردیف</th>
+                    <th style="padding:6px 8px;text-align:right">دستگاه</th>
+                    <th style="padding:6px 8px;text-align:right">فیلد</th>
+                    <th style="padding:6px 8px;text-align:right">مقدار فایل</th>
+                    <th style="padding:6px 8px;text-align:right">علت</th>
+                </tr></thead>
+                <tbody>${rowsHtml}</tbody>
+            </table></div>`;
+    }
+    body += '</div>';
+
+    document.getElementById('modalTitle').innerText = `بررسی گزارش ناقص ${idx + 1} از ${total}`;
+    document.getElementById('modalBody').innerHTML = body;
+
+    const footer = document.getElementById('modalFooter');
+    footer.innerHTML = '';
+    const mk = (cls, label, onClick) => { const b = document.createElement('button'); b.className = cls; b.innerText = label; b.onclick = onClick; footer.appendChild(b); };
+    mk('btn btn-dark', 'رد این گزارش', () => actOnIncomplete('discard', idx));
+    if (p.ok_rows > 0) {
+        mk('btn btn-primary', 'ثبت این گزارش (فقط ردیف‌های سالم)', () => actOnIncomplete('confirm', idx));
+    } else {
+        const b = document.createElement('button');
+        b.className = 'btn btn-primary';
+        b.innerText = 'ردیف سالمی ندارد';
+        b.disabled = true;
+        b.style.opacity = '.5';
+        footer.appendChild(b);
+    }
+    mk('btn btn-danger', 'رد همهٔ باقی‌مانده', () => actOnIncomplete('discard', null));
+    mk('btn btn-primary', 'ثبت همهٔ باقی‌مانده', () => actOnIncomplete('confirm', null));
+    document.getElementById('customModal').classList.add('active');
+}
+
+function actOnIncomplete(action, index) {
+    const payload = (index === null || index === undefined) ? {} : { index };
+    fetch(`/api/scan/${action}_incomplete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': _csrfToken() },
+        body: JSON.stringify(payload)
+    }).then(r => r.json()).then(res => {
+        if (res.error) { showModal('خطا', res.error, 'alert'); return; }
+        if (action === 'confirm') { incompleteWizard.inserted += (res.inserted || 0); incompleteWizard.duplicates += (res.duplicates || 0); }
+        else incompleteWizard.discarded += (res.discarded || 0);
+        if (index === null || index === undefined) incompleteWizard.index = 0;
+        showIncompleteStep();
+    }).catch(() => showModal('خطا', 'مشکل در ارتباط با سرور.', 'alert'));
+}
+
+
 // --- Custom Modal Logic (Legacy/Alerts) ---
 function showModal(title, msg, type='alert', callback=null) {
     const modal = document.getElementById('customModal');
@@ -91,7 +191,8 @@ function confirmDelete() {
             overlay.style.display = 'flex';
         }
 
-        fetch('/api/delete_db', {method:'POST'})
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        fetch('/api/delete_db', {method:'POST', headers: {'X-CSRF-Token': csrfToken}})
             .then(() => {
                 refreshData();
                 if(gridDet) gridDet.setGridOption('rowData', []);
@@ -143,7 +244,11 @@ async function confirmSync() {
                 setTimeout(()=>{
                     document.getElementById('blockingOverlay').style.display = 'none';
                     refreshData();
-                    showModal('پایان عملیات', displayMsg, 'alert');
+                    if ((s.incomplete_reports || []).length) {
+                        openIncompleteWizard();
+                    } else {
+                        showModal('پایان عملیات', displayMsg, 'alert');
+                    }
                 }, 1000); 
             }
         }, 800);

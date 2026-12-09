@@ -37,7 +37,8 @@ class DatabaseAnalytics:
             cursor.execute(f"SELECT t.error_pct, t.type FROM test_rows t JOIN reports r ON t.report_id=r.id WHERE {where} AND t.result='FAIL' LIMIT 15000", params)
             rows = cursor.fetchall()
             
-            bin_defs = ["0-2%", "2-5%", "5-10%", "10-20%", "20-50%", ">50%"]
+            # نمایش برعکس: شدیدترین بازه (بالای ۵۰٪) سمت چپ باشد
+            bin_defs = [">50%", "20-50%", "10-20%", "5-10%", "2-5%", "0-2%"]
             data_map = {b: defaultdict(int) for b in bin_defs}
 
             for (val, t_type) in rows:
@@ -84,7 +85,7 @@ class DatabaseAnalytics:
         with self.get_connection() as conn:
             where, params = self._build_filter_sql(filters)
             cursor = conn.cursor()
-            sql = f"SELECT report_date, COUNT(*) as fail_count FROM reports r WHERE {where} AND status='FAIL' GROUP BY report_date ORDER BY fail_count DESC LIMIT 5"
+            sql = f"SELECT report_date, COUNT(*) as fail_count FROM reports r WHERE {where} AND status='FAIL' GROUP BY report_date ORDER BY fail_count DESC LIMIT 10"
             cursor.execute(sql, params)
             return [{"date": r[0], "count": r[1]} for r in cursor.fetchall()]
 

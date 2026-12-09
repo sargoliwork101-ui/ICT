@@ -1,11 +1,13 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 17.3 (Stable & Debuggable)
+# Version: 27.22
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
 from flask import Flask, render_template, jsonify, request, Response
 import os
+import hmac
+import secrets
 import threading
 import webbrowser
 import time
@@ -14,6 +16,7 @@ from tkinter import filedialog
 import subprocess
 import multiprocessing
 import sys
+import urllib.parse
 
 # --- ایمپورت ماژول‌ها (حالت استاندارد) ---
 # بلوک try-except حذف شد تا اگر خطایی هست، نمایش داده شود
@@ -23,6 +26,25 @@ from api_routes import api_bp
 import comparator_engine
 
 app = Flask(__name__, template_folder='templates')
+
+# --- محافظ CSRF ---
+# توکن تصادفی در هر اجرای برنامه ساخته می‌شود؛ فقط همان صفحهٔ برنامه از آن خبر دارد.
+CSRF_TOKEN = secrets.token_urlsafe(32)
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+@app.before_request
+def csrf_origin_guard():
+    """لایه ۱: درخواست‌های تغییر‌دهنده فقط از مبدأ محلی (سایت خود برنامه) قبول می‌شوند."""
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        fetch_site = (request.headers.get("Sec-Fetch-Site") or "").lower()
+        if fetch_site and fetch_site not in ("same-origin", "same-site", "none"):
+            return jsonify({"error": "درخواست از مبدأ غیرمجاز رد شد"}), 403
+        source = request.headers.get("Origin") or request.headers.get("Referer")
+        if source:
+            host = (urllib.parse.urlparse(source).hostname or "").lower()
+            if host not in LOCAL_HOSTS:
+                return jsonify({"error": "درخواست از مبدأ غیرمجاز رد شد"}), 403
+    return None
 
 # اتصال به دیتابیس
 db = ICTDatabase()
@@ -71,14 +93,17 @@ load_saved_path()
 # System Routes
 # --------------------------------------------------------------
 
+# نسخهٔ برنامه — هماهنگ با هِدر «# Version:» همین فایل و همهٔ فایل‌های نسخه‌دار (قانون ۱۰)
+APP_VERSION = "27.22"
+
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index.html', csrf_token=CSRF_TOKEN, app_version=APP_VERSION)
 
 # --- مسیرهای ابزار مقایسه ---
 @app.route('/compare')
 def compare_page():
-    return render_template('compare.html')
+    return render_template('compare.html', app_version=APP_VERSION)
 
 @app.route('/api/compare_files', methods=['POST'])
 def api_compare_files():
@@ -124,6 +149,60 @@ def start_scan():
 def get_scan_status():
     return jsonify(scan_engine.get_scan_status())
 
+@app.route('/api/scan/incomplete', methods=['GET'])
+def scan_incomplete_list():
+    """خلاصهٔ گزارش‌های ناقص در انتظار تأیید کاربر"""
+    return jsonify({'reports': scan_engine.get_pending_incomplete()})
+
+@app.route('/api/scan/incomplete/<int:index>', methods=['GET'])
+def scan_incomplete_detail(index):
+    """جزئیات یک گزارش ناقص: کدام خط، کدام فیلد، چه مقداری و چرا ناقص است"""
+    detail = scan_engine.get_pending_incomplete_detail(index)
+    if detail is None:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 404
+    return jsonify(detail)
+
+def _csrf_ok():
+    token = request.headers.get('X-CSRF-Token') or ''
+    return bool(token) and hmac.compare_digest(token, CSRF_TOKEN)
+
+@app.route('/api/scan/confirm_incomplete', methods=['POST'])
+def confirm_incomplete():
+    # لایه ۲: فقط با توکن صفحهٔ برنامه
+    if not _csrf_ok():
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
+    data = request.get_json(silent=True) or {}
+    index = data.get('index')
+    if index is not None:
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'index نامعتبر است'}), 400
+    try:
+        with db_lock:
+            result = scan_engine.confirm_pending_incomplete(index=index)
+    except ValueError:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 400
+    return jsonify({'status': 'ok', **result})
+
+@app.route('/api/scan/discard_incomplete', methods=['POST'])
+def discard_incomplete():
+    # لایه ۲: فقط با توکن صفحهٔ برنامه
+    if not _csrf_ok():
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
+    data = request.get_json(silent=True) or {}
+    index = data.get('index')
+    if index is not None:
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'index نامعتبر است'}), 400
+    try:
+        result = scan_engine.discard_pending_incomplete(index=index)
+    except ValueError:
+        return jsonify({'error': 'این گزارش ناقص دیگر در صف نیست'}), 400
+    return jsonify({'status': 'ok', **result})
+
 @app.route('/api/open_file', methods=['POST'])
 def open_file_on_host():
     try:
@@ -139,6 +218,10 @@ def open_file_on_host():
 
 @app.route('/api/delete_db', methods=['POST'])
 def delete_database():
+    # لایه ۲: حتی درخواست محلی هم باید توکن صفحه را همراه داشته باشد
+    token = request.headers.get('X-CSRF-Token') or ''
+    if not token or not hmac.compare_digest(token, CSRF_TOKEN):
+        return jsonify({'error': 'توکن امنیتی نامعتبر یا مفقود است'}), 403
     try:
         with db_lock: db.clear_all()
         return jsonify({'status': 'cleared'})

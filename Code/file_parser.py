@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 14.3
+# Version: 27.22
 # Description: Text File Parser (Full Column Extraction: Board, LC)
 # -------------------------------------------------------------------
 
@@ -10,6 +10,65 @@ from datetime import datetime
 
 RE_REMOVE_UNITS = re.compile(r'[fvω\s]|ohm', re.IGNORECASE)
 RE_NUM_UNIT = re.compile(r"([0-9\.-]+)([a-z]*)", re.IGNORECASE)
+RE_NUMERIC_DATE = re.compile(r"^(\d{1,2})([/.\-])(\d{1,2})\2(\d{2}|\d{4})$")
+RE_YEAR_FIRST_DATE = re.compile(r"^(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})$")
+
+# فرمت‌های تاریخ بدون ابهام: سال اول + نام ماه
+DATE_FORMATS_ISO = (
+    "%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d",
+)
+DATE_FORMATS_MONTH_NAME = (
+    "%d %B %Y", "%d %b %Y",
+    "%B %d, %Y", "%b %d, %Y",
+    "%d-%b-%Y",
+)
+
+def parse_ict_date(date_str):
+    """
+    تاریخ خط Date: را با فرمت‌های استاندارد پارس می‌کند و isoformat برمی‌گرداند.
+    - فرمت‌های سال-اول و نام‌ماه: بدون ابهام
+    - فرمت‌های عددی مثل 01/02/2025: اگر یک طرف > 12 باشد همان سرِ قضیه تعیین می‌شود
+      (روز-اول یا ماه-اول)، وگرنه پیش‌فرض ماه-اول (سبک آمریکایی) اعمال می‌شود.
+    - اگر هیچ فرمتی نخورد، None برمی‌گردد (و کد قدیمی متن خام را ذخیره می‌کند).
+    """
+    date_str = (date_str or "").strip()
+    if not date_str:
+        return None
+
+    for fmt in DATE_FORMATS_ISO + DATE_FORMATS_MONTH_NAME:
+        try:
+            return datetime.strptime(date_str, fmt).date().isoformat()
+        except ValueError:
+            pass
+
+    match = RE_YEAR_FIRST_DATE.match(date_str)
+    if match:
+        year, month, day = (int(g) for g in match.groups())
+        try:
+            return datetime(year, month, day).date().isoformat()
+        except ValueError:
+            return None
+
+    match = RE_NUMERIC_DATE.match(date_str)
+    if match:
+        first, sep, second, year = match.groups()
+        a, b = int(first), int(second)
+        year = int(year)
+        if year < 100:
+            year += 2000 if year <= 68 else 1900
+        # رفع ابهام بر اساس دامنهٔ عدد
+        if a > 12 and b <= 12:
+            day, month = a, b          # روز-اول (مثلاً 25/12/2025)
+        elif b > 12 and a <= 12:
+            day, month = b, a          # ماه-اول (مثلاً 01/25/2025)
+        else:
+            month, day = a, b          # پیش‌فرض: ماه-اول (US) — هر دو ≤ 12
+        try:
+            return datetime(year, month, day).date().isoformat()
+        except ValueError:
+            return None
+
+    return None
 
 MULTIPLIERS = {
     'p': 1e-12, 'n': 1e-9, 'u': 1e-6, 'm': 1e-3, 
@@ -59,12 +118,8 @@ def parse_ict_file(file_path):
             if not header_found:
                 if ls.startswith("Date:"):
                     date_str = ls[5:].strip()
-                    for fmt in ("%m/%d/%y", "%Y-%m-%d", "%d/%m/%Y"):
-                        try: 
-                            data["date"] = datetime.strptime(date_str, fmt).date().isoformat()
-                            break
-                        except ValueError: pass
-                    if not data["date"]: data["date"] = date_str
+                    parsed_date = parse_ict_date(date_str)
+                    data["date"] = parsed_date if parsed_date else date_str
                     continue
                 if ls.startswith("Time:"):
                     data["time"] = ls[5:].strip()

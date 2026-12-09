@@ -8,6 +8,7 @@
 <div class="chart-grid">
     <!-- نمودار وضعیت حذف شد -->
     
+
     <div class="chart-panel">
         <div class="chart-header">
             <div class="header-title"><i class="fa-solid fa-shapes"></i> تفکیک خرابی‌ها (Type)</div>
@@ -16,16 +17,8 @@
         <div style="width:100%; height:85%"><canvas id="chartByType"></canvas></div>
     </div>
 
-    <!-- نمودار توزیع خطا با عرض دو برابر (span 2) -->
+    <!-- روزهای دارای بیشترین خرابی — دو ستون می‌گیرد تا فضای خالی ردیف پر شود -->
     <div class="chart-panel" style="grid-column: span 2;">
-        <div class="chart-header">
-            <div class="header-title"><i class="fa-solid fa-wave-square"></i> توزیع درصد خطا (برای جزئیات روی ستون‌ها کلیک کنید)</div>
-            <i class="fa-solid fa-print action-icon" onclick="printChart('chartError')" title="چاپ تکی"></i>
-        </div>
-        <div style="width:100%; height:85%"><canvas id="chartError"></canvas></div>
-    </div>
-
-    <div class="chart-panel">
         <div class="chart-header">
             <div class="header-title"><i class="fa-solid fa-calendar-day"></i> روزهای دارای بیشترین خرابی</div>
             <i class="fa-solid fa-print action-icon" onclick="printChart('chartDateFail')" title="چاپ تکی"></i>
@@ -36,6 +29,14 @@
         </div>
     </div>
 
+    <!-- توزیع درصد خطا — به‌تنهایی و تمام‌عرض -->
+    <div class="chart-panel" style="grid-column: 1 / -1;">
+        <div class="chart-header">
+            <div class="header-title"><i class="fa-solid fa-wave-square"></i> توزیع درصد خطا (برای جزئیات روی ستون‌ها کلیک کنید)</div>
+            <i class="fa-solid fa-print action-icon" onclick="printChart('chartError')" title="چاپ تکی"></i>
+        </div>
+        <div style="width:100%; height:85%"><canvas id="chartError"></canvas></div>
+    </div>
     <div class="chart-panel" style="grid-column: 1 / -1;">
         <div class="chart-header">
             <div class="header-title"><i class="fa-solid fa-exclamation-triangle"></i> قطعات با بیشترین خرابی</div>
