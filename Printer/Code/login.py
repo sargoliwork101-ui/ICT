@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.29.1
+# Version: 1.30.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -33,6 +33,7 @@ def run_login(db_path):
     """
     result = {}
 
+    theme.install_rtl_texts(tk, ttk)   # قاعدهٔ مرکزی RTL (قبل از ساخت ویجت‌ها)
     win = tk.Tk()
     win.title(theme.rtl("ICT Printer — ورود"))
     theme.init_window(win, _P)

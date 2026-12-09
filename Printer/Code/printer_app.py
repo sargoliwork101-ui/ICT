@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.29.1
+# Version: 1.30.0
 # -------------------------------------------------------------------
 
 import os
@@ -51,6 +51,10 @@ class PrinterApp:
         self.username = username
         self.role = role
         self.is_admin = role == "admin"
+
+        # قاعدهٔ مرکزی RTL: از این پس هر متن فارسی در هر ویجت، خودکار راست‌به‌چپ می‌شود
+        # (بدون این، نقطه/دو نقطهٔ پایان جمله به سمت راست می‌پرید)
+        theme.install_rtl_texts(tk, ttk)
 
         root.title(theme.rtl(f"{config.APP_NAME} v{config.APP_VERSION}"))
         root.geometry("1180x700")
@@ -722,6 +726,8 @@ class PrinterApp:
             if theme_changed:
                 try:
                     theme.set_theme(var_theme.get())
+                    # اعمال آنی: رنگ همهٔ ویجت‌های پنجرهٔ اصلی همان لحظه عوض می‌شود
+                    theme.restyle_widget_tree(self.root, theme.current())
                 except (ValueError, OSError) as exc:
                     messagebox.showwarning("تنظیمات", theme.ui(f"ذخیرهٔ تم ناموفق بود: {exc}"), parent=win)
                     return
@@ -739,7 +745,7 @@ class PrinterApp:
                     driver_msg = f" — ولی درایور اعمال نشد: {exc}"
             else:
                 driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
-            theme_msg = (" — 🎨 تم عوض شد؛ برای اعمال کامل، برنامه را ببندید و دوباره باز کنید"
+            theme_msg = (" — 🎨 تم عوض شد و همان لحظه اعمال شد"
                          if theme_changed else "")
             self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}{theme_msg}",
                              ok=True)

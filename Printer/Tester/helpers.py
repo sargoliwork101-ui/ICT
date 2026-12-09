@@ -79,3 +79,26 @@ def assert_rtl_first(testcase, text, label=""):
     """قاعدهٔ نمایش را بررسی می‌کند: متن فارسی باید با RLM شروع شود تا راست‌چین دیده شود."""
     testcase.assertEqual(first_strong_direction(theme.rtl(text)), "rtl",
                          f"{label}: متن فارسی RTL آغاز نمی‌شود — {text!r}")
+
+
+# -------------------------------------------------------------------
+# tkinter جعلی برای تست — روی لینوکس (بدون tkinter) هم کار می‌کند
+# -------------------------------------------------------------------
+def fake_tkinter():
+    """یک ماژول tkinter جعلی با رفتار واقعی Tk (گزینه‌های معتبر، بافر متن).
+
+    این تابع از test_gui_smoke استفاده می‌کند تا منطق mock یک‌جا بماند (قانون ۴).
+    """
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "test_gui_smoke.py")
+    spec = importlib.util.spec_from_file_location("_gui_module", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module._build_fake_tkinter()
+
+
+def install_fake_tkinter():
+    """tkinter جعلی را در sys.modules نصب و ماژول tkinter را برمی‌گرداند."""
+    modules = fake_tkinter()
+    sys.modules.update(modules)
+    return modules["tkinter"]

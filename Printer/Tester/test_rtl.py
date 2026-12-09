@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های راست‌به‌چپ (RTL) — نمایش درست فارسی در همهٔ بخش‌ها
-# Version: 1.28.2
+# Version: 1.28.3
 # -------------------------------------------------------------------
 """تست‌های RTL (v1.28.0) — نمایش درست فارسی در همهٔ بخش‌ها.
 
@@ -29,12 +29,31 @@ FA = re.compile(r"[\u0600-\u06FF]")
 UI_WRAPPERS = ("ui", "rtl", "display")
 
 
+def _extract_widget_texts(filename):
+    """همهٔ text= های ثابت فارسی در یک فایل: [(نام فایل، خط، متن), ...]."""
+    path = os.path.join(CODE_DIR, filename)
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        for kw in node.keywords:
+            if kw.arg == "text" and isinstance(kw.value, ast.Constant):
+                value = kw.value.value
+                if isinstance(value, str) and FA.search(value):
+                    found.append((filename, node.lineno, value))
+    return found
+
+
 class TestRtlCore(unittest.TestCase):
     """توابع هستهٔ RTL — رفتار قطعی و قابل پیش‌بینی."""
 
-    def test_rtl_adds_rlm_before_persian(self):
+    def test_rtl_wraps_persian_in_rtl_island(self):
+        """RLE...PDF (نه RLM) — چون فقط این توالی نقطه را جابه‌جا می‌کند."""
         out = theme.rtl("گزارش چاپ")
-        self.assertEqual(out[0], theme.RLM)
+        self.assertEqual(out[0], theme.RLE)
+        self.assertEqual(out[-1], theme.PDF)
         self.assertEqual(visible_text(out), "گزارش چاپ")
 
     def test_rtl_leaves_latin_untouched(self):
@@ -61,27 +80,27 @@ class TestRtlCore(unittest.TestCase):
 
     def test_ltr_locked_wraps_in_isolate(self):
         out = theme.ltr_locked("POSTEK C168/300s")
-        self.assertEqual(out[0], "\u2066")
-        self.assertEqual(out[-1], "\u2069")
+        self.assertEqual(out[0], "\u202a")
+        self.assertEqual(out[-1], "\u202c")
         self.assertIn("POSTEK C168/300s", visible_text(out))
 
     def test_wrap_ltr_runs_wraps_paths_inside_persian(self):
         """مسیر/نام فایل داخل جملهٔ فارسی باید ایزوله شود (نه تکه‌تکه)."""
         out = theme.wrap_ltr_runs("فایل D:/ICT Reports/Board 1.txt ذخیره شد")
-        self.assertIn("\u2066D:/ICT Reports/Board 1.txt\u2069", out)
+        self.assertIn("\u202aD:/ICT Reports/Board 1.txt\u202c", out)
         self.assertIn("ذخیره شد", visible_text(out))
 
     def test_wrap_ltr_runs_leaves_short_latin_alone(self):
         """کلمهٔ کوتاه/عدد لاتین نباید ایزوله شود — وگرنه جمله پر از علامت می‌شود."""
         out = theme.wrap_ltr_runs("جایگاه X=12mm Y=8mm ثبت شد")
         self.assertEqual(visible_text(out), "جایگاه X=12mm Y=8mm ثبت شد")
-        self.assertNotIn("\u2066", out)
+        self.assertNotIn("\u202a", out)
 
     def test_ui_helper_is_complete_pipeline(self):
         """theme.ui باید هم RLM بدهد هم مسیر ویندوزی را ایزوله کند."""
         out = theme.ui("تاریخچه: D:\\ICT Reports\\h.csv")
-        self.assertEqual(out[0], theme.RLM)
-        self.assertIn("\u2066D:\\ICT Reports\\h.csv\u2069", out)
+        self.assertEqual(out[0], theme.RLE)
+        self.assertIn("\u202aD:\\ICT Reports\\h.csv\u202c", out)
 
     def test_ui_helper_keeps_latin_only_text_unchanged(self):
         self.assertEqual(theme.ui("PASS"), "PASS")
@@ -135,7 +154,7 @@ class TestRtlCore(unittest.TestCase):
 
     def test_display_combines_cleanup_and_rlm(self):
         out = theme.display("بازه ۲۰ تا ۵")
-        self.assertEqual(out[0], theme.RLM)
+        self.assertEqual(out[0], theme.RLE)
         self.assertIn("۵ تا ۲۰", out)
         self.assertFalse(has_bidi_controls(visible_text(out)))
 
@@ -270,6 +289,74 @@ class TestRtlSourceHealth(unittest.TestCase):
                 undeclared.append(f"خط {node.lineno} (width={width_num})")
         self.assertEqual(undeclared, [],
                          "Entry/Text بدون جهت صریح:\n" + "\n".join(undeclared))
+
+    def test_all_persian_widget_texts_get_rlm(self):
+        """هر متن فارسی که **واقعاً به ویجت** می‌رسد باید RLM داشته باشد.
+
+        چرا؟ علامت‌های خنثی (. : ؟ !) جهتشان را از جهت پاراگراف می‌گیرند.
+        بدون RLM پاراگراف چپ‌به‌راست فرض می‌شود و نقطه به سمت راست می‌پرد —
+        همان چیزی که صاحب پروژه دید: «نقطه و دو نقطه می‌افتد پشتشان».
+
+        این تست **زمان اجرا** را می‌سنجد (نه متن منبع را): قاعدهٔ مرکزی
+        theme.install_rtl_texts() باید متن را در لحظهٔ ساخت ویجت اصلاح کند.
+        """
+        tkinter = helpers.install_fake_tkinter()
+        theme.install_rtl_texts(tkinter, tkinter.ttk)
+        probe = tkinter.Label(master=None, text="تنظیمات ذخیره شد.")
+        self.assertTrue(probe._store["text"].startswith(theme.RLE),
+                        "متن ویجت RLE نگرفت → نقطه سر جایش نمی‌افتد")
+
+    def test_central_rule_covers_all_widget_kinds(self):
+        """قاعدهٔ مرکزی باید Label/Button/Checkbutton/Radiobutton/LabelFrame/Toplevel را پوشش دهد."""
+        tkinter = helpers.install_fake_tkinter()
+        count = theme.install_rtl_texts(tkinter, tkinter.ttk)
+        self.assertGreaterEqual(count, 7, "همهٔ انواع ویجت پوشش داده نشدند")
+        for cls_name, attr in (("Button", "text"), ("Checkbutton", "text"),
+                               ("LabelFrame", "text"), ("Toplevel", "title")):
+            widget = getattr(tkinter, cls_name)(master=None, **{attr: "سلام."})
+            self.assertTrue(widget._store[attr].startswith(theme.RLE),
+                            f"{cls_name}.{attr} RLE نگرفت")
+
+    def test_latin_texts_are_not_touched(self):
+        """متن لاتین نباید RLM بگیرد (وگرنه جهت لاتین خراب می‌شود)."""
+        tkinter = helpers.install_fake_tkinter()
+        theme.install_rtl_texts(tkinter, tkinter.ttk)
+        probe = tkinter.Label(master=None, text="PASS")
+        self.assertEqual(probe._store["text"], "PASS")
+
+    def test_install_is_idempotent(self):
+        """دو بار نصب نباید متن را دوبار RLM بدهد."""
+        tkinter = helpers.install_fake_tkinter()
+        theme.install_rtl_texts(tkinter, tkinter.ttk)
+        theme.install_rtl_texts(tkinter, tkinter.ttk)
+        probe = tkinter.Label(master=None, text="سلام")
+        self.assertEqual(probe._store["text"], theme.RLE + "سلام" + theme.PDF)
+
+    def test_period_ends_up_on_the_left(self):
+        """جوهر مشکل صاحب پروژه: نقطه و دو نقطه نباید «پشت» متن بیفتند.
+
+        با RLE...PDF، الگوریتم دوطرفه متن را راست‌به‌چپ می‌چیند و نقطه در
+        انتهای جمله — یعنی سمت **چپ** — می‌نشیند. با RLM این اتفاق نمی‌افتاد.
+        """
+        try:
+            from bidi.algorithm import get_display
+        except ImportError:  # pragma: no cover
+            self.skipTest("python-bidi نصب نیست")
+        for text, mark in (("چاپ شد.", "."), ("چاپ شد:", ":"),
+                           ("سلام دنیا!", "!"), ("تست است؟", "؟")):
+            visual = get_display(theme.rtl(text), base_dir="L")
+            self.assertTrue(visual.startswith(mark),
+                            f"{text!r} → {visual!r} (نقطه سمت چپ نیست)")
+
+    def test_rlm_alone_was_not_enough(self):
+        """شاهد رگرسیون: اگر کسی دوباره RLM برگرداند، این تست می‌شکند."""
+        try:
+            from bidi.algorithm import get_display
+        except ImportError:  # pragma: no cover
+            self.skipTest("python-bidi نصب نیست")
+        visual = get_display(theme.RLM + "چاپ شد.", base_dir="L")
+        self.assertFalse(visual.startswith("."),
+                         "RLM نقطه را جابه‌جا کرد — پس این تست بی‌معنی شده")
 
     def test_helpers_module_is_used(self):
         """کمک‌تابع‌های مشترک تست واقعاً کار می‌کنند (جلوگیری از رگرسیون helpers)."""

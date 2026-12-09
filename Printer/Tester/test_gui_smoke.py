@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.2
+# Version: 1.28.3
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -34,6 +34,35 @@ import helpers  # noqa: F401,E402
 # -------------------------------------------------------------------
 # tkinter جعلی — دقیق‌تر از یک stub ساده: کلیدواژهٔ تکراری را می‌گیرد
 # -------------------------------------------------------------------
+class FakeTextBuffer:
+    """بافر متنی واقعی برای tk.Text جعلی — insert/get مثل Tk کار می‌کنند.
+
+    چرا لازم شد: ذخیرهٔ «تنظیمات» متن کادر آزمایشی را می‌خواند؛ mock ساده همیشه
+    رشتهٔ خالی برمی‌گرداند و تست، مسیر ذخیره را زودتر از موعد قطع می‌کرد.
+    """
+
+    def __init__(self):
+        self.lines = [""]
+
+    def _index(self, index):
+        # فقط دو حالت لازم داریم: "1.0" و "end-1c"/"end"
+        if index in ("end", "end-1c"):
+            text = "\n".join(self.lines)
+            return text[:-1] if index == "end-1c" and text.endswith("\n") else text
+        return ""
+
+    def insert(self, index, text):
+        if index in ("1.0", "end", "end-1c", "insert"):
+            self.lines = (str(text).split("\n"))
+        return ""
+
+    def get(self, start=None, end=None):
+        return "\n".join(self.lines)
+
+    def delete(self, *args):
+        self.lines = [""]
+
+
 class FakeWidget:
     """ویجت جعلی: هر آرگومان/کلیدواژه‌ای که tk می‌پذیرد را ثبت می‌کند.
 
@@ -51,7 +80,7 @@ class FakeWidget:
         "bind", "bind_all", "unbind", "focus_set", "focus_force", "after",
         "after_idle", "update", "update_idletasks", "protocol", "transient",
         "grab_set", "grab_release", "lift", "iconify", "deiconify", "resizable",
-        "configure", "config", "destroy", "quit", "mainloop", "title", "geometry",
+        "destroy", "quit", "mainloop", "title", "geometry",
         "minsize", "maxsize", "attributes", "wm_attributes", "option_add",
         "option_clear", "clipboard_clear", "clipboard_append", "see", "yview",
         "xview", "focus", "selection_clear", "selection_set", "tag_add",
@@ -73,6 +102,8 @@ class FakeWidget:
                     f'unknown option "-{unknown[0]}" ({self._WIDGET_NAME})')
         object.__setattr__(self, "_store", dict(kwargs))
         object.__setattr__(self, "master", master)
+        object.__setattr__(self, "_buffer", FakeTextBuffer())
+        object.__setattr__(self, "_children", [])
 
     # ثبت/خواندن تنظیمات ویجت (Tk: widget["values"] = [...])
     def __setitem__(self, key, value):
@@ -91,20 +122,20 @@ class FakeWidget:
             self._store[key] = value
 
     def __getattr__(self, item):
-        if item.startswith("__") or item in ("_store", "master"):
+        if item.startswith("__") or item in ("_store", "master", "_buffer", "_children"):
             raise AttributeError(item)
+        if item == "insert":
+            return lambda index, text, *a, **k: self._buffer.insert(index, text)
+        if item == "delete":
+            return lambda *a, **k: self._buffer.delete(*a)
+        if item == "get":
+            return lambda start="1.0", end="end-1c", *a, **k: self._buffer.get(start, end)
         if item in self._NUMERIC:
             return lambda *a, **k: 400
         if item in self._NOOP:
             return lambda *a, **k: None
         if item == "winfo_exists":
             return lambda *a, **k: 1
-        if item == "get":
-            return lambda *a, **k: ""
-        if item == "insert":
-            return lambda *a, **k: None
-        if item == "delete":
-            return lambda *a, **k: None
         if item == "heading":
             return lambda *a, **k: None
         if item == "column":
@@ -112,6 +143,27 @@ class FakeWidget:
         if item == "state":
             return lambda *a, **k: "normal"
         return lambda *a, **k: FakeWidget()
+
+    def configure(self, **kwargs):
+        """مثل Tk واقعی: مقادیر را عوض می‌کند و گزینهٔ ناموجود را رد می‌کند."""
+        allowed = WIDGET_OPTIONS.get(self._WIDGET_NAME)
+        if allowed is not None:
+            unknown = [k for k in kwargs if k not in allowed]
+            if unknown:
+                raise Exception(f'unknown option "-{unknown[0]}" ({self._WIDGET_NAME})')
+        self._store.update(kwargs)
+
+    config = configure
+
+    def cget(self, option):
+        """مقدار یک گزینه — مثل Tk واقعی (برای تست اعمال آنی تم لازم است)."""
+        if option in self._store:
+            return self._store[option]
+        raise Exception(f'unknown option "-{option}"')
+
+    def winfo_children(self):
+        """فرزندان ویجت — در تست با _children قابل تنظیم است."""
+        return list(getattr(self, "_children", []))
 
     def __iter__(self):
         return iter(())

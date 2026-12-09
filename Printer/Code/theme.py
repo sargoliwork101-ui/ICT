@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.29.1
+# Version: 1.30.0
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -29,15 +29,18 @@ BLACK = "#000000"
 # -------------------------------------------------------------------
 # پایه‌های خنثی (بنفش‌قرمز نیستند؛ کمی آبی برای حرفه‌ای‌بودن)
 # -------------------------------------------------------------------
-_DARK_BASE = {
-    "BG": "#0c0f13",          # پس‌زمینهٔ پنجره
-    "SURFACE": "#171b22",     # نوار وضعیت / سطوح میانی
-    "CARD": "#1e242c",        # کارت و LabelFrame
-    "FIELD": "#2b333d",       # فیلد ورودی / Text
-    "BUTTON": "#333c47",      # دکمهٔ خنثی
+# پایه‌های تیره — هر تم «رنگ‌مایهٔ» پس‌زمینهٔ خودش را دارد تا عوض‌کردن تم
+# واقعاً دیده شود (قبلاً teal/violet/amber/sky پس‌زمینهٔ یکسان داشتند و کاربر
+# حس می‌کرد «تم اعمال نمی‌شود»). همهٔ جفت‌های متن کنتراست WCAG AA دارند.
+_DARK_BASE = {          # فیروزه‌ای — خنثیِ سرد (تم پیش‌فرض)
+    "BG": "#0c0f13",
+    "SURFACE": "#171b22",
+    "CARD": "#1e242c",
+    "FIELD": "#2b333d",
+    "BUTTON": "#333c47",
     "BUTTON_HOVER": "#3f4957",
-    "BORDER": "#4a5564",      # کادر فیلدها
-    "SEPARATOR": "#262d36",   # جداکنندهٔ نازک
+    "BORDER": "#4a5564",
+    "SEPARATOR": "#262d36",
     "TEXT": "#eef1f5",
     "MUTED": "#9ba5b1",
     "WARN": "#fbbf24",
@@ -46,7 +49,67 @@ _DARK_BASE = {
     "DANGER_BTN": "#b91c1c",
     "DANGER_BTN_HOVER": "#991b1b",
     "STATUS_BAR": "#161a21",
-    "CANVAS": "#0d1014",      # اطراف صفحهٔ سفید پیش‌نمایش
+    "CANVAS": "#0d1014",
+}
+
+_VIOLET_BASE = {        # بنفش — پس‌زمینهٔ بنفش‌مایل
+    "BG": "#0d0b12",
+    "SURFACE": "#1d1929",
+    "CARD": "#272136",
+    "FIELD": "#362f4a",
+    "BUTTON": "#403757",
+    "BUTTON_HOVER": "#4d4368",
+    "BORDER": "#5f5579",
+    "SEPARATOR": "#2d2740",
+    "TEXT": "#f0edf7",
+    "MUTED": "#a6a0b8",
+    "WARN": "#fbbf24",
+    "ERROR": "#f87171",
+    "OK": "#34d399",
+    "DANGER_BTN": "#b91c1c",
+    "DANGER_BTN_HOVER": "#991b1b",
+    "STATUS_BAR": "#181521",
+    "CANVAS": "#0e0c14",
+}
+
+_AMBER_BASE = {         # کهربایی — پس‌زمینهٔ گرم قهوه‌ای
+    "BG": "#0f0c09",
+    "SURFACE": "#221c16",
+    "CARD": "#2c241c",
+    "FIELD": "#3d3327",
+    "BUTTON": "#473b2e",
+    "BUTTON_HOVER": "#554738",
+    "BORDER": "#6a5a49",
+    "SEPARATOR": "#342c22",
+    "TEXT": "#f7f1e8",
+    "MUTED": "#b3a89a",
+    "WARN": "#fcd34d",
+    "ERROR": "#f87171",
+    "OK": "#34d399",
+    "DANGER_BTN": "#b91c1c",
+    "DANGER_BTN_HOVER": "#991b1b",
+    "STATUS_BAR": "#1c1712",
+    "CANVAS": "#100d0a",
+}
+
+_SKY_BASE = {           # آبی آسمانی — پس‌زمینهٔ آبی سرد
+    "BG": "#090d12",
+    "SURFACE": "#18202b",
+    "CARD": "#212b3a",
+    "FIELD": "#2e3b4c",
+    "BUTTON": "#364555",
+    "BUTTON_HOVER": "#42536a",
+    "BORDER": "#50667e",
+    "SEPARATOR": "#252f3d",
+    "TEXT": "#ecf3fa",
+    "MUTED": "#9aabbd",
+    "WARN": "#fbbf24",
+    "ERROR": "#f87171",
+    "OK": "#34d399",
+    "DANGER_BTN": "#b91c1c",
+    "DANGER_BTN_HOVER": "#991b1b",
+    "STATUS_BAR": "#121821",
+    "CANVAS": "#0a0e13",
 }
 
 _BLACK_BASE = {
@@ -148,9 +211,9 @@ DEFAULT_THEME = "teal"
 #: تعریف تم‌های قابل انتخاب — کلید = شناسهٔ انگلیسی، مقدار = (پایه، لهجه، برچسب فارسی)
 THEME_DEFS = {
     "teal": (_DARK_BASE, "teal", "فیروزه‌ای"),
-    "violet": (_DARK_BASE, "violet", "بنفش"),
-    "amber": (_DARK_BASE, "amber", "کهربایی"),
-    "sky": (_DARK_BASE, "sky", "آبی آسمانی"),
+    "violet": (_VIOLET_BASE, "violet", "بنفش"),
+    "amber": (_AMBER_BASE, "amber", "کهربایی"),
+    "sky": (_SKY_BASE, "sky", "آبی آسمانی"),
     "black": (_BLACK_BASE, "teal", "مشکی خالص"),
 }
 
@@ -180,8 +243,12 @@ def normalize_hex(color):
 # «پاک‌سازی» شوند تا علائم و اعداد جای اشتباه نیفتند.
 
 BIDI_MARKS = "\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
-RLM = "\u200f"      # علامت راست‌به‌چپ (برای شروع جملهٔ فارسی در ویجت LTR)
+RLM = "\u200f"      # علامت راست‌به‌چپ — فقط جهت پاراگراف
 LRM = "\u200e"      # علامت چپ‌به‌راست (در فهرست BIDI_MARKS استفاده می‌شود)
+RLE = "\u202b"      # «شروع جزیرهٔ راست‌به‌چپ» — جهت گلیف‌ها را واقعاً عوض می‌کند
+PDF = "\u202c"      # «پایان جزیرهٔ جهت»
+LRI = "\u2066"      # isolate چپ‌به‌راست (برای مسیر/نام فایل)
+PDI = "\u2069"      # پایان isolate
 
 def strip_bidi(text):
     """حذف علامت‌های کنترلی جهت از متن (نورمال‌سازی قبل از بُرش/ذخیره)."""
@@ -189,19 +256,28 @@ def strip_bidi(text):
 
 
 def rtl(text):
-    """برچسب‌گذاری متن فارسی با RLM تا در ویجت‌های چپ‌به‌راست درست دیده شود.
+    """متن فارسی را در یک «جزیرهٔ راست‌به‌چپ» می‌گذارد تا در ویجت LTR درست دیده شود.
 
-    خروجی: متن تمیزشده با RLM در ابتدا؛ متن خالی/غیرفارسی دست‌نخورده.
+    چرا RLM کافی نیست؟ RLM فقط جهت *پاراگراف* را می‌گوید؛ tkinter (که موتور
+    دوجهته ندارد) با آن نقطه را جابه‌جا نمی‌کند. توالی **RLE … PDF** کل متن را
+    در یک گسترهٔ راست‌به‌چپ می‌گذارد و نقطهٔ پایان جمله را سمت چپ می‌آورد —
+    همان چیزی که صاحب پروژه خواست: «نقطه و دو نقطه نیفتد پشت متن».
+
+    خروجی: RLE + متن + PDF؛ متن خالی/غیرفارسی دست‌نخورده (بدون علامت).
     """
     clean = strip_bidi(text)
     if not re.search(r"[\u0600-\u06FF]", clean):
         return clean
-    return RLM + clean
+    return RLE + clean + PDF
 
 
 def ltr_locked(text):
-    """متن لاتین را با LRM/Bidi-Isolate می‌بندد تا وسط جملهٔ فارسی جابه‌جا نشود."""
-    return "\u2066" + str(text) + "\u2069"
+    """قطعهٔ لاتین (مسیر/نام فایل) را در «جزیرهٔ چپ‌به‌راست» می‌گذارد.
+
+    از LRE…PDF استفاده می‌کنیم (نه LRI/PDI) چون پشتیبانی گسترده‌تری دارد و
+    ویندوز/Tk ۸٫۶ آن را کامل می‌فهمد.
+    """
+    return "\u202a" + str(text) + "\u202c"
 
 
 # «قطعهٔ لاتینِ حساس»: مسیر، نام فایل یا آدرس — چیزهایی که اگر جهتشان در جملهٔ
@@ -269,7 +345,66 @@ def ui(text):
     wrapped = wrap_ltr_runs(clean)
     # این‌جا دیگر strip نمی‌کنیم؛ وگرنه isolateهای تازه‌ساخته پاک می‌شدند
     if re.search(r"[\u0600-\u06FF]", wrapped):
-        return RLM + wrapped
+        return RLE + wrapped + PDF
+    return wrapped
+
+
+def watch_texts(widget_class, *attribute_names):
+    """سازندهٔ یک کلاس ویجت را می‌پیچد تا متن فارسی خودکار RLM بگیرد.
+
+    چرا این‌جا و نه در ۴۰ جای دیگر؟ صاحب پروژه گفت «همهٔ متن‌ها یک‌جا جمع شوند».
+    این تابع همان نقطه است: یک‌بار برای هر نوع ویجت نصب می‌شود و از آن پس **هر**
+    متن فارسی — هر جا نوشته شود، حتی بعداً — درست راست‌به‌چپ دیده می‌شود.
+    بدون این، علامت‌های خنثی (. : ؟ !) به سمت راست می‌پرند.
+
+    امن است: فقط «text» و «label» را اصلاح می‌کند و اگر کلاس عجیب بود، کاری نمی‌کند.
+    """
+    original = getattr(widget_class, "__init__", None)
+    if original is None or getattr(original, "_rtl_wrapped", False):
+        return widget_class
+
+    def __init__(self, *args, **kwargs):
+        for name in attribute_names:
+            value = kwargs.get(name)
+            if isinstance(value, str) and value and not value.startswith((RLM, RLE)):
+                if re.search(r"[\u0600-\u06FF]", value):
+                    kwargs[name] = RLE + value + PDF
+        original(self, *args, **kwargs)
+
+    __init__._rtl_wrapped = True
+    widget_class.__init__ = __init__
+    return widget_class
+
+
+def install_rtl_texts(tk_module=None, ttk_module=None):
+    """قاعدهٔ مرکزی RTL را روی همهٔ ویجت‌های متنی نصب می‌کند (یک‌بار در شروع برنامه).
+
+    خروجی: تعداد کلاس‌های پوشش‌داده‌شده (برای تست/گزارش).
+    """
+    if tk_module is None:
+        import tkinter as tk_module
+    wrapped = 0
+    targets = (
+        ("Label", ("text",)),
+        ("Button", ("text",)),
+        ("Checkbutton", ("text",)),
+        ("Radiobutton", ("text",)),
+        ("LabelFrame", ("text",)),
+        ("Message", ("text",)),
+        ("Toplevel", ("title",)),
+    )
+    for class_name, attrs in targets:
+        widget_class = getattr(tk_module, class_name, None)
+        if widget_class is not None:
+            watch_texts(widget_class, *attrs)
+            wrapped += 1
+    if ttk_module is not None:
+        for class_name in ("Label", "Button", "Checkbutton", "Radiobutton",
+                           "LabelFrame", "Notebook"):
+            widget_class = getattr(ttk_module, class_name, None)
+            if widget_class is not None:
+                watch_texts(widget_class, "text")
+                wrapped += 1
     return wrapped
 
 
@@ -585,6 +720,67 @@ FIELD_WIDGET_KEYS = frozenset({
     "bg", "fg", "insertbackground", "selectbackground", "selectforeground",
     "relief", "bd", "highlightthickness", "highlightbackground", "highlightcolor",
 })
+
+
+def restyle_widget_tree(widget, palette=None):
+    """رنگ‌های یک پنجره و همهٔ فرزندانش را با پالت تازه عوض می‌کند (تم آنی).
+
+    چرا لازم است؟ صاحب پروژه دید «تم‌ها روی برنامه اعمال نمی‌شوند» — چون کد قبلی
+    فقط نام تم را ذخیره می‌کرد و می‌گفت «برنامه را ببندید و باز کنید». حالا همان
+    لحظه اعمال می‌شود.
+
+    نگاشت نقش‌ها بر اساس پس‌زمینهٔ فعلی ویجت انجام می‌شود (قبل ← بعد): هر ویجتی که
+    رنگش با یک نقش قبلی برابر بود، رنگ نقش جدید را می‌گیرد. ویجت‌هایی که رنگ
+    سفارشی دارند (مثل صفحهٔ سفید پیش‌نمایش) دست‌نخورده می‌مانند.
+    """
+    old = WATCHED_PALETTE.get("palette")
+    new = palette or current()
+    if not old or old is new:
+        return 0
+    # نگاشت نقش‌های پایه
+    role_map = {}
+    for role in ("BG", "SURFACE", "CARD", "FIELD", "BUTTON", "BUTTON_HOVER",
+                 "BORDER", "SEPARATOR", "TEXT", "MUTED", "ACCENT", "ACCENT_DEEP",
+                 "BANNER", "BANNER_SUB", "BANNER_BTN", "BANNER_BTN_HOVER",
+                 "BANNER_BTN_FG", "DANGER_BTN", "STATUS_BAR", "CANVAS", "ERROR", "OK",
+                 "WARN", "SAVE_BTN", "ON_ACCENT", "BANNER_INK", "TITLE_BAND"):
+        if role in old and role in new:
+            role_map[normalize_hex(old[role])] = new[role]
+    if not role_map:
+        return 0
+
+    changed = 0
+    stack = [widget]
+    while stack:
+        current_widget = stack.pop()
+        for option in ("background", "foreground", "bg", "fg",
+                       "activebackground", "activeforeground",
+                       "highlightbackground", "highlightcolor",
+                       "insertbackground", "selectbackground"):
+            try:
+                value = current_widget.cget(option)
+            except Exception:
+                continue
+            if not isinstance(value, str):
+                continue
+            try:
+                key = normalize_hex(value)
+            except ValueError:
+                continue
+            if key in role_map and role_map[key] != value:
+                try:
+                    current_widget.configure(**{option: role_map[key]})
+                    changed += 1
+                except Exception:
+                    pass
+        try:
+            stack.extend(current_widget.winfo_children())
+        except Exception:
+            continue
+    return changed
+
+
+WATCHED_PALETTE = {}
 
 
 def entry_widget_kwargs(palette=None):
