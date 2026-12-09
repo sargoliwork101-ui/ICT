@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.13
+# Version: 1.31.14
 # -------------------------------------------------------------------
 
 import os
@@ -662,13 +662,44 @@ class PrinterApp:
                 raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
             return v
 
-        # --- ابعاد لیبل: نمایش + اعمال مستقیم روی درایور ---
-        # v1.31.13: توضیحات کوتاه و بدون شکستن کلمه — «اینو مرتب کن، نوشته‌های
-        # اضافی رو پاک کن». متن‌های بلند قبلی در wraplength وسط کلمه می‌شکستند
-        # («۱۰ mmmm») و دو خط هم «؟» نشان می‌دادند.
-        tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر):",
-                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
-                 ).pack(anchor="e", padx=20, pady=(4, 4))
+        # --- ابعاد لیبل و صفحهٔ سفید (v1.31.14) ---
+        # درخواست: «کادرهای اعداد رو الاین کن که قشنگ دیده بشه».
+        # قبل از این، هر ردیف یک Frame جداگانه داشت و فقط anchor="e" بود؛
+        # نتیجه: ستون‌های عرض/ارتفاع هر ردیف جای متفاوتی می‌افتادند.
+        # حالا یک grid مشترک با ستون‌های هم‌عرض: برچسب‌ها راست‌چین،
+        # کادرها هم‌تراز و عرض ثابت.
+        dims = tk.Frame(tab_print, bg=_CARD)
+        dims.pack(anchor="e", padx=20, pady=(4, 2))
+        # ⚠ ترتیب ستون‌ها برای RTL **برعکس** است: در grid ستون ۰ چپ‌ترین است،
+        # ولی در یک رابط راست‌به‌چپ عنوان باید راست‌ترین باشد. پس:
+        #   ۰ = عنوان (راست‌ترین) … ۴ = کادر دوم (چپ‌ترین)
+        # اگر این ترتیب رعایت نشود، جدول درست به‌نظر می‌رسد ولی از لبهٔ راست
+        # تب جدا می‌افتد و با بقیهٔ عنوان‌ها هم‌تراز نمی‌شود.
+        ENTRY_W = 5                    # عرض ثابت هر کادر عدد
+        ENTRY_MIN = 58                 # حداقل عرض ستون کادر (px)
+        LBL_FONT = ("Vazirmatn", 9)
+        ENT_FONT = ("Vazirmatn", 11)
+        for _col in (0, 2, 4):         # ستون‌های کادر
+            dims.grid_columnconfigure(_col, minsize=ENTRY_MIN)
+
+        def _dim_row(row, title, var_w, var_h):
+            """یک ردیف RTL: عنوان + «عرض [کادر]» + «ارتفاع [کادر]»."""
+            tk.Label(dims, text=title, bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9, "bold"), anchor="e",
+                     ).grid(row=row, column=0, sticky="e", padx=(0, 16), pady=2)
+            # ستون ۱: «ارتفاع» + کادرش (سمت راست‌تر در RTL)
+            tk.Label(dims, text="ارتفاع", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+                     anchor="e").grid(row=row, column=1, sticky="e", padx=(0, 4), pady=2)
+            tk.Entry(dims, textvariable=var_h, width=ENTRY_W, font=ENT_FONT,
+                     justify="center", **theme.entry_widget_kwargs(_P)
+                     ).grid(row=row, column=2, ipady=3, pady=2)
+            # ستون ۳: «عرض» + کادرش (سمت چپ‌تر، دقیقاً هم‌تراز ستون قبلی)
+            tk.Label(dims, text="عرض", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+                     anchor="e").grid(row=row, column=3, sticky="e", padx=(16, 4), pady=2)
+            tk.Entry(dims, textvariable=var_w, width=ENTRY_W, font=ENT_FONT,
+                     justify="center", **theme.entry_widget_kwargs(_P)
+                     ).grid(row=row, column=4, ipady=3, pady=2)
+
         # مقدار پیش‌فرض: تنظیمات ذخیره‌شده ← درایور خود پرینتر (نه عدد ثابت ۴۰×۳۰)
         saved_w = self.history.get_kv("paper_w_mm", "")
         saved_h = self.history.get_kv("paper_h_mm", "")
@@ -681,40 +712,18 @@ class PrinterApp:
                 saved_w, saved_h = f"{_detected[0]:g}", f"{_detected[1]:g}"
         var_pw = tk.StringVar(value=saved_w)
         var_ph = tk.StringVar(value=saved_h)
-        paper_row = tk.Frame(tab_print, bg=_CARD)
-        paper_row.pack(anchor="e", padx=20)
-        tk.Label(paper_row, text="عرض:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(paper_row, textvariable=var_pw, width=5, font=("Vazirmatn", 11),
-                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
-        tk.Label(paper_row, text="ارتفاع:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(paper_row, textvariable=var_ph, width=5, font=("Vazirmatn", 11),
-                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
-        # --- ابعاد «صفحهٔ سفید» (محدودهٔ مجاز جابه‌جایی) — v1.31.8 ---
-        # درخواست: «نباید بشه تا بی‌نهایت رفت؛ دو تا عدد دیگه برای ابعاد این صفحهٔ
-        # سفید … حداقل باید ۱۰ میلی‌متر بزرگ‌تر از ابعاد لیبل باشه از هر طرف.»
         _saved_cw = self.history.get_kv("preview_canvas_w_mm", "")
         _saved_ch = self.history.get_kv("preview_canvas_h_mm", "")
         var_cw = tk.StringVar(value=_saved_cw)
         var_ch = tk.StringVar(value=_saved_ch)
-        canvas_lbl = tk.Label(
-            tab_print, text="صفحهٔ سفید پیش‌نمایش (میلی‌متر):",
-            bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right")
-        canvas_lbl.pack(anchor="e", padx=20, pady=(8, 4))
-        canvas_row = tk.Frame(tab_print, bg=_CARD)
-        canvas_row.pack(anchor="e", padx=20)
-        tk.Label(canvas_row, text="عرض صفحه:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(canvas_row, textvariable=var_cw, width=5, font=("Vazirmatn", 11),
-                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
-        tk.Label(canvas_row, text="ارتفاع صفحه:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(canvas_row, textvariable=var_ch, width=5, font=("Vazirmatn", 11),
-                 justify="center", **theme.entry_widget_kwargs(_P)).pack(side="left", ipady=3, padx=(8, 0))
-        canvas_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
-                               justify="right", wraplength=430)
-        canvas_hint.pack(anchor="e", padx=20, pady=(2, 4))
+
+        _dim_row(0, "ابعاد لیبل:", var_pw, var_ph)
+        _dim_row(1, "صفحهٔ سفید:", var_cw, var_ch)
+
+        # راهنمای کوتاه زیر جدول — یک خط، هم‌عرض جدول
+        canvas_hint = tk.Label(dims, text="", bg=_CARD, fg=_MUTED,
+                               font=("Vazirmatn", 8), justify="right", anchor="e")
+        canvas_hint.grid(row=2, column=0, columnspan=5, sticky="e", pady=(6, 0))
 
         def _refresh_canvas_hint(*_args):
             """حداقل مجاز را زنده نشان می‌دهد تا کاربر بداند چرا عددش بالا می‌رود."""
@@ -733,21 +742,6 @@ class PrinterApp:
         for _v in (var_pw, var_ph, var_cw, var_ch):
             _v.trace_add("write", _refresh_canvas_hint)
         _refresh_canvas_hint()
-
-        driver_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
-                               justify="right", wraplength=430)
-        driver_hint.pack(anchor="e", padx=20, pady=(2, 4))
-        # v1.31.13: خط «فرم ؟ | عرض ؟ | ارتفاع ؟» حذف شد — وقتی DEVMODE خوانده
-        # نمی‌شد فقط سه علامت سؤال نشان می‌داد. حالا فقط اطلاعات واقعیِ درایور،
-        # و اگر نبود هیچ خطی.
-        cur_printer = self.var_printer.get().strip()
-        try:
-            phys_txt = printing.format_physical_caps(
-                printing.get_physical_caps(cur_printer) if cur_printer else None)
-        except Exception:
-            phys_txt = ""
-        driver_hint.config(text=phys_txt or "",
-                           fg=_P["MUTED"] if phys_txt else _CARD)
 
         # --- تشخیص تکرار PASS (تیک‌زدنی) ---
         tk.Label(tab_dedup, text="بخش‌های شناسهٔ تکرار PASS (هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ می‌شود):",
