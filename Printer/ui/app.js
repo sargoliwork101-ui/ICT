@@ -98,6 +98,30 @@ async function call(method, ...args) {
   }
 }
 
+/* ------------------------------------------------------------ تأییدها */
+/* به‌جای window.confirm (که با ظاهر و زبان سیستم می‌آید و دکمه‌هایش انگلیسی است)
+   یک پنجرهٔ فارسی و هم‌ظاهر خود برنامه (۱.۴۲.۳). */
+let confirmResolver = null;
+
+function askConfirm(message, options) {
+  const opts = options || {};
+  $('confirm-title-text').textContent = opts.title || 'تأیید';
+  $('confirm-message').textContent = message || '';
+  $('btn-confirm-ok').textContent = opts.okLabel || 'تأیید';
+  $('btn-confirm-cancel').textContent = opts.cancelLabel || 'انصراف';
+  $('btn-confirm-ok').classList.toggle('btn-danger', Boolean(opts.danger));
+  $('modal-confirm').hidden = false;
+  try { $('btn-confirm-cancel').focus(); } catch (err) { /* بی‌اهمیت */ }
+  return new Promise((resolve) => { confirmResolver = resolve; });
+}
+
+function closeConfirm(result) {
+  $('modal-confirm').hidden = true;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  if (resolve) resolve(Boolean(result));
+}
+
 /* ------------------------------------------------------------ تم و نشست */
 function applyTheme(css) {
   if (!css) return;
@@ -204,7 +228,9 @@ async function recoverAccess() {
     + 'یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه بازنشانی می‌شوند '
     + '(admin/admin و operator/operator).\nتاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n'
     + 'بازنشانی انجام شود؟';
-  if (!window.confirm(question)) return;
+  const ok = await askConfirm(question, { title: 'بازنشانی دسترسی', okLabel: 'بازنشانی کن',
+    cancelLabel: 'انصراف', danger: true });
+  if (!ok) return;
   const data = await call('recover_access');
   if (!data) return;
   if (!data.ok) { setError('login-error', data.message); return; }
@@ -401,12 +427,14 @@ function queueTemplateSave() {
 });
 
 /* ------------------------------------------------------------ پایش خودکار */
+/* ۱.۴۲.۳: درخواست صاحب پروژه — «چند رکورد آخر را نشان می‌دهی؟ ۱۵ تا اوکی» */
+const WATCH_LIMIT = 15;
 function applyWatch(data) {
   WATCH.seq = data.seq || WATCH.seq;
   WATCH.watching = Boolean(data.watching);
   const fresh = data.events || [];
   if (fresh.length) {
-    WATCH.events = fresh.concat(WATCH.events).slice(0, 8);
+    WATCH.events = fresh.concat(WATCH.events).slice(0, WATCH_LIMIT);
     const last = fresh[fresh.length - 1];
     say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
     toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
@@ -810,7 +838,9 @@ async function deleteWitness() {
     return;
   }
   const row = WITNESS.rows.find((item) => item.id === WITNESS.selected);
-  if (!window.confirm(`کد شاهد «${row ? row.code : WITNESS.selected}» حذف شود؟`)) return;
+  const ok = await askConfirm(`کد شاهد «${row ? row.code : WITNESS.selected}» حذف شود؟`,
+    { title: 'حذف کد شاهد', okLabel: 'حذف کن', danger: true });
+  if (!ok) return;
   const data = await call('witness_delete', WITNESS.selected);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
@@ -957,7 +987,9 @@ async function restoreBackup() {
   const question = 'همهٔ تنظیمات، کاربران و تاریخچهٔ فعلی با محتوای این فایل عوض می‌شود.\n'
     + 'پیش از بازگردانی، یک نسخهٔ ایمن از وضعیت فعلی خودکار ساخته می‌شود.\n\n'
     + `محتوای فایل انتخابی: ${picked.summary || ''}\n\nادامه می‌دهید؟`;
-  if (!window.confirm(question)) return;
+  const ok = await askConfirm(question, { title: 'بازگردانی پشتیبان', okLabel: 'بازگردانی کن',
+    cancelLabel: 'انصراف', danger: true });
+  if (!ok) return;
   const data = await call('backup_restore', picked.path);
   if (!data) return;
   if (!data.ok) {
@@ -1221,7 +1253,9 @@ async function changePassword() {
 async function deleteUser() {
   const username = $('f-username').value.trim();
   if (!username) { toast('اول یک کاربر را انتخاب کنید.', 'err'); return; }
-  if (!window.confirm(`کاربر «${username}» حذف شود؟`)) return;
+  const ok = await askConfirm(`کاربر «${username}» حذف شود؟`,
+    { title: 'حذف کاربر', okLabel: 'حذف کن', danger: true });
+  if (!ok) return;
   const result = await call('delete_user', { username, current: STATE.current });
   if (!result) return;
   applyPayload(result, true);
@@ -1370,6 +1404,7 @@ $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', async (event) => {
+  if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
   if (currentView !== 'position' || !POS.data || !$('modal-password').hidden) return;
@@ -1430,6 +1465,14 @@ $('btn-recover').addEventListener('click', recoverAccess);
 $('btn-logout').addEventListener('click', logout);
 $('btn-own-password').addEventListener('click', openOwnPassword);
 $('btn-own-cancel').addEventListener('click', () => { $('modal-password').hidden = true; });
+
+/* پنجرهٔ تأیید (۱.۴۲.۳): دکمه‌ها، ✕، کلیک بیرون و Esc همه یک نتیجه می‌دهند */
+$('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
+$('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
+$('btn-confirm-x').addEventListener('click', () => closeConfirm(false));
+$('modal-confirm').addEventListener('click', (event) => {
+  if (event.target === $('modal-confirm')) closeConfirm(false);
+});
 $('own-form').addEventListener('submit', saveOwnPassword);
 
 /* ------------------------------------------------------------ شروع */
@@ -1442,7 +1485,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.42.2', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.42.3', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1488,7 +1531,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.42.2', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.42.3', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true,

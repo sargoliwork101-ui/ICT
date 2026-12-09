@@ -527,3 +527,12 @@ tbody tr.static{cursor:default}
 #tpl-state { font-size: 12px; opacity: .85; }
 #tpl-state.is-ok { color: var(--success); }
 #tpl-state.is-error { color: var(--danger); }
+
+/* ---------- پنجرهٔ تأیید فارسی و هم‌ظاهر برنامه (۱.۴۲.۳) ---------- */
+.confirm-message{margin:0;font-size:13px;line-height:2;color:var(--text);
+  white-space:pre-line;max-height:46vh;overflow:auto}
+.confirm-actions{display:flex;gap:8px;margin-top:4px;padding-top:14px;border-top:1px solid var(--line)}
+.confirm-actions .btn{flex:1}
+
+/* دکمه‌های آیکونی صفحهٔ اول: آیکون وسط‌چین و کمی بزرگ‌تر */
+.print-view .page-actions .btn-icon,.print-view .btn-icon{width:42px;height:38px}

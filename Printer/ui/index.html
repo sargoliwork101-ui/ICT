@@ -151,11 +151,13 @@
         </div>
         <div class="page-actions">
           <span class="muted" id="tpl-state"></span>
-          <button class="btn btn-ghost" id="btn-test-text" data-need="print" type="button">
-            <svg class="ico"><use href="#i-file-text"/></svg><span>چاپ آزمایشی</span>
+          <button class="btn btn-ghost btn-icon" id="btn-test-text" data-need="print" type="button"
+                  title="چاپ آزمایشی متن تنظیمات" aria-label="چاپ آزمایشی متن تنظیمات">
+            <svg class="ico"><use href="#i-file-text"/></svg>
           </button>
-          <button class="btn btn-primary" id="btn-save-tpl" data-need="templates" type="button">
-            <svg class="ico"><use href="#i-save"/></svg><span>ذخیرهٔ قالب‌ها</span>
+          <button class="btn btn-primary btn-icon" id="btn-save-tpl" data-need="templates" type="button"
+                  title="ذخیرهٔ متن و فونت کادرها" aria-label="ذخیرهٔ متن و فونت کادرها">
+            <svg class="ico"><use href="#i-save"/></svg>
           </button>
         </div>
       </header>
@@ -174,7 +176,8 @@
                 <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
               </div>
             </div>
-            <button class="btn btn-ghost btn-icon" id="btn-printers" data-need="printer" type="button" title="تازه‌سازی فهرست پرینترها">
+            <button class="btn btn-ghost btn-icon" id="btn-printers" data-need="printer" type="button"
+                    title="تازه‌سازی فهرست پرینترها" aria-label="تازه‌سازی فهرست پرینترها">
               <svg class="ico"><use href="#i-refresh"/></svg>
             </button>
           </div>
@@ -183,13 +186,16 @@
               <label for="folder">پوشهٔ گزارش‌های تست</label>
               <input id="folder" readonly placeholder="انتخاب نشده">
             </div>
-            <button class="btn btn-ghost" id="btn-folder" data-need="folder" type="button">
-              <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه…</span>
+            <button class="btn btn-ghost btn-icon" id="btn-folder" data-need="folder" type="button"
+                    title="انتخاب پوشهٔ گزارش‌های تست" aria-label="انتخاب پوشهٔ گزارش‌های تست">
+              <svg class="ico"><use href="#i-folder"/></svg>
             </button>
-            <button class="btn btn-ghost btn-icon" id="btn-open-folder" data-need="folder" type="button" title="باز کردن پوشه در ویندوز">
+            <button class="btn btn-ghost btn-icon" id="btn-open-folder" data-need="folder" type="button"
+                    title="باز کردن پوشه در ویندوز" aria-label="باز کردن پوشه در ویندوز">
               <svg class="ico"><use href="#i-folder-open"/></svg>
             </button>
-            <button class="btn btn-ghost btn-icon" id="btn-print-log" data-need="folder" type="button" title="مشاهدهٔ لاگ چاپ">
+            <button class="btn btn-ghost btn-icon" id="btn-print-log" data-need="folder" type="button"
+                    title="مشاهدهٔ لاگ چاپ" aria-label="مشاهدهٔ لاگ چاپ">
               <svg class="ico"><use href="#i-log"/></svg>
             </button>
           </div>
@@ -209,6 +215,7 @@
             <div class="stat stat--muted"><span class="stat-label">تکراری ردشده</span><strong id="stat-duplicates">۰</strong></div>
           </div>
           <ul class="events" id="watch-events"></ul>
+          <p class="muted" id="watch-note">۱۵ رویداد آخر همین نشست</p>
         </div>
       </section>
 
@@ -222,8 +229,9 @@
           <textarea id="tpl-pass" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
-            <button class="btn btn-primary" id="btn-print-pass" data-need="print" type="button">
-              <svg class="ico"><use href="#i-printer"/></svg><span>چاپ تست</span>
+            <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
+                    title="چاپ تست PASS با متن و فونت روی صفحه" aria-label="چاپ تست PASS">
+              <svg class="ico"><use href="#i-printer"/></svg>
             </button>
           </div>
         </section>
@@ -237,8 +245,9 @@
           <textarea id="tpl-fail" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
-            <button class="btn btn-primary" id="btn-print-fail" data-need="print" type="button">
-              <svg class="ico"><use href="#i-printer"/></svg><span>چاپ تست</span>
+            <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
+                    title="چاپ تست FAIL با متن و فونت روی صفحه" aria-label="چاپ تست FAIL">
+              <svg class="ico"><use href="#i-printer"/></svg>
             </button>
           </div>
         </section>
@@ -784,6 +793,26 @@
       <div class="status-main"><span class="status-dot" id="status-dot"></span><span id="status">آماده</span></div>
       <div class="status-side"><span class="muted" id="stats"></span></div>
     </footer>
+  </div>
+</div>
+
+<!-- ================= پنجرهٔ تأیید (جای دیالوگ انگلیسی مرورگر) ================= -->
+<div class="modal" id="modal-confirm" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title"
+       aria-describedby="confirm-message">
+    <div class="card-head">
+      <h2 id="confirm-title"><svg class="ico"><use href="#i-shield"/></svg><span id="confirm-title-text">تأیید</span></h2>
+      <button class="icon-btn" id="btn-confirm-x" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="confirm-message" id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button class="btn btn-primary" id="btn-confirm-ok" type="button">تأیید</button>
+        <button class="btn btn-ghost" id="btn-confirm-cancel" type="button">انصراف</button>
+      </div>
+    </div>
   </div>
 </div>
 

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.42.2
+# Version: 1.42.3
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -178,6 +178,53 @@ class TestModernStructure(unittest.TestCase):
         css = read("style.css")
         self.assertIn("@media", css)
         self.assertIn("prefers-reduced-motion", css)
+
+
+class TestPrintPageLayout(unittest.TestCase):
+    """۱.۴۲.۳ — ۱۵ رویداد آخر، دکمه‌ٔ آیکونی، و پیام/تأیید فارسی با ظاهر برنامه."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_fifteen_watch_events(self):
+        self.assertIn("const WATCH_LIMIT = 15;", self.js)
+        self.assertIn("slice(0, WATCH_LIMIT)", self.js)
+
+    def test_watch_note_says_fifteen(self):
+        self.assertIn('id="watch-note"', self.html)
+        self.assertIn("۱۵ رویداد آخر", self.html)
+
+    def test_first_page_buttons_are_icon_only_with_tooltips(self):
+        for element in ("btn-test-text", "btn-save-tpl", "btn-folder",
+                        "btn-print-pass", "btn-print-fail"):
+            block = re.search(r'<button[^>]*id="%s"[^>]*>.*?</button>' % element,
+                              self.html, re.S)
+            self.assertIsNotNone(block, element)
+            markup = block.group(0)
+            self.assertIn("btn-icon", markup, element + " باید آیکونی باشد")
+            self.assertIn("title=", markup, element + " باید تولتیپ داشته باشد")
+            self.assertIn("aria-label=", markup, element + " باید برچسب دسترسی‌پذیری داشته باشد")
+            self.assertNotIn("<span>", markup, element + " دیگر متن دکمه ندارد")
+
+    def test_no_native_browser_dialogs(self):
+        self.assertNotIn("window.confirm(", self.js)
+        self.assertNotIn("window.alert(", self.js)
+        self.assertNotIn("confirm(", self.js.replace("askConfirm(", "").replace("closeConfirm(", ""))
+
+    def test_confirm_dialog_is_in_app_and_persian(self):
+        self.assertIn('id="modal-confirm"', self.html)
+        for element in ("confirm-title-text", "confirm-message", "btn-confirm-ok",
+                        "btn-confirm-cancel"):
+            self.assertIn(f'id="{element}"', self.html, element)
+        self.assertIn(">تأیید</button>", self.html)
+        self.assertIn(">انصراف</button>", self.html)
+        self.assertIn("function askConfirm(", self.js)
+        self.assertIn("function closeConfirm(", self.js)
+        # همان فونت و ظاهر برنامه
+        self.assertIn(".confirm-message", self.css)
+        self.assertIn("white-space:pre-line", self.css)
 
 
 class TestWitnessEditing(unittest.TestCase):
