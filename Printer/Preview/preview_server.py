@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.30.1
+# Version: 1.31.0
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -16,10 +16,12 @@ templates_text.render_template) و یک رابط مرورگری می‌سازد 
 اجرا:  python Preview/preview_server.py     →  http://0.0.0.0:5050
 هیچ اینترنتی لازم نیست و دیتابیس پیش‌نمایش جدا از دیتابیس اصلی است.
 """
+import base64
 import json
 import os
 import posixpath
 import sys
+import tempfile
 import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +35,9 @@ sys.path.insert(0, CODE_DIR)
 
 import app_core          # noqa: E402
 import auth              # noqa: E402
+import backup            # noqa: E402
 import permissions as perms  # noqa: E402
+import storage           # noqa: E402
 import templates_text    # noqa: E402
 import theme             # noqa: E402
 
@@ -44,6 +48,8 @@ DB_PATH = os.environ.get(
     os.path.join(os.path.expanduser("~"), ".ict_printer_preview", "preview.db"))
 
 USERS = auth.UserStore(DB_PATH)
+# جدول‌های تنظیمات/تاریخچه را هم می‌سازد تا پشتیبان پیش‌نمایش مثل برنامهٔ واقعی کامل باشد
+HISTORY = storage.PrintHistory(DB_PATH)
 USERS_LOCK = threading.Lock()
 
 CONTENT_TYPES = {
@@ -99,7 +105,7 @@ def users_payload(message="", ok=True):
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.30.1"
+    server_version = "ICTPrinterPreview/1.31.0"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -144,7 +150,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.30.1", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.31.0", "db": DB_PATH})
             return
 
         if path == "/api/users":
@@ -157,6 +163,31 @@ class PreviewHandler(BaseHTTPRequestHandler):
 
         if path == "/api/variables":
             self._send_json({"variables": list(templates_text.ALLOWED_VARIABLES)})
+            return
+
+        if path == "/api/backup":
+            name = backup.default_name()
+            tmp = os.path.join(tempfile.gettempdir(), name)
+            with USERS_LOCK:
+                result = backup.create(DB_PATH, tmp)
+            if not result.get("ok"):
+                self._send_json(result, 400)
+                return
+            try:
+                with open(tmp, "rb") as fh:
+                    body = fh.read()
+            finally:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-sqlite3")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         if path.startswith("/fonts/"):
@@ -202,6 +233,27 @@ class PreviewHandler(BaseHTTPRequestHandler):
                                                               data.get("password", ""))
             message = problem or ("رمز عوض شد." if ok else "تغییر رمز انجام نشد.")
             self._send_json(users_payload(message, bool(ok)), 200 if ok else 400)
+            return
+
+        if path == "/api/restore":
+            raw_text = data.get("data") or ""
+            try:
+                raw = base64.b64decode(raw_text.split(",")[-1], validate=True)
+            except (ValueError, TypeError):
+                self._send_json({"ok": False, "message": "فایل ارسالی خوانا نبود."}, 400)
+                return
+            tmp = os.path.join(tempfile.gettempdir(), backup.default_name("upload"))
+            with open(tmp, "wb") as fh:
+                fh.write(raw)
+            with USERS_LOCK:
+                result = backup.restore(DB_PATH, tmp)
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            payload = users_payload(result.get("message", ""), bool(result.get("ok")))
+            payload["restore"] = result
+            self._send_json(payload, 200 if result.get("ok") else 400)
             return
 
         if path == "/api/users/delete":

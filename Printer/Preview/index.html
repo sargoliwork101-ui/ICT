@@ -234,6 +234,20 @@ User: {USER}</textarea>
     </div>
   </div>
 
+  <div class="section" id="backup-section">
+    <h2> 💾 پشتیبان و بازگردانی — تنظیمات + کاربران + تاریخچه</h2>
+    <div class="hint">
+      در برنامهٔ ویندوزی این بخش، تب «💾 پشتیبان و بازگردانی» پنجرهٔ ⚙ تنظیمات است و فقط ادمین به آن دسترسی دارد.
+      این‌جا همان ماژول واقعی برنامه اجرا می‌شود و همهٔ داده‌ها در یک فایل دیتابیس پشتیبان می‌شوند.
+    </div>
+    <div class="row">
+      <button class="btn accent" onclick="backupNow()">💾 ساخت و دریافت نسخهٔ پشتیبان</button>
+      <button class="btn" onclick="document.getElementById('restore-file').click()">♻ بازگردانی از فایل…</button>
+      <input type="file" id="restore-file" accept=".db" style="display:none" onchange="restoreNow(this)">
+    </div>
+    <div class="hint" id="backup-note">هنوز پشتیبانی در این نشست گرفته نشده است.</div>
+  </div>
+
   <div class="grid">
     <div class="section" style="grid-column:1/-1">
       <h2> 👤 اپراتورها — پنل پایین پنجرهٔ اصلی</h2>
@@ -272,7 +286,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.30.1</span>
+    <span>ICT Printer 1.31.0</span>
   </div>
 
   <div class="foot">
@@ -577,6 +591,43 @@ async function render() {
     updateChip();
   } catch (err) {
     setStatus('رندر لیبل انجام نشد: ' + err.message, 'err');
+  }
+}
+
+/* --------------------------------------------------- پشتیبان و بازگردانی */
+function backupNow() {
+  setStatus('در حال ساخت نسخهٔ پشتیبان…');
+  window.location.href = '/api/backup';
+  $('backup-note').textContent = 'فایل پشتیبان در حال دانلود است (تنظیمات + کاربران + تاریخچه).';
+}
+
+async function restoreNow(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!confirm(`همهٔ تنظیمات، کاربران و تاریخچهٔ فعلی با محتوای فایل «${file.name}» عوض می‌شود. ` +
+               'پیش از بازگردانی یک نسخهٔ ایمن از وضعیت فعلی ساخته می‌شود. ادامه می‌دهید؟')) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    const data = await api('/api/restore', { data: btoa(binary), filename: file.name });
+    applyUsersData(data);
+    renderUsers();
+    renderOps();
+    updateChip();
+    const safety = data.restore && data.restore.safety_path;
+    $('backup-note').textContent = safety
+      ? `بازگردانی شد — نسخهٔ ایمن وضعیت قبلی: ${safety}`
+      : 'بازگردانی انجام شد.';
+    setStatus(data.message || 'بازگردانی انجام شد.', 'ok');
+    await render();
+  } catch (err) {
+    $('backup-note').textContent = err.message || 'بازگردانی ناموفق بود.';
+    setStatus(err.message || 'بازگردانی ناموفق بود.', 'err');
   }
 }
 

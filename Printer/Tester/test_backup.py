@@ -1,0 +1,254 @@
+# -*- coding: utf-8 -*-
+"""تست پشتیبان‌گیری و بازگردانی (`backup.py`).
+
+پشتیبان = یک کپی سالم از همان دیتابیس SQLite که تنظیمات (kv)، کاربران (users) و
+کل تاریخچه (events/printed_ids) را با هم دارد. تست‌ها با دیتابیس‌های موقت و
+ماژول‌های واقعی `auth`/`storage` کار می‌کنند و به هیچ فایل واقعی کاربر دست نمی‌زنند.
+"""
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import helpers  # noqa: F401,E402
+
+import auth             # noqa: E402
+import backup           # noqa: E402
+import storage          # noqa: E402
+
+CODE_DIR = helpers.CODE_DIR
+
+
+class BackupTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_backup_")
+        self.db = os.path.join(self.tmp, "ict.db")
+        self.users = auth.UserStore(self.db)
+        self.history = storage.PrintHistory(self.db)
+        self.history.set_kv("folder", "C:/reports")
+        self.history.set_kv("printer", "HP-1020")
+        self.users.create_user("ali", "pass1234", "operator", code="77",
+                               permissions=["print", "folder"])
+        self.history.record_printed("u1", "a.txt", "PASS", "HP-1020")
+        self.history.record_event("u2", "b.txt", "FAIL", "failed", "HP-1020", "paper")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _backup_path(self, name="b.db"):
+        return os.path.join(self.tmp, name)
+
+    # ------------------------------------------------------------ ساخت
+    def test_create_backup(self):
+        result = backup.create(self.db, self._backup_path())
+        self.assertTrue(result["ok"], result["message"])
+        self.assertTrue(os.path.isfile(result["path"]))
+        self.assertEqual(result["users"], 3)       # admin + operator + ali
+        self.assertEqual(result["history"], 2)
+        self.assertEqual(result["settings"], 2)
+
+    def test_backup_contains_everything(self):
+        path = self._backup_path()
+        self.assertTrue(backup.create(self.db, path)["ok"])
+        copy_users = auth.UserStore.__new__(auth.UserStore)   # فقط مسیر را عوض می‌کنیم
+        copy_users.__dict__.update(self.users.__dict__)
+        copy_users.db_path = path
+        self.assertEqual(copy_users.code_for("ali"), "77")
+        self.assertEqual(copy_users.permissions_for("ali"), frozenset({"print", "folder"}))
+        conn = sqlite3.connect(path)
+        try:
+            folder = conn.execute("SELECT value FROM kv WHERE key='folder'").fetchone()[0]
+            events = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(folder, "C:/reports")
+        self.assertEqual(events, 2)
+
+    def test_backup_overwrites_existing_file(self):
+        path = self._backup_path()
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("old junk")
+        self.assertTrue(backup.create(self.db, path)["ok"])
+        self.assertTrue(backup.inspect(path)["ok"])
+
+    def test_backup_name_and_description(self):
+        self.assertTrue(backup.default_name().endswith(".db"))
+        self.assertIn("ict_printer_backup_", backup.default_name())
+        result = backup.create(self.db, self._backup_path())
+        summary = backup.describe(result)
+        self.assertIn("کاربر", summary)
+        self.assertIn("تاریخچه", summary)
+
+    def test_create_requires_db(self):
+        result = backup.create(os.path.join(self.tmp, "nope.db"), self._backup_path())
+        self.assertFalse(result["ok"])
+        self.assertIn("پیدا نشد", result["message"])
+
+    def test_cannot_backup_over_itself(self):
+        result = backup.create(self.db, self.db)
+        self.assertFalse(result["ok"])
+
+    # ------------------------------------------------------------ بررسی فایل
+    def test_inspect_valid(self):
+        path = self._backup_path()
+        backup.create(self.db, path)
+        info = backup.inspect(path)
+        self.assertTrue(info["ok"])
+        self.assertEqual(info["users"], 3)
+        self.assertGreater(info["size"], 0)
+
+    def test_inspect_text_file(self):
+        path = self._backup_path("notes.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("سلام، من پشتیبان نیستم")
+        self.assertFalse(backup.inspect(path)["ok"])
+
+    def test_inspect_foreign_database(self):
+        path = self._backup_path("other.db")
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE t(x)")
+        conn.commit()
+        conn.close()
+        info = backup.inspect(path)
+        self.assertFalse(info["ok"])
+        self.assertIn("ICT Printer", info["message"])
+
+    def test_inspect_missing_file(self):
+        self.assertFalse(backup.inspect(os.path.join(self.tmp, "none.db"))["ok"])
+
+    # ------------------------------------------------------------ بازگردانی
+    def test_restore_brings_values_back(self):
+        path = self._backup_path()
+        backup.create(self.db, path)
+        self.history.set_kv("folder", "D:/changed")
+        self.history.set_kv("printer", "OTHER")
+        self.users.set_permissions("ali", ["settings"])
+
+        result = backup.restore(self.db, path)
+        self.assertTrue(result["ok"], result["message"])
+
+        fresh_history = storage.PrintHistory(self.db)
+        fresh_users = auth.UserStore(self.db)
+        self.assertEqual(fresh_history.get_kv("folder", ""), "C:/reports")
+        self.assertEqual(fresh_history.get_kv("printer", ""), "HP-1020")
+        self.assertEqual(fresh_users.permissions_for("ali"), frozenset({"print", "folder"}))
+        self.assertEqual(fresh_history.stats()["printed"], 1)
+
+    def test_restore_makes_safety_copy(self):
+        path = self._backup_path()
+        backup.create(self.db, path)
+        self.history.set_kv("folder", "D:/after-backup")
+        result = backup.restore(self.db, path)
+        self.assertTrue(result["ok"])
+        safety = result["safety_path"]
+        self.assertTrue(safety and os.path.isfile(safety))
+        info = backup.inspect(safety)
+        self.assertTrue(info["ok"])
+        conn = sqlite3.connect(safety)
+        try:
+            value = conn.execute("SELECT value FROM kv WHERE key='folder'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(value, "D:/after-backup")   # وضعیت قبل از بازگردانی
+
+    def test_restore_removes_stale_wal_files(self):
+        path = self._backup_path()
+        backup.create(self.db, path)
+        result = backup.restore(self.db, path)
+        self.assertTrue(result["ok"], result["message"])
+        self.assertFalse(os.path.exists(self.db + "-wal"))
+        self.assertEqual(storage.PrintHistory(self.db).get_kv("folder", ""), "C:/reports")
+
+    def test_restore_rejects_bad_file(self):
+        bad = self._backup_path("bad.db")
+        with open(bad, "w", encoding="utf-8") as fh:
+            fh.write("not a database")
+        result = backup.restore(self.db, bad)
+        self.assertFalse(result["ok"])
+        self.assertIn("بازگردانی انجام نشد", result["message"])
+        # دیتابیس فعلی دست‌نخورده مانده
+        self.assertEqual(storage.PrintHistory(self.db).get_kv("folder", ""), "C:/reports")
+
+    def test_restore_same_file_is_noop(self):
+        result = backup.restore(self.db, self.db)
+        self.assertFalse(result["ok"])
+        self.assertIn("همین دیتابیس", result["message"])
+
+    def test_restore_older_db_without_permissions_column(self):
+        """پشتیبان قدیمی (قبل از ۱.۳۰.۱) هم باید بازگردانی شود؛ Migration خودش مجوز می‌دهد."""
+        legacy = self._backup_path("legacy.db")
+        salt = "cd" * 16
+        conn = sqlite3.connect(legacy)
+        conn.executescript("""
+            CREATE TABLE users(username TEXT PRIMARY KEY, role TEXT NOT NULL,
+                               salt TEXT NOT NULL, hash TEXT NOT NULL, created_at TEXT NOT NULL);
+            CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE printed_ids(unique_id TEXT PRIMARY KEY, printed_at TEXT NOT NULL,
+                                     printer TEXT, status TEXT, filename TEXT);
+            CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, unique_id TEXT,
+                                filename TEXT, status TEXT, result TEXT NOT NULL,
+                                printer TEXT, detail TEXT, created_at TEXT NOT NULL);
+        """)
+        conn.execute("INSERT INTO users VALUES(?,?,?,?,?)",
+                     ("old", "operator", salt, auth._hash("pw123456", salt), "2026-01-01"))
+        conn.execute("INSERT INTO kv VALUES('folder','E:/old')")
+        conn.commit()
+        conn.close()
+
+        result = backup.restore(self.db, legacy)
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(storage.PrintHistory(self.db).get_kv("folder", ""), "E:/old")
+        restored_users = auth.UserStore(self.db)
+        self.assertEqual(restored_users.verify("old", "pw123456"), "operator")
+        self.assertEqual(restored_users.permissions_for("old"),
+                         frozenset(("print", "history", "view_codes")))
+
+
+class BackupWiringTest(unittest.TestCase):
+    """قراردادهای رابط: تب تنظیمات، فقط ادمین، و پیش‌نمایش مرورگری."""
+
+    def setUp(self):
+        with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            self.app_src = fh.read()
+        with open(os.path.join(CODE_DIR, "backup.py"), encoding="utf-8") as fh:
+            self.backup_src = fh.read()
+
+    def test_settings_has_backup_tab(self):
+        self.assertIn('nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")', self.app_src)
+        self.assertIn("def do_backup()", self.app_src)
+        self.assertIn("def do_restore()", self.app_src)
+
+    def test_backup_is_admin_only(self):
+        self.assertIn("is_admin = self.is_admin", self.app_src)
+        self.assertIn('widget.config(state="disabled")', self.app_src)
+        self.assertIn("فقط با حساب ادمین", self.app_src)
+
+    def test_restore_closes_app_without_saving(self):
+        block = self.app_src[self.app_src.index("def do_restore():"):]
+        block = block[:block.index("row_backup = tk.Frame")]
+        self.assertIn("self.stop_watch()", block)
+        self.assertIn("self._closing = True", block)
+        self.assertIn("self.root.destroy()", block)
+        self.assertIn("backup.restore(", block)
+        # نباید _save_settings صدا زده شود (وگرنه روی نسخهٔ بازگردانده‌شده می‌نویسد)
+        self.assertNotIn("_save_settings", block)
+
+    def test_uses_sqlite_backup_api(self):
+        self.assertIn(".backup(", self.backup_src)
+        self.assertNotIn("shutil.copy", self.backup_src)
+
+    def test_preview_has_backup_routes(self):
+        with open(os.path.join(CODE_DIR, os.pardir, "Preview", "preview_server.py"),
+                  encoding="utf-8") as fh:
+            server = fh.read()
+        self.assertIn('if path == "/api/backup"', server)
+        self.assertIn('if path == "/api/restore"', server)
+        self.assertIn("import backup", server)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.30.1
+# Version: 1.31.0
 # -------------------------------------------------------------------
 
 import os
@@ -20,6 +20,7 @@ import login
 import printing
 import fonts
 import app_core
+import backup
 import templates_text
 import theme
 import users_admin
@@ -68,6 +69,7 @@ class PrinterApp:
         self.user_code = (code or "").strip() or self.users.code_for(username) or username
         # سطح دسترسی مؤثر: admin = همه، operator = تیک‌خورده‌های ادمین
         self.permissions = perms.effective(role, permissions)
+        self._backup_dir = (os.path.dirname(config.DB_PATH) or ".")   # پیش‌فرض گفت‌وگوی پشتیبان
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
@@ -584,10 +586,12 @@ class PrinterApp:
         tab_text = tk.Frame(nb, bg=_CARD)
         tab_dedup = tk.Frame(nb, bg=_CARD)
         tab_theme = tk.Frame(nb, bg=_CARD)
+        tab_backup = tk.Frame(nb, bg=_CARD)
         nb.add(tab_theme, text=" 🎨 ظاهر برنامه ")
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
         nb.add(tab_dedup, text=" 🔁 تشخیص تکرار PASS ")
+        nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
         tk.Label(tab_theme, text="تم رنگی برنامه — پس از «ذخیره»، برنامه با همین تم دوباره باز می‌شود:",
@@ -672,6 +676,90 @@ class PrinterApp:
         tk.Label(tab_dedup, text="اگر هیچ‌کدام تیک نخورده باشند، ضدتکرار خاموش است — هر PASS هم مثل FAIL هر بار چاپ می‌شود.",
                  bg=_CARD, fg=_ERR, font=("Vazirmatn", 8, "bold"), justify="right",
                  wraplength=400).pack(anchor="e", padx=20, pady=(12, 2))
+
+        # --- پشتیبان و بازگردانی (فقط ادمین؛ هر سه بخش داده در یک فایل است) ---
+        tk.Label(tab_backup,
+                 text="تنظیمات، کاربران (با نقش و سطح دسترسی) و کل تاریخچهٔ چاپ همه در یک دیتابیس‌اند؛ "
+                      "پشتیبان یعنی یک کپی کامل از همین فایل.",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(12, 2))
+        tk.Label(tab_backup, text=f"محل ذخیرهٔ فعلی: {config.DB_PATH}", bg=_CARD, fg=_MUTED,
+                 font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(0, 4))
+        lbl_backup = tk.Label(tab_backup, text="", bg=_CARD, fg=_MUTED,
+                              font=("Vazirmatn", 8), justify="right", anchor="e",
+                              wraplength=430)
+        lbl_backup.pack(anchor="e", padx=20, pady=(0, 6))
+
+        def do_backup():
+            path = filedialog.asksaveasfilename(
+                parent=win, title="ذخیرهٔ نسخهٔ پشتیبان", defaultextension=".db",
+                initialfile=backup.default_name(), initialdir=self._backup_dir,
+                filetypes=[("دیتابیس ICT Printer", "*.db"), ("همهٔ فایل‌ها", "*.*")])
+            if not path:
+                return
+            result = backup.create(self.history.db_path, path)
+            if not result.get("ok"):
+                lbl_backup.config(text=result["message"], fg=_ERR)
+                messagebox.showerror("پشتیبان‌گیری", theme.ui(result["message"]), parent=win)
+                return
+            summary = backup.describe(result)
+            lbl_backup.config(text=theme.ui(f"آخرین پشتیبان: {result['path']} — {summary}"),
+                              fg=_OK)
+            self._set_status(f"پشتیبان ساخته شد: {result['path']}", ok=True)
+            messagebox.showinfo(
+                "پشتیبان‌گیری",
+                theme.rtl(f"نسخهٔ پشتیبان ساخته شد:\n{result['path']}\n\n{summary}"),
+                parent=win)
+
+        def do_restore():
+            path = filedialog.askopenfilename(
+                parent=win, title="انتخاب فایل پشتیبان", initialdir=self._backup_dir,
+                filetypes=[("دیتابیس ICT Printer", "*.db"), ("همهٔ فایل‌ها", "*.*")])
+            if not path:
+                return
+            info = backup.inspect(path)
+            if not info.get("ok"):
+                lbl_backup.config(text=info["message"], fg=_ERR)
+                messagebox.showerror("بازگردانی", theme.ui(info["message"]), parent=win)
+                return
+            question = theme.ui(
+                "همهٔ تنظیمات، کاربران و تاریخچهٔ فعلی با محتوای این فایل عوض می‌شود.\n"
+                "پیش از بازگردانی، یک نسخهٔ ایمن از وضعیت فعلی خودکار ساخته می‌شود.\n\n"
+                f"محتوای فایل انتخابی: {backup.describe(info)}\n\nادامه می‌دهید؟")
+            if not messagebox.askyesno("بازگردانی", question, parent=win):
+                return
+            self.stop_watch()
+            result = backup.restore(self.history.db_path, path)
+            if not result.get("ok"):
+                lbl_backup.config(text=result["message"], fg=_ERR)
+                messagebox.showerror("بازگردانی", theme.ui(result["message"]), parent=win)
+                self.start_watch(mark_existing=True)
+                return
+            win.destroy()
+            text = ("بازگردانی با موفقیت انجام شد.\n"
+                    "برنامه بسته می‌شود تا نسخهٔ بازگردانده‌شده بارگذاری شود؛ لطفاً دوباره اجرا کنید.")
+            if result.get("safety_path"):
+                text += f"\n\nنسخهٔ ایمن وضعیت قبلی:\n{result['safety_path']}"
+            messagebox.showinfo("بازگردانی", theme.rtl(text))
+            # بستن بدون ذخیرهٔ تنظیمات فعلی (وگرنه روی نسخهٔ بازگردانده‌شده نوشته می‌شود)
+            self._closing = True
+            self.stop_watch()
+            self.root.destroy()
+
+        row_backup = tk.Frame(tab_backup, bg=_CARD)
+        row_backup.pack(anchor="e", padx=20, pady=(2, 8))
+        btn_backup = self._flat_button(row_backup, "💾 ساخت نسخهٔ پشتیبان…", do_backup,
+                                       kind="accent")
+        btn_backup.pack(side="right", padx=4)
+        btn_restore = self._flat_button(row_backup, "♻ بازگردانی از فایل…", do_restore)
+        btn_restore.pack(side="right", padx=4)
+        self.btn_backup, self.btn_restore = btn_backup, btn_restore   # برای تست/دسترسی
+        is_admin = self.is_admin
+        if not is_admin:
+            for widget in (btn_backup, btn_restore):
+                widget.config(state="disabled")
+            lbl_backup.config(text="پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است.", fg=_ERR)
 
         def _mm(text):
             raw = str(text or "").strip().replace("٬", "").replace(",", ".")
