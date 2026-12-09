@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.28.0
+# Version: 1.28.1
 # -------------------------------------------------------------------
 
 import os
@@ -237,7 +237,7 @@ class PrinterApp:
         setattr(self, f"ent_font_{kind}", ent)
         btn = self._flat_button(foot, "🖨 چاپ تست",
                                 lambda: self.test_template_print(kind),
-                                font=("Vazirmatn", 8, "bold"), padx=6)
+                                font=("Vazirmatn", 8, "bold"))
         btn.pack(side="left")
         setattr(self, f"btn_test_{kind}", btn)
         return txt

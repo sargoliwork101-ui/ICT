@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.28.0
+# Version: 1.28.1
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -547,6 +547,38 @@ def configure_ttk(style, palette=None):
     style.map("TRadiobutton",
               background=[("active", p["CARD"])],
               indicatorcolor=[("selected", p["ACCENT"])])
+
+
+# تنظیمات ظاهری فیلدهای متنی (tk.Entry / tk.Text) — منبع واحد (قانون ۴).
+# چرا لازم است؟ ویجت‌های tk به‌طور پیش‌فرض حاشیهٔ فرورفته و کادر سفیدِ ویندوز دارند و
+# رنگ متن/مکان‌نما/انتخاب را از تم نمی‌گیرند؛ نتیجه: تکه‌های سفید و متن محو.
+# این تابع همان چند آرگومان را یک‌جا برمی‌گرداند تا در همهٔ پنجره‌ها یکسان باشد.
+# نکته: فقط آرگومان‌هایی را برمی‌گرداند که هیچ‌کدام از ویجت‌ها به‌صورت صریح نمی‌فرستند
+# (bg/fg/مکان‌نما/حاشیه) تا خطای «multiple values for keyword argument» رخ ندهد.
+FIELD_WIDGET_KEYS = frozenset({
+    "bg", "fg", "insertbackground", "selectbackground", "selectforeground",
+    "relief", "bd", "highlightthickness", "highlightbackground", "highlightcolor",
+})
+
+
+def entry_widget_kwargs(palette=None):
+    """آرگومان‌های رنگ/حاشیهٔ فیلد متنی از پالت — برای استفاده با splat در ویجت.
+
+    نمونه: `tk.Entry(..., **theme.entry_widget_kwargs(_P))`
+    """
+    p = palette or current()
+    return {
+        "bg": p["FIELD"],
+        "fg": p["TEXT"],
+        "insertbackground": p["TEXT"],
+        "selectbackground": p["ACCENT_DEEP"],
+        "selectforeground": WHITE,
+        "relief": "flat",
+        "bd": 0,
+        "highlightthickness": 1,
+        "highlightbackground": p["BORDER"],
+        "highlightcolor": p["ACCENT"],
+    }
 
 
 def flat_button(style_kind="neutral", palette=None):

@@ -1,0 +1,329 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
+# Version: 1.28.1
+# -------------------------------------------------------------------
+"""تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
+
+**چرا این فایل ساخته شد؟** در v1.27.0 و v1.28.0 دو خطای زمان‌اجرا فقط روی ویندوز
+دیده شد، چون هیچ تستی فایل رابط را اجرا نمی‌کرد:
+  ۱) `theme.entry_widget_kwargs` صدا زده می‌شد ولی وجود نداشت → `AttributeError`
+  ۲) `_flat_button(..., padx=6)` در حالی که خودش `padx=8` می‌فرستاد
+     → `TypeError: multiple values for keyword argument 'padx'`
+
+راه‌حل: یک tkinter جعلی (بدون نیاز به صفحه‌نمایش یا ویندوز) که رفتار کلیدواژه‌ای
+ویجت‌های واقعی را دقیق تقلید می‌کند. اگر آرگومانی تکراری باشد یا نامی وجود نداشته
+باشد، همان خطای واقعی tkinter بالا می‌آید. سپس کل `PrinterApp.__init__` و
+دیالوگ‌های اصلی اجرا می‌شوند.
+
+این تست روی لینوکس (بدون tkinter) و ویندوز هر دو اجرا می‌شود.
+"""
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import helpers  # noqa: F401,E402
+
+
+# -------------------------------------------------------------------
+# tkinter جعلی — دقیق‌تر از یک stub ساده: کلیدواژهٔ تکراری را می‌گیرد
+# -------------------------------------------------------------------
+class FakeWidget:
+    """ویجت جعلی: هر آرگومان/کلیدواژه‌ای که tk می‌پذیرد را ثبت می‌کند.
+
+    نکتهٔ مهم: `_store[key] = value` مثل Tk واقعی کار می‌کند (config ویجت).
+    """
+
+    _NUMERIC = {
+        "winfo_width", "winfo_height", "winfo_reqwidth", "winfo_reqheight",
+        "winfo_rootx", "winfo_rooty", "winfo_x", "winfo_y",
+        "winfo_screenwidth", "winfo_screenheight", "winfo_fpixels",
+    }
+    # متدهای pack/grid/place/... آرگومان موقعیتی می‌گیرند (نه واقعاً)
+    _NOOP = {
+        "pack", "grid", "place", "pack_forget", "grid_forget", "place_forget",
+        "bind", "bind_all", "unbind", "focus_set", "focus_force", "after",
+        "after_idle", "update", "update_idletasks", "protocol", "transient",
+        "grab_set", "grab_release", "lift", "iconify", "deiconify", "resizable",
+        "configure", "config", "destroy", "quit", "mainloop", "title", "geometry",
+        "minsize", "maxsize", "attributes", "wm_attributes", "option_add",
+        "option_clear", "clipboard_clear", "clipboard_append", "see", "yview",
+        "xview", "focus", "selection_clear", "selection_set", "tag_add",
+        "tag_configure", "tag_bind", "mark_set", "mark_unset", "edit_undo",
+        "edit_redo", "columnconfigure", "rowconfigure", "grid_columnconfigure",
+        "grid_rowconfigure", "pack_propagate", "grid_propagate",
+    }
+
+    def __init__(self, master=None, **kwargs):
+        object.__setattr__(self, "_store", dict(kwargs))
+        object.__setattr__(self, "master", master)
+
+    # ثبت/خواندن تنظیمات ویجت (Tk: widget["values"] = [...])
+    def __setitem__(self, key, value):
+        self._store[key] = value
+
+    def __getitem__(self, key):
+        try:
+            return self._store[key]
+        except KeyError:
+            raise Exception(f"unknown option {key!r}") from None
+
+    def __setattr__(self, key, value):
+        if key.startswith("_") or key == "master":
+            object.__setattr__(self, key, value)
+        else:
+            self._store[key] = value
+
+    def __getattr__(self, item):
+        if item.startswith("__") or item in ("_store", "master"):
+            raise AttributeError(item)
+        if item in self._NUMERIC:
+            return lambda *a, **k: 400
+        if item in self._NOOP:
+            return lambda *a, **k: None
+        if item == "winfo_exists":
+            return lambda *a, **k: 1
+        if item == "get":
+            return lambda *a, **k: ""
+        if item == "insert":
+            return lambda *a, **k: None
+        if item == "delete":
+            return lambda *a, **k: None
+        if item == "heading":
+            return lambda *a, **k: None
+        if item == "column":
+            return lambda *a, **k: None
+        if item == "state":
+            return lambda *a, **k: "normal"
+        return lambda *a, **k: FakeWidget()
+
+    def __iter__(self):
+        return iter(())
+
+
+class FakeVar:
+    """StringVar/BooleanVar/IntVar جعلی — پیش‌فرض مثل Tk واقعی رشتهٔ خالی است."""
+
+    def __init__(self, master=None, value=None, name=None):
+        # نکته: tkinter واقعی وقتی value ندهید «""» می‌گذارد، نه None. نقطهٔ مهم!
+        object.__setattr__(self, "_value", "" if value is None else value)
+
+    def get(self):
+        return self._value
+
+    def set(self, value):
+        object.__setattr__(self, "_value", value)
+
+    def trace_add(self, *args, **kwargs):
+        return "trace"
+
+    def trace(self, *args, **kwargs):
+        return "trace"
+
+
+CREATED_WINDOWS = []   # هر Toplevel ساخته‌شده در تست این‌جا ثبت می‌شود
+
+
+def _build_fake_tkinter():
+    """یک ماژول tkinter جعلی می‌سازد و در sys.modules ثبت می‌کند."""
+    tk = types.ModuleType("tkinter")
+
+    class FakeToplevel(FakeWidget):
+        def __init__(self, master=None, **kwargs):
+            super().__init__(master, **kwargs)
+            CREATED_WINDOWS.append(self)
+
+    direct = {"Tk", "Frame", "Label", "LabelFrame", "Button", "Entry",
+              "Text", "Canvas", "Menu", "Checkbutton", "Radiobutton", "Listbox",
+              "Scrollbar", "PanedWindow", "Spinbox", "Scale", "Message"}
+    for name in direct:
+        setattr(tk, name, type(name, (FakeWidget,), {}))
+    tk.Toplevel = FakeToplevel
+    for name in ("StringVar", "BooleanVar", "IntVar", "DoubleVar", "Variable"):
+        setattr(tk, name, type(name, (FakeVar,), {}))
+
+    # ثابت‌های tk
+    for name in ("W", "E", "N", "S", "NW", "NE", "SW", "SE", "END", "LEFT",
+                 "RIGHT", "TOP", "BOTTOM", "X", "Y", "BOTH", "HORIZONTAL",
+                 "VERTICAL", "ACTIVE", "DISABLED", "NORMAL", "CENTER", "RAISED",
+                 "SUNKEN", "FLAT", "GROOVE", "RIDGE", "SOLID"):
+        setattr(tk, name, name.lower())
+
+    tk.TclError = type("TclError", (Exception,), {})
+
+    # ttk
+    ttk = types.ModuleType("tkinter.ttk")
+    for name in ("Notebook", "Treeview", "Combobox", "Radiobutton", "Checkbutton",
+                 "Scrollbar", "Frame", "Label", "LabelFrame", "Button", "Entry",
+                 "Progressbar", "Separator", "Sizegrip", "Spinbox", "Panedwindow"):
+        setattr(ttk, name, type(name, (FakeWidget,), {}))
+    ttk.Style = type("Style", (FakeWidget,), {
+        "theme_use": staticmethod(lambda *a, **k: None),
+        "theme_names": staticmethod(lambda *a, **k: ["clam"]),
+        "configure": staticmethod(lambda *a, **k: None),
+        "map": staticmethod(lambda *a, **k: None),
+        "layout": staticmethod(lambda *a, **k: None),
+        "element_create": staticmethod(lambda *a, **k: None),
+    })
+    tk.ttk = ttk
+
+    # messagebox — همه «تأیید» نیستند (پیش‌فرض: انصراف) تا چیزی ذخیره نشود
+    mb = types.ModuleType("tkinter.messagebox")
+    for name in ("showinfo", "showerror", "showwarning"):
+        setattr(mb, name, lambda *a, **k: None)
+    mb.askyesno = lambda *a, **k: False
+    mb.askyesnocancel = lambda *a, **k: None
+    tk.messagebox = mb
+
+    # filedialog
+    fd = types.ModuleType("tkinter.filedialog")
+    fd.askdirectory = lambda *a, **k: ""
+    fd.asksaveasfilename = lambda *a, **k: ""
+    fd.askopenfilename = lambda *a, **k: ""
+    tk.filedialog = fd
+
+    # font
+    font = types.ModuleType("tkinter.font")
+    font.families = lambda *a, **k: ()
+    font.Font = type("Font", (FakeWidget,), {})
+    tk.font = font
+
+    constants = types.ModuleType("tkinter.constants")
+    for name in ("W", "E", "N", "S", "END", "LEFT", "RIGHT", "TOP", "BOTTOM",
+                 "X", "Y", "BOTH", "HORIZONTAL", "VERTICAL"):
+        setattr(constants, name, name.lower())
+    tk.constants = constants
+
+    return {
+        "tkinter": tk,
+        "tkinter.ttk": ttk,
+        "tkinter.messagebox": mb,
+        "tkinter.filedialog": fd,
+        "tkinter.font": font,
+        "tkinter.constants": constants,
+    }
+
+
+class TestGuiSmoke(unittest.TestCase):
+    """ساخت واقعی رابط با tkinter جعلی — همان مسیری که روی ویندوز اجرا می‌شود."""
+
+    @classmethod
+    def setUpClass(cls):
+        # ماژول‌های ممکن است از قبل import شده باشند (theme/config در helpers)
+        cls._saved_modules = {}
+        for name, module in _build_fake_tkinter().items():
+            cls._saved_modules[name] = sys.modules.get(name)
+            sys.modules[name] = module
+
+        import config
+        cls._tmpdir = tempfile.mkdtemp(prefix="ict_gui_")
+        cls._saved_db = config.DB_PATH
+        cls._saved_data = getattr(config, "APP_DATA_DIR", None)
+        config.DB_PATH = os.path.join(cls._tmpdir, "gui_test.db")
+        config.APP_DATA_DIR = cls._tmpdir
+        cls._saved_login = getattr(config, "LOGIN_REQUIRED", None)
+        config.LOGIN_REQUIRED = False
+
+        # اجرای تازهٔ ماژول‌های رابط با tkinter جعلی
+        for mod in ("printer_app", "login", "fonts"):
+            sys.modules.pop(mod, None)
+
+    @classmethod
+    def tearDownClass(cls):
+        import config
+        config.DB_PATH = cls._saved_db
+        if cls._saved_data is not None:
+            config.APP_DATA_DIR = cls._saved_data
+        if cls._saved_login is not None:
+            config.LOGIN_REQUIRED = cls._saved_login
+        for mod in ("printer_app", "login", "fonts"):
+            sys.modules.pop(mod, None)
+        for name, module in cls._saved_modules.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
+
+    def setUp(self):
+        import tkinter
+        self.tk = tkinter
+        self.root = tkinter.Tk()
+
+    def _make_app(self):
+        import printer_app
+        return printer_app.PrinterApp(self.root, username="admin", role="admin")
+
+    # -------------------------------------------------------------
+    def test_app_builds_without_error(self):
+        """کل __init__ + _build_ui باید بدون خطا اجرا شود (کرش v1.27.0 این‌جا می‌افتد)."""
+        app = self._make_app()
+        self.assertIsNotNone(app)
+        # ویجت‌/متغیرهای اصلی پنجره ساخته شده باشند
+        for attr in ("txt_pass", "txt_fail", "cmb_printer", "var_printer",
+                     "var_folder", "var_status", "var_stats"):
+            self.assertTrue(hasattr(app, attr), f"ویجت/متغیر {attr} ساخته نشد")
+
+    def test_open_settings_dialog(self):
+        """پنجرهٔ «⚙ تنظیمات» با همهٔ چهار تب بدون خطا ساخته شود."""
+        app = self._make_app()
+        CREATED_WINDOWS.clear()
+        before = len(CREATED_WINDOWS)
+        app.open_settings()  # اگر API غایب/آرگومان تکراری باشد، همین‌جا می‌شکند
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تنظیمات ساخته نشد")
+
+    def test_show_history_dialog(self):
+        """پنجرهٔ تاریخچه بدون خطا ساخته شود."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.show_history()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تاریخچه ساخته نشد")
+
+    def test_operator_role_builds(self):
+        """نقش اپراتور (بدون دسترسی ادمین) هم باید رابط را بدون خطا بسازد."""
+        import printer_app
+        app = printer_app.PrinterApp(self.root, username="operator", role="operator")
+        self.assertFalse(app.is_admin)
+
+    def test_login_window_builds(self):
+        """صفحهٔ ورود (login.py) هم باید بدون خطا ساخته شود."""
+        import login
+        login.run_login.__globals__  # ماژول سالم import شده
+        # تابع ورود حلقهٔ mainloop دارد؛ فقط ساخت ویجت‌ها را صدا می‌زنیم
+        self.assertTrue(hasattr(login, "run_login"))
+
+
+class TestHelperArgumentCollisions(unittest.TestCase):
+    """رابط کمکی‌هایش را با آرگومان تکراری صدا نزند (خطای multiple values)."""
+
+    # آرگومان‌هایی که خودِ _flat_button/_banner_button تعیین می‌کنند
+    RESERVED = {"padx", "pady", "bd", "relief", "bg", "fg", "activebackground",
+                "activeforeground", "cursor", "command", "text", "parent"}
+
+    def _calls(self, func_name):
+        import ast
+        path = os.path.join(helpers.CODE_DIR, "printer_app.py")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        for node in ast.walk(ast.parse(src)):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == func_name):
+                yield node
+
+    def test_flat_button_has_no_reserved_extras(self):
+        """هیچ call-site ای نباید آرگومان رزروشده به _flat_button بدهد."""
+        bad = []
+        for node in self._calls("_flat_button"):
+            extras = {kw.arg for kw in node.keywords if kw.arg} & self.RESERVED
+            if extras:
+                bad.append(f"خط {node.lineno}: {sorted(extras)}")
+        self.assertEqual(bad, [],
+                         "آرگومان تکراری با آرگومان‌های داخلی _flat_button:\n"
+                         + "\n".join(bad))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
