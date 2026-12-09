@@ -21,7 +21,7 @@ python -m unittest discover -s Tester -p "test_*.py" -v
 pytest Tester/ -v
 ```
 
-آخرین وضعیت: **۱۸۵ تست — همه پاس**.
+آخرین وضعیت: **۲۵۸ تست — همه پاس**.
 
 ## فایل‌ها
 
@@ -40,6 +40,8 @@ pytest Tester/ -v
 | `test_api.py` | همه endpointها (صفحات، stats، reports، details، charts، export CSV، compare، delete_db، optimizer، تأیید/رد گزارش ناقص) |
 | `test_incomplete.py` | جریان «گزارش ناقص» (B4): نگه‌داشتن، جزئیات ایرادها، تأیید/رد تکی و کلی |
 | `test_frontend_static.py` | وجود فایل‌های کلیدی، عدم وجود CDN در تمپلیت‌ها، دارایی‌های آفلاین، سینتکس JS با node، پترن‌های نمونه، تست‌های صفحه راهنما (help.js/F1) |
+| `test_auth.py` | ماژول ورود (منطق خالص): حساب‌های پیش‌فرض، هش PBKDF2، تغییر رمز، Migration جدول قدیمی، قفل تلاش، لاگ بدون رمز، ابزار بازیابی |
+| `test_login_routes.py` | ماژول ورود (وب): صفحهٔ ورود، CSRF، تغییر اجباری رمز، نقش admin/operator، نگهبان روشن/خاموش، Open Redirect، ۴۲۹، XSS، سینتکس JS و اتصال به `app.py` |
 | `test_docs.py` | نگهبان اسناد: وجود قانون‌های ۱ تا ۸ در قوانین_کار و بخش‌های هیستوری |
 | `run_all_tests.py` | اجرای یکجای همه تست‌ها با گزارش فارسی |
 | `helpers.py` | ابزار مشترک تست (دیتابیس موقت، ساخت گزارش/ردیف نمونه، seed دیتاست مرجع) |

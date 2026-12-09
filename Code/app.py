@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.22
+# Version: 27.23
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
@@ -24,6 +24,7 @@ from database_manager import ICTDatabase
 import scan_engine
 from api_routes import api_bp
 import comparator_engine
+import login_routes
 
 app = Flask(__name__, template_folder='templates')
 
@@ -94,7 +95,12 @@ load_saved_path()
 # --------------------------------------------------------------
 
 # نسخهٔ برنامه — هماهنگ با هِدر «# Version:» همین فایل و همهٔ فایل‌های نسخه‌دار (قانون ۱۰)
-APP_VERSION = "27.22"
+APP_VERSION = "27.23"
+
+# --- ماژول ورود (جدا از منطق برنامه) ---
+# با پیش‌فرض خاموش نصب می‌شود تا رفتار فعلی تغییر نکند؛ برای اجبار ورود:
+#   متغیر محیطی ICT_LOGIN_ENABLED=1  یا  Code/login_config.py → DEFAULT_ENABLED = True
+login_module = login_routes.install_login(app, db, app_version=APP_VERSION)
 
 @app.route('/')
 def index():

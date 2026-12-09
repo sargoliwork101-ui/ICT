@@ -1,0 +1,547 @@
+/* -------------------------------------------------------------------
+   Version: 27.23
+   ICT Analyzer Pro — Login (Neon Glass)
+   هم‌زبان با پالت و فونت فعلی برنامه (قانون ۳)
+   ------------------------------------------------------------------- */
+
+/* --- صفحه ---------------------------------------------------------- */
+body.login-page {
+    height: auto;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 28px 16px;
+    box-sizing: border-box;
+    position: relative;
+}
+
+.login-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    background-image: var(--bg-gradient);
+}
+
+.login-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(70px);
+    opacity: 0.55;
+    animation: login-float 16s ease-in-out infinite alternate;
+}
+
+.login-orb-a {
+    width: 420px;
+    height: 420px;
+    top: -120px;
+    right: -80px;
+    background: radial-gradient(circle, rgba(0, 242, 255, 0.35), transparent 70%);
+}
+
+.login-orb-b {
+    width: 520px;
+    height: 520px;
+    bottom: -180px;
+    left: -140px;
+    background: radial-gradient(circle, rgba(0, 114, 255, 0.28), transparent 70%);
+    animation-delay: -6s;
+}
+
+.login-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 78%);
+    -webkit-mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 78%);
+}
+
+@keyframes login-float {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(-26px, 30px, 0) scale(1.08); }
+}
+
+/* --- قالب ---------------------------------------------------------- */
+.login-shell {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 430px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    direction: rtl;
+}
+
+.login-card {
+    background: var(--glass-panel);
+    border: var(--glass-border);
+    border-radius: calc(var(--radius) + 4px);
+    box-shadow: var(--glass-shadow), 0 24px 60px rgba(0, 0, 0, 0.55);
+    padding: 30px 28px 22px;
+    position: relative;
+    overflow: hidden;
+}
+
+.login-card::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--primary), transparent);
+    opacity: 0.85;
+}
+
+/* --- برند ---------------------------------------------------------- */
+.login-brand { text-align: center; }
+
+.login-logo {
+    width: 62px;
+    height: 62px;
+    margin: 0 auto 12px;
+    display: grid;
+    place-items: center;
+    border-radius: 18px;
+    font-size: 26px;
+    color: var(--primary);
+    background: radial-gradient(circle at 30% 25%, rgba(0, 242, 255, 0.22), rgba(2, 6, 23, 0.9));
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 22px rgba(0, 242, 255, 0.28), inset 0 0 18px rgba(0, 242, 255, 0.08);
+}
+
+.login-title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: var(--text-main);
+    text-shadow: 0 0 16px rgba(0, 242, 255, 0.35);
+}
+
+.login-sub {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+
+.login-divider {
+    height: 1px;
+    margin: 18px 0 20px;
+    background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.35), transparent);
+}
+
+/* --- گام‌ها --------------------------------------------------------- */
+.login-step-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(0, 242, 255, 0.06);
+    border: 1px solid rgba(0, 242, 255, 0.18);
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.6;
+}
+
+.login-step-head i { color: var(--primary); font-size: 16px; margin-top: 3px; }
+.login-step-head strong { display: block; color: var(--text-main); font-size: 13px; margin-bottom: 2px; }
+
+/* --- فرم ----------------------------------------------------------- */
+.login-form { display: flex; flex-direction: column; gap: 14px; }
+
+.login-field { display: flex; flex-direction: column; gap: 5px; }
+
+.login-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.login-input-wrap { position: relative; display: flex; align-items: center; }
+
+.login-field-icon {
+    position: absolute;
+    inset-inline-start: 14px;
+    font-size: 13px;
+    color: rgba(148, 163, 184, 0.9);
+    pointer-events: none;
+    transition: color 0.2s;
+}
+
+.login-input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 45px;
+    padding: 0 42px;
+    border-radius: 11px;
+    background: rgba(2, 6, 23, 0.62);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 14px;
+    letter-spacing: 0.2px;
+    transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.login-input::placeholder { color: rgba(148, 163, 184, 0.55); }
+
+.login-input:hover { border-color: rgba(56, 189, 248, 0.4); }
+
+.login-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    background: rgba(2, 6, 23, 0.82);
+    box-shadow: 0 0 0 3px rgba(0, 242, 255, 0.14), 0 0 18px rgba(0, 242, 255, 0.16);
+}
+
+.login-input-wrap:focus-within .login-field-icon { color: var(--primary); }
+
+.login-input[aria-invalid="true"] {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 3px rgba(255, 0, 85, 0.12);
+}
+
+.login-toggle {
+    position: absolute;
+    inset-inline-end: 8px;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    transition: color 0.2s, background 0.2s;
+}
+
+.login-toggle:hover { color: var(--primary); background: rgba(56, 189, 248, 0.1); }
+.login-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* --- پیام‌ها -------------------------------------------------------- */
+.login-hint {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--text-muted);
+}
+
+.login-caps {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--warning);
+}
+
+.login-lang-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    opacity: 0.85;
+}
+
+.login-error {
+    min-height: 18px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--danger);
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.login-error:empty { visibility: hidden; }
+.login-error i { margin-top: 3px; }
+
+.login-error.is-success { color: var(--success); }
+
+.login-submit.shake { animation: login-shake 0.35s ease; }
+
+@keyframes login-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-3px); }
+}
+
+/* --- دکمهٔ ورود ----------------------------------------------------- */
+.login-submit {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    height: 46px;
+    margin-top: 2px;
+    border: none;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #00c6ff, #0072ff);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(0, 114, 255, 0.32);
+    transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+}
+
+.login-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 26px rgba(0, 242, 255, 0.35);
+}
+
+.login-submit:active:not(:disabled) { transform: translateY(0); }
+
+.login-submit:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.login-submit:disabled { cursor: progress; filter: saturate(0.75) brightness(0.92); }
+
+.login-submit-icon { font-size: 13px; }
+
+.login-spinner {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    animation: login-spin 0.7s linear infinite;
+}
+
+@keyframes login-spin { to { transform: rotate(360deg); } }
+
+/* --- قدرت رمز ------------------------------------------------------ */
+.login-strength {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.login-strength span {
+    flex: 1;
+    height: 4px;
+    border-radius: 3px;
+    background: rgba(148, 163, 184, 0.18);
+    transition: background 0.25s;
+}
+
+.login-strength.level-1 span:nth-child(1) { background: var(--danger); }
+.login-strength.level-2 span:nth-child(-n+2) { background: var(--warning); }
+.login-strength.level-3 span:nth-child(-n+3) { background: var(--primary); }
+.login-strength.level-4 span { background: var(--success); }
+
+/* --- یادداشت‌ها ----------------------------------------------------- */
+.login-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin-top: 14px;
+    padding: 11px 12px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    line-height: 1.7;
+    color: var(--text-muted);
+    background: rgba(56, 189, 248, 0.06);
+    border: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.login-note strong { display: block; color: var(--text-main); font-size: 12px; margin-bottom: 1px; }
+.login-note i { color: var(--primary); margin-top: 3px; }
+.login-note code {
+    font-family: 'Consolas', monospace;
+    font-size: 11px;
+    color: var(--primary);
+    background: rgba(2, 6, 23, 0.55);
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+
+.login-note-preview {
+    background: rgba(255, 204, 0, 0.06);
+    border-color: rgba(255, 204, 0, 0.22);
+}
+.login-note-preview i { color: var(--warning); }
+
+.login-note-error {
+    background: rgba(255, 0, 85, 0.07);
+    border-color: rgba(255, 0, 85, 0.25);
+}
+.login-note-error i { color: var(--danger); }
+
+/* --- پاورقی -------------------------------------------------------- */
+.login-meta {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    flex-wrap: wrap;
+}
+
+.login-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 3px 9px;
+    border-radius: 20px;
+}
+
+.login-chip i { font-size: 9.5px; color: var(--primary); }
+
+.login-footnote {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    font-size: 10.5px;
+    color: rgba(148, 163, 184, 0.75);
+}
+
+.login-footnote i { font-size: 10px; }
+
+/* --- ریسپانسیو ------------------------------------------------------ */
+@media (max-width: 480px) {
+    body.login-page { padding: 18px 12px; }
+    .login-card { padding: 24px 18px 18px; }
+    .login-title { font-size: 19px; }
+}
+
+/* --- احترام به کاهش حرکت ------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    .login-orb { animation: none; }
+    .login-submit, .login-input, .login-toggle { transition: none; }
+    .login-submit.shake { animation: none; }
+}
+
+/* ===================================================================
+   قطعات صفحهٔ اصلی: چیپ کاربر و مودال تغییر رمز
+   (فقط وقتی ماژول ورود فعال است نمایش داده می‌شوند)
+   =================================================================== */
+
+.ict-userchip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 12px 5px 6px;
+    border-radius: 24px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.12);
+    font-family: 'Vazirmatn', sans-serif;
+    font-size: 12px;
+    color: var(--text-main);
+    cursor: pointer;
+    user-select: none;
+    direction: rtl;
+}
+
+.ict-userchip:hover { border-color: rgba(0, 242, 255, 0.55); }
+
+.ict-userchip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.ict-userchip__avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #02121b;
+    background: linear-gradient(135deg, #00f2ff, #0072ff);
+    box-shadow: 0 0 10px rgba(0, 242, 255, 0.45);
+}
+
+.ict-userchip__name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ict-userchip__role {
+    font-size: 9.5px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.ict-userchip__role.is-admin {
+    color: var(--warning);
+    border-color: rgba(255, 204, 0, 0.3);
+    background: rgba(255, 204, 0, 0.08);
+}
+
+.ict-userchip__menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    inset-inline-end: 0;
+    min-width: 190px;
+    padding: 6px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.99);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+    display: none;
+    z-index: 1200;
+}
+
+.ict-userchip.is-open .ict-userchip__menu { display: block; }
+
+.ict-userchip__menu button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12px;
+    text-align: right;
+    cursor: pointer;
+}
+
+.ict-userchip__menu button:hover { background: rgba(56, 189, 248, 0.12); }
+.ict-userchip__menu button i { color: var(--primary); font-size: 12px; width: 14px; }
+.ict-userchip__menu button.is-danger:hover { background: rgba(255, 0, 85, 0.12); }
+.ict-userchip__menu button.is-danger i { color: var(--danger); }
+
+.ict-userchip__meta {
+    padding: 6px 10px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    margin-bottom: 4px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    direction: ltr;
+    text-align: left;
+    font-family: 'Consolas', monospace;
+}
+
+/* مودال تغییر رمز — از کلاس‌های مودال موجود برنامه استفاده می‌کند */
+.ict-cp-form { display: flex; flex-direction: column; gap: 12px; }
+.ict-cp-form .login-error { margin-top: 2px; }
+.ict-cp-form .login-submit { height: 42px; font-size: 13px; }
+
+.is-hidden-by-role { display: none !important; }

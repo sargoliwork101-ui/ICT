@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="login-token" content="{{ csrf_token }}">
+    <title>ورود — {{ service_name }}</title>
+
+    <!-- دارایی‌های آفلاین (بدون هیچ منبع اینترنتی — قانون ۹) -->
+    <link rel="stylesheet" href="/static/offline-assets/fonts/vazirmatn/vazirmatn.css">
+    <link rel="stylesheet" href="/static/offline-assets/font-awesome/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='CSS/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='CSS/login.css') }}">
+</head>
+<body class="login-page"
+      data-step="{{ step }}"
+      data-next="{{ next_url }}"
+      data-first-run="{{ '1' if first_run else '0' }}"
+      data-login-enabled="{{ '1' if login_enabled else '0' }}"
+      data-min-password="{{ min_password_length }}">
+
+    <div class="login-bg" aria-hidden="true">
+        <span class="login-orb login-orb-a"></span>
+        <span class="login-orb login-orb-b"></span>
+        <span class="login-grid"></span>
+    </div>
+
+    <main class="login-shell">
+        <section class="login-card" aria-labelledby="loginTitle">
+            <header class="login-brand">
+                <div class="login-logo" aria-hidden="true">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <h1 class="login-title" id="loginTitle">{{ service_name }}</h1>
+                <p class="login-sub">{{ service_subtitle }}</p>
+            </header>
+
+            <div class="login-divider" aria-hidden="true"></div>
+
+            {% if step == 'password' %}
+            <!-- گام ۲: تغییر اجباری رمز در اولین ورود -->
+            <div class="login-step" id="loginStep" data-mode="password">
+                <div class="login-step-head">
+                    <i class="fa-solid fa-key"></i>
+                    <div>
+                        <strong>تغییر رمز عبور</strong>
+                        <span>برای امنیت بیشتر، رمز پیش‌فرض باید عوض شود.</span>
+                    </div>
+                </div>
+
+                <form id="passwordForm" class="login-form" novalidate>
+                    <noscript>
+                        <div class="login-note login-note-error">
+                            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                            <div>برای تغییر رمز، جاوااسکریپت مرورگر باید فعال باشد.</div>
+                        </div>
+                    </noscript>
+                    {% if require_current %}
+                    <div class="login-field" id="currentWrap">
+                        <label class="login-label" for="currentPassword">رمز فعلی</label>
+                        <div class="login-input-wrap">
+                            <i class="fa-solid fa-lock login-field-icon" aria-hidden="true"></i>
+                            <input class="login-input" type="password" id="currentPassword"
+                                   name="current_password" autocomplete="current-password"
+                                   dir="ltr" placeholder="••••••••">
+                            <button type="button" class="login-toggle" data-toggle="currentPassword"
+                                    aria-label="نمایش رمز فعلی" aria-pressed="false">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="login-field">
+                        <label class="login-label" for="newPassword">رمز جدید</label>
+                        <div class="login-input-wrap">
+                            <i class="fa-solid fa-key login-field-icon" aria-hidden="true"></i>
+                            <input class="login-input" type="password" id="newPassword"
+                                   name="new_password" autocomplete="new-password" dir="ltr"
+                                   placeholder="حداقل {{ min_password_length }} کاراکتر" required>
+                            <button type="button" class="login-toggle" data-toggle="newPassword"
+                                    aria-label="نمایش رمز جدید" aria-pressed="false">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="login-strength" id="strengthBar" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span>
+                        </div>
+                        <p class="login-hint" id="strengthText" aria-live="polite">
+                            حداقل {{ min_password_length }} کاراکتر؛ ترکیب حرف و عدد بهتر است.
+                        </p>
+                    </div>
+
+                    <div class="login-field">
+                        <label class="login-label" for="confirmPassword">تکرار رمز جدید</label>
+                        <div class="login-input-wrap">
+                            <i class="fa-solid fa-check-double login-field-icon" aria-hidden="true"></i>
+                            <input class="login-input" type="password" id="confirmPassword"
+                                   name="confirm_password" autocomplete="new-password" dir="ltr"
+                                   placeholder="تکرار رمز جدید" required>
+                        </div>
+                    </div>
+
+                    <div class="login-error" id="loginError" role="alert" aria-live="polite">
+                        {%- if error %}<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{ error }}{% endif -%}
+                    </div>
+
+                    <button class="login-submit" type="submit" id="loginSubmit">
+                        <span class="login-submit-label">ذخیرهٔ رمز جدید</span>
+                        <span class="login-spinner" id="loginSpinner" hidden aria-hidden="true"></span>
+                        <i class="fa-solid fa-arrow-left login-submit-icon" aria-hidden="true"></i>
+                    </button>
+                </form>
+            </div>
+            {% else %}
+            <!-- گام ۱: ورود -->
+            <div class="login-step" id="loginStep" data-mode="login">
+                <form id="loginForm" class="login-form" method="post" action="/login" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    <div class="login-field">
+                        <label class="login-label" for="username">نام کاربری</label>
+                        <div class="login-input-wrap">
+                            <i class="fa-solid fa-user login-field-icon" aria-hidden="true"></i>
+                            <input class="login-input" type="text" id="username" name="username"
+                                   value="{{ username }}" autocomplete="username" dir="ltr"
+                                   placeholder="username" spellcheck="false" autocapitalize="off"
+                                   maxlength="64" required autofocus>
+                        </div>
+                    </div>
+
+                    <div class="login-field">
+                        <label class="login-label" for="password">رمز عبور</label>
+                        <div class="login-input-wrap">
+                            <i class="fa-solid fa-lock login-field-icon" aria-hidden="true"></i>
+                            <input class="login-input" type="password" id="password" name="password"
+                                   autocomplete="current-password" dir="ltr"
+                                   placeholder="••••••••" maxlength="512" required>
+                            <button type="button" class="login-toggle" data-toggle="password"
+                                    aria-label="نمایش رمز عبور" aria-pressed="false">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <p class="login-hint login-caps" id="capsHint" hidden>
+                            <i class="fa-solid fa-arrow-up-long" aria-hidden="true"></i>
+                            Caps Lock روشن است.
+                        </p>
+                    </div>
+
+                    <div class="login-error" id="loginError" role="alert" aria-live="polite">
+                        {%- if error %}<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> {{ error }}{% endif -%}
+                    </div>
+
+                    <button class="login-submit" type="submit" id="loginSubmit">
+                        <span class="login-submit-label">ورود به برنامه</span>
+                        <span class="login-spinner" id="loginSpinner" hidden aria-hidden="true"></span>
+                        <i class="fa-solid fa-right-to-bracket login-submit-icon" aria-hidden="true"></i>
+                    </button>
+
+                    <p class="login-hint login-lang-hint">
+                        <i class="fa-regular fa-keyboard" aria-hidden="true"></i>
+                        اگر ورود نشد، چیدمان کیبورد (فارسی/انگلیسی) و Caps Lock را بررسی کنید.
+                    </p>
+                </form>
+
+                {% if first_run %}
+                <div class="login-note" id="firstRunNote">
+                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                    <div>
+                        <strong>اولین اجرا</strong>
+                        حساب پیش‌فرض <code dir="ltr">admin / admin</code> ساخته شد.
+                        پس از ورود، رمز آن را عوض کنید.
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if not login_enabled %}
+                <div class="login-note login-note-preview" id="previewNote">
+                    <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                    <div>
+                        حالت پیش‌نمایش: اجبار ورود خاموش است.
+                        برای فعال‌کردن، <code dir="ltr">ICT_LOGIN_ENABLED=1</code> را ست کنید.
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            <footer class="login-meta">
+                <span class="login-chip"><i class="fa-solid fa-wifi" aria-hidden="true"></i> کاملاً آفلاین</span>
+                <span class="login-chip"><i class="fa-solid fa-code-branch" aria-hidden="true"></i> نسخه {{ app_version }}</span>
+            </footer>
+        </section>
+
+        <p class="login-footnote">
+            <i class="fa-solid fa-hard-drive" aria-hidden="true"></i>
+            داده‌ها و رمزها فقط روی همین سیستم ذخیره می‌شوند.
+        </p>
+    </main>
+
+    <script src="{{ url_for('static', filename='JS/login.js') }}"></script>
+</body>
+</html>
