@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.12
+# Version: 1.31.13
 # -------------------------------------------------------------------
 
 import os
@@ -629,9 +629,9 @@ class PrinterApp:
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
-        tk.Label(tab_theme, text="تم رنگی برنامه — پس از «ذخیره»، برنامه با همین تم دوباره باز می‌شود:",
+        tk.Label(tab_theme, text="تم رنگی برنامه:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
-                 wraplength=430).pack(anchor="e", padx=20, pady=(10, 6))
+                 ).pack(anchor="e", padx=20, pady=(10, 6))
         var_theme = tk.StringVar(value=theme.current_name())
         for name in theme.theme_names():
             row = tk.Frame(tab_theme, bg=_CARD)
@@ -649,10 +649,8 @@ class PrinterApp:
                             style="Dark.TRadiobutton").pack(side="right")
             tk.Label(row, text=name, bg=_CARD, fg=_MUTED,
                      font=("Consolas", 8)).pack(side="right", padx=(0, 6))
-        tk.Label(tab_theme, text="«مشکی خالص» تیره‌ترین حالت است؛ اگر روی مانیتور خط تولید تیره به‌نظر می‌رسد، "
-                                 "از فیروزه‌ای یا آبی آسمانی استفاده کنید.",
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
-                 wraplength=430).pack(anchor="e", padx=20, pady=(10, 2))
+        # v1.31.13: توضیح دو خطی حذف شد — خود نام تم‌ها گویاست.
+
 
         def _mm(text):
             raw = str(text or "").strip().replace("٬", "").replace(",", ".")
@@ -665,9 +663,12 @@ class PrinterApp:
             return v
 
         # --- ابعاد لیبل: نمایش + اعمال مستقیم روی درایور ---
-        tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر) — با «ذخیره» علاوه بر برنامه، همین‌جا مستقیماً روی درایور پرینتر انتخابی هم اعمال می‌شود:",
+        # v1.31.13: توضیحات کوتاه و بدون شکستن کلمه — «اینو مرتب کن، نوشته‌های
+        # اضافی رو پاک کن». متن‌های بلند قبلی در wraplength وسط کلمه می‌شکستند
+        # («۱۰ mmmm») و دو خط هم «؟» نشان می‌دادند.
+        tk.Label(tab_print, text="ابعاد لیبل (میلی‌متر):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
-                 wraplength=430).pack(anchor="e", padx=20, pady=(4, 4))
+                 ).pack(anchor="e", padx=20, pady=(4, 4))
         # مقدار پیش‌فرض: تنظیمات ذخیره‌شده ← درایور خود پرینتر (نه عدد ثابت ۴۰×۳۰)
         saved_w = self.history.get_kv("paper_w_mm", "")
         saved_h = self.history.get_kv("paper_h_mm", "")
@@ -698,10 +699,8 @@ class PrinterApp:
         var_cw = tk.StringVar(value=_saved_cw)
         var_ch = tk.StringVar(value=_saved_ch)
         canvas_lbl = tk.Label(
-            tab_print,
-            text="ابعاد صفحهٔ سفید پیش‌نمایش (میلی‌متر) — محدوده‌ای که کادر می‌تواند در آن جابه‌جا شود. "
-                 "حداقل ۱۰ میلی‌متر بزرگ‌تر از لیبل از هر طرف (خالی = خودکار):",
-            bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right", wraplength=430)
+            tab_print, text="صفحهٔ سفید پیش‌نمایش (میلی‌متر):",
+            bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right")
         canvas_lbl.pack(anchor="e", padx=20, pady=(8, 4))
         canvas_row = tk.Frame(tab_print, bg=_CARD)
         canvas_row.pack(anchor="e", padx=20)
@@ -723,11 +722,13 @@ class PrinterApp:
                 lw = _mm(var_pw.get())
                 lh = _mm(var_ph.get())
                 cw, ch = printing.preview_canvas_mm(lw, lh, var_cw.get(), var_ch.get())
+                # ⚠ فاصلهٔ لازم بین عدد و «mm» تا Tk کلمه را نشکند («۱۰ mmmm»)
                 canvas_hint.config(
-                    text=f"حداقل مجاز: {lw + 20:g}×{lh + 20:g}mm — مقدار فعلی: {cw:g}×{ch:g}mm "
-                         f"(فضای حرکت {(cw - lw) / 2:g}mm از هر طرف)", fg=_P["MUTED"])
+                    text=f"حداقل {lw + 20:g} × {lh + 20:g} — فعلی {cw:g} × {ch:g}"
+                         f" (حرکت {(cw - lw) / 2:g} میلی‌متر هر طرف)",
+                    fg=_P["MUTED"])
             except (ValueError, TypeError):
-                canvas_hint.config(text="(ابتدا ابعاد لیبل را درست وارد کنید)", fg=_P["DANGER_BTN"])
+                canvas_hint.config(text="ابتدا ابعاد لیبل را وارد کنید", fg=_P["DANGER_BTN"])
 
         for _v in (var_pw, var_ph, var_cw, var_ch):
             _v.trace_add("write", _refresh_canvas_hint)
@@ -736,21 +737,17 @@ class PrinterApp:
         driver_hint = tk.Label(tab_print, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
                                justify="right", wraplength=430)
         driver_hint.pack(anchor="e", padx=20, pady=(2, 4))
-        try:
-            cur_printer = self.var_printer.get().strip()
-            rows = dict(printing.get_devmode_summary(cur_printer)) if cur_printer else []
-            drv_txt = f"وضعیت فعلی درایور: فرم {rows.get('فرم پیش‌فرض', '?')} " \
-                      f"| عرض {rows.get('عرض کاغذ', '?')} " \
-                      f"| ارتفاع {rows.get('ارتفاع کاغذ', '?')}"
-        except Exception:
-            drv_txt = "وضعیت فعلی درایور: (خوانده نشد)"
+        # v1.31.13: خط «فرم ؟ | عرض ؟ | ارتفاع ؟» حذف شد — وقتی DEVMODE خوانده
+        # نمی‌شد فقط سه علامت سؤال نشان می‌داد. حالا فقط اطلاعات واقعیِ درایور،
+        # و اگر نبود هیچ خطی.
+        cur_printer = self.var_printer.get().strip()
         try:
             phys_txt = printing.format_physical_caps(
                 printing.get_physical_caps(cur_printer) if cur_printer else None)
         except Exception:
-            phys_txt = printing.format_physical_caps(None)
-        driver_hint.config(text=drv_txt + "\n" + phys_txt +
-                           "\n(از این پس خودِ job با DEVMODE همین ابعاد ارسال می‌شود — روش Word)")
+            phys_txt = ""
+        driver_hint.config(text=phys_txt or "",
+                           fg=_P["MUTED"] if phys_txt else _CARD)
 
         # --- تشخیص تکرار PASS (تیک‌زدنی) ---
         tk.Label(tab_dedup, text="بخش‌های شناسهٔ تکرار PASS (هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ می‌شود):",
@@ -860,9 +857,10 @@ class PrinterApp:
             lbl_backup.config(text="پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است.", fg=_ERR)
 
         # --- اندازهٔ فونت چاپ ---
-        tk.Label(tab_print, text="اندازهٔ فونت چاپ عمومی (پیکسل، ۶ تا ۱۲۰) — اگر برای یک کادر فونت جدا تنظیم کنید، آن کادر از همین‌جا پیروی نمی‌کند:",
+        # v1.31.13: جملهٔ بلند کوتاه شد؛ همین معنا را در یک خط می‌رساند.
+        tk.Label(tab_print, text="اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
-                 wraplength=420).pack(anchor="e", padx=20, pady=(4, 4))
+                 ).pack(anchor="e", padx=20, pady=(4, 4))
         font_row = tk.Frame(tab_print, bg=_CARD)
         font_row.pack(anchor="e", padx=20)
         var_font = tk.StringVar(value=str(self._font_px))
