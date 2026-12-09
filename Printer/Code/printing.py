@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.31.4
+# Version: 1.31.5
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -213,6 +213,38 @@ def parse_offset(text):
     if abs(value) > 100:
         raise ValueError("حداکثر انحراف مجاز ۱۰۰ میلی‌متر است")
     return value
+
+
+OFFSET_LIMIT_MM = 100.0          # همان سقف parse_offset
+
+
+def nudge_offset(offset, direction, step):
+    """آفست را یک گام در جهت خواسته‌شده جابه‌جا می‌کند (خالص، بدون UI).
+
+    offset: (x_mm, y_mm) — قرارداد: X مثبت = راست، Y مثبت = **بالا**
+    direction: left / right / up / down
+    step: اندازهٔ گام به میلی‌متر (Ctrl = نصف گام)
+
+    خروجی: (x_mm, y_mm) تازه، محدود به بازهٔ مجاز ±۱۰۰mm.
+    جهتنامهٔ ناشناس → ValueError (نه تغییر بی‌صدا).
+    """
+    try:
+        x, y = float(offset[0]), float(offset[1])
+        step = abs(float(step))
+    except (TypeError, ValueError, IndexError):
+        raise ValueError("آفست یا گام نامعتبر است")
+    if direction == "left":
+        x -= step
+    elif direction == "right":
+        x += step
+    elif direction == "up":
+        y += step
+    elif direction == "down":
+        y -= step
+    else:
+        raise ValueError(f"جهت ناشناس: {direction}")
+    clamp = lambda v: max(-OFFSET_LIMIT_MM, min(OFFSET_LIMIT_MM, v))   # noqa: E731
+    return clamp(round(x, 2)), clamp(round(y, 2))
 
 
 def _layout_core(text, box, page_width_px, page_height_px,

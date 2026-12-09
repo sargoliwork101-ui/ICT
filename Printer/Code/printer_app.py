@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.4
+# Version: 1.31.5
 # -------------------------------------------------------------------
 
 import os
@@ -968,14 +968,15 @@ class PrinterApp:
 
         scale = min(430.0 / page_w_mm, 300.0 / page_h_mm)
         page_w_px, page_h_px = max(60, int(page_w_mm * scale)), max(60, int(page_h_mm * scale))
-        origin_x, origin_y = 30, 24
+        origin_x, origin_y = 55, 40   # فضای کافی برای دیدن متنِ بیرون‌رفته
         disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         # بدنهٔ پیش‌نمایش: فقط بوم
         body = tk.Frame(win, bg=_CARD)
         body.pack(fill="both", expand=True, padx=14, pady=4)
 
-        canvas = tk.Canvas(body, width=page_w_px + 60, height=page_h_px + 76,
+        # حاشیهٔ بوم عمداً بزرگ است تا متنِ بیرون‌رفته هم دیده شود (نه اینکه ناپدید شود)
+        canvas = tk.Canvas(body, width=page_w_px + 110, height=page_h_px + 130,
                            bg=_P["CANVAS"], highlightthickness=0)
         canvas.pack(expand=True)
         canvas.create_rectangle(origin_x, origin_y, origin_x + page_w_px, origin_y + page_h_px,
@@ -1038,14 +1039,29 @@ class PrinterApp:
                     return dfont.measure(t)
                 return printing.estimate_text_width(t, eff) * k
 
-            # clamp=True: پیش‌نمایش دقیقاً همان چیدمانی را نشان می‌دهد که چاپ می‌شود
-            # (وگرنه کاربر متن را در یک جا می‌بیند و روی کاغذ جای دیگری چاپ می‌شود).
-            meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
-                                           font_height=eff,
-                                           offset_x_px=off_x_px, offset_y_px=off_y_px,
-                                           measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
-                                           clamp=True)
+            # ---- نمایش باید جای **واقعی** را نشان دهد، نه جای محدودشده ----
+            # گزارش: «-7 رفتم عقب ولی هنوز توی کادر سفید هستم و معلوم نیست بیرون
+            # زده یا نه.» قبلاً پیش‌نمایش با clamp رسم می‌شد و متن روی مرز میخکوب
+            # می‌ماند. حالا چیدمان **خام** رسم می‌شود (همان چیزی که خواسته‌اید) و
+            # اگر از کادر/صفحه بیرون بزند، با رنگ هشدار دیده می‌شود. منطق چاپ
+            # دست‌نخورده است؛ این فقط نمایش است.
+            raw_meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+                                               font_height=eff,
+                                               offset_x_px=off_x_px, offset_y_px=off_y_px,
+                                               measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
+                                               clamp=False)
+            meas = raw_meas
             state["meas"] = meas
+
+            # آیا متن از کادر/صفحه بیرون زده؟ (همان معیاری که چاپ را محدود می‌کند)
+            printed = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+                                              font_height=eff,
+                                              offset_x_px=off_x_px, offset_y_px=off_y_px,
+                                              measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
+                                              clamp=True)
+            off_page = (raw_meas["lines"] != printed["lines"]) or \
+                       bool(raw_meas["off_left"] or raw_meas["off_right"] or
+                            raw_meas["off_top"] or raw_meas["off_bottom"])
 
             # اگر آفست از صفحه بیرون می‌زد، همین‌جا (زیر پیش‌نمایش) به کاربر گفته شود
             try:
@@ -1070,11 +1086,43 @@ class PrinterApp:
                                         tags="content")
             fnt = ("Vazirmatn", tk_size, "bold")
             for x, y, t, w_dev in meas["lines"]:
-                line_ok = (x >= 0) and (x + w_dev <= dev_w)
+                # متنِ بیرون‌زده قرمز دیده می‌شود تا معلوم شود از کادر/صفحه گذشته
+                line_ok = (x >= 0) and (x + w_dev <= dev_w) and (y >= 0) and (y < dev_h)
                 canvas.create_text(DX(x), DY(y), text=t, anchor="nw",
                                    fill=_P["BLACK"] if line_ok else _P["DANGER_BTN"],
                                    font=fnt, tags="content")
-            readout.config(text=f"X = {state['x']:+.1f} mm    Y = {state['y']:+.1f} mm")
+            # چقدر و از کدام سمت بیرون زده؟ (اختلاف جای واقعی با جای چاپ‌شدنی)
+            cut_x_px = raw_meas["lines"][0][0] - printed["lines"][0][0] if off_page else 0
+            cut_y_px = raw_meas["lines"][0][1] - printed["lines"][0][1] if off_page else 0
+            hints = []
+            if cut_x_px:
+                px_per_mm_now = dev_w / page_w_mm
+                hints.append(f"{abs(cut_x_px) / px_per_mm_now:.1f}mm از لبهٔ "
+                             + ("چپ" if cut_x_px > 0 else "راست"))
+            if cut_y_px:
+                px_per_mm_now = dev_w / page_w_mm
+                hints.append(f"{abs(cut_y_px) / px_per_mm_now:.1f}mm از لبهٔ "
+                             + ("بالا" if cut_y_px > 0 else "پایین"))
+            if off_page and hints:
+                msg = "⚠ بیرون از ناحیهٔ چاپ: " + " و ".join(hints) + " — روی کاغذ تا لبه محدود می‌شود"
+                # نشانگر روی لبهٔ ناحیهٔ چاپ تا معلوم شود از کدام طرف بیرون رفته
+                if cut_y_px > 0:
+                    canvas.create_line(DX(0), DY(0), DX(dev_w), DY(0),
+                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
+                elif cut_y_px < 0:
+                    canvas.create_line(DX(0), DY(dev_h), DX(dev_w), DY(dev_h),
+                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
+                if cut_x_px > 0:
+                    canvas.create_line(DX(0), DY(0), DX(0), DY(dev_h),
+                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
+                elif cut_x_px < 0:
+                    canvas.create_line(DX(dev_w), DY(0), DX(dev_w), DY(dev_h),
+                                       fill=_P["DANGER_BTN"], width=2, arrow="last", tags="content")
+            else:
+                msg = "✓ داخل ناحیهٔ چاپ"
+            status_text = f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm    {msg}"
+            readout.config(text=status_text,
+                           fg=_P["DANGER_BTN"] if off_page else _P["OK"])
             btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
 
         drag = {"start_xy": None, "start_off": None}
@@ -1167,6 +1215,33 @@ class PrinterApp:
             win.destroy()
 
         self._flat_button(bar, "بستن", close).pack(side="right")
+
+        # ---- جابه‌جایی با کلید جهت‌دار (v1.31.4) ----
+        # درخواست: «با هر یک بار یه مقدار جابجا بشه؛ اگر کنترل رو بگیرم و بزنم
+        # این جابجایی نصف بشه.» منطق محاسبه در printing.nudge_offset است (قانون ۴)
+        # تا بدون tkinter هم تست شود.
+        NUDGE_MM = 0.5          # گام معمول
+        NUDGE_FINE_MM = 0.25    # با Ctrl = نصف
+
+        def nudge(direction, fine=False):
+            nx, ny = printing.nudge_offset((state["x"], state["y"]), direction,
+                                           NUDGE_FINE_MM if fine else NUDGE_MM)
+            if (nx, ny) != (state["x"], state["y"]):
+                state["x"], state["y"] = nx, ny
+                redraw()
+            return "break"      # جلوگیری از اسکرول/انتخاب پیش‌فرض
+
+        for key, direction in (("<Left>", "left"), ("<Right>", "right"),
+                               ("<Up>", "up"), ("<Down>", "down")):
+            win.bind(key, lambda _e, d=direction: nudge(d, fine=False))
+            win.bind("<Control-" + key.strip("<>") + ">",
+                     lambda _e, d=direction: nudge(d, fine=True))
+        # کلیدها روی خود پنجره و بوم هر دو کار کنند
+        canvas.bind("<Left>", lambda _e: nudge("left"))
+        canvas.bind("<Right>", lambda _e: nudge("right"))
+        canvas.bind("<Up>", lambda _e: nudge("up"))
+        canvas.bind("<Down>", lambda _e: nudge("down"))
+        canvas.focus_set()
 
         # بستن با ✕ هم از همان مسیر برود؛ وگرنه درگ‌های ثبت‌نشده بی‌صدا گم می‌شوند.
         win.protocol("WM_DELETE_WINDOW", close)

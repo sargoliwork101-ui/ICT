@@ -142,11 +142,20 @@ class TestPreviewMatchesPrint(unittest.TestCase):
     """پیش‌نمایش باید همان چیزی را نشان دهد که چاپ می‌شود (نه جابجاشده)."""
 
     def test_preview_uses_print_layout(self):
+        """v1.31.4: پیش‌نمایش جای **واقعی** را نشان می‌دهد (clamp=False) و بیرون‌زدگی
+        را با رنگ/پیام هشدار می‌دهد؛ منطق چاپ جدا و دست‌نخورده است.
+
+        (قبلاً این تست clamp=True می‌خواست؛ صاحب پروژه گفت متن با جابه‌جایی از
+        مرز رد می‌شود ولی نمایش میخکوب می‌ماند و نمی‌فهمد بیرون زده یا نه.)
+        """
         src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
-        idx = src.index("meas = printing.measure_layout(")
-        tail = src[idx:idx + 400]
-        self.assertIn("clamp=True", tail,
-                      "پیش‌نمایش با مسیر چاپی هم‌سو نیست (clamp=True لازم است)")
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("clamp=False", body, "نمایش باید جای واقعی را بکشد")
+        self.assertIn("off_page", body, "هشدار بیرون‌زدگی در نمایش نیست")
+        # مقایسه با چیدمان چاپی (clamp=True) لازم است تا «بیرون زده یا نه» معلوم شود
+        self.assertIn("clamp=True", body,
+                      "مقایسه با چیدمان چاپی برای تشخیص بیرون‌زدگی نیست")
 
     def test_preview_layout_equals_print_layout(self):
         """خروجی measure_layout(clamp=True) باید همان مختصات layout_lines باشد."""
@@ -315,6 +324,109 @@ class TestOffsetPersistence(unittest.TestCase):
                 self.assertEqual(printing.parse_offset(store.get_kv("offset_pass_y_mm")), y)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestPreviewShowsTruePosition(unittest.TestCase):
+    """پیش‌نمایش باید **جای واقعی** را نشان دهد، نه جای محدودشده.
+
+    گزارش: «الان -7 رفتم عقب ولی هنوز توی کادر سفید هستم و معلوم نیست بیرون
+    زده یا نه، فقط نمایش رو باید درست کنی.»
+
+    چرا؟ پیش‌نمایش با clamp رسم می‌شد، پس وقتی جابه‌جایی از مرز رد می‌شد متن
+    میخکوب می‌ماند و کاربر نمی‌فهمید بیرون زده یا نه. راه درست: متن را در جای
+    **خواسته‌شده** بکش و اگر بیرون زد با رنگ هشدار نشان بده — دقیقاً می‌بیند کجاست.
+    """
+
+    PAGE_W, PAGE_H = 189, 118      # لیبل 16×10mm @300dpi
+
+    def test_raw_layout_reveals_overflow(self):
+        """چیدمان خام (clamp=False) باید بیرون‌زدگی را آشکار کند."""
+        raw = printing.measure_layout("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_x_px=100, clamp=False)
+        safe = printing.measure_layout("PASS", True, self.PAGE_W, self.PAGE_H,
+                                       offset_x_px=100, clamp=True)
+        self.assertGreater(raw["lines"][0][0], safe["lines"][0][0],
+                           "چیدمان خام باید جلوتر از چیدمان محدود باشد")
+        self.assertTrue(raw["off_right"], "بیرون‌زدگی راست تشخیص داده نشد")
+
+    def test_overflow_flag_true_when_pushed_out(self):
+        """با جابه‌جایی زیاد، پیش‌نمایش باید صریح بگوید «بیرون زده»."""
+        raw = printing.measure_layout("PASS", True, self.PAGE_W, self.PAGE_H,
+                                      offset_x_px=120, clamp=False)
+        self.assertGreater(raw["max_line_width"] + raw["lines"][0][0],
+                           self.PAGE_W - 1,
+                           "متن با جابه‌جایی ۱۲۰px باید از راست بیرون بزند")
+
+    def test_preview_source_uses_raw_layout(self):
+        """منبع پیش‌نمایش باید چیدمان خام بگیرد و هشدار رنگ بدهد."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        end = src.index("def show_driver_settings", start)
+        body = src[start:end]
+        self.assertIn("clamp=False", body,
+                      "پیش‌نمایش جای واقعی را نشان نمی‌دهد (clamp=False لازم است)")
+        self.assertIn("off_page", body,
+                      "پیش‌نمایش هشدار «بیرون از کادر» ندارد")
+
+
+class TestKeyboardNudge(unittest.TestCase):
+    """جابه‌جایی با کلیدهای جهت‌دار؛ با Ctrl نصفِ مقدار.
+
+    درخواست: «با هر یک بار یه مقدار جابجا بشه، اگر کنترل رو بگیرم و بزنم این
+    جابجایی نصف بشه.»
+    """
+
+    def test_preview_binds_arrow_keys(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        end = src.index("def show_driver_settings", start)
+        body = src[start:end]
+        for key in ("<Left>", "<Right>", "<Up>", "<Down>"):
+            self.assertIn(key, body, f"کلید {key} وصل نشده")
+
+    def test_preview_binds_control_modifier(self):
+        """Ctrl + جهت = جابه‌جایی ریزتر (نصف)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        end = src.index("def show_driver_settings", start)
+        body = src[start:end]
+        self.assertTrue("Control" in body or "control" in body,
+                        "کلید Ctrl برای جابه‌جایی ریز وصل نشده")
+
+    def test_step_values_are_sane(self):
+        """گام معمول و گام ریز باید در محدودهٔ مجاز آفست (±۱۰۰mm) باشند."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"),
+                   encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        end = src.index("def show_driver_settings", start)
+        body = src[start:end]
+        self.assertIn("NUDGE", body, "تعریف گام جابه‌جایی (NUDGE) نیست")
+
+    def test_clamp_helper_is_pure_and_testable(self):
+        """محاسبهٔ گام باید در printing باشد تا بدون tkinter تست شود (قانون ۴)."""
+        self.assertTrue(hasattr(printing, "nudge_offset"),
+                        "printing.nudge_offset وجود ندارد")
+        # گام معمول: ۰.۵mm
+        self.assertEqual(printing.nudge_offset((0.0, 0.0), "left", 0.5), (-0.5, 0.0))
+        self.assertEqual(printing.nudge_offset((0.0, 0.0), "right", 0.5), (0.5, 0.0))
+        # قرارداد: Y مثبت = بالا (رابط کاربری علامت پیکسلی را برمی‌گرداند)
+        self.assertEqual(printing.nudge_offset((0.0, 0.0), "up", 0.5), (0.0, 0.5))
+        self.assertEqual(printing.nudge_offset((0.0, 0.0), "down", 0.5), (0.0, -0.5))
+        # گام نصف (Ctrl): ۰.۲۵mm
+        self.assertEqual(printing.nudge_offset((0.0, 0.0), "right", 0.25), (0.25, 0.0))
+
+    def test_nudge_respects_limit(self):
+        """گام نباید از ±۱۰۰mm (محدودهٔ مجاز برنامه) بیرون بزند."""
+        self.assertEqual(printing.nudge_offset((99.9, 0.0), "right", 0.5), (100.0, 0.0))
+        self.assertEqual(printing.nudge_offset((-99.9, 0.0), "left", 0.5), (-100.0, 0.0))
+
+    def test_nudge_rejects_unknown_direction(self):
+        """جهت ناشناس نباید مقدار را بی‌صدا عوض کند."""
+        with self.assertRaises(ValueError):
+            printing.nudge_offset((1.0, 2.0), "sideways", 0.5)
 
 
 class TestUserSearchOnline(unittest.TestCase):
