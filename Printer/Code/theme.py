@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.39.0
+# Version: 1.40.0
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -547,6 +547,26 @@ def paint_gradient(canvas, width, height, color_a, color_b, steps=None):
     except Exception:       # Tk جعلی/بوم بسته — ظاهر نباید برنامه را بشکند
         return []
 
+
+def neon_strip(parent, palette=None, height=4, initial_width=1200):
+    """نوار گرادیانی نئونی زیر سربرگ — امضای ظاهری ICT Analyzer.
+
+    همهٔ پنجره‌ها (اصلی، ورود، کاربران) این نوار را از همین تابع می‌گیرند تا
+    کد تکرار نشود (قانون ۴). با تغییر عرض پنجره دوباره کشیده می‌شود.
+
+    `import tkinter` عمداً داخل تابع است تا `theme.py` بدون tkinter هم import شود
+    (تست‌های منطقی روی لینوکس).
+    """
+    import tkinter as tk
+    p = palette or current()
+    strip = tk.Canvas(parent, height=height, bg=p["ACCENT"], bd=0, highlightthickness=0)
+    strip.pack(fill="x")
+    strip.bind("<Configure>", lambda event: paint_gradient(
+        strip, event.width, height, p["ACCENT"], p["ACCENT_DEEP"]))
+    paint_gradient(strip, initial_width, height, p["ACCENT"], p["ACCENT_DEEP"])
+    return strip
+
+
 def relative_luminance(color):
     r, g, b = (c / 255 for c in _channels(color))
     f = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4  # noqa: E731
@@ -748,12 +768,12 @@ def configure_ttk(style, palette=None):
     style.configure("TLabelframe.Label", background=p["CARD"],
                     foreground=p["ACCENT"], font=("Vazirmatn", 9, "bold"))
     style.configure("TFrame", background=p["CARD"])
-    style.configure("TButton", font=font, padding=5, background=p["BUTTON"],
+    style.configure("TButton", font=font, padding=7, background=p["BUTTON"],
                     foreground=p["TEXT"], bordercolor=p["BORDER"], relief="flat")
     style.map("TButton",
               background=[("pressed", p["BUTTON_HOVER"]), ("active", p["BUTTON_HOVER"])],
               foreground=[("disabled", p["MUTED"])])
-    style.configure("TCombobox", padding=4, fieldbackground=p["FIELD"],
+    style.configure("TCombobox", padding=6, fieldbackground=p["FIELD"],
                     background=p["BUTTON"], foreground=p["TEXT"],
                     arrowcolor=p["MUTED"], bordercolor=p["BORDER"], relief="flat")
     style.map("TCombobox",
@@ -765,19 +785,20 @@ def configure_ttk(style, palette=None):
     style.configure("TNotebook", background=p["CARD"], borderwidth=0,
                     lightcolor=p["CARD"], darkcolor=p["CARD"], bordercolor=p["BORDER"])
     style.configure("TNotebook.Tab", background=p["SURFACE"], foreground=p["MUTED"],
-                    padding=(16, 7), font=("Vazirmatn", 9, "bold"),
+                    padding=(18, 9), font=("Vazirmatn", 9, "bold"),
                     bordercolor=p["BORDER"], lightcolor=p["CARD"], darkcolor=p["CARD"])
     style.map("TNotebook.Tab",
               background=[("selected", p["CARD"]), ("active", p["BUTTON"])],
               foreground=[("selected", p["ACCENT"]), ("active", p["TEXT"])])
-    style.configure("Treeview", rowheight=26, font=font, background=p["CARD"],
+    # ردیف‌های بلندتر (۳۰px) و سرستونِ پرتر — خوانایی جدول مثل جدول‌های مدرن
+    style.configure("Treeview", rowheight=30, font=font, background=p["CARD"],
                     fieldbackground=p["CARD"], foreground=p["TEXT"],
                     bordercolor=p["BORDER"], lightcolor=p["CARD"], darkcolor=p["CARD"])
     style.map("Treeview", background=[("selected", p["ACCENT_DEEP"])],
               foreground=[("selected", WHITE)])
     style.configure("Treeview.Heading", font=("Vazirmatn", 9, "bold"),
                     background=p["SURFACE"], foreground=p["TEXT"],
-                    relief="flat", bordercolor=p["BORDER"])
+                    relief="flat", bordercolor=p["BORDER"], padding=(10, 6))
     style.map("Treeview.Heading", background=[("active", p["BUTTON"])])
     style.configure("TScrollbar", background=p["BUTTON"], troughcolor=p["BG"],
                     bordercolor=p["BG"], arrowcolor=p["MUTED"], relief="flat")

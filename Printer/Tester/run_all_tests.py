@@ -33,6 +33,8 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_theme_api.py",
          "test_ui_bridge.py",
          "test_main_bridge.py",
+         "test_ui_look.py",
+         "test_modern_tk.py",
          "test_gui_smoke.py"]
 
 def main():

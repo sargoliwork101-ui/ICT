@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.39.0
+# Version: 1.40.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -120,12 +120,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
     tk.Label(head, textvariable=var_count, bg=_BANNER_BTN, fg=_BANNER_BTN_FG,
              font=(_UI_FONT, 9, "bold"), padx=12, pady=4).pack(side="left", padx=18)
     # نوار نئونی زیر سربرگ — گرادیان سایان→آبی، همان حس ICT Analyzer.
-    # Tk گرادیان نیتیو ندارد؛ روی بوم باریک می‌کشیم و با تغییر عرض دوباره می‌کشیم.
-    strip = tk.Canvas(win, height=4, bg=_ACCENT, bd=0, highlightthickness=0)
-    strip.pack(fill="x")
-    strip.bind("<Configure>", lambda event: theme.paint_gradient(
-        strip, event.width, 4, _P["ACCENT"], _P["ACCENT_DEEP"]))
-    theme.paint_gradient(strip, 1200, 4, _P["ACCENT"], _P["ACCENT_DEEP"])
+    # از تابع مشترک theme.neon_strip می‌آید تا در همهٔ پنجره‌ها یک‌شکل باشد (قانون ۴).
+    theme.neon_strip(win, _P)
 
     # ---------------- جدول کاربران (کارت ثابت با اسکرول خودش) ----------------
     table_card = tk.Frame(win, bg=_CARD, highlightthickness=1,
@@ -189,7 +185,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     def _card(master, title, hint_text=""):
         """کارت هم‌شکل با ظاهر برنامه: کادر نازک، عنوان فیروزه‌ای و توضیح محو."""
         card = tk.LabelFrame(master, text=theme.ui(f" {title} "), bg=_CARD, fg=_ACCENT,
-                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             font=(_UI_FONT, 10, "bold"), bd=0, relief="flat",
                              highlightthickness=1, highlightbackground=_BORDER,
                              labelanchor="ne", padx=10, pady=8)
         if hint_text:
@@ -254,7 +250,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     boxes.grid_columnconfigure(1, weight=2, uniform="side")
 
     perm_box = tk.LabelFrame(boxes, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
-                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             font=(_UI_FONT, 10, "bold"), bd=0, relief="flat",
                              highlightthickness=1, highlightbackground=_BORDER,
                              labelanchor="ne", padx=10, pady=8)
     perm_box.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
@@ -282,7 +278,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
     # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
     dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
-                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=0,
+                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 10, "bold"), bd=0,
                               relief="flat", highlightthickness=1,
                               highlightbackground=_BORDER, labelanchor="ne",
                               padx=10, pady=8)

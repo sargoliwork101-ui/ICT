@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.39.0
+# Version: 1.40.0
 # -------------------------------------------------------------------
 
 import os
@@ -111,7 +111,7 @@ class PrinterApp:
         self._build_banner()
 
         body = tk.Frame(self.root, bg=_BG)
-        body.pack(fill="both", expand=True, padx=14, pady=10)
+        body.pack(fill="both", expand=True, padx=18, pady=14)
 
         # ردیف ۱: پرینتر + پوشه
         row1 = tk.Frame(body, bg=_BG)
@@ -164,7 +164,7 @@ class PrinterApp:
         tk.Label(body,
                  text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  "
                       "{user} (= کد کاربر)  {username}   —   حین چاپ جایگزین می‌شوند",
-                 fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
+                 fg=_MUTED, bg=_BG, font=("Vazirmatn", 9)).pack(anchor="e", pady=(6, 0))
 
         # پنل «اپراتورها»: فهرست خواندنیِ کاربران و کدها با جستجو (برای ادمین و اپراتور)
         self.panel_operators = None
@@ -180,18 +180,25 @@ class PrinterApp:
 
         **v1.28.5:** ارتفاع از ۶۴ به ۸۴px و زیرنویس از ۸ به ۱۲pt بزرگ شد. قبلاً
         زیرنویس «چاپ خودکار نتیجهٔ تست ICT» زیر کادر/لبه می‌افتاد و دیده نمی‌شد.
+        **v1.40.0:** نشان برند و نوار گرادیانی مشترک (theme.neon_strip) اضافه شد.
         """
         banner = tk.Frame(self.root, bg=_BANNER, height=84)
         banner.pack(fill="x")
         banner.pack_propagate(False)
-        # نوار لهجهٔ پایین بنر (خط نازک تزئینی)
-        accent_line = tk.Frame(self.root, bg=_P["ACCENT"], height=3)
-        accent_line.pack(fill="x")
+        # نوار نئونی زیر بنر — امضای ظاهری ICT Analyzer (گرادیان سایان→آبی)
+        theme.neon_strip(self.root, _P)
         left = tk.Frame(banner, bg=_BANNER)
         left.pack(side="right", padx=18, pady=6)
-        tk.Label(left, text="ICT Printer", bg=_BANNER, fg=_TEXT,
+        # نشان برند: قاب کوچکِ لهجه‌ای کنار عنوان (جایگزین لوگوی گرافیکی در Tk)
+        tk.Label(left, text="🖨", bg=_BANNER, fg=_P["ACCENT"],
+                 font=("Vazirmatn", 18), padx=8, pady=4,
+                 highlightthickness=1, highlightbackground=_P["ACCENT"]).pack(
+            side="right", padx=(0, 12))
+        titles = tk.Frame(left, bg=_BANNER)
+        titles.pack(side="right")
+        tk.Label(titles, text="ICT Printer", bg=_BANNER, fg=_TEXT,
                  font=("Vazirmatn", 18, "bold")).pack(anchor="e")
-        tk.Label(left, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
+        tk.Label(titles, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
                  font=("Vazirmatn", 12)).pack(anchor="e", pady=(2, 0))
 
         right = tk.Frame(banner, bg=_BANNER)
@@ -247,7 +254,8 @@ class PrinterApp:
             self.root, self.users, self.username, on_changed=self._refresh_user_code)
 
     def _build_statusbar(self):
-        statusbar = tk.Frame(self.root, bg=_SURFACE, height=32)
+        tk.Frame(self.root, bg=_BORDER, height=1).pack(side="bottom", fill="x")
+        statusbar = tk.Frame(self.root, bg=_SURFACE, height=36)
         statusbar.pack(side="bottom", fill="x")
         statusbar.pack_propagate(False)
         self.lbl_dot = tk.Label(statusbar, text="●", bg=_SURFACE, fg=_MUTED,
@@ -271,7 +279,8 @@ class PrinterApp:
     def _section(self, parent, title, side="right", padx=None):
         """کارت LabelFrame تیره با عنوان لهجه‌ای (یک‌دست در کل برنامه)."""
         frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, fg=_P["ACCENT"],
-                             labelanchor="ne", padx=8, pady=8,
+                             labelanchor="ne", padx=10, pady=10,
+                             font=("Vazirmatn", 9, "bold"),
                              highlightthickness=1, highlightbackground=_BORDER)
         frame.pack(side=side, fill="x", expand=True, padx=padx if padx is not None else (6, 0))
         return frame
@@ -282,7 +291,7 @@ class PrinterApp:
         bg, fg, hover = theme.flat_button(kind, _P)
         button = tk.Button(parent, text=text, command=command, relief="flat",
                            bg=bg, fg=fg, activebackground=hover, activeforeground=fg,
-                           font=font, cursor="hand2", bd=0, padx=8, pady=2, **extras)
+                           font=font, cursor="hand2", bd=0, padx=12, pady=4, **extras)
         return button
 
     def _banner_button(self, parent, text, command, kind="ghost"):
@@ -290,12 +299,15 @@ class PrinterApp:
         bg, fg, hover = theme.flat_button(kind, _P)
         return tk.Button(parent, text=text, command=command, relief="flat", bd=0,
                          bg=bg, fg=fg, activebackground=hover, activeforeground=fg,
-                         font=("Vazirmatn", 8, "bold"), cursor="hand2",
-                         padx=10, pady=3)
+                         font=("Vazirmatn", 9, "bold"), cursor="hand2",
+                         padx=12, pady=4)
 
     def _text_panel(self, parent, title, kind, right):
-        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, fg=_P["ACCENT"],
-                              labelanchor="ne", padx=6, pady=6,
+        # عنوان کادر هم‌رنگِ وضعیت: PASS سبز، FAIL قرمز (رنگ‌های معنایی Analyzer)
+        title_fg = _OK if kind == "pass" else _ERR
+        frame = tk.LabelFrame(parent, text=" " + title + " ", bg=_CARD, fg=title_fg,
+                              labelanchor="ne", padx=8, pady=8,
+                              font=("Vazirmatn", 9, "bold"),
                               highlightthickness=1, highlightbackground=_BORDER)
         frame.pack(side="right" if right else "left", fill="both", expand=True,
                    padx=(0, 7) if right else (7, 0))

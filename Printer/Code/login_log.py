@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پنجرهٔ «📜 لاگ ورود» — رویدادهای حساب (فقط ادمین)
-# Version: 1.39.0
+# Version: 1.40.0
 # -------------------------------------------------------------------
 """نمایش لاگ ورود/خروج و تغییرات حساب‌ها.
 
@@ -81,6 +81,8 @@ def open_log_window(parent, users, current_username=""):
                                  "همه با تاریخ و ساعت شمسی."),
              bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), justify="right",
              wraplength=840).pack(anchor="e", pady=(2, 0))
+    # نوار نئونی زیر سرصفحه — امضای ظاهری ICT Analyzer (از تابع مشترک theme)
+    theme.neon_strip(win, _P)
 
     bar = tk.Frame(win, bg=_BG)
     bar.pack(fill="x", padx=16, pady=(6, 6))
@@ -99,7 +101,8 @@ def open_log_window(parent, users, current_username=""):
     ttk.Checkbutton(bar, text=theme.ui("فقط خودم"), variable=var_only_user,
                     style="Dark.TCheckbutton").pack(side="left", padx=4)
 
-    table_frame = tk.Frame(win, bg=_CARD)
+    table_frame = tk.Frame(win, bg=_CARD, highlightthickness=1,
+                           highlightbackground=_P["BORDER"], bd=0)
     table_frame.pack(fill="both", expand=True, padx=16, pady=(0, 6))
     tree = ttk.Treeview(table_frame, columns=[c[0] for c in _COLUMNS],
                         show="headings", height=14, selectmode="browse")

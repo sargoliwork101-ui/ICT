@@ -100,9 +100,17 @@ function renderCounts() {
   $('table-note').textContent = filtered ? 'نتیجهٔ جستجو' : 'همهٔ کاربران';
 }
 
+/* ساخت گره با متنِ امن: دادهٔ کاربر (نام کاربری/کد) هرگز به‌عنوان HTML تفسیر نمی‌شود. */
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
 function renderRows() {
   const body = $('rows');
-  body.innerHTML = '';
+  body.textContent = '';
   const rows = STATE.visible
     ? STATE.users.filter((u) => STATE.visible.includes(u.username))
     : STATE.users;
@@ -112,14 +120,18 @@ function renderRows() {
   rows.forEach((user) => {
     const tr = document.createElement('tr');
     if (STATE.selected === user.username) tr.classList.add('selected');
-    tr.innerHTML = `
-      <td>${user.username}</td>
-      <td><span class="role-tag">${roleLabel(user.role)}</span></td>
-      <td>${user.code ? `<span class="code-tag">${user.code}</span>` : '—'}</td>
-      <td class="muted">${user.created_at_text || '—'}</td>
-      <td class="muted">${user.last_login_text || '—'}</td>
-      <td class="muted">${user.dedup_text || '—'}</td>
-      <td class="muted">${permissionSummary(user)}</td>`;
+    tr.appendChild(el('td', '', user.username));
+    const roleCell = el('td');
+    roleCell.appendChild(el('span', 'role-tag', roleLabel(user.role)));
+    tr.appendChild(roleCell);
+    const codeCell = el('td');
+    if (user.code) codeCell.appendChild(el('span', 'code-tag', user.code));
+    else codeCell.textContent = '—';
+    tr.appendChild(codeCell);
+    tr.appendChild(el('td', 'muted', user.created_at_text || '—'));
+    tr.appendChild(el('td', 'muted', user.last_login_text || '—'));
+    tr.appendChild(el('td', 'muted', user.dedup_text || '—'));
+    tr.appendChild(el('td', 'muted', permissionSummary(user)));
     tr.onclick = () => selectUser(user.username);
     body.appendChild(tr);
   });
@@ -127,7 +139,7 @@ function renderRows() {
 
 function buildRoleOptions() {
   const select = $('f-role');
-  select.innerHTML = '';
+  select.textContent = '';
   STATE.roles.forEach((role) => {
     const opt = document.createElement('option');
     opt.value = role;
@@ -136,31 +148,24 @@ function buildRoleOptions() {
   });
 }
 
-function buildCheckboxes() {
-  const perms = $('perms');
-  perms.innerHTML = '';
-  STATE.permCatalog.forEach(({ key, label }) => {
-    const wrap = document.createElement('label');
-    wrap.className = 'pill';
-    wrap.innerHTML = `<input type="checkbox" value="${key}"><span class="dot"></span><span>${label}</span>`;
-    const box = wrap.querySelector('input');
-    box.addEventListener('change', () => {
-      wrap.classList.toggle('on', box.checked);
-      if (key && $('f-role').value === 'admin') return;
-    });
-    perms.appendChild(wrap);
-  });
-
-  const dedup = $('dedup');
-  dedup.innerHTML = '';
-  STATE.dedupCatalog.forEach(({ key, label }) => {
-    const wrap = document.createElement('label');
-    wrap.className = 'pill';
-    wrap.innerHTML = `<input type="checkbox" value="${key}"><span class="dot"></span><span>${label}</span>`;
-    const box = wrap.querySelector('input');
+function buildPills(container, catalog) {
+  container.textContent = '';
+  catalog.forEach(({ key, label }) => {
+    const wrap = el('label', 'pill');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.value = key;
+    wrap.appendChild(box);
+    wrap.appendChild(el('span', 'dot'));
+    wrap.appendChild(el('span', '', label));
     box.addEventListener('change', () => wrap.classList.toggle('on', box.checked));
-    dedup.appendChild(wrap);
+    container.appendChild(wrap);
   });
+}
+
+function buildCheckboxes() {
+  buildPills($('perms'), STATE.permCatalog);
+  buildPills($('dedup'), STATE.dedupCatalog);
 }
 
 function setPillsOnline(container, values) {
@@ -314,7 +319,7 @@ function applyPrint(data) {
 
 function renderPrint() {
   const sel = $('printer');
-  sel.innerHTML = '';
+  sel.textContent = '';
   const names = PRINT.printers.length ? PRINT.printers : [PRINT.printer].filter(Boolean);
   names.forEach((name) => {
     const opt = document.createElement('option');
@@ -334,7 +339,7 @@ function renderPrint() {
   $('off-fail').textContent = `جایگاه: X=${f[0]}mm Y=${f[1]}mm`;
 
   const vars = $('vars');
-  vars.innerHTML = '';
+  vars.textContent = '';
   (PRINT.variables || []).forEach((name) => {
     const chip = document.createElement('span');
     chip.className = 'chip-var';

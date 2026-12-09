@@ -1,0 +1,208 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
+# Version: 1.40.0
+# -------------------------------------------------------------------
+"""قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
+
+این تست‌ها منطق برنامه را نمی‌سنجند؛ فقط چیزهایی را قفل می‌کنند که «ظاهر» را
+مدرن و هم‌رنگ ICT Analyzer نگه می‌دارند و اگر خراب شوند، کاربر آن را می‌بیند:
+
+  ۱) **باگ ۱.۳۹.۰:** کلاس‌های `display:grid/flex` روی ویژگی `hidden` غلبه می‌کردند
+     و هر دو نما (چاپ + کاربران) هم‌زمان دیده می‌شدند. تا وقتی `[hidden]` با
+     `!important` نیامده، این تست قرمز است.
+  ۲) پالت رنگ باید همان توکن‌های `style.css` برنامهٔ ICT Analyzer باشد.
+  ۳) فونت وزیرمتن باید از فایل محلی خود پروژه بیاید (آفلاین — قانون ۹).
+  ۴) هر کلاسی که `app.js` می‌سازد یا عوض می‌کند باید در CSS استایل داشته باشد.
+  ۵) آیکون‌ها داخل خود صفحه‌اند (sprite) و هیچ منبع اینترنتی وجود ندارد.
+  ۶) رندر ردیف‌های جدول نباید از `innerHTML` استفاده کند (XSS — قانون ۶).
+"""
+import os
+import re
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+UI_DIR = os.path.abspath(os.path.join(HERE, "..", "ui"))
+FONT_DIR = os.path.abspath(os.path.join(HERE, "..", "Assets", "fonts"))
+
+
+def read(name):
+    with open(os.path.join(UI_DIR, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+class TestOffline(unittest.TestCase):
+    """قانون ۹: هیچ منبع اینترنتی در رابط نباشد."""
+
+    def test_no_external_urls(self):
+        for name in ("index.html", "style.css", "app.js"):
+            text = read(name)
+            self.assertIsNone(re.search(r"https?://", text),
+                              f"{name}: لینک اینترنتی دارد")
+            self.assertNotIn("@import", text, f"{name}: @import خارجی دارد")
+            self.assertNotIn("cdn", text.lower(), f"{name}: به CDN اشاره می‌کند")
+
+    def test_no_remote_images_or_scripts(self):
+        html = read("index.html")
+        self.assertIsNone(re.search(r"<(?:img|iframe|link[^>]+href=\"//)", html),
+                          "تصویر/iframe خارجی در صفحه است")
+
+
+class TestLocalFont(unittest.TestCase):
+    """وزیرمتن باید از Assets خود پروژه لود شود، نه از اینترنت و نه از سیستم."""
+
+    def test_font_faces_point_to_existing_local_files(self):
+        css = read("style.css")
+        faces = re.findall(r"@font-face\s*{([^}]*)}", css)
+        self.assertGreaterEqual(len(faces), 3, "فونت محلی تعریف نشده")
+        for block in faces:
+            self.assertIn("Vazirmatn", block)
+            match = re.search(r"url\(\s*[\"']?([^\"')]+)", block)
+            self.assertIsNotNone(match, f"بدون url: {block!r}")
+            path = os.path.normpath(os.path.join(UI_DIR, match.group(1)))
+            self.assertTrue(os.path.isfile(path), f"فایل فونت نیست: {path}")
+
+    def test_body_uses_vazirmatn_first(self):
+        css = read("style.css")
+        family = re.search(r"body\s*{[^}]*font-family\s*:\s*([^;]+);", css, re.S)
+        self.assertIsNotNone(family, "بدنهٔ صفحه فونت مشخصی ندارد")
+        self.assertIn("Vazirmatn", family.group(1))
+
+    def test_bundled_font_files_exist(self):
+        for name in ("Vazirmatn-Regular.ttf", "Vazirmatn-Medium.ttf", "Vazirmatn-Bold.ttf"):
+            self.assertTrue(os.path.isfile(os.path.join(FONT_DIR, name)), name)
+
+
+class TestAnalyzerPalette(unittest.TestCase):
+    """توکن‌های رنگ باید همان مقادیر برنامهٔ ICT Analyzer باشند."""
+
+    TOKENS = {
+        "--bg": "#0b1120",            # --bg-main
+        "--panel-solid": "#1e293b",   # --glass-panel
+        "--primary": "#00f2ff",       # --primary
+        "--success": "#00ff99",       # --success
+        "--danger": "#ff0055",        # --danger
+        "--warning": "#ffcc00",       # --warning
+        "--text": "#f8fafc",          # --text-main
+        "--muted": "#94a3b8",         # --text-muted
+        "--deep": "#0072ff",          # انتهای گرادیان دکمهٔ اصلی
+    }
+
+    def test_tokens_match_analyzer(self):
+        css = read("style.css")
+        root = re.search(r":root\s*{([^}]*)}", css, re.S)
+        self.assertIsNotNone(root, ":root پیدا نشد")
+        block = root.group(1)
+        for name, value in self.TOKENS.items():
+            self.assertRegex(block, rf"{re.escape(name)}\s*:\s*{re.escape(value)}\s*;",
+                             f"توکن {name} باید {value} باشد")
+
+    def test_primary_button_uses_analyzer_gradient(self):
+        css = read("style.css")
+        self.assertRegex(css, r"linear-gradient\(135deg\s*,\s*#00c6ff\s*,\s*#0072ff\)",
+                         "گرادیان دکمهٔ اصلی باید همان Analyzer باشد")
+
+    def test_dark_color_scheme_is_declared(self):
+        """تا فهرست‌های کشویی و اسکرول‌بار بومی هم تیره رندر شوند."""
+        css = read("style.css")
+        root = re.search(r":root\s*{([^}]*)}", css, re.S).group(1)
+        self.assertRegex(root, r"color-scheme\s*:\s*dark")
+
+
+class TestHiddenGuard(unittest.TestCase):
+    """باگ ۱.۳۹.۰: ویژگی hidden باید همیشه برنده باشد."""
+
+    def test_hidden_attribute_wins_over_layout_classes(self):
+        css = read("style.css")
+        self.assertRegex(css, r"\[hidden\]\s*{[^}]*display\s*:\s*none\s*!important",
+                         "بدون این قاعده، نمای چاپ و کاربران هم‌زمان دیده می‌شوند")
+
+    def test_views_start_hidden_in_markup(self):
+        html = read("index.html")
+        self.assertRegex(html, r'id="view-users"[^>]*hidden')
+        self.assertRegex(html, r'id="toolbar-users"[^>]*hidden')
+
+
+class TestClassContract(unittest.TestCase):
+    """هر کلاسی که app.js می‌سازد/عوض می‌کند باید در CSS استایل داشته باشد."""
+
+    REQUIRED = (
+        ".tab", ".tab.active", ".tab:hover",
+        ".pill", ".pill.on", ".pill .dot", ".pill.on .dot",
+        ".role-tag", ".code-tag", ".chip-var",
+        ".toast", ".toast.ok", ".toast.err",
+        "tbody tr.selected", "tbody tr:hover",
+        ".btn", ".btn-primary", ".btn-ghost", ".btn-danger", ".btn[disabled]",
+        ".muted", ".empty",
+    )
+
+    def test_every_js_class_is_styled(self):
+        css = read("style.css")
+        for selector in self.REQUIRED:
+            self.assertIn(selector, css, f"استایل «{selector}» در CSS نیست")
+
+    def test_toast_is_positioned_and_animated(self):
+        css = read("style.css")
+        toast = re.search(r"\.toast\s*{([^}]*)}", css, re.S)
+        self.assertIsNotNone(toast)
+        self.assertIn("position:fixed", toast.group(1).replace(" ", ""))
+
+
+class TestModernStructure(unittest.TestCase):
+    """ساختار مدرن: نوار کناری + ناوبری + کارت + آیکون‌های درون‌صفحه‌ای."""
+
+    def test_sidebar_navigation_exists(self):
+        html = read("index.html")
+        self.assertRegex(html, r'<aside[^>]*class="[^"]*sidebar[^"]*"')
+        self.assertRegex(html, r'<nav[^>]*id="tabs"')
+        self.assertEqual(
+            sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
+            ["print", "users"], "دو تب چاپ/کاربران باید همان data-view قبلی را داشته باشند")
+
+    def test_icons_are_inline_sprite(self):
+        html = read("index.html")
+        used = set(re.findall(r'<use[^>]+href="#([^"]+)"', html))
+        defined = set(re.findall(r'<symbol[^>]+id="([^"]+)"', html))
+        self.assertTrue(used, "هیچ آیکونی در صفحه نیست")
+        self.assertEqual(used - defined, set(), "آیکون تعریف‌نشده در صفحه هست")
+        self.assertGreaterEqual(len(used), 10, "آیکون‌های کافی برای ظاهر مدرن نیست")
+
+    def test_cards_and_page_headers_exist(self):
+        html = read("index.html")
+        self.assertGreaterEqual(html.count('class="card'), 4)
+        self.assertGreaterEqual(html.count("page-head"), 2)
+        self.assertIn("statusbar", html)
+
+    def test_responsive_and_reduced_motion_rules(self):
+        css = read("style.css")
+        self.assertIn("@media", css)
+        self.assertIn("prefers-reduced-motion", css)
+
+
+class TestSafeRendering(unittest.TestCase):
+    """قانون ۶: دادهٔ کاربر (نام کاربری/کد) نباید به HTML تزریق شود."""
+
+    def test_no_innerhtml_anywhere(self):
+        js = read("app.js")
+        self.assertNotIn("innerHTML", js,
+                         "رندر با innerHTML راه تزریق HTML از کد کاربر است")
+
+    def test_rows_use_text_content(self):
+        js = read("app.js")
+        start = js.index("function renderRows")
+        end = js.index("function buildRoleOptions", start)
+        block = js[start:end]
+        self.assertIn("textContent", block)
+        self.assertIn("role-tag", block)
+        self.assertIn("code-tag", block)
+
+    def test_click_behaviour_is_preserved(self):
+        js = read("app.js")
+        start = js.index("function renderRows")
+        end = js.index("function buildRoleOptions", start)
+        block = js[start:end]
+        self.assertIn("selectUser(user.username)", block)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
