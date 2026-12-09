@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پنجرهٔ اصلی (چاپ) برای رابط تازه — بدون tkinter، بدون سرور
-# Version: 1.40.0
+# Version: 1.41.0
 # -------------------------------------------------------------------
 """کارهایی که پنجرهٔ اصلی Tk انجام می‌داد، حالا از طریق یک پل به رابط HTML.
 
@@ -14,6 +14,7 @@
 """
 from datetime import datetime
 
+import permissions as perms
 import printing
 import templates_text
 
@@ -40,6 +41,13 @@ class MainBridge:
     # ------------------------------------------------------------ کمکی
     def can(self, permission):
         return permission in self.permissions
+
+    def set_user(self, username="", role="", code="", permissions=None):
+        """به‌روزرسانی کاربرِ نشست (وقتی خودش را در بخش «کاربران» ویرایش می‌کند)."""
+        self.username = username or ""
+        self.role = role or ""
+        self.code = code or ""
+        self.permissions = list(permissions or [])
 
     def _templates(self):
         return {
@@ -124,8 +132,7 @@ class MainBridge:
             # همان شکلِ {serial} که در متن قالب‌ها استفاده می‌شود
             "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES],
             "user": {"username": self.username, "role": self.role, "code": self.code},
-            "can": {key: self.can(key) for key in
-                    ("print", "printer", "folder", "templates", "settings", "history")},
+            "can": {key: self.can(key) for key in perms.KEYS},
         }
 
     # ------------------------------------------------------------ تنظیمات
@@ -214,6 +221,27 @@ class MainBridge:
             return dict(self.state(), ok=False,
                         message=f"چاپ با خطا مواجه شد: {exc}")
         return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px")
+
+    def print_test_text(self):
+        """چاپ متن آزمایشی تنظیمات — دقیقاً مثل `printer_app.test_print`."""
+        if not self.can("print"):
+            return dict(self.state(), ok=False, message="این کاربر مجوز چاپ ندارد.")
+        if not self.printer:
+            return dict(self.state(), ok=False, message="پرینتری انتخاب نشده است.")
+        import config
+        text = self.history.get_kv("test_print_text", "") or config.DEFAULT_TEST_TEXT
+        off_x, off_y = self._offsets()["pass"]
+        font = self._default_font_px()
+        try:
+            printing.print_label(self.printer, text, box=True,
+                                 offset_x_mm=off_x, offset_y_mm=off_y,
+                                 font_height_px=font,
+                                 **self._paper_kwargs(self.printer))
+        except Exception as exc:
+            return dict(self.state(), ok=False,
+                        message=f"چاپ با خطا مواجه شد: {exc}")
+        return dict(self.state(), message=f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm "
+                                          f"Y={off_y}mm — فونت {font}px")
 
     def open_folder(self):
         """باز کردن پوشهٔ گزارش‌ها در ویندوز (بدون مرورگر)."""

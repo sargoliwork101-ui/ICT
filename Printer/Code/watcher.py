@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پایش پوشهٔ گزارش‌ها — رویدادمحور (FindFirstChangeNotificationW) + fallback polling
-# Version: 1.40.0
+# Version: 1.41.0
 # -------------------------------------------------------------------
 
 import os

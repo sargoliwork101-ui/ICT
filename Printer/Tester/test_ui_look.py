@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.40.0
+# Version: 1.41.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -157,7 +157,8 @@ class TestModernStructure(unittest.TestCase):
         self.assertRegex(html, r'<nav[^>]*id="tabs"')
         self.assertEqual(
             sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
-            ["print", "users"], "دو تب چاپ/کاربران باید همان data-view قبلی را داشته باشند")
+            ["driver", "history", "logs", "position", "print", "settings", "users"],
+            "نوار کناری باید هر هفت نمای برنامه را داشته باشد")
 
     def test_icons_are_inline_sprite(self):
         html = read("index.html")
@@ -202,6 +203,30 @@ class TestSafeRendering(unittest.TestCase):
         end = js.index("function buildRoleOptions", start)
         block = js[start:end]
         self.assertIn("selectUser(user.username)", block)
+
+
+class TestUsersFormCatalogs(unittest.TestCase):
+    """فرم کاربران باید گزینه‌های نقش و تیک‌های مجوز/تکرار را از payload واقعی بسازد.
+
+    رگرسیون ۱.۴۱.۰: شرط‌ها برعکس نوشته شده بود (`if (!STATE.roles.length)`) و چون
+    payload واقعی همیشه فهرست‌ها را دارد، فرم خالی می‌ماند و ساخت کاربر با
+    «نقش انتخاب‌شده معتبر نیست» شکست می‌خورد.
+    """
+
+    def setUp(self):
+        self.js = read("app.js")
+
+    def test_catalogs_are_built_when_present(self):
+        self.assertIn("if (STATE.roles.length && !$('f-role').options.length) buildRoleOptions();", self.js)
+        self.assertIn("if (STATE.permCatalog.length && !$('perms').children.length) buildCheckboxes();", self.js)
+
+    def test_inverted_conditions_are_gone(self):
+        self.assertNotIn("if (!STATE.roles.length) buildRoleOptions()", self.js)
+        self.assertNotIn("if (!STATE.permCatalog.length) buildCheckboxes()", self.js)
+
+    def test_demo_search_returns_the_same_catalogs(self):
+        """حالت نمایش طراحی هم باید مثل پل واقعی کل payload را برگرداند."""
+        self.assertIn("list_users: (query) => Object.assign(usersPayload(), {", self.js)
 
 
 if __name__ == "__main__":

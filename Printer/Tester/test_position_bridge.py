@@ -1,0 +1,226 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست پل پیش‌نمایش جایگاه چاپ — بدون tkinter، بدون پرینتر واقعی
+# Version: 1.41.0
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول): این تست‌ها قبل از `position_bridge.py` نوشته شدند.
+
+قرارداد: همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`:
+ابعاد لیبل (تنظیمات ← درایور ← ۴۰×۳۰) · صفحهٔ سفید (`preview_canvas_mm`) ·
+بازهٔ مجاز از **خود متن** (`offset_room_for_text`) · چیدمان واقعی (`measure_layout`)
+· اسنپ نیم‌میلی‌متری و گام‌های `nudge_offset`. پل فقط خروجی را به میلی‌متر برمی‌گرداند
+تا رابط HTML آن را بکشد؛ هیچ محاسبه‌ای در جاوااسکریپت تکرار نمی‌شود.
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+sys.path.insert(0, CODE_DIR)
+
+import main_bridge      # noqa: E402
+import position_bridge  # noqa: E402
+import printing         # noqa: E402
+import storage          # noqa: E402
+
+
+class PositionBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "position.db")
+        self.history = storage.PrintHistory(self.db)
+        self.patches = [
+            mock.patch.object(printing, "list_windows_printers", return_value=["POSTEK"]),
+            mock.patch.object(printing, "get_default_printer", return_value="POSTEK"),
+            mock.patch.object(printing, "detect_paper_mm", return_value=(40.0, 30.0)),
+            mock.patch.object(printing, "get_physical_caps", return_value=None),
+        ]
+        for p in self.patches:
+            p.start()
+        self.main = main_bridge.MainBridge(
+            self.history, username="admin", role="admin", code="A-1",
+            permissions=["print", "printer", "folder", "templates", "settings", "history"])
+        self.main.printer = "POSTEK"
+        self.bridge = position_bridge.PositionBridge(self.main)
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+
+class TestGeometry(PositionBase):
+    def test_geometry_uses_saved_paper_then_driver_then_fallback(self):
+        data = self.bridge.preview("pass")
+        self.assertEqual(data["paper_w_mm"], 40.0)
+        self.assertEqual(data["paper_h_mm"], 30.0)
+        self.assertEqual(data["canvas_w_mm"], 60.0)
+        self.assertEqual(data["canvas_h_mm"], 50.0)
+        self.assertEqual(data["page_w_mm"], 40.0)
+        self.assertEqual(data["dev_w"], 320)
+        self.assertEqual(data["dev_h"], 240)
+        self.assertFalse(data["using_driver_area"])
+        self.assertIsNone(data["physical"])
+
+    def test_saved_paper_wins_over_driver(self):
+        self.history.set_kv("paper_w_mm", "60")
+        self.history.set_kv("paper_h_mm", "40")
+        data = self.bridge.preview("pass")
+        self.assertEqual((data["paper_w_mm"], data["paper_h_mm"]), (60.0, 40.0))
+        self.assertEqual((data["canvas_w_mm"], data["canvas_h_mm"]), (80.0, 60.0))
+
+    def test_saved_canvas_is_used(self):
+        self.history.set_kv("preview_canvas_w_mm", "100")
+        self.history.set_kv("preview_canvas_h_mm", "90")
+        data = self.bridge.preview("pass")
+        self.assertEqual((data["canvas_w_mm"], data["canvas_h_mm"]), (100.0, 90.0))
+
+    def test_driver_caps_give_real_printable_area(self):
+        printing.get_physical_caps.return_value = {
+            "printable_px": (320, 240), "printable_mm": (40, 30),
+            "physical_px": (328, 248), "physical_offset_px": (4, 4), "dpi": (203, 203)}
+        data = self.bridge.preview("pass")
+        self.assertTrue(data["using_driver_area"])
+        self.assertAlmostEqual(data["page_w_mm"], 40.04, places=1)
+        self.assertEqual((data["dev_w"], data["dev_h"]), (320, 240))
+        self.assertIsNotNone(data["physical"])
+        self.assertLess(data["physical"]["x_mm"], 0)
+
+    def test_geometry_is_json_safe(self):
+        json.dumps(self.bridge.preview("pass"), ensure_ascii=False)
+
+
+class TestPreview(PositionBase):
+    def test_lines_have_mm_coordinates(self):
+        data = self.bridge.preview("pass")
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["lines"])
+        for line in data["lines"]:
+            for key in ("x_mm", "y_mm", "w_mm", "text", "ok"):
+                self.assertIn(key, line)
+            self.assertGreater(line["w_mm"], 0)
+        self.assertGreater(data["font_mm"], 0)
+
+    def test_saved_offset_is_used(self):
+        self.history.set_kv("offset_pass_x_mm", "2.5")
+        self.history.set_kv("offset_pass_y_mm", "-1")
+        self.assertEqual(self.bridge.preview("pass")["offset"], [2.5, -1.0])
+
+    def test_positive_x_moves_text_right(self):
+        base = self.bridge.preview("pass", 0, 0)
+        moved = self.bridge.preview("pass", 3, 0)
+        for a, b in zip(base["lines"], moved["lines"]):
+            self.assertAlmostEqual(b["x_mm"] - a["x_mm"], 3.0, delta=0.2)
+
+    def test_positive_y_moves_text_up(self):
+        base = self.bridge.preview("pass", 0, 0)
+        moved = self.bridge.preview("pass", 0, 3)
+        for a, b in zip(base["lines"], moved["lines"]):
+            self.assertAlmostEqual(a["y_mm"] - b["y_mm"], 3.0, delta=0.2)
+
+    def test_room_contains_zero_and_is_four_numbers(self):
+        room = self.bridge.preview("pass")["room"]
+        self.assertEqual(len(room), 4)
+        min_x, max_x, min_y, max_y = room
+        self.assertLessEqual(min_x, 0)
+        self.assertGreaterEqual(max_x, 0)
+        self.assertLessEqual(min_y, 0)
+        self.assertGreaterEqual(max_y, 0)
+
+    def test_offset_is_clamped_to_room(self):
+        data = self.bridge.preview("pass", 500, -500)
+        min_x, max_x, min_y, max_y = data["room"]
+        self.assertEqual(data["offset"], [max_x, min_y])
+
+    def test_text_outside_label_is_flagged(self):
+        data = self.bridge.preview("pass", 500, 0)
+        self.assertTrue(any(not line["ok"] for line in data["lines"]))
+
+    def test_kind_selects_template(self):
+        self.history.set_kv("pass_template", "PASSED {serial}")
+        self.history.set_kv("fail_template", "FAILED {serial}")
+        self.assertEqual(self.bridge.preview("pass")["lines"][0]["text"], "PASSED 123456")
+        self.assertEqual(self.bridge.preview("fail")["lines"][0]["text"], "FAILED 123456")
+        self.assertEqual(self.bridge.preview("FAIL")["kind"], "fail")
+
+    def test_unsaved_template_can_be_previewed(self):
+        data = self.bridge.preview("pass", None, None, "HELLO {user}")
+        self.assertEqual(data["lines"][0]["text"], "HELLO A-1")
+
+    def test_pass_and_fail_offsets_are_separate(self):
+        self.history.set_kv("offset_pass_x_mm", "1")
+        self.history.set_kv("offset_fail_x_mm", "4")
+        self.assertEqual(self.bridge.preview("pass")["offset"][0], 1.0)
+        self.assertEqual(self.bridge.preview("fail")["offset"][0], 4.0)
+
+
+class TestCommit(PositionBase):
+    def test_commit_persists_offset(self):
+        result = self.bridge.commit("pass", 2.5, -1)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm"), "2.5")
+        self.assertEqual(self.history.get_kv("offset_pass_y_mm"), "-1")
+        self.assertEqual(self.main.state()["offsets"]["pass"], [2.5, -1.0])
+        self.assertIn("PASS", result["message"])
+
+    def test_commit_clamps_to_room(self):
+        result = self.bridge.commit("pass", 500, 0)
+        min_x, max_x, _min_y, _max_y = result["room"]
+        self.assertEqual(result["offset"][0], max_x)
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm"), f"{max_x:g}")
+
+    def test_commit_does_not_touch_other_kind(self):
+        self.bridge.commit("fail", 3, 0)
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm", "0"), "0")
+        self.assertEqual(self.history.get_kv("offset_fail_x_mm"), "3")
+
+    def test_commit_with_bad_values_uses_saved(self):
+        self.history.set_kv("offset_pass_x_mm", "1")
+        result = self.bridge.commit("pass", "abc", None)
+        self.assertEqual(result["offset"][0], 1.0)
+
+
+class TestNudge(PositionBase):
+    def test_nudge_moves_half_a_millimetre(self):
+        self.assertEqual(self.bridge.nudge("pass", "right")["offset"], [0.5, 0.0])
+        self.assertEqual(self.bridge.nudge("pass", "left")["offset"], [-0.5, 0.0])
+        self.assertEqual(self.bridge.nudge("pass", "up")["offset"], [0.0, 0.5])
+        self.assertEqual(self.bridge.nudge("pass", "down")["offset"], [0.0, -0.5])
+
+    def test_fine_nudge_is_half_step(self):
+        self.assertEqual(self.bridge.nudge("pass", "right", fine=True)["offset"], [0.25, 0.0])
+
+    def test_nudge_does_not_save(self):
+        self.bridge.nudge("pass", "right")
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm", "0"), "0")
+
+    def test_nudge_stays_inside_room(self):
+        data = self.bridge.nudge("pass", "right")
+        for _ in range(400):
+            data = self.bridge.nudge("pass", "right")
+        self.assertEqual(data["offset"][0], data["room"][1])
+
+    def test_unknown_direction_is_refused(self):
+        result = self.bridge.nudge("pass", "sideways")
+        self.assertFalse(result["ok"])
+
+
+class TestPure(unittest.TestCase):
+    def test_bridge_has_no_gui_imports(self):
+        src = open(os.path.join(CODE_DIR, "position_bridge.py"), encoding="utf-8").read()
+        for banned in ("import tkinter", "import webview", "http.server"):
+            self.assertNotIn(banned, src, f"{banned} نباید در پل جایگاه باشد")
+
+    def test_bridge_reuses_printing_geometry(self):
+        src = open(os.path.join(CODE_DIR, "position_bridge.py"), encoding="utf-8").read()
+        for helper in ("preview_canvas_mm", "offset_room_for_text", "clamp_offset_to_room",
+                       "measure_layout", "nudge_offset"):
+            self.assertIn(helper, src, f"منطق {helper} باید از printing بیاید، نه بازنویسی")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,128 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست پل تاریخچهٔ چاپ (جستجو، آمار، خروجی CSV) — بدون tkinter
+# Version: 1.41.0
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول): این تست‌ها قبل از `history_bridge.py` نوشته شدند.
+
+منطق خواندن/نوشتن همان `storage.PrintHistory` است؛ پل فقط تاریخ شمسی و برچسب
+فارسی نتیجه را برای نمایش اضافه می‌کند و خروجی CSV را به مسیر انتخابی می‌نویسد.
+"""
+import csv
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+sys.path.insert(0, CODE_DIR)
+
+import history_bridge  # noqa: E402
+import storage         # noqa: E402
+
+
+class HistoryBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "history.db")
+        self.history = storage.PrintHistory(self.db)
+        self.bridge = history_bridge.HistoryBridge(self.history)
+        self.history.record_printed("U-1", "board1.txt", "PASS", "POSTEK")
+        self.history.record_event("U-2", "board2.txt", "FAIL", "failed", "POSTEK", "paper jam")
+        self.history.record_event("U-1", "board1.txt", "PASS", "duplicate", "POSTEK", "تکراری")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+
+class TestList(HistoryBase):
+    def test_rows_are_newest_first_with_display_fields(self):
+        data = self.bridge.list()
+        self.assertTrue(data["ok"])
+        self.assertEqual(len(data["rows"]), 3)
+        for row in data["rows"]:
+            for key in ("created_at", "created_at_text", "result", "result_label",
+                        "status", "unique_id", "filename", "printer", "detail"):
+                self.assertIn(key, row)
+        self.assertRegex(data["rows"][0]["created_at_text"], r"^[۰-۹]{4}/[۰-۹]{2}/[۰-۹]{2} — ")
+
+    def test_result_labels_are_persian(self):
+        labels = {row["result"]: row["result_label"] for row in self.bridge.list()["rows"]}
+        self.assertEqual(labels["printed"], "چاپ‌شده")
+        self.assertEqual(labels["failed"], "ناموفق")
+        self.assertEqual(labels["duplicate"], "تکراری")
+
+    def test_search_filters_rows(self):
+        data = self.bridge.list("board2")
+        self.assertEqual([r["filename"] for r in data["rows"]], ["board2.txt"])
+        self.assertEqual(data["query"], "board2")
+        self.assertEqual(data["count"], 1)
+
+    def test_search_matches_detail(self):
+        data = self.bridge.list("paper jam")
+        self.assertEqual(len(data["rows"]), 1)
+
+    def test_empty_search_returns_everything(self):
+        self.assertEqual(len(self.bridge.list("")["rows"]), 3)
+
+    def test_limit_is_respected_and_clamped(self):
+        self.assertEqual(len(self.bridge.list(limit=2)["rows"]), 2)
+        self.assertEqual(len(self.bridge.list(limit=0)["rows"]), 1)
+        self.assertEqual(len(self.bridge.list(limit="abc")["rows"]), 3)
+        self.assertEqual(len(self.bridge.list(limit=10 ** 9)["rows"]), 3)
+
+    def test_stats_come_with_the_list(self):
+        stats = self.bridge.list()["stats"]
+        self.assertEqual(stats, {"printed": 1, "failed": 1, "duplicates": 1})
+
+    def test_payload_is_json_safe(self):
+        json.dumps(self.bridge.list(), ensure_ascii=False)
+
+
+class TestStats(HistoryBase):
+    def test_stats_endpoint(self):
+        data = self.bridge.stats()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["stats"]["printed"], 1)
+        self.assertEqual(data["stats"]["failed"], 1)
+        self.assertEqual(data["stats"]["duplicates"], 1)
+
+
+class TestExport(HistoryBase):
+    def test_export_writes_csv_with_all_rows(self):
+        path = os.path.join(self.tmp.name, "out.csv")
+        result = self.bridge.export_csv(path)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["path"], path)
+        self.assertEqual(result["rows"], 3)
+        with open(path, encoding="utf-8-sig", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(len(rows), 3)
+        self.assertIn("unique_id", rows[0])
+        self.assertIn("created_at", rows[0])
+
+    def test_export_to_bad_path_returns_message(self):
+        result = self.bridge.export_csv(os.path.join(self.tmp.name, "nope", "x.csv"))
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["message"])
+
+    def test_export_without_path_is_refused(self):
+        result = self.bridge.export_csv("")
+        self.assertFalse(result["ok"])
+
+    def test_default_name_is_csv_with_timestamp(self):
+        name = history_bridge.HistoryBridge.default_export_name()
+        self.assertRegex(name, r"^print_history_\d{8}_\d{6}\.csv$")
+
+
+class TestPure(unittest.TestCase):
+    def test_bridge_has_no_gui_imports(self):
+        src = open(os.path.join(CODE_DIR, "history_bridge.py"), encoding="utf-8").read()
+        for banned in ("import tkinter", "import webview", "http.server"):
+            self.assertNotIn(banned, src, f"{banned} نباید در پل تاریخچه باشد")
+
+
+if __name__ == "__main__":
+    unittest.main()

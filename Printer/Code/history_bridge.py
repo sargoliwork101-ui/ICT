@@ -1,0 +1,83 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: پل تاریخچهٔ چاپ (جستجو، آمار، خروجی CSV) برای رابط HTML — بدون tkinter
+# Version: 1.41.0
+# -------------------------------------------------------------------
+"""همان `storage.PrintHistory`؛ پل فقط تاریخ شمسی و برچسب فارسی نتیجه را اضافه می‌کند.
+
+هیچ کوئری یا محاسبه‌ای این‌جا تکرار نشده است: خواندن با `history.history`، آمار با
+`history.stats` و نوشتن CSV با `history.export_csv` انجام می‌شود.
+"""
+import sqlite3
+from datetime import datetime
+
+import jalali
+
+RESULT_LABELS = {
+    "printed": "چاپ‌شده",
+    "duplicate": "تکراری",
+    "failed": "ناموفق",
+    "error": "خطا",
+    "skipped_empty": "متن خالی",
+}
+
+DEFAULT_LIMIT = 500
+MAX_LIMIT = 100_000
+
+
+class HistoryBridge:
+    """نمای آمادهٔ نمایش از تاریخچهٔ چاپ."""
+
+    def __init__(self, history):
+        self.history = history
+
+    # ------------------------------------------------------------ کمکی
+    @staticmethod
+    def _limit(value):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return DEFAULT_LIMIT
+        return max(1, min(number, MAX_LIMIT))
+
+    @staticmethod
+    def _decorate(row):
+        item = dict(row)
+        item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
+        item["result_label"] = RESULT_LABELS.get(row.get("result"), row.get("result") or "")
+        return item
+
+    # ------------------------------------------------------------ خواندن
+    def list(self, search="", limit=DEFAULT_LIMIT):
+        query = str(search or "").strip()
+        rows = self.history.history(limit=self._limit(limit), search=query)
+        out = [self._decorate(row) for row in rows]
+        return {
+            "ok": True,
+            "message": "",
+            "rows": out,
+            "count": len(out),
+            "query": query,
+            "stats": self.history.stats(),
+        }
+
+    def stats(self):
+        return {"ok": True, "message": "", "stats": self.history.stats()}
+
+    # ------------------------------------------------------------ خروجی
+    def export_csv(self, path):
+        path = str(path or "").strip()
+        if not path:
+            return {"ok": False, "message": "مسیر فایل انتخاب نشد.", "path": "", "rows": 0}
+        try:
+            rows = len(self.history.history(limit=MAX_LIMIT))
+            self.history.export_csv(path)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            return {"ok": False, "message": f"خروجی CSV ساخته نشد: {exc}", "path": path, "rows": 0}
+        return {"ok": True, "message": f"تاریخچه در فایل زیر ذخیره شد:\n{path}",
+                "path": path, "rows": rows}
+
+    @staticmethod
+    def default_export_name():
+        """نام پیشنهادی فایل خروجی با تاریخ و ساعت."""
+        return f"print_history_{datetime.now():%Y%m%d_%H%M%S}.csv"

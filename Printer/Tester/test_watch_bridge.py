@@ -1,0 +1,297 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست پل پایش خودکار پوشه — بدون ترد واقعی، بدون پرینتر واقعی
+# Version: 1.41.0
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول): این تست‌ها قبل از `watch_bridge.py` نوشته شدند.
+
+قرارداد: پایش خودکار رابط تازه باید **همان** کاری را بکند که `printer_app.start_watch`
+و `_on_new_file` می‌کنند: `EventFolderWatcher` + `app_core.process_report` با همان
+پارامترها (پرینتر، قالب‌ها، فونت‌ها، آفست هر کادر، ابعاد کاغذ، کد کاربر، بخش‌های
+ضدتکرار). هیچ منطق چاپی این‌جا بازنویسی نمی‌شود.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+sys.path.insert(0, HERE)
+sys.path.insert(0, CODE_DIR)
+
+import helpers          # noqa: E402
+import auth             # noqa: E402
+import main_bridge      # noqa: E402
+import printing         # noqa: E402
+import storage          # noqa: E402
+import watch_bridge     # noqa: E402
+
+
+class FakeWatcher:
+    """جایگزین EventFolderWatcher: هیچ تردی نمی‌سازد و فایل را دستی تحویل می‌دهد."""
+    instances = []
+
+    def __init__(self, folder, on_ready=None, **_kw):
+        self.folder = folder
+        self.on_ready = on_ready
+        self.marked = False
+        self.started = False
+        self.stopped = False
+        FakeWatcher.instances.append(self)
+
+    def mark_existing(self):
+        self.marked = True
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+    def deliver(self, path):
+        self.on_ready(path)
+
+
+class FakePrinter:
+    def __init__(self, fail_with=None):
+        self.calls = []
+        self.fail_with = fail_with
+
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
+                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                    paper_width_mm=None, paper_height_mm=None):
+        if self.fail_with is not None:
+            raise RuntimeError(str(self.fail_with))
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "offset_x_mm": offset_x_mm, "offset_y_mm": offset_y_mm,
+                           "font_height_px": font_height_px,
+                           "paper_width_mm": paper_width_mm,
+                           "paper_height_mm": paper_height_mm})
+
+
+class WatchBase(unittest.TestCase):
+    def setUp(self):
+        FakeWatcher.instances.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "watch.db")
+        self.folder = os.path.join(self.tmp.name, "reports")
+        os.makedirs(self.folder)
+        self.history = storage.PrintHistory(self.db)
+        self.store = auth.UserStore(self.db)
+        self.printer = FakePrinter()
+        self.patches = [
+            mock.patch.object(printing, "list_windows_printers", return_value=["POSTEK"]),
+            mock.patch.object(printing, "get_default_printer", return_value="POSTEK"),
+            mock.patch.object(printing, "detect_paper_mm", return_value=(40.0, 30.0)),
+        ]
+        for p in self.patches:
+            p.start()
+        self.main = main_bridge.MainBridge(
+            self.history, username="admin", role="admin", code="A-1",
+            permissions=["print", "printer", "folder", "templates", "settings", "history"])
+        self.main.printer = "POSTEK"
+        self.main.folder = self.folder
+        self.bridge = watch_bridge.WatchBridge(
+            self.main, self.store, printer_module=self.printer,
+            watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready))
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def report(self, name="pass_sample.txt", src="pass_sample.txt"):
+        path = os.path.join(self.folder, name)
+        shutil.copyfile(helpers.sample_path(src), path)
+        return path
+
+
+class TestLifecycle(WatchBase):
+    def test_start_watches_folder_and_marks_existing(self):
+        status = self.bridge.start()
+        self.assertTrue(status["watching"])
+        self.assertEqual(len(FakeWatcher.instances), 1)
+        watcher = FakeWatcher.instances[0]
+        self.assertEqual(watcher.folder, self.folder)
+        self.assertTrue(watcher.marked, "فایل‌های قدیمی نباید چاپ شوند")
+        self.assertTrue(watcher.started)
+
+    def test_start_without_folder_does_not_watch(self):
+        self.main.folder = ""
+        status = self.bridge.start()
+        self.assertFalse(status["watching"])
+        self.assertEqual(FakeWatcher.instances, [])
+        self.assertIn("پوشه", status["message"])
+
+    def test_start_without_printer_does_not_watch(self):
+        self.main.printer = ""
+        status = self.bridge.start()
+        self.assertFalse(status["watching"])
+        self.assertEqual(FakeWatcher.instances, [])
+
+    def test_start_with_missing_folder_does_not_watch(self):
+        self.main.folder = os.path.join(self.tmp.name, "nope")
+        self.assertFalse(self.bridge.start()["watching"])
+
+    def test_stop_stops_watcher(self):
+        self.bridge.start()
+        status = self.bridge.stop()
+        self.assertFalse(status["watching"])
+        self.assertTrue(FakeWatcher.instances[0].stopped)
+
+    def test_restart_replaces_watcher(self):
+        self.bridge.start()
+        self.bridge.restart()
+        self.assertEqual(len(FakeWatcher.instances), 2)
+        self.assertTrue(FakeWatcher.instances[0].stopped)
+        self.assertTrue(FakeWatcher.instances[1].started)
+        self.assertTrue(FakeWatcher.instances[1].marked)
+
+    def test_stop_without_start_is_safe(self):
+        self.assertFalse(self.bridge.stop()["watching"])
+
+    def test_status_is_json_safe(self):
+        self.bridge.start()
+        json.dumps(self.bridge.status(), ensure_ascii=False)
+
+
+class TestProcessing(WatchBase):
+    def test_new_file_is_printed_and_event_pushed(self):
+        self.bridge.start()
+        path = self.report()
+        FakeWatcher.instances[0].deliver(path)
+        self.assertEqual(len(self.printer.calls), 1)
+        self.assertTrue(self.printer.calls[0]["box"], "PASS باید داخل کادر چاپ شود")
+        events = self.bridge.events(0)["events"]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["result"], "printed")
+        self.assertEqual(events[0]["filename"], os.path.basename(path))
+        self.assertIn("چاپ شد", events[0]["message"])
+        self.assertEqual(self.bridge.status()["stats"]["printed"], 1)
+
+    def test_duplicate_pass_is_not_printed_twice(self):
+        self.bridge.start()
+        path = self.report()
+        FakeWatcher.instances[0].deliver(path)
+        FakeWatcher.instances[0].deliver(path)
+        self.assertEqual(len(self.printer.calls), 1)
+        events = self.bridge.events(0)["events"]
+        self.assertEqual([e["result"] for e in events], ["printed", "duplicate"])
+
+    def test_fail_file_uses_fail_template_and_no_box(self):
+        self.history.set_kv("fail_template", "FAILED {date}")
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report("fail_sample.txt", "fail_sample.txt"))
+        self.assertEqual(len(self.printer.calls), 1)
+        self.assertFalse(self.printer.calls[0]["box"])
+        self.assertTrue(self.printer.calls[0]["text"].startswith("FAILED"))
+
+    def test_empty_template_prints_nothing(self):
+        self.history.set_kv("pass_template", "   ")
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        self.assertEqual(self.printer.calls, [])
+        self.assertEqual(self.bridge.events(0)["events"][0]["result"], "skipped_empty")
+
+    def test_unreadable_file_is_reported_as_error(self):
+        self.bridge.start()
+        bad = os.path.join(self.folder, "broken.txt")
+        shutil.copyfile(helpers.sample_path("broken_sample.txt"), bad)
+        FakeWatcher.instances[0].deliver(bad)
+        self.assertEqual(self.printer.calls, [])
+        self.assertEqual(self.bridge.events(0)["events"][0]["result"], "error")
+
+    def test_printer_failure_is_reported_not_raised(self):
+        self.printer.fail_with = "paper jam"
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        event = self.bridge.events(0)["events"][0]
+        self.assertEqual(event["result"], "failed")
+        self.assertFalse(event["ok"])
+
+    def test_user_code_and_dedup_parts_reach_the_core(self):
+        self.history.set_kv("pass_template", "U={user} N={username}")
+        self.store.update_user("admin", code="A-1", dedup_parts=["date", "time"])
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        self.assertEqual(self.printer.calls[0]["text"], "U=A-1 N=admin")
+        # ضدتکرار با بخش‌های انتخابیِ همین کاربر: تاریخ+ساعت (سریالِ خالیِ نمونه نادیده گرفته می‌شود)
+        # قالب شناسه را parser.build_unique_id می‌سازد: بخش‌ها با « | » به هم می‌چسبند
+        self.assertTrue(self.history.is_printed("01/05/26 | 07:28:43"))
+
+    def test_offsets_and_fonts_are_read_at_print_time(self):
+        self.history.set_kv("offset_pass_x_mm", "2.5")
+        self.history.set_kv("offset_pass_y_mm", "-1")
+        self.history.set_kv("pass_font_px", "48")
+        self.history.set_kv("paper_w_mm", "50")
+        self.history.set_kv("paper_h_mm", "40")
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        call = self.printer.calls[0]
+        self.assertEqual(call["offset_x_mm"], 2.5)
+        self.assertEqual(call["offset_y_mm"], -1.0)
+        self.assertEqual(call["font_height_px"], 48)
+        self.assertEqual(call["paper_width_mm"], 50.0)
+        self.assertEqual(call["paper_height_mm"], 40.0)
+
+    def test_fail_offsets_are_separate(self):
+        self.history.set_kv("offset_pass_x_mm", "1")
+        self.history.set_kv("offset_fail_x_mm", "4")
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report("fail_sample.txt", "fail_sample.txt"))
+        self.assertEqual(self.printer.calls[0]["offset_x_mm"], 4.0)
+
+    def test_changes_after_start_are_picked_up(self):
+        self.bridge.start()
+        self.history.set_kv("pass_template", "LATE {date}")
+        FakeWatcher.instances[0].deliver(self.report())
+        self.assertTrue(self.printer.calls[0]["text"].startswith("LATE"))
+
+
+class TestEvents(WatchBase):
+    def test_events_are_incremental(self):
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        first = self.bridge.events(0)
+        self.assertEqual(len(first["events"]), 1)
+        again = self.bridge.events(first["seq"])
+        self.assertEqual(again["events"], [])
+
+    def test_event_has_display_fields(self):
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        event = self.bridge.events(0)["events"][0]
+        for key in ("id", "result", "result_label", "filename", "status", "unique_id",
+                    "message", "ok", "at_text"):
+            self.assertIn(key, event)
+        self.assertTrue(event["at_text"])
+
+    def test_events_payload_is_json_safe(self):
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report())
+        json.dumps(self.bridge.events(0), ensure_ascii=False)
+
+    def test_bad_cursor_is_tolerated(self):
+        self.bridge.start()
+        self.assertEqual(self.bridge.events("abc")["events"], [])
+
+
+class TestPure(unittest.TestCase):
+    def test_bridge_has_no_gui_imports(self):
+        src = open(os.path.join(CODE_DIR, "watch_bridge.py"), encoding="utf-8").read()
+        for banned in ("import tkinter", "import webview", "http.server"):
+            self.assertNotIn(banned, src, f"{banned} نباید در پل پایش باشد")
+
+    def test_default_factory_uses_event_watcher(self):
+        src = open(os.path.join(CODE_DIR, "watch_bridge.py"), encoding="utf-8").read()
+        self.assertIn("EventFolderWatcher", src)
+        self.assertIn("WATCH_INTERVAL_SEC", src)
+        self.assertIn("STABLE_POLLS_BEFORE_READY", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

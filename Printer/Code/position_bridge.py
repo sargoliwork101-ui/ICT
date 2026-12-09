@@ -1,0 +1,243 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: پل پیش‌نمایش جایگاه چاپ برای رابط HTML — بدون tkinter، بدون پرینتر واقعی
+# Version: 1.41.0
+# -------------------------------------------------------------------
+"""همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`.
+
+هیچ محاسبه‌ای این‌جا بازنویسی نشده است: ابعاد صفحهٔ سفید از `preview_canvas_mm`،
+بازهٔ مجاز از **خود متن** با `offset_room_for_text`، چیدمان واقعی با `measure_layout`
+و گام‌های صفحه‌کلید با `nudge_offset` می‌آیند. پل فقط خروجی را به میلی‌متر برمی‌گرداند
+تا رابط HTML آن را بکشد؛ جاوااسکریپت هیچ هندسه‌ای حساب نمی‌کند.
+
+قرارداد مختصات: X مثبت = راست، Y مثبت = **بالا** (مثل کل برنامه).
+"""
+import printing
+import templates_text
+
+FALLBACK_PAPER_MM = (40.0, 30.0)     # آخرین چاره، فقط برای نمایش
+PREVIEW_PX_PER_MM = 8                # ۲۰۳dpi ≈ ۸ نقطه بر میلی‌متر (همان Tk)
+NUDGE_MM = 0.5                       # گام معمول صفحه‌کلید
+NUDGE_FINE_MM = 0.25                 # با Ctrl = نصف گام
+_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def _kind(value):
+    return "fail" if str(value or "").strip().lower() == "fail" else "pass"
+
+
+def _number(value):
+    """رشته/عدد ورودی → float؛ ارقام فارسی و ممیز فارسی/کاما پذیرفته می‌شوند."""
+    if isinstance(value, bool):
+        raise ValueError("مقدار نامعتبر است")
+    if isinstance(value, (int, float)):
+        return float(value)
+    raw = str(value).strip().translate(_DIGIT_MAP).replace("٫", ".").replace("٬", "").replace(",", ".")
+    return float(raw)
+
+
+def _pair(x, y):
+    """(x, y) یا None اگر یکی از دو مقدار نامعتبر باشد."""
+    try:
+        return _number(x), _number(y)
+    except (TypeError, ValueError):
+        return None
+
+
+class PositionBridge:
+    """پیش‌نمایش، ثبت و جابه‌جایی جایگاه چاپ هر کادر (PASS / FAIL جدا)."""
+
+    def __init__(self, main_bridge):
+        self.main = main_bridge
+        self._repeat = None        # آخرین گام صفحه‌کلید: (kind, direction, x, y)
+
+    # ------------------------------------------------------------ هندسه
+    def _paper_mm(self):
+        """ابعاد لیبل: تنظیم ذخیره‌شده ← خودِ درایور ← ۴۰×۳۰ (فقط نمایشی)."""
+        history = self.main.history
+        try:
+            width = _number(history.get_kv("paper_w_mm", ""))
+            height = _number(history.get_kv("paper_h_mm", ""))
+            if not (5 <= width <= 300 and 5 <= height <= 300):
+                width = height = 0.0
+        except (TypeError, ValueError):
+            width = height = 0.0
+        if not width or not height:
+            try:
+                detected = printing.detect_paper_mm((self.main.printer or "").strip())
+            except Exception:
+                detected = None
+            width, height = (detected if detected else (0.0, 0.0))
+        if not (5 <= width <= 300 and 5 <= height <= 300):
+            width, height = FALLBACK_PAPER_MM
+        return float(width), float(height)
+
+    def _geometry(self):
+        history = self.main.history
+        paper_w, paper_h = self._paper_mm()
+        canvas_w, canvas_h = printing.preview_canvas_mm(
+            paper_w, paper_h,
+            history.get_kv("preview_canvas_w_mm", ""),
+            history.get_kv("preview_canvas_h_mm", ""))
+        printer = (self.main.printer or "").strip()
+        try:
+            caps = printing.get_physical_caps(printer) if printer else None
+        except Exception:
+            caps = None
+        physical = None
+        using_driver_area = False
+        if caps:
+            try:
+                dpi = (caps.get("dpi") or (203, 203))[0] or 203
+                printable_px = caps["printable_px"]
+                dev_w = max(1, int(printable_px[0]))
+                dev_h = max(1, int(printable_px[1]))
+                page_w_mm = max(2.0, printable_px[0] / dpi * 25.4)
+                page_h_mm = max(2.0, printable_px[1] / dpi * 25.4)
+                physical = {
+                    "x_mm": round(-caps["physical_offset_px"][0] / dpi * 25.4, 2),
+                    "y_mm": round(-caps["physical_offset_px"][1] / dpi * 25.4, 2),
+                    "w_mm": round(caps["physical_px"][0] / dpi * 25.4, 2),
+                    "h_mm": round(caps["physical_px"][1] / dpi * 25.4, 2),
+                }
+                using_driver_area = True
+            except Exception:
+                physical = None
+                using_driver_area = False
+        if not using_driver_area:
+            dev_w = max(1, int(round(paper_w * PREVIEW_PX_PER_MM)))
+            dev_h = max(1, int(round(paper_h * PREVIEW_PX_PER_MM)))
+            page_w_mm, page_h_mm = paper_w, paper_h
+        return {
+            "paper_w_mm": paper_w, "paper_h_mm": paper_h,
+            "canvas_w_mm": canvas_w, "canvas_h_mm": canvas_h,
+            "page_w_mm": round(page_w_mm, 2), "page_h_mm": round(page_h_mm, 2),
+            "dev_w": dev_w, "dev_h": dev_h,
+            "using_driver_area": using_driver_area, "physical": physical,
+        }
+
+    def _sample_text(self, kind, template=None):
+        """متن نمونهٔ همان کادر (قالب ذخیره‌شده یا متن پیش‌نمایشِ ذخیره‌نشده)."""
+        if template is None:
+            template = self.main._templates()[kind]
+        _status, context = self.main._sample_context(kind)
+        context = dict(context)
+        # مثل چاپ واقعی: اگر کد کاربر خالی باشد، نام کاربری روی لیبل می‌نشیند
+        context["user"] = context.get("user") or context.get("username") or ""
+        return templates_text.render_template(template or "", context)
+
+    def _room(self, kind, text, font_px, geo):
+        """بازهٔ مجاز آفست از روی **خود متن** (نه ابعاد لیبل)."""
+        measured = printing.measure_layout(text, kind == "pass", geo["dev_w"], geo["dev_h"],
+                                           font_height=font_px, clamp=False)
+        lines = measured.get("lines") or []
+        dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
+        if lines:
+            x0 = min(line[0] for line in lines)
+            y0 = min(line[1] for line in lines)
+            box_w = max(line[0] + line[3] for line in lines) - x0
+        else:
+            x0 = y0 = box_w = 0.0
+        box_h = float(measured.get("text_block_height") or measured.get("font_height") or 0)
+        return printing.offset_room_for_text(
+            geo["paper_w_mm"], geo["paper_h_mm"], geo["canvas_w_mm"], geo["canvas_h_mm"],
+            text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
+            text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
+
+    # ------------------------------------------------------------ پیش‌نمایش
+    def _build(self, kind, x=None, y=None, template=None):
+        geo = self._geometry()
+        text = self._sample_text(kind, template)
+        font_px = printing.resolve_font_px(self.main._fonts()[kind], self.main._default_font_px())
+        room = self._room(kind, text, font_px, geo)
+        saved = self.main._offsets()[kind]
+        wanted = _pair(x, y)
+        if wanted is None:
+            try:
+                offset_x = float(saved[0])
+            except (TypeError, ValueError):
+                offset_x = 0.0
+            try:
+                offset_y = float(saved[1])
+            except (TypeError, ValueError):
+                offset_y = 0.0
+        else:
+            offset_x, offset_y = wanted
+        offset_x, offset_y = printing.clamp_offset_to_room(offset_x, offset_y, room)
+
+        dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
+        args = (text, kind == "pass", geo["dev_w"], geo["dev_h"])
+        kwargs = {"font_height": font_px,
+                  "offset_x_px": int(round(offset_x * dev_per_mm)),
+                  "offset_y_px": -int(round(offset_y * dev_per_mm))}      # +Y = بالا
+        raw = printing.measure_layout(*args, clamp=False, **kwargs)
+        printed = printing.measure_layout(*args, clamp=True, **kwargs)
+        off_page = (raw["lines"] != printed["lines"]) or bool(
+            raw["off_left"] or raw["off_right"] or raw["off_top"] or raw["off_bottom"])
+        lines = [{
+            "x_mm": round(px / dev_per_mm, 3),
+            "y_mm": round(py / dev_per_mm, 3),
+            "w_mm": round(pw / dev_per_mm, 3),
+            "text": line_text,
+            # داخل ناحیهٔ چاپ (لیبل) است؟ بیرون از آن روی کاغذ بریده می‌شود
+            "ok": bool(px >= 0 and px + pw <= geo["dev_w"] and py >= 0 and py < geo["dev_h"]),
+        } for px, py, line_text, pw in raw["lines"]]
+        return {
+            "ok": True,
+            "message": "",
+            "kind": kind,
+            "offset": [offset_x, offset_y],
+            "room": list(room),
+            "lines": lines,
+            "font_mm": round(raw["font_height"] / dev_per_mm, 3),
+            "line_step_mm": round(raw["line_step"] / dev_per_mm, 3),
+            "off_page": off_page,
+            **geo,
+        }
+
+    def preview(self, kind, x=None, y=None, template=None):
+        """چیدمان متن با آفست (x, y)؛ اگر داده نشود، آفست ذخیره‌شدهٔ همان کادر."""
+        self._repeat = None
+        return self._build(_kind(kind), x, y, template)
+
+    # ------------------------------------------------------------ ثبت
+    def commit(self, kind, x=None, y=None):
+        kind = _kind(kind)
+        data = self._build(kind, x, y)
+        offset_x, offset_y = data["offset"]
+        self.main.history.set_kv(f"offset_{kind}_x_mm", f"{offset_x:g}")
+        self.main.history.set_kv(f"offset_{kind}_y_mm", f"{offset_y:g}")
+        self._repeat = None
+        data["saved"] = True
+        data["message"] = (f"جایگاه {kind.upper()} در برنامه ثبت شد: "
+                           f"X={offset_x:g}mm Y={offset_y:g}mm")
+        return data
+
+    # ------------------------------------------------------------ صفحه‌کلید
+    def _nudge_base(self, kind, direction, x, y):
+        """مبنای گام: جایگاه فعلیِ ارسالی ← تکرار همان جهت ← جایگاه ذخیره‌شده."""
+        explicit = _pair(x, y)
+        if explicit is not None:
+            return explicit
+        last = self._repeat
+        if last and last[0] == kind and last[1] == direction:
+            return (last[2], last[3])
+        saved = self.main._offsets()[kind]
+        return (float(saved[0]), float(saved[1]))
+
+    def nudge(self, kind, direction, fine=False, x=None, y=None):
+        """یک گام جابه‌جایی (۰٫۵ میلی‌متر؛ با Ctrl نصف) بدون ذخیره در دیتابیس.
+
+        رابط کاربری جایگاه فعلی را در `x`/`y` می‌فرستد. اگر فرستاده نشود، فشردن
+        پیاپی یک جهت روی هم انباشته می‌شود و تغییر جهت از جایگاه ذخیره‌شده شروع می‌شود.
+        """
+        kind = _kind(kind)
+        base = self._nudge_base(kind, direction, x, y)
+        try:
+            next_x, next_y = printing.nudge_offset(base, direction,
+                                                   NUDGE_FINE_MM if fine else NUDGE_MM)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "kind": kind}
+        data = self._build(kind, next_x, next_y)
+        self._repeat = (kind, direction, data["offset"][0], data["offset"][1])
+        return data

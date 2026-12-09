@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های پل رابط وب — بدون tkinter، بدون مرورگر، بدون سرور
-# Version: 1.40.0
+# Version: 1.41.0
 # -------------------------------------------------------------------
 """پل «رابط مدرن» ↔ منطق برنامه.
 
@@ -196,6 +196,14 @@ class TestDesktopLauncher(unittest.TestCase):
         self.assertIn("create_window", self.src)
         self.assertIn("js_api", self.src)
         self.assertIn("edgechromium", self.src)
+
+    def test_file_dialog_filters_use_the_pywebview_format(self):
+        """pywebview فقط «توضیح (*.پسوند)» را می‌پذیرد؛ «*.csv» تنها با ValueError رد می‌شود."""
+        self.assertIn('f"ICT Printer (*{extension})"', self.src)
+        self.assertNotIn('(f"*{extension}",)', self.src)
+        self.assertNotIn("webview.SAVE_DIALOG", self.src)
+        self.assertNotIn("webview.OPEN_DIALOG", self.src)
+        self.assertNotIn("webview.FOLDER_DIALOG", self.src)
 
     def test_loads_local_ui_files(self):
         self.assertIn("ui", self.src)
