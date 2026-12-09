@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.28.2
+# Version: 1.29.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -70,7 +70,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     on_changed: تابع بی‌آرگومان که بعد از هر تغییر موفق صدا زده می‌شود
     """
     win = tk.Toplevel(parent)
-    win.title("👥 مدیریت کاربران — ICT Printer")
+    win.title(theme.rtl("👥 مدیریت کاربران — ICT Printer"))
     theme.init_window(win, _P)
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
@@ -79,11 +79,11 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     head = tk.Frame(win, bg=_BG)
     head.pack(fill="x", padx=16, pady=(12, 6))
-    tk.Label(head, text="مدیریت کاربران", bg=_BG, fg=_TEXT,
+    tk.Label(head, text=theme.ui("مدیریت کاربران"), bg=_BG, fg=_TEXT,
              font=(_UI_FONT, 13, "bold")).pack(anchor="e")
     tk.Label(head,
-             text="کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ "
-                  "اگر کد خالی بماند، نام کاربری چاپ می‌شود.",
+             text=theme.ui("کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ "
+                           "اگر کد خالی بماند، نام کاربری چاپ می‌شود."),
              bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), wraplength=720, justify="right").pack(anchor="e", pady=(2, 0))
 
     # ---------------- جدول کاربران ----------------
@@ -101,7 +101,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     scroll.pack(side="left", fill="y")
 
     # ---------------- فرم ----------------
-    form = tk.LabelFrame(win, text=" مشخصات کاربر ", bg=_CARD, fg=_ACCENT,
+    form = tk.LabelFrame(win, text=theme.ui(" مشخصات کاربر "), bg=_CARD, fg=_ACCENT,
                          font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
                          labelanchor="ne")
     form.pack(fill="x", padx=16, pady=(0, 8))
@@ -135,7 +135,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     _label("کد کاربر", 1, 0)
     ent_code = _entry(var_code, 1, 1)
-    tk.Label(grid, text="(همین کد با {user} روی لیبل می‌آید)", bg=_CARD, fg=_MUTED,
+    tk.Label(grid, text=theme.ui("(همین کد با {user} روی لیبل می‌آید)"), bg=_CARD, fg=_MUTED,
              font=(_UI_FONT, 8)).grid(row=1, column=2, columnspan=2, sticky="e", padx=(10, 0))
 
     _label("رمز عبور", 2, 0)
@@ -143,8 +143,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
     _label("تکرار رمز", 2, 2)
     ent_confirm = _entry(var_confirm, 2, 3, show="●")
 
-    hint = tk.Label(grid, text="برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
-                               "برای «تغییر رمز» فقط رمز و تکرار آن.",
+    hint = tk.Label(grid, text=theme.ui("برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
+                                        "برای «تغییر رمز» فقط رمز و تکرار آن."),
                     bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right")
     hint.grid(row=3, column=0, columnspan=4, sticky="e", pady=(4, 0))
 
@@ -154,7 +154,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     rows = {}
 
     def _say(text, ok=True):
-        status.config(text=text or "", fg=_OK if ok else _ERR)
+        status.config(text=theme.ui(text) if text else "", fg=_OK if ok else _ERR)
 
     def _selected_username():
         selection = tree.selection()
@@ -255,8 +255,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return
         if not messagebox.askyesno(
                 "حذف کاربر",
-                f"کاربر «{username}» حذف شود؟\n\n"
-                "تاریخچهٔ چاپ و تنظیمات برنامه دست‌نخورده می‌مانند؛ فقط دسترسی این کاربر حذف می‌شود.",
+                theme.ui(f"کاربر «{username}» حذف شود؟\n\n"
+                         "تاریخچهٔ چاپ و تنظیمات برنامه دست‌نخورده می‌مانند؛ فقط دسترسی این کاربر حذف می‌شود."),
                 parent=win):
             return
         ok, message = users.delete_user(username, current_user=current_username)

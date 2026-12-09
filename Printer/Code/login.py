@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.28.2
+# Version: 1.29.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -34,7 +34,7 @@ def run_login(db_path):
     result = {}
 
     win = tk.Tk()
-    win.title("ICT Printer — ورود")
+    win.title(theme.rtl("ICT Printer — ورود"))
     theme.init_window(win, _P)
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
@@ -67,14 +67,15 @@ def run_login(db_path):
              font=("Vazirmatn", 9)).pack(anchor="e")
     var_user = tk.StringVar()
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
-                        width=30, **theme.entry_widget_kwargs(_P))
+                        width=30, justify="right", **theme.entry_widget_kwargs(_P))
     ent_user.pack(ipady=4, pady=(2, 10))
 
     tk.Label(inner, text="رمز عبور", bg=_CARD, fg=_MUTED,
              font=("Vazirmatn", 9)).pack(anchor="e")
     var_pass = tk.StringVar()
     ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Vazirmatn", 11),
-                        width=30, show="●", **theme.entry_widget_kwargs(_P))
+                        width=30, show="●", justify="right",
+                        **theme.entry_widget_kwargs(_P))
     ent_pass.pack(ipady=4, pady=(2, 4))
 
     var_show = tk.BooleanVar(value=False)
@@ -114,12 +115,12 @@ def run_login(db_path):
     def show_recovery():
         import shutil
         from tkinter import messagebox
-        msg = ("اگر رمز ادمین را فراموش کرده‌اید:\n\n"
-               "یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه"
-               " بازنشانی می‌شوند (admin/admin و operator/operator).\n"
-               "تاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n"
-               f"مسیر دیتابیس این برنامه:\n{db_path}\n\n"
-               "بازنشانی انجام شود؟")
+        msg = theme.ui("اگر رمز ادمین را فراموش کرده‌اید:\n\n"
+                       "یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه"
+                       " بازنشانی می‌شوند (admin/admin و operator/operator).\n"
+                       "تاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n"
+                       f"مسیر دیتابیس این برنامه:\n{db_path}\n\n"
+                       "بازنشانی انجام شود؟")
         if not messagebox.askyesno("بازیابی دسترسی", msg, parent=win):
             return
         try:
@@ -128,11 +129,12 @@ def run_login(db_path):
             users.reset_default_users()
             auth.log_login_startup(db_path)
             messagebox.showinfo("بازیابی دسترسی",
-                                f"انجام شد ✅\n\nپشتیبان: {backup}\n\n"
-                                "حالا با admin / admin وارد شوید.",
+                                theme.ui(f"انجام شد ✅\n\nپشتیبان: {backup}\n\n"
+                                         "حالا با admin / admin وارد شوید."),
                                 parent=win)
         except Exception as exc:
-            messagebox.showerror("بازیابی دسترسی", f"بازنشانی انجام نشد:\n{exc}", parent=win)
+            messagebox.showerror("بازیابی دسترسی",
+                                 theme.ui(f"بازنشانی انجام نشد:\n{exc}"), parent=win)
 
     tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat", bd=0,
               bg=_CARD, fg=_MUTED, activebackground=_CARD, activeforeground=_P["ACCENT"],

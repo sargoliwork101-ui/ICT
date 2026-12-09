@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.28.2
+# Version: 1.29.0
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -95,7 +95,7 @@ def users_payload(message="", ok=True):
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.28.2"
+    server_version = "ICTPrinterPreview/1.29.0"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -140,7 +140,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.28.2", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.29.0", "db": DB_PATH})
             return
 
         if path == "/api/users":

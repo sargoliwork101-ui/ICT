@@ -120,7 +120,7 @@ class UsersWindowTest(unittest.TestCase):
         self.button("افزودن کاربر").invoke()
         self.assertIsNone(self.users.get_user("ab"))
         self.assertNotEqual(self.status.kw.get("text", ""), "")
-        self.assertEqual(self.status.kw.get("fg"), "#ff5555")
+        self.assertEqual(self.status.kw.get("fg"), tk_stubs.PALETTE["ERROR"])
 
     def test_selection_fills_form_with_code(self):
         ok, _ = self.users.create_user("sara", "pass1234", "operator", code="S-9")

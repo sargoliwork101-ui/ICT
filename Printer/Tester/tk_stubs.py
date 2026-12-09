@@ -7,6 +7,7 @@
 
 نکته: فقط رفتار منطقی سنجیده می‌شود؛ ظاهر/چیدمان باید روی ویندوز دیده شود.
 """
+import os
 import sys
 import types
 
@@ -302,20 +303,27 @@ def install():
     sys.modules["tkinter.ttk"] = ttk
     sys.modules["tkinter.messagebox"] = messagebox
 
-    theme = types.ModuleType("theme")
-    theme.current = lambda name=None: PALETTE
-    theme.init_window = _noop
-    theme.configure_ttk = _noop
-    theme.entry_widget_kwargs = lambda p=None: {"bg": PALETTE["CARD"], "fg": PALETTE["TEXT"],
-                                                "insertbackground": PALETTE["TEXT"]}
-    theme.flat_button = lambda kind="neutral", p=None: (PALETTE["BUTTON"], PALETTE["TEXT"],
-                                                        PALETTE["BUTTON_HOVER"])
-    sys.modules["theme"] = theme
+    # --- theme واقعی برنامه (توابع RTL/پالت/دکمه) — فقط دو تابع وابسته به ویندوز no-op می‌شوند
+    code_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                            os.pardir, "Code"))
+    if code_dir not in sys.path:
+        sys.path.insert(0, code_dir)
+    import theme as real_theme      # noqa: E402  (بدون tkinter در سطح ماژول)
+    real_theme.init_window = _noop
+    real_theme.configure_ttk = _noop
+    real_theme.darken_window_frame = _noop
+    sys.modules["theme"] = real_theme
+    PALETTE.clear()
+    PALETTE.update(real_theme.current())
 
-    fonts = types.ModuleType("fonts")
-    fonts.register_fonts = lambda: 0
-    fonts.UI_FONT = "Vazirmatn"
-    sys.modules["fonts"] = fonts
+    # --- fonts واقعی (روی لینوکس فقط بررسی فایل؛ نیازی به ویندوز ندارد)
+    try:
+        import fonts as real_fonts
+    except Exception:
+        real_fonts = types.ModuleType("fonts")
+        real_fonts.register_fonts = lambda: 0
+        real_fonts.UI_FONT = "Vazirmatn"
+    sys.modules["fonts"] = real_fonts
 
 
 # --------------------------------------------------------------------- کمکی‌ها
