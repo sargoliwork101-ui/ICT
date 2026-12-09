@@ -39,11 +39,18 @@ class TestLayoutOffsets(unittest.TestCase):
             self.assertEqual((x2 - x1, y2 - y1, t1), (20, 30, t1))
             self.assertEqual(t2, t1)
 
-    def test_box_shifted_by_offset(self):
-        plain = printing.layout_lines("x", True, 800, 600)["box"]
-        moved = printing.layout_lines("x", True, 800, 600, offset_x_px=10, offset_y_px=15)["box"]
-        self.assertEqual((moved[0] - plain[0], moved[1] - plain[1],
-                          moved[2] - plain[2], moved[3] - plain[3]), (10, 15, 10, 15))
+    def test_box_is_fixed_while_text_moves(self):
+        """v1.31.4: کادر مرز لیبل است و **ثابت** می‌ماند؛ فقط متن جابه‌جا می‌شود.
+
+        قبلاً کادر هم با آفست حرکت می‌کرد و کاربر مرجعی برای تنظیم نوشته نداشت
+        («کادر سفید زیر نوشته چرا جابه‌جا می‌شه»).
+        """
+        plain = printing.layout_lines("x", True, 800, 600)
+        moved = printing.layout_lines("x", True, 800, 600, offset_x_px=10, offset_y_px=15)
+        self.assertEqual(plain["box"], moved["box"], "کادر نباید با آفست حرکت کند")
+        self.assertEqual((moved["lines"][0][0] - plain["lines"][0][0],
+                          moved["lines"][0][1] - plain["lines"][0][1]), (10, 15),
+                         "متن باید با آفست جابه‌جا شود")
 
     def test_zero_offset_matches_default(self):
         a = printing.layout_lines("a\nb", True, 800, 600)

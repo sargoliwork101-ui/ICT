@@ -96,6 +96,32 @@ class UsersWindowTest(unittest.TestCase):
     def part_var(self, key):
         return self.part_check(key).kw["variable"]
 
+    def search_entry(self):
+        """کادر جستجو: تنها Entry ای که textvariableش با فرم‌ها فرق دارد."""
+        form_vars = {self.var(i) for i in range(4)}
+        for widget in CREATED:
+            if isinstance(widget, Entry):
+                var = widget.kw.get("textvariable")
+                if var is not None and var not in form_vars:
+                    return widget
+        raise AssertionError("کادر جستجو پیدا نشد")
+
+    def type_search(self, text):
+        """متن جستجو را می‌نویسد و رویداد تایپ را می‌فرستد (حالت کاربر واقعی)."""
+        entry = self.search_entry()
+        entry.kw["textvariable"].set(text)
+        handler = entry.binds.get("<KeyRelease>")
+        self.assertIsNotNone(handler, "رویداد تایپ به فیلتر وصل نیست")
+        handler(None)
+        return entry
+
+    def visible_users(self):
+        return [self.tree.item(item, "values")[0] for item in self.tree.get_children()]
+
+    def assert_table(self, expected):
+        """جدول دقیقاً همان کاربران مورد انتظار را نشان می‌دهد."""
+        self.assertEqual(sorted(self.visible_users()), sorted(expected))
+
     def select(self, username):
         item = self.tree.row_of(username)
         if item is None:  # کاربر بعد از باز شدن پنجره ساخته شده → تازه‌سازی
@@ -265,6 +291,59 @@ class UsersWindowTest(unittest.TestCase):
 
     def perm_var(self, key):
         return self.perm_check(key).kw["variable"]
+
+    # ------------------------------------------------ جستجوی آنلاین (v1.31.3)
+    def test_search_filters_live_while_typing(self):
+        """با تایپ «op»، جدول همان لحظه فقط اپراتور را نشان می‌دهد."""
+        self.assert_table(["admin", "operator"])
+        self.type_search("op")
+        self.assert_table(["operator"])
+
+    def test_search_empty_shows_all_again(self):
+        self.type_search("op")
+        self.assert_table(["operator"])
+        self.type_search("")
+        self.assert_table(["admin", "operator"])
+
+    def test_search_matches_role_in_persian(self):
+        """نقش فارسی («ادمین») هم قابل جستجو است — همان چیزی که در جدول دیده می‌شود."""
+        self.type_search("ادمین")
+        self.assert_table(["admin"])
+
+    def test_search_matches_code_with_persian_digits(self):
+        """کاربر با کد 1024 باید با تایپ «۱۰۲۴» پیدا شود."""
+        self.var_username().set("reza")
+        self.var_code().set("1024")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.type_search("۱۰۲۴")
+        self.assert_table(["reza"])
+
+    def test_search_no_match_shows_empty_table(self):
+        self.type_search("کاربری که نیست")
+        self.assert_table([])
+
+    def test_search_is_case_insensitive(self):
+        self.type_search("OP")
+        self.assert_table(["operator"])
+
+    def test_search_survives_user_change(self):
+        """بعد از افزودن کاربر، فیلتر فعال دوباره اعمال می‌شود (جدول قفل نمی‌کند)."""
+        self.type_search("op")
+        self.var_username().set("newop")
+        self.var_code().set("5555")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.assertIn("newop", self.visible_users(), "کاربر تازه با فیلتر فعال دیده نشد")
+
+    def test_typing_then_selecting_still_fills_form(self):
+        """جستجو نباید انتخاب ردیف و پر شدن فرم را خراب کند."""
+        self.type_search("op")
+        self.select("operator")
+        self.assertEqual(self.var_username().get(), "operator")
+        self.assertEqual(self.var_code().get(), self.users.get_user("operator")["code"] or "")
 
     def test_permission_boxes_exist_for_all_permissions(self):
         for key in perms.KEYS:

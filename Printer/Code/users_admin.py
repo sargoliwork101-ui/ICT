@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.35.0
+# Version: 1.36.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -21,6 +21,7 @@ import jalali
 import login_log
 import permissions as perms
 import theme
+import users_search
 
 try:
     import fonts
@@ -323,11 +324,13 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return None
         return tree.item(selection[0], "values")[0]
 
-    def _refresh(select=None):
-        rows.clear()
+    def _insert_rows(user_list):
+        """ردیف‌ها را در جدول می‌نویسد."""
         tree.delete(*tree.get_children())
-        for index, user in enumerate(users.list_users_detailed()):
-            rows[user["username"]] = user
+    def _insert_rows(user_list):
+        """ردیف‌ها را با ستون‌های تازه (تاریخ شمسی/آخرین ورود/شناسهٔ تکرار) می‌چیند."""
+        tree.delete(*tree.get_children())
+        for index, user in enumerate(user_list):
             tree.insert("", "end", values=(
                 user["username"],
                 auth.role_label(user["role"]),
@@ -337,13 +340,51 @@ def open_users_window(parent, users, current_username, on_changed=None):
                 dedup.summary(user.get("dedup_parts")),
                 _permissions_short(user),
             ), tags=("odd" if index % 2 else "even",))
-        admins = sum(1 for u in rows.values() if u["role"] == "admin")
-        var_count.set(theme.ui(f"{len(rows)} کاربر · {admins} ادمین"))
-        # ارتفاع جدول به تعداد کاربران (بدون فضای خالی بزرگ در پایین)
+
+    def apply_filter(_event=None):
+        """فیلتر آنلاین (v1.31.3): با هر کلید تایپ‌شده جدول همان لحظه فیلتر می‌شود."""
+        all_rows = list(rows.values())
+        shown = users_search.filter_users(all_rows, var_search.get())
+        if len(shown) == len(all_rows):
+            var_search_count.set(theme.ui(f"{len(all_rows)} کاربر"))
+        else:
+            var_search_count.set(theme.ui(f"{len(shown)} از {len(all_rows)} — فیلتر"))
+        _insert_rows(shown)
+
+        # شمارندهٔ سرصفحه (کل کاربران، نه فیلترشده) + ارتفاع هوشمند جدول
+        admins = sum(1 for u in all_rows if u["role"] == "admin")
+        var_count.set(theme.ui(f"{len(all_rows)} کاربر · {admins} ادمین"))
         try:
-            tree.config(height=min(6, max(3, len(rows) + 1)))
+            tree.config(height=min(6, max(3, len(shown) + 1)))
         except tk.TclError:
             pass
+        return "break"
+
+    def clear_search():
+        var_search.set("")
+        apply_filter()
+
+    # ---------------- نوار جستجوی آنلاین (v1.31.3 — از کار موازی شاخهٔ اصلی) ----------------
+    search_bar = tk.Frame(table_card, bg=_CARD)
+    search_bar.pack(side="bottom", fill="x", padx=10, pady=(0, 8))
+    var_search = tk.StringVar()
+    var_search_count = tk.StringVar()
+    tk.Label(search_bar, text=theme.ui("🔍 جستجو در کاربران:"), bg=_CARD, fg=_MUTED,
+             font=(_UI_FONT, 9)).pack(side="right", padx=(4, 4))
+    ent_search = tk.Entry(search_bar, textvariable=var_search, width=30,
+                          font=(_UI_FONT, 9), **theme.entry_widget_kwargs(_P))
+    ent_search.pack(side="right", ipady=2)
+    tk.Label(search_bar, textvariable=var_search_count, bg=_CARD, fg=_MUTED,
+             font=(_UI_FONT, 8)).pack(side="right", padx=(8, 4))
+    # آنلاین: با هر کلید رهاشده در کادر جستجو، جدول همان لحظه فیلتر می‌شود
+    ent_search.bind("<KeyRelease>", apply_filter)
+    ent_search.bind("<Escape>", lambda _e: clear_search())
+
+    def _refresh(select=None):
+        rows.clear()
+        for user in users.list_users_detailed():
+            rows[user["username"]] = user
+        apply_filter()
         if select and select in rows:
             for item in tree.get_children():
                 if tree.item(item, "values")[0] == select:

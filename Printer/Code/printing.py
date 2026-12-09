@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.35.0
+# Version: 1.36.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -215,10 +215,184 @@ def parse_offset(text):
     return value
 
 
+PREVIEW_MARGIN_MM = 10.0        # حداقل فاصلهٔ صفحهٔ سفید از لیبل، از هر طرف
+
+
+def preview_canvas_mm(label_w_mm, label_h_mm, want_w_mm=None, want_h_mm=None):
+    """ابعاد صفحهٔ سفید (mm) را برمی‌گرداند؛ حداقل = لیبل + ۱۰mm از هر طرف.
+
+    چرا؟ جابه‌جایی باید محدود باشد؛ کاربر نباید بتواند تا بی‌نهایت کادر را ببرد.
+    هر چه صفحهٔ سفید بزرگ‌تر باشد، فضای حرکت بیشتر است. حداقل ۱۰mm از هر طرف
+    تضمین می‌کند حداقل یک نوار قابل‌دیدن دور لیبل برای تنظیم بماند.
+
+    ورودی نامعتبر، صفر، منفی یا کمتر از حداقل → به حداقل بالا می‌رود (نه خطا).
+    """
+    try:
+        lw, lh = float(label_w_mm), float(label_h_mm)
+    except (TypeError, ValueError):
+        raise ValueError("ابعاد لیبل نامعتبر است")
+    if lw <= 0 or lh <= 0:
+        raise ValueError("ابعاد لیبل باید مثبت باشد")
+    min_w = lw + 2 * PREVIEW_MARGIN_MM
+    min_h = lh + 2 * PREVIEW_MARGIN_MM
+
+    def pick(want, minimum):
+        try:
+            value = float(want)
+        except (TypeError, ValueError):
+            return minimum
+        if value != value or value <= 0:      # NaN یا غیرمثبت
+            return minimum
+        return max(minimum, value)
+
+    return round(pick(want_w_mm, min_w), 2), round(pick(want_h_mm, min_h), 2)
+
+
+def offset_room_for_text(label_w_mm, label_h_mm, canvas_w_mm, canvas_h_mm,
+                         text_w_mm=0.0, text_h_mm=0.0,
+                         text_x_mm=0.0, text_y_mm=0.0):
+    """بازهٔ مجاز آفست را طوری می‌دهد که **خودِ متن** در صفحهٔ سفید بماند.
+
+    این تابع جای فرمول قدیمی `(canvas - label) / 2` را گرفته است. آن فرمول
+    ابعاد **لیبل** را از صفحه کم می‌کرد، یعنی آفست را محدود می‌کرد نه متن را.
+    نتیجه: متن به لبهٔ صفحه نمی‌رسید و همیشه یک حاشیهٔ مرده باقی می‌ماند —
+    گزارش صاحب پروژه: «باید خود متن رو توی همه کادر سفید جابجا کنی و داری
+    ابعاد لیبل رو ازش کم می‌کنی».
+
+    همهٔ مختصات بر حسب mm و در فضای لیبل:
+      - `canvas_w_mm × canvas_h_mm` اندازهٔ صفحهٔ سفید
+      - `label_w_mm × label_h_mm` اندازهٔ لیبل (وسط صفحه نشسته)
+      - `text_w_mm × text_h_mm` اندازهٔ جعبهٔ متن
+      - `text_x_mm, text_y_mm` موقعیت طبیعی متن وقتی آفست صفر است
+
+    خروجی: `(min_x, max_x, min_y, max_y)` — بازهٔ مجاز آفست.
+
+    ریاضیات: لبهٔ چپ صفحه در مختصات لیبل `-(canvas_w-label_w)/2` است و لبهٔ
+    راست `+(canvas_w+label_w)/2`. متن با آفست `o` از `text_x + o` شروع می‌شود،
+    پس هر دو سر متن باید داخل صفحه بمانند.
+    """
+    try:
+        lw, lh = float(label_w_mm), float(label_h_mm)
+        cw, ch = float(canvas_w_mm), float(canvas_h_mm)
+        tw, th = max(0.0, float(text_w_mm)), max(0.0, float(text_h_mm))
+        tx, ty = float(text_x_mm), float(text_y_mm)
+    except (TypeError, ValueError):
+        raise ValueError("مقادیر ابعاد نامعتبر است")
+    if lw <= 0 or lh <= 0 or cw <= 0 or ch <= 0:
+        raise ValueError("ابعاد باید مثبت باشد")
+
+    # لبه‌های صفحهٔ سفید در مختصات لیبل
+    left = -(cw - lw) / 2.0
+    right = lw + (cw - lw) / 2.0
+    top = -(ch - lh) / 2.0
+    bottom = lh + (ch - lh) / 2.0
+
+    # ⚠ دو دستگاه مختصات:
+    #   - `ty` گوشهٔ بالا-چپ متن است با محور Y رو به **پایین** (y0=65px یعنی
+    #     ۵.۵mm از بالای لیبل).
+    #   - قرارداد آفست: Y مثبت = بالا، پس آفست مثبت `ty` را کم می‌کند.
+    # بالای متن روی لبهٔ بالا: ty - o = top ⇒ o = ty - top
+    # پایین متن روی لبهٔ پایین: ty + th - o = bottom ⇒ o = ty + th - bottom
+    min_x = left - tx
+    max_x = right - tx - tw
+    min_y = ty + th - bottom
+    max_y = ty - top
+
+    if min_x > max_x:               # متن از صفحه پهن‌تر است
+        mid = (min_x + max_x) / 2.0
+        min_x = max_x = mid
+    if min_y > max_y:
+        mid = (min_y + max_y) / 2.0
+        min_y = max_y = mid
+
+    return round(min_x, 2), round(max_x, 2), round(min_y, 2), round(max_y, 2)
+
+
+def clamp_offset_to_room(offset_x_mm, offset_y_mm, room):
+    """آفست را داخل بازهٔ `(min_x, max_x, min_y, max_y)` نگه می‌دارد (خالص)."""
+    try:
+        ox, oy = float(offset_x_mm), float(offset_y_mm)
+        min_x, max_x, min_y, max_y = (float(v) for v in room)
+    except (TypeError, ValueError):
+        raise ValueError("آفست یا بازهٔ مجاز نامعتبر است")
+    clamp = lambda v, lo, hi: max(lo, min(hi, v))       # noqa: E731
+    return round(clamp(ox, min_x, max_x), 2), round(clamp(oy, min_y, max_y), 2)
+
+
+def clamp_offset_to_canvas(offset_x_mm, offset_y_mm, label_w_mm, label_h_mm,
+                           canvas_w_mm, canvas_h_mm):
+    """آفست را به فضای «صفحهٔ سفید منهای لیبل» محدود می‌کند (خالص، بدون متن).
+
+    ⚠ این تابع **خود متن** را در نظر نمی‌گیرد. از v1.31.12 پیش‌نمایش از
+    `offset_room_for_text` استفاده می‌کند، وگرنه متن هرگز به لبهٔ صفحه نمی‌رسد.
+    برای محاسباتی می‌ماند که متن ندارند (مثل محدود کردن مقدار ذخیره‌شده).
+    """
+    try:
+        ox, oy = float(offset_x_mm), float(offset_y_mm)
+        lw, lh = float(label_w_mm), float(label_h_mm)
+        cw, ch = float(canvas_w_mm), float(canvas_h_mm)
+    except (TypeError, ValueError):
+        raise ValueError("مقادیر آفست/ابعاد نامعتبر است")
+    room_x = max(0.0, (cw - lw) / 2.0)
+    room_y = max(0.0, (ch - lh) / 2.0)
+    clamp = lambda v, room: max(-room, min(room, v))    # noqa: E731
+    return round(clamp(ox, room_x), 2), round(clamp(oy, room_y), 2)
+
+
+def label_border_rect(origin_x, origin_y, width, height):
+    """مستطیل «اندازهٔ لیبل» برای نمایش در پیش‌نمایش (خالص، بدون UI).
+
+    خط‌چین دور همین مستطیل کشیده می‌شود تا کاربر مرز واقعی لیبل را ببیند،
+    نه دور کادر متن. عرض/ارتفاع هر چه باشد، هیچ‌گاه مقدار منفی نمی‌دهد.
+    """
+    x1 = max(0, int(origin_x))
+    y1 = max(0, int(origin_y))
+    x2 = max(x1, int(origin_x) + max(0, int(width)))
+    y2 = max(y1, int(origin_y) + max(0, int(height)))
+    return x1, y1, x2, y2
+
+
+OFFSET_LIMIT_MM = 100.0          # همان سقف parse_offset
+
+
+def nudge_offset(offset, direction, step):
+    """آفست را یک گام در جهت خواسته‌شده جابه‌جا می‌کند (خالص، بدون UI).
+
+    offset: (x_mm, y_mm) — قرارداد: X مثبت = راست، Y مثبت = **بالا**
+    direction: left / right / up / down
+    step: اندازهٔ گام به میلی‌متر (Ctrl = نصف گام)
+
+    خروجی: (x_mm, y_mm) تازه، محدود به بازهٔ مجاز ±۱۰۰mm.
+    جهتنامهٔ ناشناس → ValueError (نه تغییر بی‌صدا).
+    """
+    try:
+        x, y = float(offset[0]), float(offset[1])
+        step = abs(float(step))
+    except (TypeError, ValueError, IndexError):
+        raise ValueError("آفست یا گام نامعتبر است")
+    if direction == "left":
+        x -= step
+    elif direction == "right":
+        x += step
+    elif direction == "up":
+        y += step
+    elif direction == "down":
+        y -= step
+    else:
+        raise ValueError(f"جهت ناشناس: {direction}")
+    clamp = lambda v: max(-OFFSET_LIMIT_MM, min(OFFSET_LIMIT_MM, v))   # noqa: E731
+    return clamp(round(x, 2)), clamp(round(y, 2))
+
+
 def _layout_core(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0):
-    """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند."""
+                 offset_x_px=0, offset_y_px=0, clamp=True):
+    """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند.
+
+    clamp=True (مسیر چاپ واقعی): آفست محدود می‌شود تا محتوا هیچ‌وقت از صفحه بیرون نزند —
+    درایور لیبل‌پرینتر محتوای بیرون صفحه را «صفحهٔ بعد» می‌گیرد و کاغذ جلو می‌رود.
+    clamp=False (پیش‌نمایش/سنجش): مقدار واقعی حفظ می‌شود تا هشدار بیرون‌زدگی کار کند.
+    """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
     blocks = n + (1 if box else 0)
@@ -229,31 +403,159 @@ def _layout_core(text, box, page_width_px, page_height_px,
     line_step = font_height + eff_spacing
     eff_margin = int(min(margin, max(2, page_width_px * 0.08), max(2, page_height_px * 0.08)))
     gap = max(2, int(10 * font_height / FONT_HEIGHT_PX))
+
+    # ---- کادر ثابت + آفست ایمن (v1.31.4) ----
+    # ۱) کادر مرز لیبل است و **همیشه ثابت** می‌ماند: کاربر متن را نسبت به آن تنظیم
+    #    می‌کند («کادر سفید زیر نوشته چرا جابه‌جا می‌شه، اون باید ثابت بمونه»).
+    # ۲) آفست فقط متن را جابه‌جا می‌کند و متن هرگز از **صفحه** بیرون نمی‌زند:
+    #    درایور لیبل‌پرینتر محتوای بیرون از ناحیه را «صفحهٔ بعد» می‌گیرد
+    #    → کاغذ جلو می‌رود و جای متن می‌پرد.
+    block_h = line_step * n
     content_top = eff_margin + (line_step if box else 0) + gap
-    lines = [(eff_margin + offset_x_px, content_top + offset_y_px + i * line_step, t)
-             for i, t in enumerate(lines_text)]
-    box_rect = None
+    widest = max((estimate_text_width(t, font_height) for t in lines_text), default=0)
+
     if box:
-        height = line_step * (n + 1) + max(4, int(30 * font_height / FONT_HEIGHT_PX))
-        bottom = min(eff_margin + height + offset_y_px, page_height_px - 1)
-        box_rect = (eff_margin + offset_x_px, eff_margin + offset_y_px,
-                    page_width_px - eff_margin + offset_x_px, bottom)
+        box_h = line_step * (n + 1) + max(4, int(30 * font_height / FONT_HEIGHT_PX))
+        box_rect = (eff_margin, eff_margin,
+                    max(eff_margin + 1, min(page_width_px - eff_margin, page_width_px - 1)),
+                    max(eff_margin + 1, min(eff_margin + box_h, page_height_px - 1)))
+    else:
+        box_rect = None
+
+    # ---- مرز مؤثر متن (v1.31.4) ----
+    # قید سخت: متن هرگز از **صفحه** بیرون نزند (وگرنه درایور آن را «صفحهٔ بعد»
+    # می‌گیرد). کادر مرز چاپ نیست — فقط یک قاب تزئینی با فاصلهٔ کم از لبهٔ صفحه
+    # است؛ اگر متن را داخل همان قاب حبس کنیم، روی لیبل ۱۶mm آفست چپ عملاً صفر
+    # می‌شود و کاربر نمی‌تواند نوشته را تنظیم کند.
+    left, top = 0, 0
+    right, bottom = page_width_px - 1, page_height_px - 1
+
+    dx, dy = int(offset_x_px), int(offset_y_px)
+    if clamp:
+        # متن کامل باید بماند: عرض عریض‌ترین خط و ارتفاع همهٔ خطوط حساب می‌شود.
+        # این‌ها «آفست» هستند، نه مختصات؛ مبدأ (eff_margin) از آن‌ها کم نمی‌شود.
+        min_dx = left - eff_margin
+        max_dx = right - eff_margin - widest
+        min_dy = top - content_top
+        max_dy = bottom - content_top - block_h
+        # اگر باز هم جا نمی‌شود (متن پهن‌تر از صفحه)، همان مبدأ می‌ماند؛
+        # measure_layout بیرون‌زدگی را گزارش می‌کند تا فونت کوچک شود.
+        dx = min_dx if max_dx < min_dx else max(min_dx, min(dx, max_dx))
+        dy = min_dy if max_dy < min_dy else max(min_dy, min(dy, max_dy))
+
+    lines = [(eff_margin + dx, content_top + dy + i * line_step, t)
+             for i, t in enumerate(lines_text)]
     return {"lines": lines, "box": box_rect, "font_height": font_height,
             "line_step": line_step, "eff_margin": eff_margin,
             "content_top": content_top, "page_width_px": page_width_px,
             "page_height_px": page_height_px}
 
 
+def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
+                           text=None, font_px=FONT_HEIGHT_PX):
+    """اگر آفست محتوا را به لبه/بیرون صفحه ببرد، پیام فارسی برمی‌گرداند؛ وگرنه ``""``.
+
+    چرا؟ درایور لیبل‌پرینتر محتوایی که از صفحه بیرون بزند را «صفحهٔ بعد» می‌گیرد؛
+    نتیجه: کاغذ جلو می‌رود و متن جابه‌جا می‌شود. کاربر باید بداند چه چیزی خطرناک است.
+
+    text (اختیاری): متن واقعی؛ اگر داده شود، عرض واقعی هم سنجیده می‌شود (دقیق‌تر).
+    dpi: تفکیک‌پذیری دستگاه (همان که از درایور خوانده می‌شود).
+    """
+    if text is not None:
+        return _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi,
+                                       text, font_px)
+    try:
+        ox, oy = abs(float(offset_x_mm)), abs(float(offset_y_mm))
+        w_mm, h_mm = float(page_mm[0]), float(page_mm[1])
+        dpi = float(dpi or 0)
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if dpi <= 0 or w_mm <= 0 or h_mm <= 0 or (ox <= 0 and oy <= 0):
+        return ""
+    off_px = ox * dpi / 25.4
+    off_py = oy * dpi / 25.4
+    page_w_px = w_mm * dpi / 25.4
+    page_h_px = h_mm * dpi / 25.4
+    problems = []
+    if off_px >= page_w_px / 2:
+        problems.append(f"افقی {ox:g}mm نزدیک/بیشتر از نصف عرض {w_mm:g}mm است")
+    if off_py >= page_h_px / 2:
+        problems.append(f"عمودی {oy:g}mm نزدیک/بیشتر از نصف ارتفاع {h_mm:g}mm است")
+    if not problems:
+        return ""
+    return ("⚠ آفست بزرگ: " + " و ".join(problems) +
+            " — محتوا به لبه می‌چسبد؛ آفست را کمتر کنید")
+
+
+def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_px):
+    """همان گزارش، ولی با سنجش واقعی: کدام لبه پس می‌زند و چقدر.
+
+    سه حالت دارد:
+      ۱) آفست صفر و متن جا می‌شود → ``""``
+      ۲) آفست صفر ولی متن از صفحه پهن‌تر است → هشدار «متن بلند است» (تقصیر آفست نیست)
+      ۳) آفست غیرصفر که محتوا را به لبه می‌برد → هشدار جهت‌دار با مقدار
+    """
+    try:
+        ox_mm, oy_mm = float(offset_x_mm), float(offset_y_mm)
+        w_mm, h_mm = float(page_mm[0]), float(page_mm[1])
+        dpi = float(dpi or 0)
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if dpi <= 0 or w_mm <= 0 or h_mm <= 0:
+        return ""
+    px_per_mm = dpi / 25.4
+    page_w_px = int(round(w_mm * px_per_mm))
+    page_h_px = int(round(h_mm * px_per_mm))
+    off_x_px = int(round(ox_mm * px_per_mm))
+    off_y_px = -int(round(oy_mm * px_per_mm))     # مثبت = بالا، مثل کل برنامه
+    args = (text, True, page_w_px, page_h_px)
+    kw = {"font_height": font_px, "offset_x_px": off_x_px, "offset_y_px": off_y_px}
+    raw = _layout_core(*args, clamp=False, **kw)
+    safe = _layout_core(*args, clamp=True, **kw)
+
+    if ox_mm == 0 and oy_mm == 0:
+        # آفستی در کار نیست؛ اگر متن جا نمی‌شود، تقصیر طول متن است نه آفست
+        widest = max((estimate_text_width(t, raw["font_height"])
+                      for _x, _y, t in raw["lines"]), default=0)
+        if widest > page_w_px or raw["lines"][-1][1] + raw["line_step"] > page_h_px:
+            return ("⚠ متن برای این لیبل بلند است (عرض لازم "
+                    f"{int(widest)}px از {page_w_px}px صفحه) — فونت را کوچک‌تر "
+                    "کنید یا متن را کوتاه‌تر؛ آفست اینجا دخالتی ندارد.")
+        return ""
+
+    if raw == safe:                     # آفست کامل اعمال شد؛ چیزی پس نزده
+        return ""
+    cut_x = safe["lines"][0][0] - raw["lines"][0][0]
+    cut_y = safe["lines"][0][1] - raw["lines"][0][1]
+    parts = []
+    if cut_x:
+        side = "چپ" if cut_x > 0 else "راست"
+        parts.append(f"افقی {abs(ox_mm):g}mm از لبهٔ {side} بیرون می‌زد "
+                     f"({abs(cut_x)}px کمتر اعمال شد)")
+    if cut_y:
+        side = "بالا" if cut_y > 0 else "پایین"
+        parts.append(f"عمودی {abs(oy_mm):g}mm از لبهٔ {side} بیرون می‌زد "
+                     f"({abs(cut_y)}px کمتر اعمال شد)")
+    if not parts:
+        return ""
+    return ("⚠ آفست " + " و ".join(parts) +
+            " — برای اینکه درایور آن را «صفحهٔ بعد» نگیرد، همان‌جا متوقف شد. "
+            "آفست را کمتر کنید یا 0 بگذارید.")
+
+
 def layout_lines(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0):
+                 offset_x_px=0, offset_y_px=0, clamp=True):
     """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
 
     offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).
+    clamp=True (پیش‌فرض، مسیر چاپ): آفست به ناحیهٔ چاپ محدود می‌شود.
+    clamp=False (فقط نمایش/تست): آفست کامل اعمال می‌شود تا کاربر ببیند کجا می‌رود.
     خروجی: dict شامل lines (لیست (x, y, text)) و box (x1, y1, x2, y2) یا None.
     """
     core = _layout_core(text, box, page_width_px, page_height_px,
-                        margin, font_height, spacing, offset_x_px, offset_y_px)
+                        margin, font_height, spacing, offset_x_px, offset_y_px,
+                        clamp=clamp)
     return {"lines": core["lines"], "box": core["box"]}
 
 
@@ -289,7 +591,7 @@ def estimate_text_width(text, font_px):
 
 def measure_layout(text, box, page_width_px, page_height_px,
                    margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                   offset_x_px=0, offset_y_px=0, measure_fn=None):
+                   offset_x_px=0, offset_y_px=0, measure_fn=None, clamp=False):
     """سنجش دقیق خروجی: با این فونت و این جایگاه، متن چقدر کادر/صفحه را پر می‌کند.
 
     measure_fn: (text) -> width_px؛ اگر None باشد از estimate_text_width با فونت مؤثر استفاده می‌شود
@@ -297,8 +599,11 @@ def measure_layout(text, box, page_width_px, page_height_px,
     خروجی: dict با max_line_width، text_block_height، width_ratio (نسبت به ناحیهٔ چاپی)،
     height_ratio، پرچم‌های بیرون‌زدگی، fits (bool) و status ('ok'|'tight'|'overflow').
     """
+    # clamp=False (پیش‌فرض): سنجش «اگر آفست کامل اعمال می‌شد چه می‌شد» — ابزار تشخیص بیرون‌زدگی.
+    # clamp=True: همان چیدمانی که واقعاً چاپ می‌شود (برای هم‌سو کردن پیش‌نمایش با چاپ).
     core = _layout_core(text, box, page_width_px, page_height_px,
-                        margin, font_height, spacing, offset_x_px, offset_y_px)
+                        margin, font_height, spacing, offset_x_px, offset_y_px,
+                        clamp=clamp)
     fnt = core["font_height"]
     mf = measure_fn or (lambda t: estimate_text_width(t, fnt))
     measured = []
@@ -732,6 +1037,15 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         except Exception:
             off_x_px = off_y_px = 0
         debug_log(f"صفحه={page_w}x{page_h}px | آفست=({offset_x_mm:g},{offset_y_mm:g})mm→({off_x_px},{off_y_px})px | تعداد_خطوط={len(str(text).splitlines())} | کادر={bool(box)}")
+        # آفست بیش از نصف صفحه = محتوا به لبه می‌چسبد؛ درایور آن را «صفحهٔ بعد» می‌گیرد
+        try:
+            warn = describe_offset_problem(offset_x_mm, offset_y_mm,
+                                           (page_w_mm, page_h_mm),
+                                           hDC.GetDeviceCaps(LOGPIXELSX))
+            if warn:
+                debug_log(warn)
+        except Exception:
+            pass
         # مقایسهٔ ابعاد درایور با تنظیمات (آستانهٔ قدیمی ۴۰۰×۲۰۰ برای لیبل ۱۶×۱۰ مثبت کاذب بود)
         if paper_width_mm is not None and paper_height_mm is not None:
             try:
