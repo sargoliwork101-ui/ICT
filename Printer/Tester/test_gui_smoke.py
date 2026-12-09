@@ -442,6 +442,62 @@ class TestGuiSmoke(unittest.TestCase):
             printer_app.app_core.process_report = saved
         self.assertEqual(captured.get("dedup_parts"), ["filename"])
 
+    # ------------------------------------------------ خروج / بستن (۱.۳۴.۰)
+    def test_logout_returns_to_login_screen(self):
+        """دکمهٔ «خروج»: نشست بسته می‌شود ولی برنامه می‌ماند (بعداً صفحهٔ ورود)."""
+        app = self._make_app()
+        app.logout()
+        self.assertTrue(app.logged_out)
+        self.assertTrue(app._closing)      # پنجرهٔ نشست بسته شد
+
+    def test_closing_the_window_quits_program(self):
+        """ضربدر پنجره: برنامه کامل بسته می‌شود (پرچم بازگشت به ورود روشن نمی‌شود)."""
+        app = self._make_app()
+        app.on_close()
+        self.assertFalse(app.logged_out)
+
+    def test_logout_is_logged_in_account_events(self):
+        app = self._make_app()
+        app.logout()
+        import auth
+        import config
+        labels = [e["action"] for e in auth.UserStore(config.DB_PATH).list_events(limit=5)]
+        self.assertIn("logout", labels)
+
+    def test_main_reopens_login_after_logout(self):
+        """حلقهٔ main: نشست اول «خروج» → صفحهٔ ورود دوباره؛ نشست دوم → پایان."""
+        import config
+        import printer_app
+        saved_login_required = config.LOGIN_REQUIRED
+        config.LOGIN_REQUIRED = True
+        calls = {"login": 0}
+
+        def fake_login(_db):
+            calls["login"] += 1
+            if calls["login"] > 2:      # کاربر پنجرهٔ ورود را بست
+                return None
+            return {"username": "admin", "role": "admin", "code": "", "permissions": None}
+
+        class FakeRoot:
+            def mainloop(self):
+                pass
+
+        class FakeApp:
+            def __init__(self, root, username, role, code=None, permissions=None):
+                self.logged_out = calls["login"] == 1   # فقط نشست اول خروج می‌زند
+
+        saved = (printer_app.login.run_login, printer_app.tk.Tk, printer_app.PrinterApp)
+        printer_app.login.run_login = fake_login
+        printer_app.tk.Tk = lambda: FakeRoot()
+        printer_app.PrinterApp = FakeApp
+        try:
+            printer_app.main()
+        finally:
+            (printer_app.login.run_login, printer_app.tk.Tk,
+             printer_app.PrinterApp) = saved
+            config.LOGIN_REQUIRED = saved_login_required
+        self.assertEqual(calls["login"], 2, "بعد از خروج، صفحهٔ ورود دوباره باز نشد")
+
     def test_show_history_dialog(self):
         """پنجرهٔ تاریخچه بدون خطا ساخته شود."""
         app = self._make_app()

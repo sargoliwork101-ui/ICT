@@ -19,8 +19,8 @@ import helpers  # noqa: F401,E402  (Code را به sys.path اضافه می‌ک
 # ---------------------------------------------------------------------------
 # tkinter جعلی
 # ---------------------------------------------------------------------------
-from tk_stubs import (CREATED, MESSAGEBOX, Button, Checkbutton, Combobox, Entry,
-                      Label, Toplevel, Treeview, Widget)
+from tk_stubs import (CREATED, MESSAGEBOX, Button, Canvas, Checkbutton, Combobox, Entry,
+                      Label, LabelFrame, Toplevel, Treeview, Widget)
 import tk_stubs      # noqa: E402
 tk_stubs.install()
 
@@ -106,6 +106,31 @@ class UsersWindowTest(unittest.TestCase):
         self.tree.binds["<<TreeviewSelect>>"](None)
 
     # ------------------------------------------------------------- تست‌ها
+    def test_window_is_resizable_and_has_scroll_area(self):
+        """چیدمان تازه (۱.۳۴.۰): پنجره قابل تغییر اندازه + ناحیهٔ فرم اسکرول‌شونده."""
+        self.assertEqual(self.win.resizable_spec, (True, True))
+        self.assertEqual(self.win.minsize_spec, (820, 560))
+        canvases = [w for w in CREATED if isinstance(w, Canvas)]
+        self.assertEqual(len(canvases), 1, "بوم اسکرول ساخته نشد")
+        self.assertIn("yscrollcommand", canvases[0].kw)
+        self.assertIn("all:<MouseWheel>", self.win.binds, "چرخ ماوس وصل نشد")
+
+    def test_permission_and_dedup_boxes_are_side_by_side(self):
+        """دو کادر «سطح دسترسی» و «شناسهٔ تکرار» باید هم‌ردیف باشند (نه پشت هم)."""
+        labels = {w.kw.get("text"): w for w in CREATED if isinstance(w, LabelFrame)}
+        perm = labels[theme.ui(" سطح دسترسی ")]
+        dedup_box = labels[theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر ")]
+        self.assertIs(perm.master, dedup_box.master)
+        self.assertEqual(perm.geometry_info, {"row": 0, "column": 0, "sticky": "nsew",
+                                              "padx": (0, 6)})
+        self.assertEqual(dedup_box.geometry_info, {"row": 0, "column": 1, "sticky": "nsew"})
+
+    def test_status_and_buttons_are_anchored_to_bottom(self):
+        self.assertEqual(self.status.pack_info.get("side"), "bottom")
+        buttons = next(w for w in CREATED if isinstance(w, Button)
+                       and w.kw.get("text") == "بستن").master
+        self.assertEqual(buttons.pack_info.get("side"), "bottom")
+
     def test_window_lists_existing_users(self):
         self.assertIsNotNone(self.tree.row_of("admin"))
         self.assertIsNotNone(self.tree.row_of("operator"))

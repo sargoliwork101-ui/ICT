@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.33.0
+# Version: 1.34.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -67,7 +67,9 @@ def run_login(db_path):
 
     tk.Label(inner, text="نام کاربری", bg=_CARD, fg=_MUTED,
              font=("Vazirmatn", 9)).pack(anchor="e")
-    var_user = tk.StringVar()
+    # «آخرین کاربر» یادش می‌ماند (۱.۳۴.۰) — فقط نام کاربری، هرگز رمز
+    last_user = auth.remembered_username(db_path)
+    var_user = tk.StringVar(value=last_user)
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
                         width=30, justify="right", **theme.entry_widget_kwargs(_P))
     ent_user.pack(ipady=4, pady=(2, 10))
@@ -106,6 +108,7 @@ def run_login(db_path):
             ent_pass.focus_set()
             return
         users.log_event(username, "login_ok")
+        auth.remember_username(db_path, username)      # برای پیش‌پر کردن ورود بعدی
         result.update({"username": username, "role": role,
                        "code": users.code_for(username),
                        "permissions": sorted(users.permissions_for(username))})
@@ -145,7 +148,11 @@ def run_login(db_path):
               bg=_CARD, fg=_MUTED, activebackground=_CARD, activeforeground=_P["ACCENT"],
               cursor="hand2", font=("Vazirmatn", 8, "underline")).pack()
 
-    ent_user.focus_set()
+    if last_user:                    # کاربر قبلی از قبل پر است → مستقیم رمز
+        ent_pass.focus_set()
+        ent_pass.select_range(0, "end")
+    else:
+        ent_user.focus_set()
     ent_user.bind("<Return>", lambda e: ent_pass.focus_set())
     ent_pass.bind("<Return>", submit)
     win.bind("<Return>", submit)

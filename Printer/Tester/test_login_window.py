@@ -56,7 +56,33 @@ class LoginWindowTest(unittest.TestCase):
         self.assertTrue(labels, "برچسب خطا در پنجره نیست")
         return labels[-1].kw.get("text", "")
 
+    def drive_checking_prefill(self, expected):
+        """فیلد نام کاربری باید از قبل پر باشد؛ بدون ارسال فرم پنجره بسته می‌شود."""
+        seen = {}
+
+        def hook(win):
+            fields = [w for w in CREATED if isinstance(w, Entry)][-2:]
+            seen["user"] = fields[0].kw["textvariable"].get()
+            seen["pass"] = fields[1].kw["textvariable"].get()
+            win.destroy()
+
+        HOOK["fn"] = hook
+        result = login.run_login(self.db)
+        self.assertEqual(seen["user"], expected)
+        self.assertEqual(seen["pass"], "")
+        self.assertIsNone(result)
+
     # ------------------------------------------------------------ تست‌ها
+    def test_username_is_remembered_after_successful_login(self):
+        # ۱) یک‌بار ورود موفق؛ ۲) بار بعد فیلد نام کاربری از قبل پر است (۱.۳۴.۰)
+        self.drive("admin", "admin")
+        self.assertEqual(self.run_login()["username"], "admin")
+        self.drive_checking_prefill("admin")
+
+    def test_remembered_username_falls_back_to_last_successful_event(self):
+        """اگر کلید kv نبود، آخرین «ورود موفق» لاگ پیدا و پیش‌پر می‌شود."""
+        self.users.log_event("operator", "login_ok")
+        self.drive_checking_prefill("operator")
     def test_successful_login_returns_role_and_code(self):
         self.assertTrue(self.users.create_user("ali", "pass1234", "operator", code="1024")[0])
         self.drive("ali", "pass1234")

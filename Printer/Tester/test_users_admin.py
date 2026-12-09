@@ -57,8 +57,9 @@ class TestUsersAdminModule(unittest.TestCase):
     def test_login_passes_code_to_main_window(self):
         app_source = open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8").read()
         self.assertIn('creds.get("code"', app_source)
+        # main() با «حلقهٔ نشست» (۱.۳۴.۰) چندخطی نوشته شده؛ فاصله/شکست خط آزاد است
         self.assertRegex(app_source,
-                         r"PrinterApp\(root, username=username, role=role, code=code, "
+                         r"PrinterApp\(root, username=username, role=role, code=code,\s*"
                          r"permissions=permissions\)")
 
     def test_printer_app_uses_code_for_label_variable(self):

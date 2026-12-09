@@ -235,6 +235,50 @@ class TestLegacyUsersMigration(unittest.TestCase):
         self.assertEqual(users.code_for("old"), "OLD-9")
 
 
+class RememberedUserTest(unittest.TestCase):
+    """«آخرین کاربر» برای پیش‌پر کردن صفحهٔ ورود (۱.۳۴.۰) — فقط نام کاربری، هرگز رمز."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_remember_")
+        self.db = os.path.join(self.tmp, "test.db")
+        self.users = auth.UserStore(self.db)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_remember_and_read(self):
+        self.assertTrue(auth.remember_username(self.db, "admin"))
+        self.assertEqual(auth.remembered_username(self.db), "admin")
+        self.assertTrue(auth.remember_username(self.db, "operator"))
+        self.assertEqual(auth.remembered_username(self.db), "operator")
+
+    def test_nothing_remembered_on_fresh_db(self):
+        self.assertEqual(auth.remembered_username(self.db), "")
+
+    def test_falls_back_to_last_successful_login_event(self):
+        self.users.log_event("ali", "login_ok")
+        self.users.log_event("sara", "login_ok")
+        self.users.log_event("sara", "logout")
+        self.assertEqual(auth.remembered_username(self.db), "sara")
+
+    def test_invalid_username_is_not_stored(self):
+        self.assertFalse(auth.remember_username(self.db, "ab"))   # کوتاه‌تر از حد
+        self.assertFalse(auth.remember_username(self.db, ""))
+        self.assertEqual(auth.remembered_username(self.db), "")
+
+    def test_missing_database_does_not_crash(self):
+        self.assertEqual(auth.remembered_username(os.path.join(self.tmp, "no.db")), "")
+        self.assertEqual(auth.remembered_username(""), "")
+
+    def test_only_username_is_stored(self):
+        auth.remember_username(self.db, "admin")
+        with sqlite3.connect(self.db) as conn:
+            row = conn.execute("SELECT value FROM kv WHERE key=?",
+                               (auth.LAST_USER_KEY,)).fetchone()
+        self.assertEqual(row[0], "admin")
+        self.assertNotIn(":", row[0])          # چیزی شبیه user:pass ذخیره نشده
+
+
 class RolesAndEventsTest(unittest.TestCase):
     """نقش‌های تازه (تعمیرات/نت/کیفیت) + لاگ ورود (۱.۳۲.۰)."""
 

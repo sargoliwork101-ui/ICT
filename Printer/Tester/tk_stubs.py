@@ -67,17 +67,26 @@ class Widget:
     # ---- چیدمان (در تست معنایی ندارد) ----
     def pack(self, *a, **k):
         self.geometry_info = k
+        self.pack_info = k
         return self
 
     def grid(self, *a, **k):
         self.geometry_info = k
+        self.grid_info = k
         return self
 
     def place(self, *a, **k):
         self.geometry_info = k
+        self.place_info = k
         return self
 
     def pack_propagate(self, *a):
+        pass
+
+    def grid_columnconfigure(self, *a, **k):
+        pass
+
+    def grid_rowconfigure(self, *a, **k):
         pass
 
     def config(self, **k):
@@ -91,6 +100,17 @@ class Widget:
     def bind(self, sequence, func=None, add=None):
         if func is not None:
             self.binds[sequence] = func
+
+    def bind_all(self, sequence, func=None, add=None):
+        """مثل Tk: شنوندهٔ سراسری (برای چرخ ماوس در قاب اسکرول‌شونده)."""
+        if func is not None:
+            self.binds["all:" + sequence] = func
+
+    def unbind_all(self, sequence):
+        self.binds.pop("all:" + sequence, None)
+
+    def winfo_width(self):
+        return 1100
 
     def focus_set(self):
         pass
@@ -121,7 +141,10 @@ class Widget:
         self.geometry_spec = spec
 
     def resizable(self, *a):
-        pass
+        self.resizable_spec = a
+
+    def minsize(self, *a):
+        self.minsize_spec = a
 
     def transient(self, *a):
         pass
@@ -182,7 +205,8 @@ class Label(Widget):
 
 
 class Entry(Widget):
-    pass
+    def select_range(self, *a):
+        pass
 
 
 class Button(Widget):
@@ -254,6 +278,27 @@ class Combobox(Widget):
     pass
 
 
+class Canvas(Widget):
+    """بوم جعلی — برای قاب اسکرول‌شوندهٔ پنجرهٔ کاربران."""
+
+    def create_window(self, *a, **k):
+        return 1
+
+    def itemconfigure(self, *a, **k):
+        pass
+
+    itemconfig = itemconfigure
+
+    def bbox(self, *a):
+        return (0, 0, 400, 400)
+
+    def yview(self, *a):
+        pass
+
+    def yview_scroll(self, *a):
+        pass
+
+
 class Scrollbar(Widget):
     def set(self, *a):
         pass
@@ -287,6 +332,7 @@ def install():
     for name, obj in (("Tk", Tk), ("Toplevel", Toplevel), ("Frame", Frame),
                       ("LabelFrame", LabelFrame), ("Label", Label),
                       ("Entry", Entry), ("Button", Button), ("Checkbutton", Checkbutton),
+                      ("Canvas", Canvas),
                       ("StringVar", Var), ("BooleanVar", Var), ("IntVar", Var),
                       ("TclError", TclError),
                       ("LEFT", "left"), ("RIGHT", "right"), ("BOTH", "both"),

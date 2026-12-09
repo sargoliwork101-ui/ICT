@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، کد کاربر، رمزهای هش‌شده
-# Version: 1.33.0
+# Version: 1.34.0
 # -------------------------------------------------------------------
 
 import hashlib
@@ -70,6 +70,59 @@ def _connect(db_path):
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
+
+
+# ---------------------------------------------------------------- «آخرین کاربر»
+# درخواست صاحب پروژه: صفحهٔ ورود باید کاربر قبلی را یادش باشد (حداقل نام کاربری).
+LAST_USER_KEY = "last_login_user"
+
+
+def remembered_username(db_path):
+    """نام کاربری آخرین ورود موفق (برای پیش‌پر کردن صفحهٔ ورود).
+
+    اول از جدول ``kv`` خوانده می‌شود؛ اگر نبود (نسخه‌های قدیمی)، آخرین «ورود موفق»
+    از ``account_events``. هر خطایی → رشتهٔ خالی (صفحهٔ ورود خالی باز می‌شود، نه کرش).
+    """
+    db_path = str(db_path or "")
+    if not db_path or not os.path.exists(db_path):
+        return ""
+    try:
+        with _connect(db_path) as conn:
+            row = conn.execute("SELECT value FROM kv WHERE key=?",
+                               (LAST_USER_KEY,)).fetchone()
+        if row and str(row["value"]).strip():
+            return normalize_username(row["value"]) or ""
+    except sqlite3.Error:
+        pass
+    try:
+        with _connect(db_path) as conn:
+            row = conn.execute("SELECT username FROM account_events WHERE action='login_ok' "
+                               "ORDER BY id DESC LIMIT 1").fetchone()
+        if row and str(row["username"]).strip():
+            return normalize_username(row["username"]) or ""
+    except sqlite3.Error:
+        pass
+    return ""
+
+
+def remember_username(db_path, username):
+    """نام کاربری آخرین ورود موفق را برای دفعهٔ بعد ذخیره می‌کند.
+
+    عمداً **رمز** ذخیره نمی‌شود؛ فقط نام کاربری. خروجی: موفق؟
+    """
+    username = normalize_username(username)
+    if not username or not str(db_path or "") or validate_username(username):
+        return False
+    try:
+        with _connect(db_path) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS kv("
+                         "key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            conn.execute("INSERT INTO kv(key, value) VALUES(?, ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (LAST_USER_KEY, username))
+        return True
+    except sqlite3.Error:
+        return False
 
 
 def log_login_failure(db_path, username, reason):

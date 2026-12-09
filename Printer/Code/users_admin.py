@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.33.0
+# Version: 1.34.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -46,13 +46,13 @@ _ROLE_BY_FA = {fa: key for key, fa in _ROLE_FA.items()}
 
 # ترتیب ستون‌ها: (کلید، عنوان فارسی، عرض)
 _COLUMNS = (
-    ("username", "نام کاربری", 150),
-    ("role", "نقش", 90),
-    ("code", "کد ({user})", 170),
-    ("created_at", "ساخته‌شده", 130),
-    ("last_login", "آخرین ورود", 170),
-    ("dedup", "تشخیص تکرار PASS", 160),
-    ("permissions", "سطح دسترسی", 210),
+    ("username", "نام کاربری", 130),
+    ("role", "نقش", 80),
+    ("code", "کد ({user})", 140),
+    ("created_at", "ساخته‌شده", 105),
+    ("last_login", "آخرین ورود", 150),
+    ("dedup", "تشخیص تکرار PASS", 150),
+    ("permissions", "سطح دسترسی", 200),
 )
 
 
@@ -80,9 +80,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
     win.title(theme.rtl("👥 مدیریت کاربران — ICT Printer"))
     theme.init_window(win, _P)
     theme.configure_ttk(ttk.Style(win), _P)
-    win.resizable(False, False)
+    win.resizable(True, True)
     win.transient(parent)
-    _center_on(parent, win, 900, 730)
+    win.minsize(820, 560)
+    _center_on(parent, win, 980, 780)
 
     head = tk.Frame(win, bg=_BG)
     head.pack(fill="x", padx=16, pady=(12, 6))
@@ -98,7 +99,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     table_frame.pack(fill="both", expand=True, padx=16, pady=(6, 8))
 
     tree = ttk.Treeview(table_frame, columns=[c[0] for c in _COLUMNS],
-                        show="headings", height=7, selectmode="browse")
+                        show="headings", height=6, selectmode="browse")
     for key, title, width in _COLUMNS:
         tree.heading(key, text=title)
         tree.column(key, width=width, anchor="center", stretch=(key == "code"))
@@ -107,11 +108,41 @@ def open_users_window(parent, users, current_username, on_changed=None):
     tree.pack(side="right", fill="both", expand=True)
     scroll.pack(side="left", fill="y")
 
-    # ---------------- فرم ----------------
-    form = tk.LabelFrame(win, text=theme.ui(" مشخصات کاربر "), bg=_CARD, fg=_ACCENT,
+    # ---------------- ناحیهٔ فرم (اسکرول‌شونده) ----------------
+    # چرا؟ در پنجرهٔ کوچک، محتوا بیشتر از ارتفاع بود و پایین پنجره بریده/بی‌نظم می‌شد.
+    form_area = tk.Frame(win, bg=_BG)
+    form_area.pack(fill="both", expand=True, padx=0, pady=(0, 4))
+    canvas = tk.Canvas(form_area, bg=_BG, highlightthickness=0, bd=0)
+    vbar = ttk.Scrollbar(form_area, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=vbar.set)
+    vbar.pack(side="left", fill="y")
+    canvas.pack(side="right", fill="both", expand=True)
+
+    # محتوای فرم داخل بوم (قاب داخلی)
+    body = tk.Frame(canvas, bg=_BG)
+    canvas_window = canvas.create_window((0, 0), window=body, anchor="nw")
+
+    def _sync_scroll(_event=None):
+        """ارتفاع محتوا/عرض بوم را به scrollregion و قاب داخلی منتقل می‌کند."""
+        try:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+            canvas.itemconfigure(canvas_window, width=canvas.winfo_width())
+        except tk.TclError:
+            pass
+
+    def _on_wheel(event):
+        step = -1 if getattr(event, "delta", 0) > 0 else 1
+        canvas.yview_scroll(step, "units")
+
+    body.bind("<Configure>", _sync_scroll)
+    canvas.bind("<Configure>", _sync_scroll)
+    win.bind_all("<MouseWheel>", _on_wheel)
+    win.bind("<Destroy>", lambda _e: win.unbind_all("<MouseWheel>"))
+
+    form = tk.LabelFrame(body, text=theme.ui(" مشخصات کاربر "), bg=_CARD, fg=_ACCENT,
                          font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
                          labelanchor="ne")
-    form.pack(fill="x", padx=16, pady=(0, 8))
+    form.pack(fill="x", padx=16, pady=(6, 8))
 
     grid = tk.Frame(form, bg=_CARD)
     grid.pack(fill="x", padx=12, pady=(6, 8))
@@ -156,11 +187,16 @@ def open_users_window(parent, users, current_username, on_changed=None):
                     bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right")
     hint.grid(row=3, column=0, columnspan=4, sticky="e", pady=(4, 0))
 
-    # ---------------- سطح دسترسی ----------------
-    perm_box = tk.LabelFrame(form, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
+    # ---------------- دو کادر کنار هم: سطح دسترسی | شناسهٔ تکرار ----------------
+    boxes = tk.Frame(form, bg=_CARD)
+    boxes.pack(fill="x", padx=12, pady=(0, 8))
+    boxes.grid_columnconfigure(0, weight=3, uniform="side")
+    boxes.grid_columnconfigure(1, weight=2, uniform="side")
+
+    perm_box = tk.LabelFrame(boxes, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
                              font=(_UI_FONT, 9, "bold"), bd=1, relief="solid",
                              labelanchor="ne")
-    perm_box.pack(fill="x", padx=12, pady=(0, 8))
+    perm_box.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
     perm_grid = tk.Frame(perm_box, bg=_CARD)
     perm_grid.pack(fill="x", padx=8, pady=(4, 6))
 
@@ -183,10 +219,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
     # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
-    dedup_box = tk.LabelFrame(form, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
+    dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
                               bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=1,
                               relief="solid", labelanchor="ne")
-    dedup_box.pack(fill="x", padx=12, pady=(0, 8))
+    dedup_box.grid(row=0, column=1, sticky="nsew")
     dedup_grid = tk.Frame(dedup_box, bg=_CARD)
     dedup_grid.pack(fill="x", padx=8, pady=(4, 4))
 
@@ -198,15 +234,19 @@ def open_users_window(parent, users, current_username, on_changed=None):
                        bg=_CARD, fg=_TEXT, activebackground=_CARD,
                        activeforeground=_ACCENT, selectcolor=_SURFACE,
                        font=(_UI_FONT, 9), anchor="e", justify="right").grid(
-            row=index // 2, column=index % 2, sticky="e", padx=8, pady=2)
+            row=index, column=0, sticky="e", padx=8, pady=2)
     tk.Label(dedup_grid, text=theme.ui("هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ "
                                        "می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر "
                                        "خاموش است."),
-             bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right", wraplength=560).grid(
-        row=2, column=0, columnspan=2, sticky="e", padx=8, pady=(4, 0))
+             bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right",
+             wraplength=300).grid(row=len(dedup.CATALOG), column=0, sticky="e",
+                                  padx=8, pady=(4, 0))
+
+    buttons = tk.Frame(win, bg=_BG)
+    buttons.pack(side="bottom", fill="x", padx=16, pady=(4, 12))
 
     status = tk.Label(win, text="", bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), anchor="e")
-    status.pack(fill="x", padx=18)
+    status.pack(side="bottom", fill="x", padx=18, pady=(0, 2))
 
     def open_login_log():
         login_log.open_log_window(win, users, current_username)
@@ -375,9 +415,6 @@ def open_users_window(parent, users, current_username, on_changed=None):
         for key, var in var_parts.items():
             var.set(key in dedup.DEFAULT)
         _changed(message)
-
-    buttons = tk.Frame(win, bg=_BG)
-    buttons.pack(fill="x", padx=16, pady=(6, 14))
 
     def _button(text, command, kind="neutral"):
         bg, fg, hover = theme.flat_button(kind, _P)

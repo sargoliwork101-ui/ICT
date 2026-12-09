@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.33.0
+# Version: 1.34.0
 # -------------------------------------------------------------------
 
 import os
@@ -74,6 +74,8 @@ class PrinterApp:
         self._previous_login = self.users.last_login(username)         # نمایش در نوار وضعیت
         self.watcher = None
         self.watching = False
+        # «خروج» = رفتن به صفحهٔ ورود (نه بستن برنامه)؛ ضربدر پنجره برنامه را می‌بندد (۱.۳۴.۰)
+        self.logged_out = False
         self._print_lock = threading.Lock()
         self._tmpl_pass = config.DEFAULT_PASS_TEMPLATE
         self._tmpl_fail = config.DEFAULT_FAIL_TEMPLATE
@@ -198,7 +200,7 @@ class PrinterApp:
         self.btn_settings = self._banner_button(right, "⚙ تنظیمات", self.open_settings)
         self.btn_settings.pack(side="left", padx=4)
         self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
-        self._banner_button(right, "خروج", self.on_close, kind="danger").pack(side="left", padx=4)
+        self._banner_button(right, "خروج", self.logout, kind="danger").pack(side="left", padx=4)
 
     def can(self, permission):
         """آیا کاربر جاری این مجوز را دارد؟ (منبع واحد: permissions.py)"""
@@ -455,7 +457,12 @@ class PrinterApp:
                 self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
         self._restart_watch()
 
-    def on_close(self):
+    def _shutdown(self, to_login):
+        """پایان نشست: ذخیرهٔ تنظیمات، توقف پایش و بستن پنجره.
+
+        ``to_login=True`` یعنی کاربر «خروج» زده است؛ بعد از بسته شدن پنجره، حلقهٔ main
+        صفحهٔ ورود را دوباره باز می‌کند. ضربدر پنجره (on_close) برنامه را کامل می‌بندد.
+        """
         self._closing = True
         try:
             self.users.log_event(self.username, "logout")   # لاگ ورود/خروج (۱.۳۲.۰)
@@ -466,6 +473,15 @@ class PrinterApp:
         finally:
             self.stop_watch()
             self.root.destroy()
+        self.logged_out = bool(to_login)
+
+    def logout(self):
+        """دکمهٔ «خروج»: نشست بسته و به صفحهٔ ورود برمی‌گردیم (برنامه بسته نمی‌شود)."""
+        self._shutdown(to_login=True)
+
+    def on_close(self):
+        """ضربدر پنجره: برنامه کامل بسته می‌شود (تست‌ها و حالت بدون ورود هم همین)."""
+        self._shutdown(to_login=False)
 
     # ------------------------------------------------ تغییر رمز ----------
     def change_password(self):
@@ -1391,19 +1407,24 @@ def main():
         atexit.register(fonts.unregister_fonts)
     except Exception:
         pass  # فونت باندل نبود/ثبت نشد ← برنامه با فونت پیش‌فرض اجرا می‌شود
-    if config.LOGIN_REQUIRED:
-        creds = login.run_login(config.DB_PATH)
-        if not creds:
-            return  # کاربر پنجرهٔ ورود را بست
-        username, role = creds["username"], creds["role"]
-        code = creds.get("code", "")
-        permissions = creds.get("permissions")
-    else:
-        # حالت کامل بدون ورود (LOGIN_REQUIRED = False در config.py)
-        username, role, code, permissions = "admin", "admin", "", None
-    root = tk.Tk()
-    PrinterApp(root, username=username, role=role, code=code, permissions=permissions)
-    root.mainloop()
+    # حلقهٔ نشست: «خروج» صفحهٔ ورود را دوباره باز می‌کند؛ ضربدر پنجره پایان برنامه است.
+    # (۱.۳۴.۰) در حالت بدون ورود (LOGIN_REQUIRED = False) حلقه یک‌بار اجرا و تمام می‌شود.
+    while True:
+        if config.LOGIN_REQUIRED:
+            creds = login.run_login(config.DB_PATH)
+            if not creds:
+                return  # کاربر پنجرهٔ ورود را بست
+            username, role = creds["username"], creds["role"]
+            code = creds.get("code", "")
+            permissions = creds.get("permissions")
+        else:
+            username, role, code, permissions = "admin", "admin", "", None
+        root = tk.Tk()
+        app = PrinterApp(root, username=username, role=role, code=code,
+                         permissions=permissions)
+        root.mainloop()
+        if not (config.LOGIN_REQUIRED and getattr(app, "logged_out", False)):
+            return
 
 
 if __name__ == "__main__":
