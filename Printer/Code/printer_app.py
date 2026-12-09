@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.9
+# Version: 1.31.10
 # -------------------------------------------------------------------
 
 import os
@@ -1005,8 +1005,11 @@ class PrinterApp:
         theme.darken_window_frame(win)
         win.resizable(False, False)
 
+        # ⚠ v1.31.10: هدر/نوار پایین هم‌عرض body می‌شوند، نه fill="x".
+        # با fill="x" عرض آن‌ها به عرض پنجره می‌خورد و بومِ مربعی وسط‌چین نمی‌شد
+        # (۳۶px اختلاف). حالا ستون مرکزی یک عرض مشخص دارد و همه چیز تراز است.
         header = tk.Frame(win, bg=_CARD)
-        header.pack(fill="x", padx=18, pady=(12, 4))
+        header.pack(padx=18, pady=(12, 4))
         tk.Label(header, text="صفحهٔ سفید = ناحیهٔ چاپی چاپگر. محتوا را با ماوس بکشید؛ جایگاه هر کادر جدا ذخیره می‌شود (PASS / FAIL).",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right").pack(anchor="e")
         kind_row = tk.Frame(header, bg=_CARD)
@@ -1050,10 +1053,17 @@ class PrinterApp:
         disp_per_dev = page_w_px / dev_w   # پیکسل نمایش به ازای هر پیکسل دستگاه
 
         # بدنهٔ پیش‌نمایش: فقط بوم
-        # ⚠ v1.31.9: pack_propagate(False) حیاتی است — بدون آن، اندازهٔ بوم به اندازهٔ
-        # محتوایش وابسته می‌شود و با بیرون‌زدن متن، پنجره «هی بزرگ و کوچیک» می‌شود.
-        body = tk.Frame(win, bg=_CARD)
-        body.pack(fill="both", expand=True, padx=14, pady=4)
+        # ⚠ v1.31.10: این‌جا دو باگ روی هم افتاده بود.
+        #   ۱) v1.31.9 اندازهٔ body را **صریح** نمی‌داد و فقط pack_propagate(False)
+        #      می‌زد. pack_propagate(False) اندازه را روی «اندازهٔ درخواستی» قفل
+        #      می‌کند و آن لحظه body فرزندی نداشت ⇒ ۱×۱ پیکسل. بوم ۳۶۰×۳۰۰ داخل
+        #      یک ظرف ۱×۱ می‌افتاد و عملاً ناپدید می‌شد.
+        #   ۲) pack(fill="both", expand=True) هم غلط بود؛ با آن، اندازهٔ body تابع
+        #      اندازهٔ پنجره می‌شد و پنجره هم تابع محتوا ⇒ «بزرگ و کوچیک شدن».
+        # درست: اندازهٔ body را **صریح از ابعاد بوم** بدهیم، fill/expand را برداریم،
+        # و بعد از pack_propagate(False) قفلش کنیم. حالا هندسه فقط تابع canvas_mm است.
+        body = tk.Frame(win, bg=_CARD, width=canvas_w, height=canvas_h)
+        body.pack(padx=14, pady=4)
         body.pack_propagate(False)
 
         # ---- ظاهر پیش‌نمایش (v1.31.6) ----
@@ -1064,7 +1074,10 @@ class PrinterApp:
         # ۳) خط‌چین، مرز **لیبل** (کل ناحیهٔ چاپ) را نشان می‌دهد، نه دور کادر متن.
         #    حاشیه ۲۴px دور لیبل می‌ماند تا متنِ کمی بیرون‌رفته هم دیده شود.
         canvas = tk.Canvas(body, width=canvas_w, height=canvas_h,
-                           bg=theme.WHITE, highlightthickness=0)
+                           bg=theme.WHITE, highlightthickness=0, borderwidth=0)
+        # body دقیقاً به اندازهٔ بوم است؛ پس بوم درست وسط آن می‌نشیند و نه کشیده
+        # می‌شود نه بریده. (borderwidth=0 و highlightthickness=0 ⇒ reqsize = دقیقاً
+        # canvas_w×canvas_h، بدون ۲px اضافه که cause اختلاف اندازه می‌شد.)
         canvas.pack(expand=False)
         # پس‌زمینهٔ کاغذی: کل ناحیهٔ چاپ سفید (نه فقط داخل مستطیل)
         canvas.create_rectangle(0, 0, canvas_w, canvas_h,
@@ -1098,6 +1111,27 @@ class PrinterApp:
 
         state = {"x": off_x, "y": off_y, "items": [], "last": None}
 
+        # ---- قفل هندسهٔ پنجره (v1.31.10) ----
+        # درخواست: «پنجره هی بزرگ و کوچیک میشه». با اندازهٔ صریحِ body و بوم،
+        # هندسه دیگر تابع محتوا نیست؛ ولی یک‌بار هم اندازهٔ واقعی را ثبت و قفل
+        # می‌کنیم تا حتی اگر Tk به هر دلیلی اندازه‌ای دیگر بخواهد، برگردد.
+        def pin_window():
+            """اندازهٔ واقعی پنجره را یک‌بار ثبت می‌کند (بعد از حل چیدمان)."""
+            win.update_idletasks()
+            w, h = win.winfo_width(), win.winfo_height()
+            # اگر Tk هنوز چیدمان را حل نکرده، ۱×۱ گزارش می‌کند؛ آن را ثبت نکنیم
+            if w > 50 and h > 50:
+                state["win_size"] = (w, h)
+
+        def keep_window_size():
+            """اگر Tk اندازهٔ پنجره را عوض کرد، فوراً به مقدار قفل‌شده برگردان."""
+            size = state.get("win_size")
+            if not size:
+                return
+            cur = (win.winfo_width(), win.winfo_height())
+            if cur != size and cur[0] > 1 and cur[1] > 1:
+                win.geometry(f"{size[0]}x{size[1]}")
+
         def switch_kind(kind):
             state["x"], state["y"] = limit_offset(*self._offsets[kind])
             redraw()
@@ -1119,6 +1153,7 @@ class PrinterApp:
             # اینجا به مقدار درست برمی‌گردد (منشأ «پنجره بزرگ و کوچیک می‌شود»).
             canvas.configure(width=canvas_w, height=canvas_h,
                              scrollregion=(0, 0, canvas_w, canvas_h))
+            keep_window_size()
             kind = var_kind.get()
             text = sample_text(kind)
             panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
@@ -1256,7 +1291,7 @@ class PrinterApp:
 
 
         bar = tk.Frame(win, bg=_CARD)
-        bar.pack(fill="x", padx=18, pady=(8, 14))
+        bar.pack(padx=18, pady=(8, 14))
 
         def zero():
             state["x"] = state["y"] = 0.0
@@ -1317,6 +1352,7 @@ class PrinterApp:
 
         redraw()
         self._center_on_root(win)
+        pin_window()      # بعد از حل کامل چیدمان، اندازه را ثبت و قفل کن
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):

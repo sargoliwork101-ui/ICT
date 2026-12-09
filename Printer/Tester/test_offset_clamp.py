@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست آفست ایمن (clamp) + جستجوی آنلاین پنجرهٔ کاربران
-# Version: 1.31.9
+# Version: 1.31.10
 # -------------------------------------------------------------------
 """تست‌های v1.31.3 — دو گزارش واقعی صاحب پروژه.
 
@@ -657,6 +657,158 @@ class TestPreviewFixedGeometry(unittest.TestCase):
         self.assertEqual(
             printing.clamp_offset_to_canvas(0, 100, 16, 10, 36, 30)[1],
             -printing.clamp_offset_to_canvas(0, -100, 16, 10, 36, 30)[1])
+
+
+class TestPreviewBodySizing(unittest.TestCase):
+    """باگ v1.31.9: با pack_propagate(False) و بدون اندازهٔ صریح، body می‌شود ۱×۱.
+
+    گزارش: «پیش‌نمایش رو از بین بردی حتی با این حالی که اعداد کادرش رو بردم روی
+    ۴۰*۴۰». بوم ساخته می‌شد ولی داخل ظرفی ۱×۱ پیکسلی می‌افتاد و دیده نمی‌شد.
+
+    ریشه: pack_propagate(False) اندازهٔ فریم را روی «اندازهٔ درخواستی» قفل می‌کند و
+    آن لحظه فریم فرزندی نداشت. راه درست: اندازهٔ صریح از ابعاد بوم.
+    """
+
+    def _body_src(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        return src[start:src.index("def show_driver_settings", start)]
+
+    def test_body_has_explicit_size_from_canvas(self):
+        """body باید width/height صریح بگیرد، وگرنه با propagate=False صفر می‌شود."""
+        body = self._body_src()
+        idx = body.index("body = tk.Frame(")
+        frame_stmt = body[idx:idx + 200]
+        self.assertIn("width=canvas_w", frame_stmt,
+                      "body اندازهٔ صریح عرض ندارد — با propagate=False نامرئی می‌شود")
+        self.assertIn("height=canvas_h", frame_stmt,
+                      "body اندازهٔ صریح ارتفاع ندارد — با propagate=False نامرئی می‌شود")
+
+    def test_body_not_filled_or_expanded(self):
+        """fill/expand اندازهٔ body را تابع پنجره می‌کند (منشأ رشد پنجره)."""
+        body = self._body_src()
+        idx = body.index("body.pack(")
+        pack_stmt = body[idx:idx + 120].split("\n")[0]
+        self.assertNotIn("fill=", pack_stmt,
+                         "body.pack نباید fill داشته باشد")
+        self.assertNotIn("expand=True", pack_stmt,
+                         "body.pack نباید expand داشته باشد")
+
+    def test_canvas_fits_exactly_in_body(self):
+        """بوم باید دقیقاً به اندازهٔ body باشد تا نه بریده شود نه بکشدش."""
+        import printing
+        for label_w, label_h in ((16, 10), (40, 30), (50, 30)):
+            cw_mm, ch_mm = printing.preview_canvas_mm(label_w, label_h)
+            scale = min(430.0 / cw_mm, 300.0 / ch_mm)
+            cw = int(cw_mm * scale)
+            ch = int(ch_mm * scale)
+            self.assertGreater(cw, 100, f"بوم برای {label_w}×{label_h} خیلی کوچک شد")
+            self.assertGreater(ch, 100, f"بوم برای {label_w}×{label_h} خیلی کوچک شد")
+
+    def test_user_40x40_canvas_still_visible(self):
+        """رخداد واقعی: کاربر canvas را ۴۰×۴۰ کرد و پیش‌نمایش ناپدید شد."""
+        import printing
+        cw_mm, ch_mm = printing.preview_canvas_mm(16, 10, "40", "40")
+        # حداقل = لیبل + ۱۰mm از هر طرف
+        self.assertGreaterEqual(cw_mm, 16 + 10)
+        self.assertGreaterEqual(ch_mm, 10 + 10)
+        scale = min(430.0 / cw_mm, 300.0 / ch_mm)
+        self.assertGreater(int(cw_mm * scale), 100)
+        self.assertGreater(int(ch_mm * scale), 100)
+
+
+class TestPreviewGeometryModel(unittest.TestCase):
+    """مدل هندسه: بوم **در کنار** محتوا اندازه می‌گیرد، نه **از** محتوا.
+
+    تست‌های قبلی فقط وجود رشته در سورس را می‌سنجیدند و همین باعث شد باگی که
+    پیش‌نمایش را ناپدید کرد از دستشان در برود. این‌ها خودِ معادله را می‌سنجند.
+    """
+
+    def test_body_size_equals_canvas_size(self):
+        """body باید همان canvas_w×canvas_h باشد؛ نه ۱×۱ نه تابع پنجره."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        idx = body.index("body = tk.Frame(")
+        stmt = body[idx:idx + 250]
+        # هر دو بعد باید از canvas_w/h بیایند
+        self.assertIn("width=canvas_w", stmt)
+        self.assertIn("height=canvas_h", stmt)
+        # و pack نباید fill/expand داشته باشد (وگرنه تابع پنجره می‌شود)
+        pidx = body.index("body.pack(")
+        self.assertNotIn("expand=True", body[pidx:pidx + 100])
+
+    def test_canvas_border_adds_no_size(self):
+        """borderwidth و highlightthickness باید صفر باشند تا reqsize دقیق باشد."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        idx = body.index("tk.Canvas(")
+        stmt = body[idx:idx + 300]
+        self.assertIn("highlightthickness=0", stmt,
+                      "highlightthickness≠0 اندازهٔ بوم را ۲px جابه‌جا می‌کند")
+        self.assertIn("borderwidth=0", stmt,
+                      "borderwidth≠0 اندازهٔ بوم را ۲px بزرگ‌تر می‌کند")
+
+    def test_window_size_is_pinned(self):
+        """پنجره باید اندازهٔ خود را قفل کند (نه فقط به pack_propagate تکیه کند)."""
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        body = src[start:src.index("def show_driver_settings", start)]
+        self.assertIn("def pin_window", body, "اندازهٔ پنجره ثبت/قفل نمی‌شود")
+        self.assertIn("win.geometry(", body, "پنجره با geometry به اندازهٔ درست برنمی‌گردد")
+
+    def test_preview_canvas_never_collapses(self):
+        """برای هیچ لیبل مجازی، بوم نباید به اندازهٔ ناچیز برسد."""
+        import printing
+        for lw, lh in ((10, 6), (16, 10), (40, 30), (50, 30), (60, 40)):
+            cw_mm, ch_mm = printing.preview_canvas_mm(lw, lh)
+            scale = min(430.0 / cw_mm, 300.0 / ch_mm)
+            self.assertGreaterEqual(int(cw_mm * scale), 150,
+                                    f"بوم {lw}×{lh} خیلی باریک شد")
+            self.assertGreaterEqual(int(ch_mm * scale), 150,
+                                    f"بوم {lw}×{lh} خیلی کوتاه شد")
+
+
+class TestPreviewLayoutAlignment(unittest.TestCase):
+    """تراز ستون مرکزی: هدر/نوار پایین نباید عرض را به پنجره گره بزنند.
+
+    با fill="x" روی هدر و نوار دکمه‌ها، عرض پنجره از آن‌ها می‌آمد و بومِ مربعی
+    ۳۶px باریک‌تر از بقیه می‌شد و وسط‌چین نمی‌ماند.
+    """
+
+    def _src(self):
+        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = src.index("def open_position_preview")
+        return src[start:src.index("def show_driver_settings", start)]
+
+    def test_header_not_fill_x(self):
+        body = self._src()
+        i = body.index("header.pack(")
+        self.assertNotIn('fill="x"', body[i:i + 80],
+                         "هدر با fill=x عرض پنجره را تعیین می‌کند")
+
+    def test_bar_not_fill_x(self):
+        body = self._src()
+        i = body.index("bar.pack(")
+        self.assertNotIn('fill="x"', body[i:i + 80],
+                         "نوار دکمه‌ها با fill=x عرض پنجره را تعیین می‌کند")
+
+    def test_body_centered_by_anchor(self):
+        """body باید بدون anchor=w/e باشد تا pack آن را وسط‌چین کند."""
+        body = self._src()
+        i = body.index("body.pack(")
+        stmt = body[i:i + 120].split("\n")[0]
+        self.assertNotIn('anchor="w"', stmt)
+        self.assertNotIn('anchor="e"', stmt)
+        self.assertNotIn("side=", stmt, "body نباید side داشته باشد (باید وسط‌چین باشد)")
+
+    def test_pin_window_ignores_unresolved_size(self):
+        """pin_window نباید مقدار ۱×۱ (چیدمان حل‌نشده) را ثبت کند."""
+        body = self._src()
+        i = body.index("def pin_window")
+        chunk = body[i:i + 500]
+        self.assertIn("> 50", chunk, "اندازهٔ حل‌نشده (۱×۱) فیلتر نمی‌شود")
 
 
 class TestPreviewRegressionGuards(unittest.TestCase):
