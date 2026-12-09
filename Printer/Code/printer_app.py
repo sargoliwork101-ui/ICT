@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import os
@@ -50,7 +50,7 @@ class PrinterApp:
         self.role = role
         self.is_admin = role == "admin"
 
-        root.title(f"{config.APP_NAME} v{config.APP_VERSION}")
+        root.title(theme.rtl(f"{config.APP_NAME} v{config.APP_VERSION}"))
         root.geometry("1180x700")
         root.minsize(980, 640)
         theme.init_window(root, _P)
@@ -220,7 +220,8 @@ class PrinterApp:
         frame.pack(side="right" if right else "left", fill="both", expand=True,
                    padx=(0, 7) if right else (7, 0))
         txt = tk.Text(frame, height=6, width=38, font=("Vazirmatn", 11),
-                      padx=6, pady=6, wrap="word", **theme.entry_widget_kwargs(_P))
+                      padx=6, pady=6, wrap="word", justify="right",
+                      **theme.entry_widget_kwargs(_P))
         txt.pack(fill="both", expand=True)
         txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
         # پاورقی کادر: فونت اختصاصی + دکمهٔ چاپ تست (ادمین)
@@ -275,7 +276,8 @@ class PrinterApp:
         return {}
 
     def _admin_only(self, what):
-        messagebox.showinfo("فقط ادمین", f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید.")
+        messagebox.showinfo("فقط ادمین",
+                            theme.ui(f"تغییر «{what}» فقط برای ادمین مجاز است.\nبا حساب ادمین وارد شوید."))
 
     # ------------------------------------------------ کش وضعیت ----------
     def _sync_state_from_widgets(self):
@@ -287,7 +289,7 @@ class PrinterApp:
             self._font_pass = self.var_font_pass.get().strip()
             self._font_fail = self.var_font_fail.get().strip()
         except (tk.TclError, ValueError):
-            # مقدار نامعتبر → همان آخرین مقدار معتبر می‌ماند
+            # مقدار نامعتبر ← همان آخرین مقدار معتبر می‌ماند
             pass
 
     # ------------------------------------------------ تنظیمات -----------
@@ -364,7 +366,7 @@ class PrinterApp:
     # ------------------------------------------------ تغییر رمز ----------
     def change_password(self):
         win = tk.Toplevel(self.root)
-        win.title("تغییر رمز")
+        win.title(theme.rtl("تغییر رمز"))
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
@@ -390,12 +392,12 @@ class PrinterApp:
 
         if not self.is_admin:
             tk.Label(win, text="رمز فعلی", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
-            tk.Entry(win, textvariable=var_old, show="●", width=32,
+            tk.Entry(win, textvariable=var_old, show="●", width=32, justify="right",
                      **theme.entry_widget_kwargs(_P)).pack(ipady=3, pady=(2, 8), padx=24)
 
         for label, var in (("رمز جدید", var_new), ("تکرار رمز جدید", var_new2)):
             tk.Label(win, text=label, bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e", padx=24)
-            tk.Entry(win, textvariable=var, show="●", width=32,
+            tk.Entry(win, textvariable=var, show="●", width=32, justify="right",
                      **theme.entry_widget_kwargs(_P)).pack(ipady=3, pady=(2, 8), padx=24)
 
         lbl_err = tk.Label(win, text="", bg=_CARD, fg=_ERR, font=("Vazirmatn", 8))
@@ -416,7 +418,8 @@ class PrinterApp:
                     lbl_err.config(text="رمز فعلی اشتباه است.")
                     return
             self.users.set_password(user, new)
-            messagebox.showinfo("تغییر رمز", f"رمز «{user}» با موفقیت عوض شد.", parent=win)
+            messagebox.showinfo("تغییر رمز",
+                            theme.rtl(f"رمز «{user}» با موفقیت عوض شد."), parent=win)
             win.destroy()
 
         self._flat_button(win, "ذخیرهٔ رمز", save, kind="accent",
@@ -441,7 +444,7 @@ class PrinterApp:
             return self._admin_only("چاپ آزمایشی")
         printer = self.var_printer.get().strip()
         if not printer:
-            messagebox.showwarning("چاپ آزمایشی", "پرینتری انتخاب نشده است.")
+            messagebox.showwarning("چاپ آزمایشی", theme.ui("پرینتری انتخاب نشده است."))
             return
         off_x, off_y = self._offsets["pass"]
         try:
@@ -452,8 +455,8 @@ class PrinterApp:
             self._set_status(f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm Y={off_y}mm — فونت {self._font_px}px", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ آزمایشی",
-                                 f"چاپ با خطا مواجه شد:\n{exc}\n\n"
-                                 f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}")
+                                 theme.ui(f"چاپ با خطا مواجه شد:\n{exc}\n\n"
+                                          f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}"))
 
     # ------------------------------------------------ چاپ تستِ کادر ----------
     def test_template_print(self, kind):
@@ -462,12 +465,12 @@ class PrinterApp:
             return self._admin_only(f"چاپ تست {kind.upper()}")
         printer = self.var_printer.get().strip()
         if not printer:
-            messagebox.showwarning("چاپ تست", "پرینتری انتخاب نشده است.")
+            messagebox.showwarning("چاپ تست", theme.ui("پرینتری انتخاب نشده است."))
             return
         txt = self.txt_pass if kind == "pass" else self.txt_fail
         template = txt.get("1.0", "end-1c")
         if not template.strip():
-            messagebox.showwarning("چاپ تست", "متن کادر خالی است.")
+            messagebox.showwarning("چاپ تست", theme.ui("متن کادر خالی است."))
             return
         off_x, off_y = self._offsets[kind]
         panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
@@ -488,8 +491,8 @@ class PrinterApp:
             self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — جایگاه X={off_x}mm Y={off_y}mm", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ تست",
-                                 f"چاپ با خطا مواجه شد:\n{exc}\n\n"
-                                 f"جزئیات در فایل لاگ:\n{printing.debug_log_path()}")
+                                 theme.ui(f"چاپ با خطا مواجه شد:\n{exc}\n\n"
+                                          f"جزئیات در فایل لاگ:\n{printing.debug_log_path()}"))
 
     # ------------------------------------------------ ⚙ منوی تنظیمات --------
     def open_settings(self):
@@ -497,7 +500,7 @@ class PrinterApp:
         if not self.is_admin:
             return self._admin_only("تنظیمات")
         win = tk.Toplevel(self.root)
-        win.title("⚙ تنظیمات — ICT Printer")
+        win.title(theme.rtl("⚙ تنظیمات — ICT Printer"))
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
@@ -535,9 +538,11 @@ class PrinterApp:
             for color in (palette["BG"], palette["CARD"], palette["FIELD"],
                           palette["ACCENT"], palette["ACCENT_DEEP"], palette["ERROR"]):
                 tk.Frame(swatch, bg=color, width=14, height=14).pack(side="right", padx=1, pady=1)
-            ttk.Radiobutton(row, text=f"{theme.theme_label(name)}  ({name})", value=name,
+            ttk.Radiobutton(row, text=theme.theme_label(name), value=name,
                             variable=var_theme,
                             style="Dark.TRadiobutton").pack(side="right")
+            tk.Label(row, text=name, bg=_CARD, fg=_MUTED,
+                     font=("Consolas", 8)).pack(side="right", padx=(0, 6))
         tk.Label(tab_theme, text="«مشکی خالص» تیره‌ترین حالت است؛ اگر روی مانیتور خط تولید تیره به‌نظر می‌رسد، "
                                  "از فیروزه‌ای یا آبی آسمانی استفاده کنید.",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
@@ -638,7 +643,7 @@ class PrinterApp:
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
         txt_test = tk.Text(tab_text, height=3, width=52, font=("Vazirmatn", 10),
-                           **theme.entry_widget_kwargs(_P))
+                           justify="right", **theme.entry_widget_kwargs(_P))
         txt_test.pack(fill="x", padx=20)
         txt_test.insert("1.0", self._test_text)
 
@@ -653,7 +658,7 @@ class PrinterApp:
                 return
             text = txt_test.get("1.0", "end-1c")
             if not text.strip():
-                messagebox.showwarning("تنظیمات", "متن چاپ آزمایشی نمی‌تواند خالی باشد.", parent=win)
+                messagebox.showwarning("تنظیمات", theme.ui("متن چاپ آزمایشی نمی‌تواند خالی باشد."), parent=win)
                 return
             try:
                 w = _mm(var_pw.get())
@@ -672,7 +677,7 @@ class PrinterApp:
                 try:
                     theme.set_theme(var_theme.get())
                 except (ValueError, OSError) as exc:
-                    messagebox.showwarning("تنظیمات", f"ذخیرهٔ تم ناموفق بود: {exc}", parent=win)
+                    messagebox.showwarning("تنظیمات", theme.ui(f"ذخیرهٔ تم ناموفق بود: {exc}"), parent=win)
                     return
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
@@ -715,7 +720,7 @@ class PrinterApp:
             paper_w, paper_h = 40.0, 30.0
 
         win = tk.Toplevel(self.root)
-        win.title("🎯 پیش‌نمایش جایگاه چاپ")
+        win.title(theme.rtl("🎯 پیش‌نمایش جایگاه چاپ"))
         win.configure(bg=_CARD)
         win.transient(self.root)
         theme.darken_window_frame(win)
@@ -925,8 +930,8 @@ class PrinterApp:
             if is_dirty():
                 answer = messagebox.askyesnocancel(
                     "ثبت جایگاه",
-                    f"جایگاه هنوز ثبت نشده است (X={state['x']:g}mm Y={state['y']:g}mm).\n"
-                    "«بله» = ثبت در برنامه و بستن — «خیر» = بستن بدون ثبت — «انصراف» = ماندن.",
+                    theme.ui(f"جایگاه هنوز ثبت نشده است (X={state['x']:g}mm Y={state['y']:g}mm).\n"
+                           "«بله» = ثبت در برنامه و بستن — «خیر» = بستن بدون ثبت — «انصراف» = ماندن."),
                     parent=win)
                 if answer is None:
                     return
@@ -945,17 +950,18 @@ class PrinterApp:
             return self._admin_only("تنظیمات درایور")
         name = self.var_printer.get().strip()
         if not name:
-            messagebox.showwarning("تنظیمات درایور", "ابتدا پرینتری انتخاب کنید.")
+            messagebox.showwarning("تنظیمات درایور", theme.ui("ابتدا پرینتری انتخاب کنید."))
             return
         win = tk.Toplevel(self.root)
-        win.title(f"تنظیمات درایور — {name}")
+        win.title(theme.rtl(f"تنظیمات درایور — {name}"))
         win.configure(bg=_CARD)
         win.resizable(False, False)
         win.transient(self.root)
         theme.darken_window_frame(win)
 
         tk.Label(win, text=f"«{name}» — خلاصهٔ تنظیمات پیش‌فرض درایور:",
-                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 10, "bold")).pack(anchor="e", padx=18, pady=(14, 6))
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 10, "bold"),
+                 justify="right").pack(anchor="e", padx=18, pady=(14, 6))
         try:
             rows = printing.get_devmode_summary(name)
         except RuntimeError as exc:
@@ -982,8 +988,9 @@ class PrinterApp:
             forms = []
             tk.Label(win, text=str(exc), bg=_CARD, fg=_ERR,
                      font=("Vazirmatn", 9)).pack(anchor="e", padx=18)
+        # فهرست فرم‌های درایور لاتین است ← چپ‌چین (استثنای آگاهانهٔ RTL)
         txt = tk.Text(win, height=5, width=64, font=("Consolas", 9),
-                      **theme.entry_widget_kwargs(_P))
+                      justify="left", **theme.entry_widget_kwargs(_P))
         txt.pack(fill="x", padx=18)
         txt.insert("1.0", "\n".join(forms) if forms else "(هیچ فرمی گزارش نشد)")
         txt.config(state="disabled")
@@ -1096,16 +1103,17 @@ class PrinterApp:
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):
         s = self.history.stats()
-        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   |   ناموفق: {s['failed']}   |   تکراری ردشده: {s['duplicates']}")
+        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   •   ناموفق: {s['failed']}   •   تکراری ردشده: {s['duplicates']}")
 
     def _set_status(self, text, ok=None):
-        self.var_status.set(text)
+        # قاعدهٔ واحد RTL: همهٔ متن‌های نوار وضعیت از theme.ui رد می‌شوند
+        self.var_status.set(theme.ui(text))
         color = _OK if ok is True else (_ERR if ok is False else _MUTED)
         self.lbl_dot.config(fg=color)
 
     def show_history(self):
         win = tk.Toplevel(self.root)
-        win.title("تاریخچهٔ چاپ — نگهداری تا ابد")
+        win.title(theme.rtl("تاریخچهٔ چاپ — نگهداری تا ابد"))
         win.configure(bg=_BG)
         win.geometry("980x480")
         cols = ("created_at", "result", "status", "unique_id", "filename", "printer")
@@ -1113,8 +1121,8 @@ class PrinterApp:
                    "unique_id": "شناسه", "filename": "فایل", "printer": "پرینتر"}
         tree = ttk.Treeview(win, columns=cols, show="headings")
         for c in cols:
-            tree.heading(c, text=headers[c])
-            tree.column(c, width=150 if c in ("filename", "unique_id") else 110, anchor="center")
+            tree.heading(c, text=headers[c], anchor="e")
+            tree.column(c, width=150 if c in ("filename", "unique_id") else 110, anchor="e")
         tree.pack(fill="both", expand=True, padx=10, pady=(10, 4))
 
         search_var = tk.StringVar()
@@ -1127,11 +1135,11 @@ class PrinterApp:
 
         bar = tk.Frame(win, bg=_BG)
         bar.pack(fill="x", padx=10, pady=(0, 10))
-        tk.Label(bar, text="جستجو:", bg=_BG, fg=_MUTED, font=("Vazirmatn", 9)).pack(side="left")
-        tk.Entry(bar, textvariable=search_var,
+        tk.Label(bar, text="جستجو:", bg=_BG, fg=_MUTED, font=("Vazirmatn", 9)).pack(side="right")
+        tk.Entry(bar, textvariable=search_var, justify="right",
                  **theme.entry_widget_kwargs(_P)).pack(
-            side="left", fill="x", expand=True, padx=6, ipady=3)
-        self._flat_button(bar, "نمایش", reload_tree).pack(side="left", ipady=2, ipadx=10)
+            side="right", fill="x", expand=True, padx=6, ipady=3)
+        self._flat_button(bar, "نمایش", reload_tree).pack(side="right", ipady=2, ipadx=10)
         reload_tree()
 
     def export_csv(self):
@@ -1142,7 +1150,8 @@ class PrinterApp:
             initialfile=f"print_history_{datetime.now():%Y%m%d_%H%M%S}.csv")
         if path:
             self.history.export_csv(path)
-            messagebox.showinfo("خروجی", f"تاریخچه در فایل زیر ذخیره شد:\n{path}")
+            messagebox.showinfo("خروجی",
+                                theme.rtl(theme.wrap_ltr_runs(f"تاریخچه در فایل زیر ذخیره شد:\n{path}")))
 
 
 def main():
@@ -1153,7 +1162,7 @@ def main():
         fonts.register_fonts()
         atexit.register(fonts.unregister_fonts)
     except Exception:
-        pass  # فونت باندل نبود/ثبت نشد → برنامه با فونت پیش‌فرض اجرا می‌شود
+        pass  # فونت باندل نبود/ثبت نشد ← برنامه با فونت پیش‌فرض اجرا می‌شود
     if config.LOGIN_REQUIRED:
         creds = login.run_login(config.DB_PATH)
         if not creds:

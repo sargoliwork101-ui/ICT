@@ -39,7 +39,7 @@ class TestFolderWatcher(unittest.TestCase):
         self.watcher.poll_once()                       # پایش ۱: شناسایی
         with open(path, "ab") as fh:
             fh.write(b"-more-data")                    # فایل هنوز در حال نوشتن است
-        self.assertEqual(self.watcher.poll_once(), [])  # تغییر سایز → شمارنده از نو
+        self.assertEqual(self.watcher.poll_once(), [])  # تغییر سایز ← شمارنده از نو
         self.assertEqual(self.watcher.poll_once(), [])  # پایداری ۱
         self.assertEqual(self.watcher.poll_once(), [path])  # پایداری ۲ → آماده
 

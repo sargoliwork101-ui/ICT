@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پایش پوشهٔ گزارش‌ها — رویدادمحور (FindFirstChangeNotificationW) + fallback polling
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import os
@@ -174,7 +174,7 @@ class EventFolderWatcher:
                 self._loop_events()
                 return
             except Exception:
-                # هر خطای غیرمنتظره → fallback به polling سبک (هرگز بی‌صدا نمی‌میرد)
+                # هر خطای غیرمنتظره ← fallback به polling سبک (هرگز بی‌صدا نمی‌میرد)
                 pass
         while not self._stop.is_set():
             self._emit(self._inner.poll_once())
@@ -208,6 +208,6 @@ class EventFolderWatcher:
                         self._emit(self._inner.poll_once())
                     self._inner.poll_once()   # ثبت نهایی (idempotent)
                     k32.FindNextChangeNotification(handle)
-                # WAIT_TIMEOUT / خطا → دوباره منتظر می‌مانیم
+                # WAIT_TIMEOUT / خطا ← دوباره منتظر می‌مانیم
         finally:
             k32.FindCloseChangeNotification(handle)

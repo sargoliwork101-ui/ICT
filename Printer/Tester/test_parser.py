@@ -56,7 +56,7 @@ class TestParseReport(unittest.TestCase):
         self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", ["filename"]), "f.txt")
         # [] یعنی ضدتکرار خاموش — شناسهٔ نمایشی همچنان محاسبه می‌شود
         self.assertEqual(ict_parser.build_unique_id(parsed, "f.txt", []), "SN-1")
-        # بخش‌های تیک‌خورده خالی باشند → fallback
+        # بخش‌های تیک‌خورده خالی باشند ← fallback
         empty = {"serial": "", "date": "", "time": ""}
         self.assertEqual(ict_parser.build_unique_id(empty, "f.txt", ["serial"]), "f.txt")
 

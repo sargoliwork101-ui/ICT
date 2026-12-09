@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های تم تاریک — کنتراست رنگ‌ها (WCAG) + نخ‌بودن ویجت‌های «تم‌نشده»
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 # این تست دو چیز را تضمین می‌کند (قانون ۲ — اصلاح تم تاریک):
 # ۱) در هر ۵ تم، هر متن روی پس‌زمینهٔ واقعیِ خودش کنتراست کافی دارد
@@ -205,7 +205,7 @@ class TestNoUnthemedWidgets(unittest.TestCase):
         """همهٔ چک‌باکس‌ها ttk با استایل تیره باشند (تیک سفیدِ بومی ویندوز نماند)."""
         for name in UI_FILES:
             src = self._source(name)
-            # توجه: «tk.Checkbutton(» زیررشتهٔ «ttk.Checkbutton(» است → با مرز واژه بررسی می‌شود
+            # توجه: «tk.Checkbutton(» زیررشتهٔ «ttk.Checkbutton(» است ← با مرز واژه بررسی می‌شود
             self.assertIsNone(re.search(r"(?<!t)tk\.Checkbutton\(", src),
                               f"{name}: Checkbutton بومی tk باقی مانده")
             self.assertEqual(src.count("ttk.Checkbutton("),

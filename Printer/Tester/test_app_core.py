@@ -179,7 +179,7 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls, [])
 
     def test_duplicate_pass_still_reports_after_empty_skip(self):
-        # پرش اول: متن خالی → رد چاپ؛ پرش دوم: تکرار PASS واقعی است، نه empty
+        # پرش اول: متن خالی ← رد چاپ؛ پرش دوم: تکرار PASS واقعی است، نه empty
         fake = FakePrinterModule()
         process_report(self.pass_file, self.history, "PRN", "", "F", printer_module=fake)
         process_report(self.pass_file, self.history, "PRN", "P", "F", printer_module=fake)

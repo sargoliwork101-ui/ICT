@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
-# Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.27.0
+# Module: هستهٔ برنامه — جریان «فایل جدید ← پارس ← ضدتکرار ← چاپ ← ثبت»
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -12,7 +12,7 @@ RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
 RESULT_FAILED = "failed"
 RESULT_ERROR = "error"
-RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود → هیچی چاپ نشد
+RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود ← هیچی چاپ نشد
 
 
 def build_context(parsed, user=None):

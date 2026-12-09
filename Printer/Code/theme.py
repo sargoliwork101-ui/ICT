@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -161,7 +161,7 @@ THEME_DEFS = {
 def normalize_hex(color):
     """هر قالب رنگ hex («#abc» یا «abcdef») را به «#aabbcc» کوچک تبدیل می‌کند.
 
-    مقدار نامعتبر → ValueError با پیام فارسی (به‌جای رنگ بی‌صدا).
+    مقدار نامعتبر ← ValueError با پیام فارسی (به‌جای رنگ بی‌صدا).
     """
     text = str(color or "").strip().lstrip("#")
     if len(text) == 3:
@@ -169,6 +169,108 @@ def normalize_hex(color):
     if len(text) != 6 or any(ch not in "0123456789abcdefABCDEF" for ch in text):
         raise ValueError(f"رنگ «{color}» یک مقدار hex معتبر نیست")
     return "#" + text.lower()
+
+
+# -------------------------------------------------------------------
+# راست‌به‌چپ (RTL) — تنظیم جهت و پاک‌سازی متن برای نمایش درست فارسی
+# -------------------------------------------------------------------
+# چرا این بخش لازم است؟ ترتیب منطقی متن فارسی با ترتیب نمایشش یکی نیست؛
+# مرورگر/ویندوز از الگوریتم Unicode BiDi استفاده می‌کند اما tkinter این کار را
+# نمی‌کند. پس: متن‌های مختلط (فارسی + انگلیسی/عدد) باید قبل از نمایش
+# «پاک‌سازی» شوند تا علائم و اعداد جای اشتباه نیفتند.
+
+BIDI_MARKS = "\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+RLM = "\u200f"      # علامت راست‌به‌چپ (برای شروع جملهٔ فارسی در ویجت LTR)
+LRM = "\u200e"      # علامت چپ‌به‌راست (در فهرست BIDI_MARKS استفاده می‌شود)
+
+def strip_bidi(text):
+    """حذف علامت‌های کنترلی جهت از متن (نورمال‌سازی قبل از بُرش/ذخیره)."""
+    return "".join(ch for ch in str(text or "") if ch not in BIDI_MARKS)
+
+
+def rtl(text):
+    """برچسب‌گذاری متن فارسی با RLM تا در ویجت‌های چپ‌به‌راست درست دیده شود.
+
+    خروجی: متن تمیزشده با RLM در ابتدا؛ متن خالی/غیرفارسی دست‌نخورده.
+    """
+    clean = strip_bidi(text)
+    if not re.search(r"[\u0600-\u06FF]", clean):
+        return clean
+    return RLM + clean
+
+
+def ltr_locked(text):
+    """متن لاتین را با LRM/Bidi-Isolate می‌بندد تا وسط جملهٔ فارسی جابه‌جا نشود."""
+    return "\u2066" + str(text) + "\u2069"
+
+
+# «قطعهٔ لاتینِ حساس»: مسیر، نام فایل یا آدرس — چیزهایی که اگر جهتشان در جملهٔ
+# فارسی گم شود، کاربر مسیر را اشتباه می‌خواند. اعداد ساده و کلمه‌های تک‌حرفی نیاز ندارند.
+_LTR_CHUNK = re.compile(
+    r"(?<![A-Za-z0-9])"
+    r"[A-Za-z0-9][A-Za-z0-9_.\-/\\:()\[\] ]*"
+    r"(?:[/\\._][A-Za-z0-9_.\-/\\:()\[\] ]*)+"
+    r"(?![A-Za-z0-9])")
+
+
+def wrap_ltr_runs(text):
+    """در متن فارسی، مسیر/نام فایل (نه هر کلمهٔ لاتین) را با isolate می‌بندد.
+
+    فقط بخش‌هایی که جداکنندهٔ مسیر یا پسوند فایل دارند بسته می‌شوند؛ اعداد و
+    کلمه‌های کوتاه لاتین دست‌نخورده می‌مانند تا جمله شلوغ نشود.
+    """
+    clean = strip_bidi(text)
+    if not re.search(r"[\u0600-\u06FF]", clean):
+        return clean
+    out, last = [], 0
+    for match in _LTR_CHUNK.finditer(clean):
+        chunk = match.group(0).strip()
+        start = match.start() + (len(match.group(0)) - len(match.group(0).lstrip()))
+        out.append(clean[last:start])
+        out.append(ltr_locked(chunk))
+        last = start + len(chunk)
+    out.append(clean[last:])
+    return "".join(out)
+
+
+def fix_fa_range(text):
+    """بازهٔ فارسیِ وارونه (عدد بزرگ‌تر پیش از کوچک‌تر) را به ترتیب منطقی برمی‌گرداند.
+
+    فقط وقتی دو عدد فارسی با «تا/—/-» جدا شده و اولی بزرگ‌تر است.
+    """
+    def _num(t):
+        return int(t.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
+
+    def repl(match):
+        a, b = match.group(1), match.group(2)
+        try:
+            if _num(a) > _num(b):
+                return f"{b} تا {a}"
+        except ValueError:
+            pass
+        return match.group(0)
+
+    return re.sub(r"([۰-۹]+)\s*تا\s*([۰-۹]+)", repl, str(text or ""))
+
+
+def display(text):
+    """آماده‌سازی متن برای نمایش: پاک‌سازی جهت + شروع RTL + اصلاح بازهٔ فارسی."""
+    return rtl(fix_fa_range(text))
+
+
+def ui(text):
+    """آماده‌سازی کامل یک متن رابط کاربری (فارسی + نام فایل/عدد لاتین).
+
+    ترتیب کار: پاک‌سازی علامت‌های سرگردان ← اصلاح بازهٔ فارسی ← ایزوله‌کردن
+    قسمت‌های لاتین ← علامت RTL در ابتدا. همهٔ متن‌های وضعیت/پیام از این‌جا بگذرند
+    تا یک قاعده در کل برنامه حاکم باشد.
+    """
+    clean = fix_fa_range(strip_bidi(text))
+    wrapped = wrap_ltr_runs(clean)
+    # این‌جا دیگر strip نمی‌کنیم؛ وگرنه isolateهای تازه‌ساخته پاک می‌شدند
+    if re.search(r"[\u0600-\u06FF]", wrapped):
+        return RLM + wrapped
+    return wrapped
 
 
 def _channels(color):
@@ -211,7 +313,7 @@ def shade(base, level):
 # ساخت پالت نهایی هر تم
 # -------------------------------------------------------------------
 def build_palette(base, accent_name, theme_name=None):
-    """ترکیب پایهٔ خنثی + لهجه → دیکشنری کامل رنگ‌های تم.
+    """ترکیب پایهٔ خنثی + لهجه ← دیکشنری کامل رنگ‌های تم.
 
     NAME = شناسهٔ تم (کلید THEMES) — نه نام لهجه؛ چون تم «مشکی» هم لهجهٔ فیروزه‌ای دارد.
     """
@@ -267,7 +369,7 @@ def settings_path():
 
 
 def load_saved_name():
-    """نام تم ذخیره‌شده را برمی‌گرداند (فایل نبود/خراب → پیش‌فرض)."""
+    """نام تم ذخیره‌شده را برمی‌گرداند (فایل نبود/خراب ← پیش‌فرض)."""
     try:
         with open(settings_path(), encoding="utf-8") as fh:
             data = json.load(fh)
@@ -335,6 +437,10 @@ def init_window(root, palette=None):
     root.option_add("*highlightBackground", p["BORDER"])
     root.option_add("*Background", p["CARD"])
     root.option_add("*Foreground", p["TEXT"])
+    # جهت راست‌به‌چپ: قالب‌های متنی/ورودی فارسی
+    root.option_add("*Text*justify", "right")
+    root.option_add("*Text*wrap", "word")
+    root.option_add("*Entry*justify", "right")
     darken_window_frame(root)
 
 

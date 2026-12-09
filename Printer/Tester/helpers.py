@@ -8,6 +8,8 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file_
 CODE_DIR = os.path.join(REPO_ROOT, "Code")
 sys.path.insert(0, CODE_DIR)
 
+import theme  # noqa: E402  (بعد از sys.path — منبع واحد رنگ/RTL)
+
 SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample_data")
 
 
@@ -34,3 +36,46 @@ class FakePrinter:
             raise RuntimeError(str(self.fail_with))
         self.calls.append((printer_name, text, bool(box)))
         return None
+
+
+# -------------------------------------------------------------------
+# ابزار RTL برای تست‌ها — از ماژول theme استفاده می‌کند (منبع واحد)
+# -------------------------------------------------------------------
+BIDI_CONTROL_CODEPOINTS = {
+    0x200E, 0x200F, 0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
+    0x2066, 0x2067, 0x2068, 0x2069,
+}
+
+
+def has_bidi_controls(text):
+    """آیا متن علامت کنترلی جهت دارد؟"""
+    return any(ord(ch) in BIDI_CONTROL_CODEPOINTS for ch in str(text or ""))
+
+
+def visible_text(text):
+    """متن بدون علامت‌های کنترلی جهت — برای مقایسهٔ محتوای نمایشی."""
+    return "".join(ch for ch in str(text or "")
+                   if ord(ch) not in BIDI_CONTROL_CODEPOINTS)
+
+
+def first_strong_direction(text):
+    """جهت اولین کاراکتر «قوی» متن: 'rtl' | 'ltr' | None (مثل الگوریتم Unicode P2/P3)."""
+    for ch in str(text or ""):
+        if ord(ch) in (0x200E, 0x200F, 0x061C, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
+                       0x2066, 0x2067, 0x2068, 0x2069):
+            if ord(ch) in (0x200F, 0x061C, 0x202B, 0x202E, 0x2067):
+                return "rtl"
+            return "ltr"
+        if ch.isspace():
+            continue
+        if "\u0600" <= ch <= "\u06FF":
+            return "rtl"
+        if ch.isalpha():
+            return "ltr"
+    return None
+
+
+def assert_rtl_first(testcase, text, label=""):
+    """قاعدهٔ نمایش را بررسی می‌کند: متن فارسی باید با RLM شروع شود تا راست‌چین دیده شود."""
+    testcase.assertEqual(first_strong_direction(theme.rtl(text)), "rtl",
+                         f"{label}: متن فارسی RTL آغاز نمی‌شود — {text!r}")
