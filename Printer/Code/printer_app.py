@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import os
@@ -22,6 +22,7 @@ import fonts
 import app_core
 import templates_text
 import theme
+import users_admin
 from watcher import EventFolderWatcher
 from storage import PrintHistory
 
@@ -44,7 +45,7 @@ ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
 
 
 class PrinterApp:
-    def __init__(self, root, username, role):
+    def __init__(self, root, username, role, code=None):
         self.root = root
         self.username = username
         self.role = role
@@ -57,6 +58,8 @@ class PrinterApp:
 
         self.history = PrintHistory(config.DB_PATH)
         self.users = auth.UserStore(config.DB_PATH)
+        # کدِ چاپیِ همین کاربر (برای {user} روی لیبل) — اگر کد نداشته باشد نام کاربری
+        self.user_code = (code or "").strip() or self.users.code_for(username) or username
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
@@ -133,8 +136,8 @@ class PrinterApp:
                                          kind="fail", right=True)
 
         tk.Label(body,
-                 text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  {user}   "
-                      "—   حین چاپ جایگزین می‌شوند",
+                 text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  "
+                      "{user} (= کد کاربر)  {username}   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
 
         self._build_statusbar()
@@ -156,16 +159,42 @@ class PrinterApp:
 
         right = tk.Frame(banner, bg=_BANNER)
         right.pack(side="left", padx=18, pady=10)
-        if config.LOGIN_REQUIRED:
-            chip = f"{self.username}  ·  {ROLE_FA.get(self.role, self.role)}"
-        else:
-            chip = "حالت کامل — بدون ورود"
-        tk.Label(right, text=chip, bg=_BANNER, fg=_P["BANNER_SUB"],
+        self.var_user_chip = tk.StringVar(value=self._user_chip_text())
+        tk.Label(right, textvariable=self.var_user_chip, bg=_BANNER, fg=_P["BANNER_SUB"],
                  font=("Vazirmatn", 9, "bold")).pack(side="left", padx=(0, 12))
+        self.btn_users = self._banner_button(right, "👥 کاربران", self.open_users)
+        self.btn_users.pack(side="left", padx=4)
         self.btn_settings = self._banner_button(right, "⚙ تنظیمات", self.open_settings)
         self.btn_settings.pack(side="left", padx=4)
         self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
         self._banner_button(right, "خروج", self.on_close, kind="danger").pack(side="left", padx=4)
+
+    def _user_chip_text(self):
+        """متن بنر: نام کاربری + کدِ چاپی + نقش (در حالت بدون ورود، حالت کامل)."""
+        if not config.LOGIN_REQUIRED:
+            return "حالت کامل — بدون ورود"
+        who = self.username
+        if self.user_code and self.user_code != self.username:
+            who = f"{self.username} ({self.user_code})"
+        return f"{who}  ·  {ROLE_FA.get(self.role, self.role)}"
+
+    def _refresh_user_code(self):
+        """بعد از تغییر کاربران/کدها، کدِ نشست فعلی و چیپ بنر تازه می‌شود."""
+        try:
+            self.user_code = self.users.code_for(self.username) or self.username
+        except Exception:
+            self.user_code = self.username
+        try:
+            self.var_user_chip.set(self._user_chip_text())
+        except (tk.TclError, AttributeError):
+            pass
+
+    def open_users(self):
+        """پنجرهٔ مدیریت کاربران — فقط ادمین."""
+        if not self.is_admin:
+            return self._admin_only("مدیریت کاربران")
+        return users_admin.open_users_window(
+            self.root, self.users, self.username, on_changed=self._refresh_user_code)
 
     def _build_statusbar(self):
         statusbar = tk.Frame(self.root, bg=_SURFACE, height=32)
@@ -256,6 +285,7 @@ class PrinterApp:
         self.txt_fail.config(state="disabled")
         self.btn_export_csv.config(state="disabled")
         self.btn_settings.config(state="disabled")
+        self.btn_users.config(state="disabled")
         self.ent_font_pass.config(state="disabled")
         self.ent_font_fail.config(state="disabled")
         self.btn_test_pass.config(state="disabled")
@@ -477,7 +507,8 @@ class PrinterApp:
         sample_ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
                       "time": now.strftime("%H:%M:%S"), "status": status,
                       "filename": "sample_report.txt", "id": "123456",
-                      "user": self.username}
+                      "user": self.user_code, "username": self.username,
+                      "user_code": self.user_code}
         text = templates_text.render_template(template, sample_ctx)
         try:
             printing.print_label(printer, text, box=(kind == "pass"),
@@ -799,7 +830,8 @@ class PrinterApp:
             ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
                    "time": now.strftime("%H:%M:%S"), "status": status,
                    "filename": "sample_report.txt", "id": "123456",
-                   "user": self.username}
+                   "user": self.user_code, "username": self.username,
+                   "user_code": self.user_code}
             return templates_text.render_template(tmpl or "", ctx)
 
         def redraw():
@@ -1075,8 +1107,8 @@ class PrinterApp:
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 pox, poy, self._font_px,
                 self._font_pass, self._font_fail, **self._paper_kwargs(),
-                fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.username,
-                dedup_parts=self._dedup_parts)
+                fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
+                username=self.username, dedup_parts=self._dedup_parts)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
@@ -1159,11 +1191,12 @@ def main():
         if not creds:
             return  # کاربر پنجرهٔ ورود را بست
         username, role = creds["username"], creds["role"]
+        code = creds.get("code", "")
     else:
-        # حالت کامل بدون ورود (موقتی — فعلاً به خواست صاحب پروژه)
-        username, role = "admin", "admin"
+        # حالت کامل بدون ورود (LOGIN_REQUIRED = False در config.py)
+        username, role, code = "admin", "admin", ""
     root = tk.Tk()
-    PrinterApp(root, username=username, role=role)
+    PrinterApp(root, username=username, role=role, code=code)
     root.mainloop()
 
 

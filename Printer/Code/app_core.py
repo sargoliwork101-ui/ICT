@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید → پارس → ضدتکرار → چاپ → ثبت»
-# Version: 1.27.0
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -15,7 +15,14 @@ RESULT_ERROR = "error"
 RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود → هیچی چاپ نشد
 
 
-def build_context(parsed, user=None):
+def build_context(parsed, user=None, username=None):
+    """مقادیر متغیرهای متن چاپ.
+
+    user     = کدِ کاربرِ نشست (چیزی که روی لیبل با {user} چاپ می‌شود)
+    username = نام کاربریِ نشست
+    """
+    user_code = (user or "").strip()
+    login_name = (username or "").strip()
     return {
         "serial": parsed.get("serial", ""),
         "date": parsed.get("date", ""),
@@ -23,7 +30,10 @@ def build_context(parsed, user=None):
         "status": parsed.get("status", ""),
         "filename": parsed.get("filename", ""),
         "id": parsed.get("unique_id", "") or "",
-        "user": user or "",
+        # {user} = کد کاربر؛ اگر کد تعریف نشده باشد نام کاربری تا لیبل خالی نماند
+        "user": user_code or login_name,
+        "username": login_name,
+        "user_code": user_code,
     }
 
 
@@ -34,7 +44,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
-                   user=None, dedup_parts=None):
+                   user=None, dedup_parts=None, username=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty
@@ -79,7 +89,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                              "متن چاپ این وضعیت خالی است — چیزی چاپ نشد")
         return RESULT_SKIPPED_EMPTY, parsed
 
-    text = templates_text.render_template(template, build_context(parsed, user))
+    text = templates_text.render_template(
+        template, build_context(parsed, user=user, username=username))
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:

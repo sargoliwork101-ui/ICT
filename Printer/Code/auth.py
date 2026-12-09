@@ -1,17 +1,24 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
-# Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، رمزهای هش‌شده
-# Version: 1.27.0
+# Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، کد کاربر، رمزهای هش‌شده
+# Version: 1.28.0
 # -------------------------------------------------------------------
 
 import hashlib
 import os
+import re
 import secrets
 import sqlite3
 from datetime import datetime
 
 _ITERATIONS = 200_000
 _ROLES = ("admin", "operator")
+_ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
+
+# قواعد نام کاربری و «کد» (کدی که ادمین به هر کاربر می‌دهد و با {user} روی لیبل چاپ می‌شود)
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+CODE_MAX_LEN = 32
+PASSWORD_MIN_LEN = 4
 
 _DEFAULT_USERS = [
     ("admin", "admin", "admin"),        # هشدار: پیش‌فرض است؛ باید در اولین ورود عوض شود
@@ -53,6 +60,56 @@ def log_login_startup(db_path):
         pass
 
 
+# ---------------------------------------------------------------------------
+# اعتبارسنجی (توابع خالص — بدون UI و بدون دیتابیس)
+# ---------------------------------------------------------------------------
+
+def normalize_username(value):
+    return (value or "").strip()
+
+
+def normalize_code(value):
+    """کد کاربر را تمیز می‌کند؛ فاصله‌های اضافی حذف می‌شوند."""
+    return " ".join(str(value or "").split())
+
+
+def validate_username(value):
+    """پیام خطای فارسی یا None اگر درست باشد."""
+    username = normalize_username(value)
+    if not username:
+        return "نام کاربری را وارد کنید."
+    if not USERNAME_PATTERN.match(username):
+        return "نام کاربری باید ۳ تا ۳۲ کاراکتر و فقط شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد."
+    return None
+
+
+def validate_code(value):
+    """کد اختیاری است؛ اگر داده شد حداکثر ۳۲ کاراکتر و بدون کاراکتر کنترلی باشد."""
+    code = normalize_code(value)
+    if not code:
+        return None
+    if len(code) > CODE_MAX_LEN:
+        return "کد حداکثر ۳۲ کاراکتر می‌تواند باشد."
+    if any(ord(ch) < 32 for ch in code):
+        return "کد نباید کاراکتر کنترلی (مثل Tab یا شکست خط) داشته باشد."
+    return None
+
+
+def validate_password(value, confirm=None):
+    """رمز حداقل ۴ کاراکتر؛ اگر confirm داده شد باید یکسان باشد."""
+    if not value:
+        return "رمز عبور را وارد کنید."
+    if len(value) < PASSWORD_MIN_LEN:
+        return "رمز عبور باید حداقل ۴ کاراکتر باشد."
+    if confirm is not None and value != confirm:
+        return "تکرار رمز جدید یکسان نیست."
+    return None
+
+
+def role_label(role):
+    return _ROLE_FA.get(role, role or "")
+
+
 class UserStore:
     """مدیریت کاربران در همان دیتابیس SQLite برنامه (کاملاً آفلاین)."""
 
@@ -65,9 +122,15 @@ class UserStore:
                 role TEXT NOT NULL CHECK(role IN ('admin','operator')),
                 salt TEXT NOT NULL,
                 hash TEXT NOT NULL,
+                code TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL)""")
+            # Migration امن: ستون «کد» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            if "code" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN code TEXT NOT NULL DEFAULT ''")
         self.ensure_default_users()
 
+    # -- ساخت و مدیریت ----------------------------------------------------
     def ensure_default_users(self):
         with _connect(self.db_path) as conn:
             row = conn.execute("SELECT COUNT(*) c FROM users").fetchone()
@@ -76,8 +139,9 @@ class UserStore:
             for username, password, role in _DEFAULT_USERS:
                 salt = secrets.token_hex(16)
                 conn.execute(
-                    "INSERT INTO users(username, role, salt, hash, created_at) VALUES(?,?,?,?,?)",
-                    (username, role, salt, _hash(password, salt),
+                    "INSERT INTO users(username, role, salt, hash, code, created_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (username, role, salt, _hash(password, salt), "",
                      datetime.now().isoformat(timespec="seconds")))
 
     def verify(self, username, password):
@@ -110,8 +174,8 @@ class UserStore:
         salt = secrets.token_hex(16)
         with _connect(self.db_path) as conn:
             cur = conn.execute(
-                "UPDATE users SET salt=?, hash=? WHERE username=?",
-                (salt, _hash(new_password, salt), username))
+                "UPDATE users SET salt=?, hash=? WHERE username=? COLLATE NOCASE",
+                (salt, _hash(new_password, salt), normalize_username(username)))
         return cur.rowcount > 0
 
     def reset_default_users(self):
@@ -121,7 +185,107 @@ class UserStore:
             conn.execute("DELETE FROM users")
         self.ensure_default_users()
 
+    # -- خواندن ------------------------------------------------------------
     def list_users(self):
+        """فهرست (نام کاربری، نقش) — برای سازگاری با کدهای قبلی."""
         with _connect(self.db_path) as conn:
-            rows = conn.execute("SELECT username, role FROM users ORDER BY role, username").fetchall()
+            rows = conn.execute(
+                "SELECT username, role FROM users ORDER BY role, username").fetchall()
         return [(r["username"], r["role"]) for r in rows]
+
+    def list_users_detailed(self):
+        """فهرست کامل برای صفحهٔ مدیریت کاربران (بدون salt و هش)."""
+        with _connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT username, role, code, created_at FROM users "
+                "ORDER BY role, username").fetchall()
+        return [{"username": r["username"], "role": r["role"],
+                 "code": r["code"] or "", "created_at": r["created_at"]} for r in rows]
+
+    def get_user(self, username):
+        with _connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT username, role, code, created_at FROM users "
+                "WHERE username=? COLLATE NOCASE", (normalize_username(username),)).fetchone()
+        if row is None:
+            return None
+        return {"username": row["username"], "role": row["role"],
+                "code": row["code"] or "", "created_at": row["created_at"]}
+
+    def code_for(self, username):
+        """کدِ چاپیِ کاربر (برای متغیر {user})؛ اگر کد نداشته باشد رشتهٔ خالی."""
+        user = self.get_user(username)
+        return (user or {}).get("code", "")
+
+    def count_admins(self):
+        with _connect(self.db_path) as conn:
+            return int(conn.execute(
+                "SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"])
+
+    # -- نوشتن (مدیریت کاربران) --------------------------------------------
+    def create_user(self, username, password, role, code=""):
+        """ساخت کاربر جدید. خروجی: (موفق؟, پیام فارسی)."""
+        username = normalize_username(username)
+        problem = validate_username(username) or validate_password(password)
+        if problem:
+            return False, problem
+        problem = validate_code(code)
+        if problem:
+            return False, problem
+        if role not in _ROLES:
+            return False, "نقش انتخاب‌شده معتبر نیست."
+        if self.get_user(username) is not None:
+            return False, "کاربری با این نام از قبل وجود دارد."
+
+        salt = secrets.token_hex(16)
+        try:
+            with _connect(self.db_path) as conn:
+                conn.execute(
+                    "INSERT INTO users(username, role, salt, hash, code, created_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (username, role, salt, _hash(password, salt), normalize_code(code),
+                     datetime.now().isoformat(timespec="seconds")))
+        except sqlite3.IntegrityError:
+            return False, "کاربری با این نام از قبل وجود دارد."
+        return True, "کاربر ساخته شد."
+
+    def update_user(self, username, role=None, code=None):
+        """ویرایش نقش و/یا کد. خروجی: (موفق؟, پیام فارسی)."""
+        user = self.get_user(username)
+        if user is None:
+            return False, "کاربر پیدا نشد."
+
+        new_role = user["role"] if role is None else role
+        new_code = user["code"] if code is None else normalize_code(code)
+
+        if new_role not in _ROLES:
+            return False, "نقش انتخاب‌شده معتبر نیست."
+        problem = validate_code(new_code)
+        if problem:
+            return False, problem
+        if user["role"] == "admin" and new_role != "admin" and self.count_admins() <= 1:
+            return False, "آخرین ادمین را نمی‌توان از نقش ادمین خارج کرد."
+
+        with _connect(self.db_path) as conn:
+            conn.execute(
+                "UPDATE users SET role=?, code=? WHERE username=? COLLATE NOCASE",
+                (new_role, new_code, user["username"]))
+        return True, "تغییرات ذخیره شد."
+
+    def set_code(self, username, code):
+        ok, _msg = self.update_user(username, code=code)
+        return ok
+
+    def delete_user(self, username, current_user=None):
+        """حذف کاربر. خروجی: (موفق؟, پیام فارسی)."""
+        user = self.get_user(username)
+        if user is None:
+            return False, "کاربر پیدا نشد."
+        if current_user and user["username"].lower() == normalize_username(current_user).lower():
+            return False, "حساب خودتان را نمی‌توانید حذف کنید."
+        if user["role"] == "admin" and self.count_admins() <= 1:
+            return False, "آخرین ادمین را نمی‌توان حذف کرد."
+
+        with _connect(self.db_path) as conn:
+            conn.execute("DELETE FROM users WHERE username=? COLLATE NOCASE", (user["username"],))
+        return True, "کاربر حذف شد."

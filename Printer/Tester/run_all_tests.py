@@ -9,6 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_watcher.py", "test_app_core.py", "test_layout.py",
          "test_auth.py",
+         "test_users_admin.py",
+         "test_users_admin_window.py",
          "test_offsets.py",
          "test_driver.py",
          "test_print_log.py",

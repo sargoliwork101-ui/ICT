@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 import helpers
 
-from app_core import process_report
+from app_core import build_context, process_report
 from storage import PrintHistory
 from templates_text import render_template
 
@@ -32,6 +32,29 @@ class FakePrinterModule:
                            "paper_height_mm": paper_height_mm})
 
 
+class TestBuildContext(unittest.TestCase):
+    """متغیرهای متن: {user} = کد کاربر، {username} = نام کاربری، {user_code} = کد خام."""
+
+    PARSED = {"serial": "S1", "date": "01/01/26", "time": "10:00:00",
+              "status": "PASS", "filename": "f.txt", "unique_id": "U1"}
+
+    def test_code_is_used_for_user(self):
+        ctx = build_context(self.PARSED, user="1024", username="ali")
+        self.assertEqual(ctx["user"], "1024")
+        self.assertEqual(ctx["username"], "ali")
+        self.assertEqual(ctx["user_code"], "1024")
+
+    def test_user_falls_back_to_username_when_code_empty(self):
+        ctx = build_context(self.PARSED, user="", username="ali")
+        self.assertEqual(ctx["user"], "ali")
+        self.assertEqual(ctx["user_code"], "")
+
+    def test_render_end_to_end(self):
+        ctx = build_context(self.PARSED, user="OP-7", username="ali")
+        out = render_template("U={user} N={username}", ctx)
+        self.assertEqual(out, "U=OP-7 N=ali")
+
+
 class TestProcessReport(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="ict_core_")
@@ -47,6 +70,15 @@ class TestProcessReport(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_username_and_code_reach_template(self):
+        fake = FakePrinterModule()
+        result, _parsed = process_report(self.pass_file, self.history, "PRN",
+                                         "U={user} N={username}", "x",
+                                         printer_module=fake,
+                                         user="1024", username="ali")
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["text"], "U=1024 N=ali")
 
     def test_pass_prints_with_box_and_records(self):
         fake = FakePrinterModule()
