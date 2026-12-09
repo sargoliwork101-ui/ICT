@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.28.1
+# Version: 1.28.2
 # -------------------------------------------------------------------
 
 import os
@@ -219,9 +219,12 @@ class PrinterApp:
                               highlightthickness=1, highlightbackground=_BORDER)
         frame.pack(side="right" if right else "left", fill="both", expand=True,
                    padx=(0, 7) if right else (7, 0))
+        # توجه: tk.Text گزینهٔ justify ندارد (فقط tk.Entry دارد). راست‌چینی متن
+        # از گزینهٔ سراسری «*Text*justify» در theme.init_window می‌آید.
         txt = tk.Text(frame, height=6, width=38, font=("Vazirmatn", 11),
-                      padx=6, pady=6, wrap="word", justify="right",
+                      padx=6, pady=6, wrap="word",
                       **theme.entry_widget_kwargs(_P))
+        theme.rtl_text(txt, "right")
         txt.pack(fill="both", expand=True)
         txt.bind("<KeyRelease>", lambda e: self._sync_state_from_widgets())
         # پاورقی کادر: فونت اختصاصی + دکمهٔ چاپ تست (ادمین)
@@ -643,7 +646,8 @@ class PrinterApp:
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
         txt_test = tk.Text(tab_text, height=3, width=52, font=("Vazirmatn", 10),
-                           justify="right", **theme.entry_widget_kwargs(_P))
+                           **theme.entry_widget_kwargs(_P))
+        theme.rtl_text(txt_test, "right")
         txt_test.pack(fill="x", padx=20)
         txt_test.insert("1.0", self._test_text)
 
@@ -990,7 +994,8 @@ class PrinterApp:
                      font=("Vazirmatn", 9)).pack(anchor="e", padx=18)
         # فهرست فرم‌های درایور لاتین است ← چپ‌چین (استثنای آگاهانهٔ RTL)
         txt = tk.Text(win, height=5, width=64, font=("Consolas", 9),
-                      justify="left", **theme.entry_widget_kwargs(_P))
+                      **theme.entry_widget_kwargs(_P))
+        theme.rtl_text(txt, "left")   # فهرست فرم‌ها لاتین است ← چپ‌چین
         txt.pack(fill="x", padx=18)
         txt.insert("1.0", "\n".join(forms) if forms else "(هیچ فرمی گزارش نشد)")
         txt.config(state="disabled")

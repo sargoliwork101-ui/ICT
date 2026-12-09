@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های راست‌به‌چپ (RTL) — نمایش درست فارسی در همهٔ بخش‌ها
-# Version: 1.28.1
+# Version: 1.28.2
 # -------------------------------------------------------------------
 """تست‌های RTL (v1.28.0) — نمایش درست فارسی در همهٔ بخش‌ها.
 
@@ -96,6 +96,43 @@ class TestRtlCore(unittest.TestCase):
         text = "از 20 تا 5 درصد"
         self.assertEqual(theme.fix_fa_range(text), text)
 
+    def test_rtl_text_sets_justify_tag(self):
+        """tk.Text گزینهٔ justify ندارد → راست‌چینی فقط با تگ ممکن است."""
+        calls = []
+
+        class FakeText:
+            def tag_configure(self, *a, **k): calls.append(("configure", k))
+            def tag_add(self, *a, **k): calls.append(("add", a))
+            def bind(self, *a, **k): calls.append(("bind", a))
+
+        theme.rtl_text(FakeText(), "right")
+        config = [c[1] for c in calls if c[0] == "configure"][0]
+        self.assertEqual(config["justify"], "right")
+        # تگ باید روی کل متن اعمال شده باشد
+        added = [c[1] for c in calls if c[0] == "add"][0]
+        self.assertEqual(added[1:], ("1.0", "end"))
+        # با تایپ تازه هم دوباره اعمال شود
+        self.assertTrue(any(c[0] == "bind" for c in calls))
+
+    def test_rtl_text_supports_left_for_latin_lists(self):
+        """فهرست‌های لاتین (مثل فرم‌های درایور) باید بتوانند چپ‌چین شوند."""
+        captured = {}
+
+        class FakeText:
+            def tag_configure(self, *a, **k): captured.update(k)
+            def tag_add(self, *a, **k): pass
+            def bind(self, *a, **k): pass
+
+        theme.rtl_text(FakeText(), "left")
+        self.assertEqual(captured["justify"], "left")
+
+    def test_rtl_text_never_breaks_the_app(self):
+        """اگر ویجت غیرمنتظره بود، برنامه نباید بشکند (ظاهر < پایداری نیست، ولی کرش نه)."""
+        class Broken:
+            def tag_configure(self, *a, **k): raise RuntimeError("boom")
+
+        self.assertIsNotNone(theme.rtl_text(Broken()))
+
     def test_display_combines_cleanup_and_rlm(self):
         out = theme.display("بازه ۲۰ تا ۵")
         self.assertEqual(out[0], theme.RLM)
@@ -184,8 +221,30 @@ class TestRtlSourceHealth(unittest.TestCase):
                     bad.append(f"{name}:{node.lineno}: {node.value[:60]}")
         self.assertEqual(bad, [], "فلش راست در جملهٔ فارسی:\n" + "\n".join(bad))
 
+    def test_text_widgets_never_get_justify(self):
+        """tk.Text گزینهٔ justify ندارد — دادنش خطای «unknown option -justify» می‌دهد.
+
+        راست‌چینی Text تنها از گزینهٔ سراسری «*Text*justify» در theme.init_window
+        می‌آید. این تست همان کرش واقعی ویندوز (v1.28.0) را می‌گیرد.
+        """
+        bad = []
+        for name in self.UI_FILES:
+            src = self._source(name)
+            for node in ast.walk(ast.parse(src)):
+                if not (isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "Text"
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"):
+                    continue
+                if any(kw.arg == "justify" for kw in node.keywords):
+                    bad.append(f"{name}:{node.lineno}")
+        self.assertEqual(bad, [],
+                         "tk.Text با گزینهٔ ناموجود justify (TclError):\n"
+                         + "\n".join(bad))
+
     def test_text_widgets_declare_direction(self):
-        """هر Entry/Text باید جهت را صریح بگیرد (right برای فارسی، left برای لاتین).
+        """هر Entry باید جهت صریح بگیرد؛ Text از option_add سراسری استفاده می‌کند.
 
         استثنا: ورودی‌های عددی/کوچک (width ≤ 6) که وسط‌چین‌اند.
         """
@@ -197,6 +256,9 @@ class TestRtlSourceHealth(unittest.TestCase):
                     and node.func.attr in ("Entry", "Text")
                     and isinstance(node.func.value, ast.Name)
                     and node.func.value.id == "tk"):
+                continue
+            # Text اصلاً گزینهٔ justify ندارد (تست جداگانه دارد) → از این بررسی خارج است
+            if node.func.attr == "Text":
                 continue
             kwargs = {kw.arg for kw in node.keywords if kw.arg}
             if "justify" in kwargs:

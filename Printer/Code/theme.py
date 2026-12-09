@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تم و پالت رنگ — منبع واحد رنگ‌ها برای همهٔ پنجره‌ها (tema)
-# Version: 1.28.1
+# Version: 1.28.2
 # -------------------------------------------------------------------
 """منبع واحد رنگ برنامه (قانون ۴ — ماژولار).
 
@@ -273,6 +273,31 @@ def ui(text):
     return wrapped
 
 
+def rtl_text(widget, justify="right", tag="rtl"):
+    """راست‌چین‌کردن محتوای یک tk.Text — چون Text گزینهٔ justify ندارد.
+
+    چرا این‌طور؟ در Tk فقط «tag» می‌تواند چیدمان متن را عوض کند. این تابع:
+      ۱) یک تگ با چیدمان دلخواه می‌سازد،
+      ۲) آن را روی همهٔ متن موجود اعمال می‌کند،
+      ۳) با هر تایپ تازه دوباره اعمال می‌کند (متن تازه‌تایپ‌شده هم راست‌چین شود).
+
+    برای فهرست‌های لاتین (مثل فرم‌های درایور) با justify="left" صدا بزنید.
+    """
+    try:
+        widget.tag_configure(tag, justify=justify)
+        widget.tag_add(tag, "1.0", "end")
+
+        def _reapply(_event=None):
+            widget.tag_add(tag, "1.0", "end")
+
+        widget.bind("<KeyRelease>", _reapply, add="+")
+        widget.bind("<<Paste>>", _reapply, add="+")
+    except Exception:
+        # ویجت جعلی/غیرمنتظره — ظاهر برنامه نباید به‌خاطر تزئین بشکند
+        pass
+    return widget
+
+
 def _channels(color):
     h = normalize_hex(color)[1:]
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
@@ -437,8 +462,9 @@ def init_window(root, palette=None):
     root.option_add("*highlightBackground", p["BORDER"])
     root.option_add("*Background", p["CARD"])
     root.option_add("*Foreground", p["TEXT"])
-    # جهت راست‌به‌چپ: قالب‌های متنی/ورودی فارسی
-    root.option_add("*Text*justify", "right")
+    # جهت راست‌به‌چپ:
+    # نکتهٔ مهم Tk: tk.Text گزینهٔ «justify» ندارد (فقط tk.Entry دارد). راست‌چینی
+    # متن داخل Text فقط با «tag» ممکن است — تابع rtl_text همین کار را می‌کند.
     root.option_add("*Text*wrap", "word")
     root.option_add("*Entry*justify", "right")
     darken_window_frame(root)

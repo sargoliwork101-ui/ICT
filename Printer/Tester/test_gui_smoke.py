@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.1
+# Version: 1.28.2
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -10,6 +10,8 @@
   ۱) `theme.entry_widget_kwargs` صدا زده می‌شد ولی وجود نداشت → `AttributeError`
   ۲) `_flat_button(..., padx=6)` در حالی که خودش `padx=8` می‌فرستاد
      → `TypeError: multiple values for keyword argument 'padx'`
+  ۳) `tk.Text(..., justify="right")` در حالی که Text چنین گزینه‌ای ندارد
+     → `TclError: unknown option "-justify"`
 
 راه‌حل: یک tkinter جعلی (بدون نیاز به صفحه‌نمایش یا ویندوز) که رفتار کلیدواژه‌ای
 ویجت‌های واقعی را دقیق تقلید می‌کند. اگر آرگومانی تکراری باشد یا نامی وجود نداشته
@@ -58,7 +60,17 @@ class FakeWidget:
         "grid_rowconfigure", "pack_propagate", "grid_propagate",
     }
 
+    # نام ویجت برای بررسی گزینه‌ها (زیرکلاس‌ها override می‌کنند)
+    _WIDGET_NAME = ""
+
     def __init__(self, master=None, **kwargs):
+        # سخت‌گیری Tk: گزینهٔ ناشناخته ← همان TclError واقعی
+        allowed = WIDGET_OPTIONS.get(self._WIDGET_NAME)
+        if allowed is not None:
+            unknown = [k for k in kwargs if k not in allowed]
+            if unknown:
+                raise Exception(
+                    f'unknown option "-{unknown[0]}" ({self._WIDGET_NAME})')
         object.__setattr__(self, "_store", dict(kwargs))
         object.__setattr__(self, "master", master)
 
@@ -125,6 +137,57 @@ class FakeVar:
         return "trace"
 
 
+
+# -------------------------------------------------------------------
+# گزینه‌های معتبر ویجت‌های Tk (Tk 8.6) — برای سخت‌گیرکردن mock.
+# چرا؟ در v1.28.0 «justify» به tk.Text داده شد ولی tk.Text چنین گزینه‌ای ندارد
+# و برنامه روی ویندوز با «TclError: unknown option -justify» کرش کرد.
+# mock قبلی هر کلیدواژه‌ای را می‌پذیرفت، پس این خطا را ندید. حالا هر کلیدواژهٔ
+# ناشناخته همان TclError واقعی را می‌دهد.
+# -------------------------------------------------------------------
+_COMMON = set("""
+background bd bg borderwidth cursor font foreground fg relief takefocus
+highlightbackground highlightcolor highlightthickness state name
+""".split())
+
+WIDGET_OPTIONS = {
+    "Frame": _COMMON | set("padx pady width height class colormap container visual".split()),
+    "Label": _COMMON | set("""
+        anchor bitmap compound image justify padx pady text textvariable underline width
+        wraplength height activebackground activeforeground disabledforeground
+    """.split()),
+    "Button": _COMMON | set("""
+        activebackground activeforeground anchor bitmap command compound default
+        disabledforeground image justify overrelief padx pady repeatdelay repeatinterval
+        text textvariable underline width height
+    """.split()),
+    "Entry": _COMMON | set("""
+        activebackground disabledbackground disabledforeground exportselection insertbackground
+        insertborderwidth insertofftime insertontime insertwidth invalidcommand justify
+        readonlybackground selectbackground selectborderwidth selectforeground show
+        textvariable validate validatecommand width xscrollcommand
+    """.split()),
+    "Text": _COMMON | set("""
+        autoseparators blockcursor endline exportselection height inactiveselectbackground
+        insertbackground insertborderwidth insertofftime insertontime insertunfocussed
+        insertwidth maxundo padx pady selectbackground selectborderwidth selectforeground
+        setgrid spacing1 spacing2 spacing3 startline tabs tabstyle undo width wrap
+        xscrollcommand yscrollcommand
+    """.split()),
+    "Canvas": _COMMON | set("""
+        bd closeenough confine height highlightthickness insertbackground insertborderwidth
+        insertofftime insertontime insertwidth offset padx pady scrollregion selectbackground
+        selectborderwidth selectforeground width xscrollcommand yscrollcommand xscrollincrement
+        yscrollincrement
+    """.split()),
+}
+# ویجت‌هایی که دقیق‌ترین بررسی را لازم دارند
+STRICT_WIDGETS = set(WIDGET_OPTIONS)
+# در tk.Text گزینهٔ justify وجود ندارد (نقطهٔ کرش واقعی) — تست جدا هم دارد
+assert "justify" not in WIDGET_OPTIONS["Text"]
+assert "justify" in WIDGET_OPTIONS["Entry"]
+
+
 CREATED_WINDOWS = []   # هر Toplevel ساخته‌شده در تست این‌جا ثبت می‌شود
 
 
@@ -141,7 +204,11 @@ def _build_fake_tkinter():
               "Text", "Canvas", "Menu", "Checkbutton", "Radiobutton", "Listbox",
               "Scrollbar", "PanedWindow", "Spinbox", "Scale", "Message"}
     for name in direct:
-        setattr(tk, name, type(name, (FakeWidget,), {}))
+        cls = type(name, (FakeWidget,), {"_WIDGET_NAME": name})
+        setattr(tk, name, cls)
+    for name in direct:
+        # ویجت‌های ttk رفتار متفاوتی دارند (نه در WIDGET_OPTIONS) — بدون سخت‌گیری
+        pass
     tk.Toplevel = FakeToplevel
     for name in ("StringVar", "BooleanVar", "IntVar", "DoubleVar", "Variable"):
         setattr(tk, name, type(name, (FakeVar,), {}))
@@ -188,8 +255,18 @@ def _build_fake_tkinter():
 
     # font
     font = types.ModuleType("tkinter.font")
+
+    class FakeFont(FakeWidget):
+        """فونت جعلی — measure/metrics عدد برمی‌گردانند (مثل Tk واقعی)."""
+        def measure(self, text):
+            return max(1, len(str(text)) * 7)
+
+        def metrics(self, *args, **kwargs):
+            return 12
+
     font.families = lambda *a, **k: ()
-    font.Font = type("Font", (FakeWidget,), {})
+    font.Font = FakeFont
+    font.nametofont = lambda *a, **k: FakeFont()
     tk.font = font
 
     constants = types.ModuleType("tkinter.constants")
@@ -282,6 +359,20 @@ class TestGuiSmoke(unittest.TestCase):
         app.show_history()
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تاریخچه ساخته نشد")
 
+    def test_position_preview_dialog(self):
+        """پنجرهٔ «🎯 پیش‌نمایش جایگاه چاپ» بدون خطا ساخته شود (بوم + فونت/اندازه‌گیری)."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.open_position_preview()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ پیش‌نمایش ساخته نشد")
+
+    def test_change_password_dialog(self):
+        """پنجرهٔ «تغییر رمز» بدون خطا ساخته شود."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.change_password()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تغییر رمز ساخته نشد")
+
     def test_operator_role_builds(self):
         """نقش اپراتور (بدون دسترسی ادمین) هم باید رابط را بدون خطا بسازد."""
         import printer_app
@@ -294,6 +385,101 @@ class TestGuiSmoke(unittest.TestCase):
         login.run_login.__globals__  # ماژول سالم import شده
         # تابع ورود حلقهٔ mainloop دارد؛ فقط ساخت ویجت‌ها را صدا می‌زنیم
         self.assertTrue(hasattr(login, "run_login"))
+
+
+class TestWidgetOptionsAreReal(unittest.TestCase):
+    """هر گزینه‌ای که به ویجت‌های tk داده می‌شود باید در Tk 8.6 واقعاً وجود داشته باشد.
+
+    این همان کلاس خطایی است که در v1.28.0 برنامه را کرش کرد:
+    `tk.Text(..., justify="right")` → `TclError: unknown option "-justify"`.
+    """
+
+    APP_FILES = ("printer_app.py", "login.py")
+
+    def _widget_calls(self, widget_names):
+        import ast
+        bad = []
+        for name in self.APP_FILES:
+            path = os.path.join(helpers.CODE_DIR, name)
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+            for node in ast.walk(ast.parse(src)):
+                if not (isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"):
+                    continue
+                widget = node.func.attr
+                if widget not in widget_names:
+                    continue
+                allowed = WIDGET_OPTIONS.get(widget)
+                if not allowed:
+                    continue
+                for kw in node.keywords:
+                    if kw.arg is None:
+                        continue      # **kwargs — جدا بررسی می‌شود
+                    if kw.arg not in allowed:
+                        bad.append(f"{name}:{node.lineno} tk.{widget} → "
+                                   f"گزینهٔ ناموجود '{kw.arg}'")
+        return bad
+
+    def test_no_unknown_widget_options(self):
+        bad = self._widget_calls(set(WIDGET_OPTIONS))
+        self.assertEqual(bad, [],
+                         "گزینهٔ ناموجود Tk (TclError روی ویندوز):\n" + "\n".join(bad))
+
+    def test_text_has_no_justify_option(self):
+        """هشدار صریح: tk.Text گزینهٔ justify ندارد (نقطهٔ کرش واقعی)."""
+        self.assertNotIn("justify", WIDGET_OPTIONS["Text"])
+        bad = self._widget_calls({"Text"})
+        # دوباره با فیلتر مخصوص justify برای پیام واضح‌تر
+        import ast
+        justify_calls = []
+        for name in self.APP_FILES:
+            path = os.path.join(helpers.CODE_DIR, name)
+            with open(path, encoding="utf-8") as fh:
+                src = fh.read()
+            for node in ast.walk(ast.parse(src)):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "Text"
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "tk"
+                        and any(kw.arg == "justify" for kw in node.keywords)):
+                    justify_calls.append(f"{name}:{node.lineno}")
+        self.assertEqual(justify_calls, [],
+                         "tk.Text با justify (TclError):\n" + "\n".join(justify_calls))
+
+    def test_entry_widget_kwargs_keys_are_valid_for_all_widgets(self):
+        """کلیدهای theme.entry_widget_kwargs باید برای Entry و Text هر دو معتبر باشند."""
+        keys = set(theme_api_keys := __import__("theme").entry_widget_kwargs())
+        for widget in ("Entry", "Text"):
+            invalid = keys - WIDGET_OPTIONS[widget]
+            self.assertEqual(invalid, set(),
+                             f"کلید نامعتبر برای tk.{widget}: {sorted(invalid)}")
+
+    def test_global_option_add_uses_valid_text_options(self):
+        """option_add ها هم باید گزینهٔ واقعی Text/Entry باشند."""
+        import ast
+        path = os.path.join(helpers.CODE_DIR, "theme.py")
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+        bad = []
+        for node in ast.walk(ast.parse(src)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "option_add" and len(node.args) >= 1):
+                continue
+            pattern = node.args[0]
+            if not (isinstance(pattern, ast.Constant) and isinstance(pattern.value, str)):
+                continue
+            pat = pattern.value
+            if not pat.startswith("*Text*"):
+                continue
+            option = pat.split("*")[-1]
+            if option not in WIDGET_OPTIONS["Text"]:
+                bad.append(f"theme.py:{node.lineno} option_add('{pat}') → "
+                           f"گزینهٔ ناموجود '{option}'")
+        self.assertEqual(bad, [],
+                         "گزینهٔ ناموجود در option_add:\n" + "\n".join(bad))
 
 
 class TestHelperArgumentCollisions(unittest.TestCase):
