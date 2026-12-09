@@ -187,6 +187,37 @@ class TestPreviewApi(unittest.TestCase):
         finally:
             preview_server.USERS.delete_user("ev1", current_user="admin")
 
+    def test_dedup_parts_catalog_and_summary(self):
+        status, body = self.get("/api/users")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual([item["key"] for item in data["dedup_catalog"]],
+                         ["serial", "date", "time", "filename"])
+        self.assertEqual(data["dedup_default"], ["serial", "date", "time"])
+        admin = [u for u in data["users"] if u["username"] == "admin"][0]
+        self.assertEqual(admin["dedup_text"], "سریال + تاریخ + ساعت")
+
+    def test_create_and_update_dedup_parts_via_api(self):
+        status, data = self.post("/api/users/create",
+                                 {"username": "net7", "password": "pass1234",
+                                  "role": "network", "permissions": [],
+                                  "dedup_parts": ["date"], "current": "admin"})
+        try:
+            self.assertEqual(status, 200, data.get("message"))
+            user = [u for u in data["users"] if u["username"] == "net7"][0]
+            self.assertEqual(user["dedup_parts"], ["date"])
+            self.assertEqual(user["dedup_text"], "تاریخ")
+            status, data = self.post("/api/users/update",
+                                     {"username": "net7", "role": "network",
+                                      "dedup_parts": [], "current": "admin"})
+            user = [u for u in data["users"] if u["username"] == "net7"][0]
+            self.assertEqual(user["dedup_parts"], [])
+            self.assertEqual(user["dedup_text"], "خاموش")
+            labels = [e["action_label"] for e in json.loads(self.get("/api/events")[1])["events"]]
+            self.assertIn("ویرایش کاربر", labels)
+        finally:
+            preview_server.USERS.delete_user("net7", current_user="admin")
+
     def test_delete_unknown_user(self):
         status, data = self.post("/api/users/delete", {"username": "nobody"})
         self.assertEqual(status, 400)

@@ -397,12 +397,50 @@ class TestGuiSmoke(unittest.TestCase):
             self.assertTrue(hasattr(app, attr), f"ویجت/متغیر {attr} ساخته نشد")
 
     def test_open_settings_dialog(self):
-        """پنجرهٔ «⚙ تنظیمات» با همهٔ تب‌ها (ظاهر، چاپ، متن، تکرار، پشتیبان) بدون خطا ساخته شود."""
+        """پنجرهٔ «⚙ تنظیمات» با تب‌های (ظاهر، چاپ، متن، پشتیبان) بدون خطا ساخته شود.
+
+        تب «تشخیص تکرار PASS» از ۱.۳۳.۰ به پنجرهٔ «کاربران» منتقل شده است.
+        """
         app = self._make_app()
         CREATED_WINDOWS.clear()
         before = len(CREATED_WINDOWS)
         app.open_settings()  # اگر API غایب/آرگومان تکراری باشد، همین‌جا می‌شکند
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تنظیمات ساخته نشد")
+
+    def test_dedup_parts_come_from_logged_in_user(self):
+        """بخش‌های شناسهٔ تکرار از تنظیمات همان کاربر خوانده می‌شود (۱.۳۳.۰)."""
+        import auth
+        import config
+        import printer_app
+        users = auth.UserStore(config.DB_PATH)
+        users.create_user("net9", "pass1234", "network", dedup_parts=["date"])
+        try:
+            app = printer_app.PrinterApp(self.root, username="net9", role="network")
+            self.assertEqual(app._dedup_parts, ["date"])
+            users.update_user("net9", dedup_parts=[])       # ادمین خاموشش کرد
+            app._refresh_user_code()                        # تغییر کاربران → تازه‌سازی
+            self.assertEqual(app._dedup_parts, [])
+        finally:
+            users.delete_user("net9", current_user="admin")
+
+    def test_new_file_passes_user_dedup_parts(self):
+        """مسیر واقعی چاپ باید بخش‌های همین کاربر را به process_report بدهد."""
+        import printer_app
+        app = self._make_app()
+        app._dedup_parts = ["filename"]
+        captured = {}
+
+        def fake_process(*args, **kwargs):
+            captured.update(kwargs)
+            return "error", {"filename": "x.txt", "error": "test"}
+
+        saved = printer_app.app_core.process_report
+        printer_app.app_core.process_report = fake_process
+        try:
+            app._on_new_file(os.path.join(self._tmpdir, "x.txt"))
+        finally:
+            printer_app.app_core.process_report = saved
+        self.assertEqual(captured.get("dedup_parts"), ["filename"])
 
     def test_show_history_dialog(self):
         """پنجرهٔ تاریخچه بدون خطا ساخته شود."""

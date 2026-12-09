@@ -205,7 +205,7 @@ User: {USER}</textarea>
     <div class="section" id="users-section">
       <h2> 👥 کاربران (فقط ادمین)</h2>
       <table>
-        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>سطح دسترسی</th></tr></thead>
+        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th></tr></thead>
         <tbody id="users-body"></tbody>
       </table>
       <div class="row" style="margin-top:10px">
@@ -227,9 +227,16 @@ User: {USER}</textarea>
         <div class="hint" style="margin-bottom:6px">سطح دسترسی (ادمین همیشه همهٔ دسترسی‌ها را دارد)</div>
         <div class="perm-grid" id="perm-grid"></div>
       </div>
+      <div class="perm-box" id="dedup-box">
+        <div class="hint" style="margin-bottom:6px">
+          بخش‌های شناسهٔ تکرار PASS برای این کاربر — هر PASS با این شناسه فقط یک‌بار چاپ می‌شود
+          (FAIL همیشه چاپ می‌شود). اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر خاموش است.
+        </div>
+        <div class="perm-grid" id="dedup-grid"></div>
+      </div>
       <div class="row">
         <button class="btn accent" onclick="addUser()">➕ افزودن کاربر</button>
-        <button class="btn" onclick="saveUser()">💾 ذخیرهٔ نقش، کد و دسترسی</button>
+        <button class="btn" onclick="saveUser()">💾 ذخیرهٔ نقش، کد، دسترسی و تکرار</button>
         <button class="btn" onclick="changePassword()">🔑 تغییر رمز</button>
         <button class="btn danger" onclick="deleteUser()">🗑 حذف کاربر</button>
       </div>
@@ -306,7 +313,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.32.0</span>
+    <span>ICT Printer 1.33.0</span>
   </div>
 
   <div class="foot">
@@ -326,6 +333,8 @@ let CURRENT_THEME = 'teal';
 
 const ROLE_FA = { admin: 'ادمین', operator: 'اپراتور' };
 let PERM_CATALOG = [];
+let DEDUP_CATALOG = [];
+let DEDUP_DEFAULT = [];
 let DEFAULT_OPERATOR_PERMS = [];
 let DEFAULTS_BY_ROLE = {};
 let ROLE_LABELS = { admin: 'ادمین', operator: 'اپراتور' };
@@ -397,6 +406,7 @@ function renderUsers() {
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
       <td class="muted">${user.last_login_text || '—'}</td>
       <td class="muted">${user.created_at_text || (user.created_at || '').replace('T', ' ')}</td>
+      <td class="muted">${user.dedup_text || '—'}</td>
       <td class="muted">${permissionSummary(user)}</td>`;
     body.appendChild(tr);
   });
@@ -465,6 +475,33 @@ function loadPerms(user) {
   setPermMode(isAdmin);
 }
 
+function renderDedupBox() {
+  const grid = $('dedup-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  DEDUP_CATALOG.forEach((item) => {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" id="dedup-${item.key}" ${DEDUP_DEFAULT.includes(item.key) ? 'checked' : ''}> <span>${item.label}</span>`;
+    label.title = item.key;
+    grid.appendChild(label);
+  });
+}
+
+function loadDedupParts(user) {
+  const chosen = user ? (user.dedup_parts || []) : DEDUP_DEFAULT;
+  DEDUP_CATALOG.forEach((item) => {
+    const input = $(`dedup-${item.key}`);
+    if (input) input.checked = chosen.includes(item.key);
+  });
+}
+
+function collectDedup() {
+  return DEDUP_CATALOG.filter((item) => {
+    const input = $(`dedup-${item.key}`);
+    return input && input.checked;
+  }).map((item) => item.key);
+}
+
 function collectPerms() {
   if ($('f-role').value === 'admin') return null;   // ادمین همیشه همه را دارد
   return PERM_CATALOG.filter((item) => $(`perm-${item.key}`).checked).map((item) => item.key);
@@ -480,6 +517,7 @@ function selectUser(username) {
   $('f-password').value = '';
   $('f-confirm').value = '';
   loadPerms(user);
+  loadDedupParts(user);
   renderUsers();
   setStatus(`«${username}» انتخاب شد.`);
 }
@@ -502,11 +540,15 @@ function applyUsersData(data) {
   if (data.permissions_catalog) PERM_CATALOG = data.permissions_catalog;
   if (data.default_operator_permissions) DEFAULT_OPERATOR_PERMS = data.default_operator_permissions;
   if (data.defaults_by_role) DEFAULTS_BY_ROLE = data.defaults_by_role;
+  if (data.dedup_catalog) DEDUP_CATALOG = data.dedup_catalog;
+  if (data.dedup_default) DEDUP_DEFAULT = data.dedup_default;
   if (data.role_labels) { ROLE_LABELS = data.role_labels; fillRoleOptions(); }
   if (!PERM_CATALOG.length) return;
   renderPermBox();
+  renderDedupBox();
   const chosen = SELECTED ? USERS.find((u) => u.username === SELECTED) : null;
   loadPerms(chosen);
+  loadDedupParts(chosen);
 }
 
 async function loadUsers() {
@@ -548,7 +590,8 @@ function addUser() {
     password: $('f-password').value,
     role: $('f-role').value,
     code: $('f-code').value,
-    permissions: collectPerms()
+    permissions: collectPerms(),
+    dedup_parts: collectDedup()
   }));
 }
 
@@ -556,7 +599,7 @@ function saveUser() {
   if (!SELECTED) { setStatus('اول یک ردیف از جدول را انتخاب کنید.', 'err'); return; }
   afterUserAction(() => api('/api/users/update', {
     username: SELECTED, role: $('f-role').value, code: $('f-code').value,
-    permissions: collectPerms()
+    permissions: collectPerms(), dedup_parts: collectDedup()
   }));
 }
 

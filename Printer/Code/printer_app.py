@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.32.0
+# Version: 1.33.0
 # -------------------------------------------------------------------
 
 import os
@@ -80,7 +80,8 @@ class PrinterApp:
         self._printer_name = ""
         self._folder = ""
         self._offsets = {"pass": (0.0, 0.0), "fail": (0.0, 0.0)}   # پروفایل جدا برای هر کادر
-        self._dedup_parts = ["serial", "date", "time"]   # بخش‌های فعال شناسهٔ ضدتکرار ([] = خاموش)
+        # بخش‌های شناسهٔ ضدتکرار **اختصاصی همین کاربر** (۱.۳۳.۰) — [] = خاموش
+        self._dedup_parts = self.users.dedup_parts_for(username)
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
@@ -219,6 +220,10 @@ class PrinterApp:
             self.user_code = self.users.code_for(self.username) or self.username
         except Exception:
             self.user_code = self.username
+        try:
+            self._dedup_parts = self.users.dedup_parts_for(self.username)
+        except Exception:
+            pass
         try:
             self.var_user_chip.set(self._user_chip_text())
         except (tk.TclError, AttributeError):
@@ -416,15 +421,6 @@ class PrinterApp:
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
         self._offsets = self._load_offsets()
-        raw_dedup = self.history.get_kv("dedup_parts", "")
-        if raw_dedup:
-            self._dedup_parts = [p for p in raw_dedup.split(",") if p]
-        else:   # مهاجرت از dedup_mode قدیمی
-            legacy = self.history.get_kv("dedup_mode", "")
-            self._dedup_parts = {"datetime": ["date", "time"], "filename": ["filename"],
-                                 "serial_datetime": ["serial", "date", "time"],
-                                 "auto": ["serial", "date", "time"],
-                                 "none": []}.get(legacy, ["serial", "date", "time"])
         try:
             self._font_px = printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
         except ValueError:
@@ -630,13 +626,11 @@ class PrinterApp:
         nb.pack(fill="both", expand=True, padx=14, pady=(0, 4))
         tab_print = tk.Frame(nb, bg=_CARD)
         tab_text = tk.Frame(nb, bg=_CARD)
-        tab_dedup = tk.Frame(nb, bg=_CARD)
         tab_theme = tk.Frame(nb, bg=_CARD)
         tab_backup = tk.Frame(nb, bg=_CARD)
         nb.add(tab_theme, text=" 🎨 ظاهر برنامه ")
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
-        nb.add(tab_dedup, text=" 🔁 تشخیص تکرار PASS ")
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
@@ -710,28 +704,7 @@ class PrinterApp:
         driver_hint.config(text=drv_txt + "\n" + phys_txt +
                            "\n(از این پس خودِ job با DEVMODE همین ابعاد ارسال می‌شود — روش Word)")
 
-        # --- تشخیص تکرار PASS (تیک‌زدنی) ---
-        tk.Label(tab_dedup, text="بخش‌های شناسهٔ تکرار PASS (هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ می‌شود):",
-                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
-                 wraplength=430).pack(anchor="e", padx=20, pady=(12, 2))
-        tk.Label(tab_dedup, text="شناسه = ترکیبِ مقدارِ بخش‌های تیک‌خورده (با « | » جدا می‌شود)؛ فیلدهای خالی نادیده گرفته می‌شوند.",
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
-                 wraplength=430).pack(anchor="e", padx=20, pady=(0, 6))
-        var_d_serial = tk.BooleanVar(value="serial" in self._dedup_parts)
-        var_d_date = tk.BooleanVar(value="date" in self._dedup_parts)
-        var_d_time = tk.BooleanVar(value="time" in self._dedup_parts)
-        var_d_filename = tk.BooleanVar(value="filename" in self._dedup_parts)
-        for value_text, var in (("سریال (Serial Number)", var_d_serial),
-                                ("تاریخ (Date)", var_d_date),
-                                ("ساعت (Time)", var_d_time),
-                                ("نام فایل", var_d_filename)):
-            ttk.Checkbutton(tab_dedup, text=value_text, variable=var,
-                            style="Dark.TCheckbutton").pack(anchor="e", padx=26, pady=2)
-        tk.Label(tab_dedup, text="نمونه: «123456 | 01/05/26 | 07:28:43»",
-                 bg=_CARD, fg=_MUTED, font=("Consolas", 8)).pack(anchor="e", padx=26, pady=(6, 0))
-        tk.Label(tab_dedup, text="اگر هیچ‌کدام تیک نخورده باشند، ضدتکرار خاموش است — هر PASS هم مثل FAIL هر بار چاپ می‌شود.",
-                 bg=_CARD, fg=_ERR, font=("Vazirmatn", 8, "bold"), justify="right",
-                 wraplength=400).pack(anchor="e", padx=20, pady=(12, 2))
+        # --- بخش‌های شناسهٔ تکرار PASS به پنجرهٔ «کاربران» منتقل شد (۱.۳۳.۰) ---
 
         # --- پشتیبان و بازگردانی (فقط ادمین؛ هر سه بخش داده در یک فایل است) ---
         tk.Label(tab_backup,
@@ -881,9 +854,6 @@ class PrinterApp:
                 return
             self._font_px = font_px
             self._test_text = text
-            self._dedup_parts = [name for name, var in (("serial", var_d_serial), ("date", var_d_date),
-                                                        ("time", var_d_time), ("filename", var_d_filename))
-                                 if var.get()]
             theme_changed = var_theme.get() != theme.current_name()
             if theme_changed:
                 try:
@@ -895,7 +865,6 @@ class PrinterApp:
                     return
             self.history.set_kv("print_font_px", str(font_px))
             self.history.set_kv("test_print_text", text)
-            self.history.set_kv("dedup_parts", ",".join(self._dedup_parts))
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             printer_name = self.var_printer.get().strip()

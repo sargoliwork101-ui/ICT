@@ -35,7 +35,7 @@ class TestUsersAdminModule(unittest.TestCase):
             self.assertIn(call, self.source, f"{call} در صفحهٔ مدیریت کاربران نیست")
 
     def test_has_all_admin_actions(self):
-        for label in ("افزودن کاربر", "ذخیرهٔ نقش، کد و دسترسی", "تغییر رمز", "حذف کاربر"):
+        for label in ("افزودن کاربر", "ذخیرهٔ نقش، کد، دسترسی و تکرار", "تغییر رمز", "حذف کاربر"):
             self.assertIn(label, self.source, f"دکمهٔ «{label}» نیست")
 
     def test_no_external_resources(self):

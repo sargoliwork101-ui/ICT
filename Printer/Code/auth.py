@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، کد کاربر، رمزهای هش‌شده
-# Version: 1.32.0
+# Version: 1.33.0
 # -------------------------------------------------------------------
 
 import hashlib
@@ -11,6 +11,7 @@ import secrets
 import sqlite3
 from datetime import datetime
 
+import dedup
 import permissions as perms
 
 _ITERATIONS = 200_000
@@ -44,6 +45,7 @@ def _users_ddl():
                 hash TEXT NOT NULL,
                 code TEXT NOT NULL DEFAULT '',
                 permissions TEXT NOT NULL DEFAULT '',
+                dedup_parts TEXT,
                 created_at TEXT NOT NULL)"""
 
 # قواعد نام کاربری و «کد» (کدی که ادمین به هر کاربر می‌دهد و با {user} روی لیبل چاپ می‌شود)
@@ -156,6 +158,12 @@ class UserStore:
             # Migration امن: ستون «سطح دسترسی» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
             if "permissions" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT ''")
+            # Migration امن (۱.۳۳.۰): ستون «بخش‌های شناسهٔ تکرار PASS» برای هر کاربر.
+            # NULL = تنظیم‌نشده؛ کاربران قدیمی از تنظیمات کلی قبلی برنامه پر می‌شوند
+            # تا رفتارشان عوض نشود.
+            if "dedup_parts" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN dedup_parts TEXT")
+            self._seed_dedup_parts(conn)
             # هر ردیف قدیمی که خالی است، پیش‌فرض نقش خودش را می‌گیرد
             for row in conn.execute("SELECT username, role FROM users WHERE permissions=''"):
                 conn.execute("UPDATE users SET permissions=? WHERE username=?",
@@ -185,12 +193,49 @@ class UserStore:
         sql = (row["sql"] or "") if row else ""
         if not sql or not perms.ROLES or all(role in sql for role in perms.ROLES):
             return False
-        columns = "username, role, salt, hash, code, permissions, created_at"
+        # همهٔ ستون‌های موجود کپی می‌شوند (ستون‌های تازه‌تر مثل dedup_parts هم از دست نروند)
+        columns = ", ".join(row["name"] for row in conn.execute("PRAGMA table_info(users)"))
         conn.execute("ALTER TABLE users RENAME TO users_old_roles")
         conn.execute(_users_ddl())
         conn.execute(f"INSERT INTO users({columns}) SELECT {columns} FROM users_old_roles")
         conn.execute("DROP TABLE users_old_roles")
         return True
+
+    @staticmethod
+    def _seed_dedup_parts(conn):
+        """کاربرانی که ستون‌شان NULL است را از تنظیمات کلی قبلی پر می‌کند.
+
+        تنظیمات قبلی در جدول ``kv`` همان دیتابیس با کلید ``dedup_parts`` (یا
+        ``dedup_mode`` خیلی قدیمی) بود؛ اگر نبود، پیش‌فرض تاریخی برنامه.
+        """
+        rows = conn.execute("SELECT COUNT(*) c FROM users WHERE dedup_parts IS NULL"
+                            ).fetchone()
+        if not rows or not rows["c"]:
+            return False
+        try:
+            kv = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM kv")}
+        except sqlite3.Error:      # جدول kv هنوز ساخته نشده
+            kv = {}
+        if "dedup_parts" in kv and str(kv["dedup_parts"]).strip() != "":
+            values = dedup.parse(kv["dedup_parts"])
+        elif "dedup_mode" in kv and str(kv["dedup_mode"]).strip():
+            values = dedup.from_legacy_mode(kv["dedup_mode"])
+        else:
+            values = dedup.DEFAULT
+        conn.execute("UPDATE users SET dedup_parts=? WHERE dedup_parts IS NULL",
+                     (dedup.serialize(values),))
+        return True
+
+    def dedup_parts_for(self, username):
+        """بخش‌های شناسهٔ تکرار PASS این کاربر (فهرست؛ خالی = ضدتکرار خاموش)."""
+        user = self.get_user(username)
+        if user is None:
+            return list(dedup.DEFAULT)
+        return list(user["dedup_parts"])
+
+    def set_dedup_parts(self, username, values):
+        """ذخیرهٔ بخش‌های شناسهٔ تکرار PASS؛ خروجی: (موفق؟, پیام فارسی)."""
+        return self.update_user(username, dedup_parts=values)
 
     def log_event(self, username, action, actor="", detail=""):
         """یک رویداد حساب ثبت می‌کند (ورود/خروج/تغییر رمز/تغییر کاربر).
@@ -304,14 +349,17 @@ class UserStore:
         """فهرست کامل برای صفحهٔ مدیریت کاربران (بدون salt و هش)."""
         with _connect(self.db_path) as conn:
             rows = conn.execute(
-                "SELECT username, role, code, permissions, created_at FROM users "
-                "ORDER BY role, username").fetchall()
+                "SELECT username, role, code, permissions, dedup_parts, created_at "
+                "FROM users ORDER BY role, username").fetchall()
         result = []
         for r in rows:
             item = {"username": r["username"], "role": r["role"],
                     "code": r["code"] or "",
                     "permissions": list(perms.parse(r["permissions"])),
                     "permissions_text": r["permissions"] or "",
+                    "dedup_parts": list(dedup.parse(r["dedup_parts"])),
+                    "dedup_parts_text": dedup.serialize(dedup.parse(r["dedup_parts"])),
+                    "dedup_parts_set": r["dedup_parts"] is not None,
                     "created_at": r["created_at"]}
             item["last_login"] = self.last_login(r["username"])
             result.append(item)
@@ -320,14 +368,18 @@ class UserStore:
     def get_user(self, username):
         with _connect(self.db_path) as conn:
             row = conn.execute(
-                "SELECT username, role, code, permissions, created_at FROM users "
-                "WHERE username=? COLLATE NOCASE", (normalize_username(username),)).fetchone()
+                "SELECT username, role, code, permissions, dedup_parts, created_at "
+                "FROM users WHERE username=? COLLATE NOCASE",
+                (normalize_username(username),)).fetchone()
         if row is None:
             return None
         return {"username": row["username"], "role": row["role"],
                 "code": row["code"] or "",
                 "permissions": list(perms.parse(row["permissions"])),
                 "permissions_text": row["permissions"] or "",
+                "dedup_parts": list(dedup.parse(row["dedup_parts"])),
+                "dedup_parts_text": dedup.serialize(dedup.parse(row["dedup_parts"])),
+                "dedup_parts_set": row["dedup_parts"] is not None,
                 "created_at": row["created_at"]}
 
     def code_for(self, username):
@@ -352,7 +404,8 @@ class UserStore:
                 "SELECT COUNT(*) c FROM users WHERE role='admin'").fetchone()["c"])
 
     # -- نوشتن (مدیریت کاربران) --------------------------------------------
-    def create_user(self, username, password, role, code="", permissions=None):
+    def create_user(self, username, password, role, code="", permissions=None,
+                    dedup_parts=None):
         """ساخت کاربر جدید. خروجی: (موفق؟, پیام فارسی)."""
         username = normalize_username(username)
         problem = validate_username(username) or validate_password(password)
@@ -369,21 +422,26 @@ class UserStore:
         if bad:
             return False, f"مجوز ناشناخته: {bad[0]}"
         allowed = perms.defaults_for(role) if permissions is None else perms.normalize(permissions)
+        bad_parts = dedup.unknown(dedup_parts)
+        if bad_parts:
+            return False, f"بخش ناشناختهٔ شناسهٔ تکرار: {bad_parts[0]}"
+        chosen_parts = dedup.DEFAULT if dedup_parts is None else dedup.normalize(dedup_parts)
 
         salt = secrets.token_hex(16)
         try:
             with _connect(self.db_path) as conn:
                 conn.execute(
                     "INSERT INTO users(username, role, salt, hash, code, permissions, "
-                    "created_at) VALUES(?,?,?,?,?,?,?)",
+                    "dedup_parts, created_at) VALUES(?,?,?,?,?,?,?,?)",
                     (username, role, salt, _hash(password, salt), normalize_code(code),
-                     perms.serialize(allowed),
+                     perms.serialize(allowed), dedup.serialize(chosen_parts),
                      datetime.now().isoformat(timespec="seconds")))
         except sqlite3.IntegrityError:
             return False, "کاربری با این نام از قبل وجود دارد."
         return True, "کاربر ساخته شد."
 
-    def update_user(self, username, role=None, code=None, permissions=None):
+    def update_user(self, username, role=None, code=None, permissions=None,
+                    dedup_parts=None):
         """ویرایش نقش و/یا کد. خروجی: (موفق؟, پیام فارسی)."""
         user = self.get_user(username)
         if user is None:
@@ -412,11 +470,26 @@ class UserStore:
                 return False, f"مجوز ناشناخته: {bad[0]}"
             new_permissions = perms.normalize(permissions)
 
+        if dedup_parts is None:
+            new_parts = None                     # دست نمی‌خورد
+        else:
+            bad_parts = dedup.unknown(dedup_parts)
+            if bad_parts:
+                return False, f"بخش ناشناختهٔ شناسهٔ تکرار: {bad_parts[0]}"
+            new_parts = dedup.serialize(dedup_parts)     # '' هم مجاز است (خاموش)
+
         with _connect(self.db_path) as conn:
-            conn.execute(
-                "UPDATE users SET role=?, code=?, permissions=? "
-                "WHERE username=? COLLATE NOCASE",
-                (new_role, new_code, perms.serialize(new_permissions), user["username"]))
+            if new_parts is None:
+                conn.execute(
+                    "UPDATE users SET role=?, code=?, permissions=? "
+                    "WHERE username=? COLLATE NOCASE",
+                    (new_role, new_code, perms.serialize(new_permissions), user["username"]))
+            else:
+                conn.execute(
+                    "UPDATE users SET role=?, code=?, permissions=?, dedup_parts=? "
+                    "WHERE username=? COLLATE NOCASE",
+                    (new_role, new_code, perms.serialize(new_permissions), new_parts,
+                     user["username"]))
         return True, "تغییرات ذخیره شد."
 
     def set_code(self, username, code):

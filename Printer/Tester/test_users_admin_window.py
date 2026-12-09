@@ -25,6 +25,7 @@ import tk_stubs      # noqa: E402
 tk_stubs.install()
 
 import auth          # noqa: E402
+import dedup         # noqa: E402
 import permissions as perms   # noqa: E402
 import theme         # noqa: E402
 import users_admin   # noqa: E402
@@ -83,6 +84,17 @@ class UsersWindowTest(unittest.TestCase):
                            if isinstance(w, Label) and w.master is self.win
                            and w.kw.get("anchor") == "e")
         return self.win
+
+    def part_check(self, key):
+        """چک‌باکس «بخش شناسهٔ تکرار» با کلید انگلیسی."""
+        text = theme.ui(dedup.LABELS[key])
+        for widget in CREATED:
+            if isinstance(widget, Checkbutton) and widget.kw.get("text") == text:
+                return widget
+        raise AssertionError(f"تیک «{key}» پیدا نشد")
+
+    def part_var(self, key):
+        return self.part_check(key).kw["variable"]
 
     def select(self, username):
         item = self.tree.row_of(username)
@@ -252,8 +264,74 @@ class UsersWindowTest(unittest.TestCase):
 
     def test_role_table_shows_permission_summary(self):
         row = self.tree.item(self.tree.row_of("operator"), "values")
-        self.assertEqual(len(row), 6)            # + ستون «آخرین ورود» (۱.۳۲.۰)
-        self.assertNotEqual(row[5], "")
+        self.assertEqual(len(row), 7)            # + «آخرین ورود» و «تشخیص تکرار PASS»
+        self.assertNotEqual(row[6], "")
+        self.assertEqual(row[5], "سریال + تاریخ + ساعت")   # پیش‌فرض تاریخی (۱.۳۳.۰)
+
+    # ------------------------------------- بخش‌های شناسهٔ تکرار PASS (۱.۳۳.۰)
+    def test_dedup_box_has_four_parts_with_historical_default(self):
+        for key in dedup.KEYS:
+            self.assertIsNotNone(self.part_check(key))
+        self.assertTrue(self.part_var("serial").get())
+        self.assertTrue(self.part_var("date").get())
+        self.assertTrue(self.part_var("time").get())
+        self.assertFalse(self.part_var("filename").get())
+
+    def test_add_user_with_no_parts_means_dedup_off(self):
+        for key in dedup.KEYS:
+            self.part_var(key).set(False)
+        self.var_username().set("net1")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.assertEqual(self.users.get_user("net1")["role"], "operator")
+        self.assertEqual(self.users.dedup_parts_for("net1"), [])
+
+    def test_add_user_with_own_parts(self):
+        for key in dedup.KEYS:
+            self.part_var(key).set(key == "filename")
+        self.var_username().set("net2")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.assertEqual(self.users.dedup_parts_for("net2"), ["filename"])
+
+    def test_select_shows_saved_parts(self):
+        self.assertTrue(self.users.create_user("net3", "pass1234", "network",
+                                               dedup_parts=["date", "time"])[0])
+        self.select("net3")
+        self.assertFalse(self.part_var("serial").get())
+        self.assertTrue(self.part_var("date").get())
+        self.assertTrue(self.part_var("time").get())
+        self.assertFalse(self.part_var("filename").get())
+
+    def test_save_stores_parts(self):
+        self.assertTrue(self.users.create_user("net4", "pass1234", "network")[0])
+        self.select("net4")
+        for key in dedup.KEYS:
+            self.part_var(key).set(key == "time")
+        self.button("ذخیره").invoke()
+        self.assertEqual(self.users.dedup_parts_for("net4"), ["time"])
+
+    def test_table_column_shows_dedup_summary(self):
+        self.assertTrue(self.users.create_user("net5", "pass1234", "network",
+                                               dedup_parts=[])[0])
+        self.reopen()
+        off_row = self.tree.item(self.tree.row_of("net5"), "values")
+        self.assertEqual(off_row[5], "خاموش")
+        on_row = self.tree.item(self.tree.row_of("operator"), "values")
+        self.assertEqual(on_row[5], "سریال + تاریخ + ساعت")
+
+    def test_role_change_does_not_touch_parts(self):
+        self.assertTrue(self.users.create_user("net6", "pass1234", "network",
+                                               dedup_parts=["filename"])[0])
+        self.select("net6")
+        self._role_var().set("کیفیت")
+        [w for w in CREATED if isinstance(w, Combobox)][0].binds["<<ComboboxSelected>>"](None)
+        self.assertTrue(self.part_var("filename").get())     # دست نخورد
+        self.button("ذخیره").invoke()
+        self.assertEqual(self.users.dedup_parts_for("net6"), ["filename"])
+        self.assertEqual(self.users.get_user("net6")["role"], "quality")
 
     # ------------------------------------------------- نقش‌ها و لاگ ورود
     def test_role_combo_has_all_five_roles(self):

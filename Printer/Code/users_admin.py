@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.32.0
+# Version: 1.33.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -16,6 +16,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import auth
+import dedup
 import jalali
 import login_log
 import permissions as perms
@@ -50,6 +51,7 @@ _COLUMNS = (
     ("code", "کد ({user})", 170),
     ("created_at", "ساخته‌شده", 130),
     ("last_login", "آخرین ورود", 170),
+    ("dedup", "تشخیص تکرار PASS", 160),
     ("permissions", "سطح دسترسی", 210),
 )
 
@@ -80,7 +82,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
     win.transient(parent)
-    _center_on(parent, win, 780, 610)
+    _center_on(parent, win, 900, 730)
 
     head = tk.Frame(win, bg=_BG)
     head.pack(fill="x", padx=16, pady=(12, 6))
@@ -96,7 +98,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     table_frame.pack(fill="both", expand=True, padx=16, pady=(6, 8))
 
     tree = ttk.Treeview(table_frame, columns=[c[0] for c in _COLUMNS],
-                        show="headings", height=8, selectmode="browse")
+                        show="headings", height=7, selectmode="browse")
     for key, title, width in _COLUMNS:
         tree.heading(key, text=title)
         tree.column(key, width=width, anchor="center", stretch=(key == "code"))
@@ -179,6 +181,30 @@ def open_users_window(parent, users, current_username, on_changed=None):
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=3, column=0, columnspan=3, sticky="e", padx=6, pady=(4, 0))
 
+    # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
+    # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
+    dedup_box = tk.LabelFrame(form, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
+                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=1,
+                              relief="solid", labelanchor="ne")
+    dedup_box.pack(fill="x", padx=12, pady=(0, 8))
+    dedup_grid = tk.Frame(dedup_box, bg=_CARD)
+    dedup_grid.pack(fill="x", padx=8, pady=(4, 4))
+
+    var_parts = {}
+    for index, (key, title) in enumerate(dedup.CATALOG):
+        var = tk.BooleanVar(value=key in dedup.DEFAULT)
+        var_parts[key] = var
+        tk.Checkbutton(dedup_grid, text=theme.ui(title), variable=var,
+                       bg=_CARD, fg=_TEXT, activebackground=_CARD,
+                       activeforeground=_ACCENT, selectcolor=_SURFACE,
+                       font=(_UI_FONT, 9), anchor="e", justify="right").grid(
+            row=index // 2, column=index % 2, sticky="e", padx=8, pady=2)
+    tk.Label(dedup_grid, text=theme.ui("هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ "
+                                       "می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر "
+                                       "خاموش است."),
+             bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right", wraplength=560).grid(
+        row=2, column=0, columnspan=2, sticky="e", padx=8, pady=(4, 0))
+
     status = tk.Label(win, text="", bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), anchor="e")
     status.pack(fill="x", padx=18)
 
@@ -207,6 +233,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
                 user["code"] or "—",
                 jalali.format_date(user["created_at"]),
                 jalali.format_datetime(user.get("last_login")) if user.get("last_login") else "—",
+                dedup.summary(user.get("dedup_parts")),
                 perms.summary(user.get("permissions"), limit=2),
             ))
         if select and select in rows:
@@ -228,6 +255,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
         var_role.set(_ROLE_FA.get(user["role"], _ROLE_FA["operator"]))
         var_password.set("")
         var_confirm.set("")
+        selected_parts = set(user.get("dedup_parts") or ())
+        for key, var in var_parts.items():
+            var.set(key in selected_parts)
         is_admin_row = user["role"] == "admin"
         chosen = set(perms.KEYS) if is_admin_row else set(user.get("permissions") or ())
         for key, var in var_perms.items():
@@ -240,6 +270,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
     def _selected_permissions():
         """مجوزهای تیک‌خورده (برای ادمین None = همه، چون قابل محدودشدن نیست)."""
         return [key for key, var in var_perms.items() if var.get()]
+
+    def _selected_parts():
+        """بخش‌های تیک‌خوردهٔ شناسهٔ تکرار PASS (خالی = ضدتکرار خاموش)."""
+        return [key for key, var in var_parts.items() if var.get()]
 
     def _role_value():
         """نقش انتخاب‌شده در کمبوباکس → کلید انگلیسی دیتابیس."""
@@ -270,7 +304,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         password = var_password.get()
         ok, message = users.create_user(username, password, _role_value(),
                                         code=var_code.get(),
-                                        permissions=_selected_permissions())
+                                        permissions=_selected_permissions(),
+                                        dedup_parts=_selected_parts())
         if not ok:
             _say(message, ok=False)
             return
@@ -278,7 +313,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         var_confirm.set("")
         users.log_event(username, "user_create", actor=current_username,
                         detail=f"نقش: {auth.role_label(_role_value())} · "
-                               f"کد: {auth.normalize_code(var_code.get()) or '—'}")
+                               f"کد: {auth.normalize_code(var_code.get()) or '—'} · "
+                               f"شناسهٔ تکرار: {dedup.summary(_selected_parts())}")
         _changed(f"کاربر «{username}» ساخته شد. کد: {auth.normalize_code(var_code.get()) or '—'}",
                  select=username)
 
@@ -289,12 +325,14 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return
         ok, message = users.update_user(username, role=_role_value(), code=var_code.get(),
                                         permissions=(None if _role_value() == "admin"
-                                                      else _selected_permissions()))
+                                                      else _selected_permissions()),
+                                        dedup_parts=_selected_parts())
         if not ok:
             _say(message, ok=False)
             return
         users.log_event(username, "user_update", actor=current_username,
-                        detail=f"نقش: {auth.role_label(_role_value())}")
+                        detail=f"نقش: {auth.role_label(_role_value())} · "
+                               f"شناسهٔ تکرار: {dedup.summary(_selected_parts())}")
         _changed(message, select=username)
 
     def reset_password():
@@ -333,6 +371,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
         for var in (var_username, var_code, var_password, var_confirm):
             var.set("")
         var_role.set(_ROLE_FA["operator"])
+        _apply_role_defaults()
+        for key, var in var_parts.items():
+            var.set(key in dedup.DEFAULT)
         _changed(message)
 
     buttons = tk.Frame(win, bg=_BG)
@@ -347,7 +388,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
         return btn
 
     _button("➕ افزودن کاربر", add_user, kind="save")
-    _button("💾 ذخیرهٔ نقش، کد و دسترسی", save_user, kind="accent")
+    _button("💾 ذخیرهٔ نقش، کد، دسترسی و تکرار", save_user, kind="accent")
     _button("🔑 تغییر رمز", reset_password)
     _button("🗑 حذف کاربر", delete_user, kind="danger")
     _button("📜 لاگ ورود", open_login_log)

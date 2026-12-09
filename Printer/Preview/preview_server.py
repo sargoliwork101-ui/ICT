@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.32.0
+# Version: 1.33.0
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -37,6 +37,7 @@ import app_core          # noqa: E402
 import auth              # noqa: E402
 import jalali            # noqa: E402
 import backup            # noqa: E402
+import dedup  # noqa: E402
 import permissions as perms  # noqa: E402
 import storage           # noqa: E402
 import templates_text    # noqa: E402
@@ -102,6 +103,8 @@ def users_payload(message="", ok=True):
         row["created_at_text"] = jalali.format_date(row.get("created_at"))
         row["last_login_text"] = (jalali.format_datetime(row["last_login"])
                                   if row.get("last_login") else "—")
+        row["dedup_parts"] = list(row.get("dedup_parts") or [])
+        row["dedup_text"] = dedup.summary(row["dedup_parts"])
     return {"ok": ok, "message": message, "users": rows, "admins": admins,
             "roles": list(perms.ROLES),
             "role_labels": dict(perms.ROLE_LABELS),
@@ -109,11 +112,14 @@ def users_payload(message="", ok=True):
                                  for role in perms.ROLES},
             "permissions_catalog": [{"key": key, "label": label}
                                     for key, label in perms.CATALOG],
+            "dedup_catalog": [{"key": key, "label": label}
+                              for key, label in dedup.CATALOG],
+            "dedup_default": list(dedup.DEFAULT),
             "default_operator_permissions": list(perms.DEFAULT_OPERATOR)}
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.32.0"
+    server_version = "ICTPrinterPreview/1.33.0"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -158,7 +164,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.32.0", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.33.0", "db": DB_PATH})
             return
 
         if path == "/api/users":
@@ -234,11 +240,13 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 ok, message = USERS.create_user(
                     data.get("username", ""), data.get("password", ""),
                     data.get("role", "operator"), code=data.get("code", ""),
-                    permissions=data.get("permissions"))
+                    permissions=data.get("permissions"),
+                    dedup_parts=data.get("dedup_parts"))
                 if ok:
                     USERS.log_event(data.get("username", ""), "user_create",
                                     actor=data.get("current") or "preview",
-                                    detail=f"نقش: {auth.role_label(data.get('role', ''))}")
+                                    detail=f"نقش: {auth.role_label(data.get('role', ''))} · "
+                                           f"شناسهٔ تکرار: {dedup.summary(data.get('dedup_parts'))}")
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 
@@ -246,11 +254,13 @@ class PreviewHandler(BaseHTTPRequestHandler):
             with USERS_LOCK:
                 ok, message = USERS.update_user(
                     data.get("username", ""), role=data.get("role"),
-                    code=data.get("code"), permissions=data.get("permissions"))
+                    code=data.get("code"), permissions=data.get("permissions"),
+                    dedup_parts=data.get("dedup_parts"))
                 if ok:
                     USERS.log_event(data.get("username", ""), "user_update",
                                     actor=data.get("current") or "preview",
-                                    detail=f"نقش: {auth.role_label(data.get('role', ''))}")
+                                    detail=f"نقش: {auth.role_label(data.get('role', ''))} · "
+                                           f"شناسهٔ تکرار: {dedup.summary(data.get('dedup_parts'))}")
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 
