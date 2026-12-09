@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-Web%20Framework-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57.svg)](https://www.sqlite.org/)
-[![Version](https://img.shields.io/badge/Version-27.23-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-27.22-green.svg)](#)
 [![Offline](https://img.shields.io/badge/Offline-Ready-orange.svg)](#)
 
 ---
@@ -69,17 +69,7 @@
 
 ### 🔒 امنیت و تست خودکار (از نسخه 27.7)
 - **محافظ CSRF دولایه:** درخواست‌های تغییر‌دهنده فقط از صفحهٔ خود برنامه قبول می‌شوند (چک `Sec-Fetch-Site`/`Origin`/`Referer`)؛ دستور حساس «پاک‌سازی دیتابیس» فقط با توکن تصادفی صادرشده در همان صفحه اجرا می‌شود.
-- **۲۵۸ تست خودکار** بدون نیاز به اینترنت: `python Tester/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
-
-### 🔐 ورود و نقش‌ها — ماژول مستقل (از نسخه ۲۷.۲۳)
-- صفحهٔ ورود فارسی/راست‌چین با همان تم نئونیِ برنامه (بدون هیچ منبع اینترنتی)
-- دو نقش **`admin`** و **`operator`**؛ بخش‌های حساس (پاک‌کردن دیتابیس، انتخاب پوشه، باز‌کردن فایل) فقط ادمین
-- رمزها با `PBKDF2-HMAC-SHA256` (۲۰۰٬۰۰۰ تکرار + salt تصادفی) ذخیره می‌شوند؛ هیچ رمزی متن ساده ذخیره یا لاگ نمی‌شود
-- **تغییر اجباری رمز پیش‌فرض** در اولین ورود + قفل موقت بعد از ۵ تلاش ناموفق
-- نشست امن (`HttpOnly` / `SameSite=Lax`) + توکن CSRF مخصوص فرم ورود + لاگ عیب‌یابی `auth_debug.log`
-- بازیابی رمز فراموش‌شده: `python Code/reset_users.py` (با پشتیبان خودکار، بدون دست‌زدن به گزارش‌ها)
-- **پیش‌فرض خاموش** است تا رفتار فعلی برنامه تغییر نکند؛ با `ICT_LOGIN_ENABLED=1` یا `DEFAULT_ENABLED=True` در `Code/login_config.py` فعال می‌شود
-- راهنمای کامل ماژول: [`Code/LOGIN_MODULE.md`](Code/LOGIN_MODULE.md)
+- **۱۸۵ تست خودکار** بدون نیاز به اینترنت: `python Tester/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
 
 ---
 
@@ -109,10 +99,6 @@ ICT/
 ├── Code/                          # کد اصلی برنامه
 │   ├── app.py                     # نقطه ورود — Flask، مسیرهای اصلی، Heartbeat
 │   ├── api_routes.py              # Blueprint API: آمار، نمودارها، Optimizer، CSV
-│   ├── login_routes.py            # ماژول ورود: Blueprint + نگهبان دسترسی + نقش‌ها
-│   ├── login_config.py            # تنظیمات ماژول ورود (فعال/خاموش، عمر نشست، مسیرهای ادمین)
-│   ├── auth_store.py              # کاربران و رمزهای هش‌شده (منطق خالص، بدون Flask)
-│   ├── reset_users.py             # بازیابی رمز ادمین با پشتیبان خودکار
 │   ├── scan_engine.py             # موتور اسکن چندپردازشی
 │   ├── file_parser.py             # پارسر فایل‌های گزارش ICT (.txt)
 │   ├── comparator_engine.py       # موتور مقایسه پترن‌ها
@@ -132,14 +118,13 @@ ICT/
 │   ├── templates/
 │   │   ├── index.html             # صفحه اصلی (داشبورد + جدول + فیلترها)
 │   │   ├── compare.html           # صفحه مقایسه پترن‌ها
-│   │   ├── login.html             # صفحهٔ ورود (گام ۱ ورود، گام ۲ تغییر اجباری رمز)
 │   │   └── components/
 │   │       ├── dashboard.html     # کامپوننت نمودارها
 │   │       ├── maintenance.html   # کامپوننت نگهداری
 │   │       └── help.html          # کامپوننت راهنما (F1) — مشترک بین index و compare
 │   └── static/
-│       ├── CSS/                   # style.css ،optimizer.css ،compare.css ،login.css
-│       ├── JS/                    # main.js ،dashboard.js ،optimizer.js ،compare.js ،maintenance.js ،help.js ،login.js ،login_session.js
+│       ├── CSS/                   # style.css ،optimizer.css ،compare.css
+│       ├── JS/                    # main.js ،dashboard.js ،optimizer.js ،compare.js ،maintenance.js ،help.js
 │       └── offline-assets/        # کتابخانه‌های آفلاین (AG Grid، Chart.js، فونت، آیکون)
 ├── Pattern/                       # فایل‌های نمونه پترن برای تست مقایسه
 │   ├── pat1.txt
@@ -188,7 +173,6 @@ python build_exe.py
 
 ## 📖 راهنمای استفاده
 
-0. **ورود (اختیاری):** اگر ماژول ورود فعال است (`ICT_LOGIN_ENABLED=1`)، اول با `admin / admin` وارد شوید و رمز را عوض کنید.
 1. **افزودن پوشه:** روی `Add Folder` کلیک کنید و پوشه‌ای که گزارش‌های ICT داخل آن است را انتخاب کنید.
 2. **همگام‌سازی:** روی `Sync DB` کلیک کنید تا فایل‌های `.txt` اسکن و در دیتابیس ذخیره شوند. نوار پیشرفت وضعیت اسکن را نشان می‌دهد.
 3. **مشاهده آمار:** داشبورد به‌صورت خودکار Total / Passed / Failed / Yield را نمایش می‌دهد.
@@ -222,13 +206,6 @@ python build_exe.py
 | `GET` | `/api/optimizer/analyze` | تحلیل بهینه‌ساز |
 | `GET` | `/api/optimizer/trend` | روند Device/Step |
 | `GET` | `/api/export_csv` | خروجی CSV گزارش‌ها |
-| `GET` | `/login` | صفحهٔ ورود (ماژول ورود) |
-| `POST` | `/login` | ورود با فرم (بدون جاوااسکریپت) |
-| `POST` | `/api/auth/login` | ورود JSON (صفحهٔ ورود با JS) |
-| `POST` | `/api/auth/logout` | خروج از حساب |
-| `GET` | `/api/auth/me` | وضعیت نشست و نقش کاربر |
-| `POST` | `/api/auth/change_password` | تغییر رمز |
-| `GET` | `/api/auth/users` | فهرست کاربران (فقط `admin`) |
 
 همه APIهای گزارش و نمودار از فیلترهای یکسان پشتیبانی می‌کنند: `date_from`, `date_to`, `time_from`, `time_to`, `filename`, `status`, `count`, `device`, `type`, `error`, `step`, `ideal`, `meas`, `result`, `t_plus`, `t_minus`, `ch_plus`, `ch_minus`.
 
@@ -245,8 +222,7 @@ python build_exe.py
 ### جدول‌ها
 - **`reports`** — هر گزارش ICT: نام فایل، مسیر، تاریخ، ساعت، وضعیت (PASS/FAIL)، تعداد خطا
 - **`test_rows`** — هر تست داخل گزارش: Step، Board، Type، Device، Ideal، STD، LC، CH+/CH-، T+/T-، Meas، Error%، Result
-- **`app_config`** — تنظیمات برنامه (مثل آخرین مسیر انتخاب‌شده و کلید امضای نشست)
-- **`users`** — کاربران ماژول ورود: نقش، salt، هش رمز، پرچم تغییر اجباری رمز (فقط وقتی ماژول ورود نصب است)
+- **`app_config`** — تنظیمات برنامه (مثل آخرین مسیر انتخاب‌شده)
 
 تنظیمات SQLite برای سرعت: `journal_mode=WAL` ،`synchronous=NORMAL` ،`cache_size=-128000` به همراه ایندکس روی تاریخ، نام فایل، وضعیت، Device، Type و Result.
 
@@ -285,7 +261,7 @@ python fix.py
 
 ## 📝 نسخه
 
-- **نسخه فعلی:** 27.23 (یکسان در همه فایل‌های نسخه‌دار برنامه)
+- **نسخه فعلی:** 27.22 (یکسان در همه فایل‌های نسخه‌دار برنامه)
 - **وضعیت:** Stable & Debuggable
 - **امنیت:** محافظ CSRF دولایه فعال است (جزئیات در همین بخوانید «امنیت و تست خودکار»)
 
