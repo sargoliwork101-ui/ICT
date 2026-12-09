@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -99,11 +99,13 @@ def run_login(db_path):
         password = var_pass.get()
         role, reason = users.verify_debug(username, password)
         if role is None:
+            users.log_event(username or "(خالی)", "login_fail", detail=reason or "")
             auth.log_login_failure(db_path, username, reason)
             lbl_error.config(text="نام کاربری یا رمز عبور اشتباه است — چیدمان کیبورد (فارسی/انگلیسی) و Caps Lock را چک کنید.")
             ent_pass.delete(0, "end")
             ent_pass.focus_set()
             return
+        users.log_event(username, "login_ok")
         result.update({"username": username, "role": role,
                        "code": users.code_for(username),
                        "permissions": sorted(users.permissions_for(username))})

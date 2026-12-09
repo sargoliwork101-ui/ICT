@@ -205,14 +205,17 @@ User: {USER}</textarea>
     <div class="section" id="users-section">
       <h2> 👥 کاربران (فقط ادمین)</h2>
       <table>
-        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>ساخته‌شده</th><th>سطح دسترسی</th></tr></thead>
+        <thead><tr><th>نام کاربری</th><th>نقش</th><th>کد ({user})</th><th>آخرین ورود</th><th>ساخته‌شده</th><th>سطح دسترسی</th></tr></thead>
         <tbody id="users-body"></tbody>
       </table>
       <div class="row" style="margin-top:10px">
         <input id="f-username" type="text" placeholder="نام کاربری" class="grow">
-        <select id="f-role" style="max-width:110px">
+        <select id="f-role" style="max-width:130px">
           <option value="operator">اپراتور</option>
           <option value="admin">ادمین</option>
+          <option value="maintenance">تعمیرات</option>
+          <option value="network">نت</option>
+          <option value="quality">کیفیت</option>
         </select>
       </div>
       <div class="row">
@@ -232,6 +235,23 @@ User: {USER}</textarea>
       </div>
       <div class="hint">ردیف جدول را انتخاب کنید تا فرم پر شود. آخرین ادمین حذف/تنزل نمی‌شود و کاربر نمی‌تواند خودش را حذف کند.</div>
     </div>
+  </div>
+
+  <div class="section" id="log-section">
+    <h2> 📜 لاگ ورود و رویدادهای حساب</h2>
+    <div class="hint">
+      همان رویدادهایی که در برنامه ثبت می‌شود: ورود موفق/ناموفق، خروج، تغییر رمز و
+      ساخت/ویرایش/حذف کاربر — با <b>تاریخ و ساعت شمسی</b>. دیدن آن فقط برای ادمین است.
+    </div>
+    <div class="row">
+      <input id="log-search" class="grow" placeholder="جستجو در کاربر، رویداد، توضیح یا تاریخ…">
+      <button class="btn" onclick="loadEvents()">🔄 تازه‌سازی</button>
+    </div>
+    <table>
+      <thead><tr><th>تاریخ و ساعت (شمسی)</th><th>کاربر</th><th>رویداد</th><th>توسط</th><th>توضیح</th></tr></thead>
+      <tbody id="log-body"></tbody>
+    </table>
+    <div class="hint" id="log-note">—</div>
   </div>
 
   <div class="section" id="backup-section">
@@ -286,7 +306,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.31.3</span>
+    <span>ICT Printer 1.32.0</span>
   </div>
 
   <div class="foot">
@@ -307,6 +327,8 @@ let CURRENT_THEME = 'teal';
 const ROLE_FA = { admin: 'ادمین', operator: 'اپراتور' };
 let PERM_CATALOG = [];
 let DEFAULT_OPERATOR_PERMS = [];
+let DEFAULTS_BY_ROLE = {};
+let ROLE_LABELS = { admin: 'ادمین', operator: 'اپراتور' };
 
 function setStatus(text, kind) {
   const el = $('status-line');
@@ -373,7 +395,8 @@ function renderUsers() {
     tr.innerHTML = `<td>${user.username}</td>
       <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
       <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
-      <td class="muted">${(user.created_at || '').replace('T', ' ')}</td>
+      <td class="muted">${user.last_login_text || '—'}</td>
+      <td class="muted">${user.created_at_text || (user.created_at || '').replace('T', ' ')}</td>
       <td class="muted">${permissionSummary(user)}</td>`;
     body.appendChild(tr);
   });
@@ -430,9 +453,11 @@ function setPermMode(isAdmin) {
 }
 
 function loadPerms(user) {
-  const isAdmin = user ? user.role === 'admin' : false;
-  const chosen = user ? (isAdmin ? PERM_CATALOG.map((i) => i.key) : (user.permissions || []))
-    : DEFAULT_OPERATOR_PERMS;
+  const role = user ? user.role : $('f-role').value;
+  const isAdmin = role === 'admin';
+  const chosen = user
+    ? (isAdmin ? PERM_CATALOG.map((i) => i.key) : (user.permissions || []))
+    : (DEFAULTS_BY_ROLE[role] || []);
   PERM_CATALOG.forEach((item) => {
     const input = $(`perm-${item.key}`);
     if (input) input.checked = chosen.includes(item.key);
@@ -459,10 +484,25 @@ function selectUser(username) {
   setStatus(`«${username}» انتخاب شد.`);
 }
 
+function fillRoleOptions() {
+  const select = $('f-role');
+  const previous = select.value;
+  select.innerHTML = '';
+  Object.keys(ROLE_LABELS).forEach((role) => {
+    const opt = document.createElement('option');
+    opt.value = role;
+    opt.textContent = ROLE_LABELS[role];
+    select.appendChild(opt);
+  });
+  if (previous && ROLE_LABELS[previous]) select.value = previous;
+}
+
 function applyUsersData(data) {
   USERS = data.users;
   if (data.permissions_catalog) PERM_CATALOG = data.permissions_catalog;
   if (data.default_operator_permissions) DEFAULT_OPERATOR_PERMS = data.default_operator_permissions;
+  if (data.defaults_by_role) DEFAULTS_BY_ROLE = data.defaults_by_role;
+  if (data.role_labels) { ROLE_LABELS = data.role_labels; fillRoleOptions(); }
   if (!PERM_CATALOG.length) return;
   renderPermBox();
   const chosen = SELECTED ? USERS.find((u) => u.username === SELECTED) : null;
@@ -494,6 +534,7 @@ async function afterUserAction(fn) {
     renderUsers();
     renderOps();
     updateChip();
+    loadEvents();
     setStatus(data.message, 'ok');
     await render();
   } catch (err) {
@@ -631,6 +672,31 @@ async function restoreNow(input) {
   }
 }
 
+/* ------------------------------------------------- لاگ ورود (فقط خواندنی) */
+let EVENTS = [];
+
+async function loadEvents() {
+  try {
+    const data = await api('/api/events');
+    const query = ($('log-search').value || '').trim();
+    EVENTS = data.events || [];
+    const rows = query ? EVENTS.filter((e) => [e.created_at_text, e.username, e.action_label,
+      e.actor, e.detail, e.action].join(' ').includes(query)) : EVENTS;
+    const body = $('log-body');
+    body.innerHTML = '';
+    rows.forEach((event) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="muted">${event.created_at_text || '—'}</td>
+        <td>${event.username}</td><td>${event.action_label || event.action}</td>
+        <td class="muted">${event.actor || '—'}</td><td class="muted">${event.detail || '—'}</td>`;
+      body.appendChild(tr);
+    });
+    $('log-note').textContent = `${rows.length} رویداد (۵۰۰ مورد آخر) — الآن: ${data.now}`;
+  } catch (err) {
+    $('log-note').textContent = 'خواندن لاگ انجام نشد: ' + (err.message || err);
+  }
+}
+
 function focusUsers() {
   document.getElementById('users-section').scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('f-username').focus();
@@ -643,7 +709,11 @@ function focusUsers() {
     $('db-path').textContent = health.db;
     await loadPalettes();
     await loadUsers();
-    $('f-role').addEventListener('change', () => setPermMode($('f-role').value === 'admin'));
+    $('f-role').addEventListener('change', () => {
+      // نقش عوض شد: چک‌باکس‌ها به پیش‌فرض همان نقش برگردند (نقش‌های تازه: هیچ)
+      loadPerms(null);
+    });
+    $('log-search').addEventListener('input', loadEvents);
     $('tpl-pass').addEventListener('input', scheduleRender);
     $('tpl-fail').addEventListener('input', scheduleRender);
     await render();

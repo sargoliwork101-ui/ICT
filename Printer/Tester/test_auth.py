@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 import os
+import shutil
+import sqlite3
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
@@ -230,6 +233,116 @@ class TestLegacyUsersMigration(unittest.TestCase):
         self.assertEqual(users.code_for("old"), "")
         self.assertTrue(users.set_code("old", "OLD-9"))
         self.assertEqual(users.code_for("old"), "OLD-9")
+
+
+class RolesAndEventsTest(unittest.TestCase):
+    """نقش‌های تازه (تعمیرات/نت/کیفیت) + لاگ ورود (۱.۳۲.۰)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_auth32_")
+        self.db = os.path.join(self.tmp, "auth.db")
+        self.users = auth.UserStore(self.db)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_role_catalog(self):
+        self.assertEqual(auth._ROLES,
+                         ("admin", "operator", "maintenance", "network", "quality"))
+        self.assertEqual(auth.role_label("maintenance"), "تعمیرات")
+        self.assertEqual(auth.role_label("network"), "نت")
+        self.assertEqual(auth.role_label("quality"), "کیفیت")
+
+    def test_new_role_starts_without_permissions(self):
+        ok, message = self.users.create_user("tech1", "pass1234", "maintenance")
+        self.assertTrue(ok, message)
+        self.assertEqual(self.users.permissions_for("tech1"), frozenset())
+        self.assertEqual(self.users.get_user("tech1")["role"], "maintenance")
+
+    def test_all_new_roles_accepted(self):
+        for index, role in enumerate(("maintenance", "network", "quality")):
+            ok, message = self.users.create_user(f"user{index}", "pass1234", role)
+            self.assertTrue(ok, f"{role}: {message}")
+
+    def test_invalid_role_rejected(self):
+        ok, message = self.users.create_user("bad1", "pass1234", "manager")
+        self.assertFalse(ok)
+        self.assertIn("نقش", message)
+
+    def test_old_two_role_check_is_migrated(self):
+        """دیتابیس قدیمی CHECK دو‌نقشی دارد و باید خودکار بازسازی شود."""
+        legacy = os.path.join(self.tmp, "legacy.db")
+        salt = "ef" * 16
+        conn = sqlite3.connect(legacy)
+        try:
+            conn.execute("""CREATE TABLE users(username TEXT PRIMARY KEY,
+                role TEXT NOT NULL CHECK(role IN ('admin','operator')),
+                salt TEXT NOT NULL, hash TEXT NOT NULL, code TEXT NOT NULL DEFAULT '',
+                permissions TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)""")
+            conn.execute("INSERT INTO users VALUES(?,?,?,?,?,?,?)",
+                         ("old", "operator", salt, auth._hash("pw123456", salt),
+                          "77", "print", "2026-01-01"))
+            conn.commit()
+        finally:
+            conn.close()
+        store = auth.UserStore(legacy)
+        self.assertEqual(store.verify("old", "pw123456"), "operator")
+        self.assertEqual(store.code_for("old"), "77")
+        ok, message = store.create_user("net1", "pass1234", "network")
+        self.assertTrue(ok, message)
+        sql = sqlite3.connect(legacy).execute(
+            "SELECT sql FROM sqlite_master WHERE name='users'").fetchone()[0]
+        self.assertIn("maintenance", sql)
+
+    def test_log_event_and_list(self):
+        self.users.log_event("admin", "login_ok")
+        self.users.log_event("admin", "logout")
+        self.users.log_event("ghost", "login_fail", detail="رمز اشتباه")
+        rows = self.users.list_events()
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["username"], "ghost")      # تازه‌ترین اول
+        self.assertEqual(rows[0]["action"], "login_fail")
+        self.assertEqual(rows[0]["detail"], "رمز اشتباه")
+        self.assertIn("created_at", rows[0])
+
+    def test_log_search_and_filter(self):
+        self.users.log_event("admin", "login_ok")
+        self.users.log_event("ali", "login_fail")
+        self.assertEqual([r["action"] for r in self.users.list_events(search="ali")],
+                         ["login_fail"])
+        self.assertEqual([r["username"] for r in self.users.list_events(actions=["login_ok"])],
+                         ["admin"])
+        self.assertEqual(len(self.users.list_events(username="ali")), 1)
+
+    def test_last_login_tracks_only_successful_logins(self):
+        self.assertEqual(self.users.last_login("operator"), "")
+        self.users.log_event("operator", "login_fail")
+        self.assertEqual(self.users.last_login("operator"), "")
+        self.users.log_event("operator", "login_ok")
+        first = self.users.last_login("operator")
+        self.assertTrue(first)
+        time.sleep(0.01)
+        self.users.log_event("operator", "login_ok")
+        self.assertGreaterEqual(self.users.last_login("operator"), first)
+
+    def test_detailed_list_has_last_login(self):
+        self.users.log_event("operator", "login_ok")
+        row = {r["username"]: r for r in self.users.list_users_detailed()}["operator"]
+        self.assertTrue(row["last_login"])
+        self.assertEqual({r["username"]: r for r in self.users.list_users_detailed()}["admin"]["last_login"], "")
+
+    def test_action_labels(self):
+        self.assertEqual(auth.action_label("login_ok"), "ورود موفق")
+        self.assertEqual(auth.action_label("logout"), "خروج")
+        self.assertEqual(auth.action_label("user_delete"), "حذف کاربر")
+        self.assertEqual(auth.action_label("چیز-ناشناخته"), "چیز-ناشناخته")
+
+    def test_log_never_stores_password(self):
+        self.users.log_event("admin", "login_fail", detail="رمز اشتباه")
+        rows = self.users.list_events()
+        for row in rows:
+            self.assertNotIn("pass", str(row).lower())
+            self.assertNotIn("hash", str(row).lower())
 
 
 if __name__ == "__main__":

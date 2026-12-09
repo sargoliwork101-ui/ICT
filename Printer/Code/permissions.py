@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: سطوح دسترسی — فهرست مجوزها، پیش‌فرض نقش‌ها و تبدیل‌ها (منبع واحد)
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 """منبع واحد «سطح دسترسی» کاربران (قانون ۴ — ماژولار).
 
@@ -32,6 +32,18 @@ ALL = frozenset(KEYS)
 
 # پیش‌فرض اپراتور = همان چیزهایی که تا نسخهٔ ۱.۳۰.۰ می‌توانست (چاپ + تاریخچه + دیدن کدها)
 DEFAULT_OPERATOR = ("print", "history", "view_codes")
+
+# نقش‌های برنامه (ترتیب = ترتیب نمایش در کمبوباکس). از ۱.۳۲.۰ سه نقش تازه اضافه شد.
+ROLES = ("admin", "operator", "maintenance", "network", "quality")
+ROLE_LABELS = {
+    "admin": "ادمین",
+    "operator": "اپراتور",
+    "maintenance": "تعمیرات",
+    "network": "نت",
+    "quality": "کیفیت",
+}
+# فقط «اپراتور» پیش‌فرض دارد؛ نقش‌های تازه با هیچ مجوزی شروع می‌شوند (ادمین تیک می‌زند)
+PRESET_ROLES = ("admin", "operator")
 
 
 def label(key):
@@ -64,23 +76,34 @@ def serialize(values):
     return ",".join(normalize(values))
 
 
+def role_label(role):
+    """برچسب فارسی نقش."""
+    return ROLE_LABELS.get(role, role or "")
+
+
 def defaults_for(role):
-    """مجوزهای پیش‌فرض هر نقش."""
+    """مجوزهای پیش‌فرض هر نقش.
+
+    admin = همه · operator = پیش‌فرض تاریخی · نقش‌های تازه (تعمیرات/نت/کیفیت) = هیچ
+    （ادمین خودش تیک می‌زند تا هیچ دسترسی‌ای ناخواسته داده نشود).
+    """
     if role == "admin":
         return tuple(KEYS)
-    return tuple(DEFAULT_OPERATOR)
+    if role == "operator":
+        return tuple(DEFAULT_OPERATOR)
+    return ()
 
 
 def effective(role, raw=None):
     """مجموعهٔ مجوزهای مؤثر.
 
-    role: 'admin' | 'operator'
+    role: یکی از ``ROLES`` (admin/operator/maintenance/network/quality)
     raw : مقدار ذخیره‌شده (None = پیش‌فرض نقش · '' = هیچ مجوزی)
     """
     if role == "admin":
         return ALL
     if raw is None:
-        return frozenset(DEFAULT_OPERATOR)
+        return frozenset(defaults_for(role))
     if isinstance(raw, str):
         return frozenset(parse(raw))
     return frozenset(normalize(raw))

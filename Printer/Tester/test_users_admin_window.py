@@ -252,8 +252,76 @@ class UsersWindowTest(unittest.TestCase):
 
     def test_role_table_shows_permission_summary(self):
         row = self.tree.item(self.tree.row_of("operator"), "values")
-        self.assertEqual(len(row), 5)
-        self.assertNotEqual(row[4], "")
+        self.assertEqual(len(row), 6)            # + ستون «آخرین ورود» (۱.۳۲.۰)
+        self.assertNotEqual(row[5], "")
+
+    # ------------------------------------------------- نقش‌ها و لاگ ورود
+    def test_role_combo_has_all_five_roles(self):
+        combo = [w for w in CREATED if isinstance(w, Combobox)][0]
+        self.assertEqual(list(combo.kw["values"]),
+                         ["ادمین", "اپراتور", "تعمیرات", "نت", "کیفیت"])
+
+    def test_new_role_gets_no_permissions_by_default(self):
+        self._role_var().set("کیفیت")
+        # تغییر نقش → چک‌باکس‌ها به پیش‌فرض همان نقش برمی‌گردند (هیچ)
+        for key in perms.KEYS:
+            self.perm_var(key).set(False)
+        self.var_username().set("reza")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        self.assertEqual(self.users.permissions_for("reza"), frozenset())
+        self.assertEqual(self.users.get_user("reza")["role"], "quality")
+
+    def test_role_change_resets_checkboxes_to_role_defaults(self):
+        combo = [w for w in CREATED if isinstance(w, Combobox)][0]
+        self._role_var().set("تعمیرات")
+        combo.binds["<<ComboboxSelected>>"](None)      # همان کاری که Tk با انتخاب آیتم می‌کند
+        for key in perms.KEYS:
+            self.assertFalse(self.perm_var(key).get(), f"«{key}» نباید پیش‌فرض تیک داشته باشد")
+        self._role_var().set("ادمین")
+        combo.binds["<<ComboboxSelected>>"](None)
+        for key in perms.KEYS:
+            self.assertTrue(self.perm_var(key).get())
+            self.assertEqual(self.perm_check(key).kw.get("state"), "disabled")
+
+    def test_create_and_delete_are_logged(self):
+        self.var_username().set("hadi")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.button("افزودن کاربر").invoke()
+        actions = [row["action"] for row in self.users.list_events()]
+        self.assertIn("user_create", actions)
+        self.select("hadi")
+        self.button("حذف").invoke()
+        actions = [row["action"] for row in self.users.list_events()]
+        self.assertIn("user_delete", actions)
+
+    def test_login_log_button_opens_window(self):
+        self.users.log_event("admin", "login_ok", detail="تست")
+        before = [w for w in CREATED if isinstance(w, Toplevel)]
+        self.button("لاگ ورود").invoke()
+        windows = [w for w in CREATED if isinstance(w, Toplevel)]
+        self.assertEqual(len(windows), len(before) + 1, "پنجرهٔ لاگ باز نشد")
+        log_tree = [w for w in CREATED if isinstance(w, Treeview)
+                    and len(w._rows) >= 1][-1]
+        self.assertEqual(len(log_tree._rows), 1)
+        values = list(log_tree._rows.values())[0]
+        self.assertEqual(len(values), 5)                 # تاریخ، کاربر، رویداد، توسط، توضیح
+        self.assertEqual(values[1], "admin")
+        self.assertEqual(values[2], "ورود موفق")
+        self.assertIn("۱۴۰", values[0])                  # تاریخ شمسی
+
+    def test_last_login_column_is_jalali(self):
+        self.users.log_event("operator", "login_ok")
+        self.tree.refresh() if hasattr(self.tree, "refresh") else None
+        # جدول بعد از هر تغییر تازه می‌شود؛ یک تغییر بی‌خطر ایجاد می‌کنیم
+        self.assertTrue(self.users.create_user("zara", "pass1234", "operator")[0])
+        self.select("operator")
+        self.button("ذخیره").invoke()
+        row = self.tree.item(self.tree.row_of("operator"), "values")
+        self.assertIn("۱۴۰", row[4])          # تاریخ شمسی
+        self.assertIn("—", row[4])            # با ساعت: «۱۴۰۵/۰۹/۱۸ — HH:MM»
 
     def _role_var(self):
         for widget in CREATED:

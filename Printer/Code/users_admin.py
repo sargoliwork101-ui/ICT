@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -16,6 +16,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import auth
+import jalali
+import login_log
 import permissions as perms
 import theme
 
@@ -36,9 +38,9 @@ _ERR = _P["ERROR"]
 _OK = _P["OK"]
 _ACCENT = _P["ACCENT"]
 
-_ROLE_VALUES = ("admin", "operator")
+_ROLE_VALUES = perms.ROLES
 # نقش‌ها در جدول/کمبوباکس فارسی نشان داده می‌شوند ولی در دیتابیس انگلیسی ذخیره می‌شوند
-_ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
+_ROLE_FA = perms.ROLE_LABELS
 _ROLE_BY_FA = {fa: key for key, fa in _ROLE_FA.items()}
 
 # ترتیب ستون‌ها: (کلید، عنوان فارسی، عرض)
@@ -46,8 +48,9 @@ _COLUMNS = (
     ("username", "نام کاربری", 150),
     ("role", "نقش", 90),
     ("code", "کد ({user})", 170),
-    ("created_at", "ساخته‌شده", 150),
-    ("permissions", "سطح دسترسی", 240),
+    ("created_at", "ساخته‌شده", 130),
+    ("last_login", "آخرین ورود", 170),
+    ("permissions", "سطح دسترسی", 210),
 )
 
 
@@ -162,7 +165,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     var_perms = {}
     perm_widgets = {}
     for index, (key, title) in enumerate(perms.CATALOG):
-        # پیش‌فرض چک‌باکس‌ها = دسترسی‌های پیش‌فرض نقش «اپراتور»
+        # پیش‌فرض چک‌باکس‌ها = دسترسی‌های پیش‌فرض نقش انتخاب‌شده (نقش‌های تازه: هیچ)
         var = tk.BooleanVar(value=key in perms.DEFAULT_OPERATOR)
         var_perms[key] = var
         check = tk.Checkbutton(perm_grid, text=theme.ui(title), variable=var,
@@ -171,12 +174,16 @@ def open_users_window(parent, users, current_username, on_changed=None):
                                font=(_UI_FONT, 9), anchor="e", justify="right")
         check.grid(row=index // 3, column=index % 3, sticky="e", padx=6, pady=2)
         perm_widgets[key] = check
-    tk.Label(perm_grid, text=theme.ui("ادمین همیشه همهٔ دسترسی‌ها را دارد."),
+    tk.Label(perm_grid, text=theme.ui("ادمین همیشه همهٔ دسترسی‌ها را دارد · نقش‌های تازه "
+                                      "(تعمیرات/نت/کیفیت) با هیچ دسترسی‌ای شروع می‌شوند."),
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=3, column=0, columnspan=3, sticky="e", padx=6, pady=(4, 0))
 
     status = tk.Label(win, text="", bg=_BG, fg=_MUTED, font=(_UI_FONT, 9), anchor="e")
     status.pack(fill="x", padx=18)
+
+    def open_login_log():
+        login_log.open_log_window(win, users, current_username)
 
     rows = {}
 
@@ -198,7 +205,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
                 user["username"],
                 auth.role_label(user["role"]),
                 user["code"] or "—",
-                (user["created_at"] or "—").replace("T", " ")[:16],
+                jalali.format_date(user["created_at"]),
+                jalali.format_datetime(user.get("last_login")) if user.get("last_login") else "—",
                 perms.summary(user.get("permissions"), limit=2),
             ))
         if select and select in rows:
@@ -237,6 +245,18 @@ def open_users_window(parent, users, current_username, on_changed=None):
         """نقش انتخاب‌شده در کمبوباکس → کلید انگلیسی دیتابیس."""
         return _ROLE_BY_FA.get(var_role.get(), "operator")
 
+    def _apply_role_defaults(*_event):
+        """با عوض‌شدن نقش، چک‌باکس‌ها به پیش‌فرض همان نقش برمی‌گردند.
+
+        admin → همه (و قفل) · operator → سه مجوز تاریخی · تعمیرات/نت/کیفیت → هیچ
+        """
+        role = _role_value()
+        chosen = set(perms.defaults_for(role))
+        is_admin_row = role == "admin"
+        for key, var in var_perms.items():
+            var.set(key in chosen)
+            perm_widgets[key].config(state="disabled" if is_admin_row else "normal")
+
     def _changed(message, select=None):
         # اول جدول تازه می‌شود (انتخاب ردیف پیام خودش را می‌گذارد)، بعد پیام نهایی
         _refresh(select=select)
@@ -256,6 +276,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return
         var_password.set("")
         var_confirm.set("")
+        users.log_event(username, "user_create", actor=current_username,
+                        detail=f"نقش: {auth.role_label(_role_value())} · "
+                               f"کد: {auth.normalize_code(var_code.get()) or '—'}")
         _changed(f"کاربر «{username}» ساخته شد. کد: {auth.normalize_code(var_code.get()) or '—'}",
                  select=username)
 
@@ -270,6 +293,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         if not ok:
             _say(message, ok=False)
             return
+        users.log_event(username, "user_update", actor=current_username,
+                        detail=f"نقش: {auth.role_label(_role_value())}")
         _changed(message, select=username)
 
     def reset_password():
@@ -286,6 +311,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return
         var_password.set("")
         var_confirm.set("")
+        users.log_event(username, "password_change", actor=current_username)
         _changed(f"رمز «{username}» عوض شد.", select=username)
 
     def delete_user():
@@ -303,6 +329,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
         if not ok:
             _say(message, ok=False)
             return
+        users.log_event(username, "user_delete", actor=current_username)
         for var in (var_username, var_code, var_password, var_confirm):
             var.set("")
         var_role.set(_ROLE_FA["operator"])
@@ -323,12 +350,15 @@ def open_users_window(parent, users, current_username, on_changed=None):
     _button("💾 ذخیرهٔ نقش، کد و دسترسی", save_user, kind="accent")
     _button("🔑 تغییر رمز", reset_password)
     _button("🗑 حذف کاربر", delete_user, kind="danger")
+    _button("📜 لاگ ورود", open_login_log)
 
     close_btn = tk.Button(buttons, text="بستن", command=win.destroy, relief="flat",
                           bd=0, cursor="hand2", font=(_UI_FONT, 9),
                           bg=_SURFACE, fg=_TEXT, activebackground=_CARD, activeforeground=_TEXT,
                           padx=14, pady=5)
     close_btn.pack(side="left")
+
+    cmb_role.bind("<<ComboboxSelected>>", _apply_role_defaults)
 
     _refresh()
     var_role.set(_ROLE_FA["operator"])

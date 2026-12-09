@@ -65,6 +65,23 @@ class LoginWindowTest(unittest.TestCase):
         self.assertEqual(result["role"], "operator")
         self.assertEqual(result["code"], "1024")
 
+    def test_successful_login_is_logged(self):
+        self.drive("admin", "admin")
+        self.run_login()
+        events = self.users.list_events()
+        self.assertEqual(events[0]["action"], "login_ok")
+        self.assertEqual(events[0]["username"], "admin")
+        self.assertTrue(self.users.last_login("admin"))
+
+    def test_failed_login_is_logged_with_reason(self):
+        self.drive("admin", "wrong-pass")
+        self.run_login()
+        events = self.users.list_events()
+        self.assertEqual(events[0]["action"], "login_fail")
+        self.assertEqual(events[0]["username"], "admin")
+        self.assertTrue(events[0]["detail"])
+        self.assertNotIn("wrong-pass", str(events[0]))
+
     def test_login_returns_permissions(self):
         self.assertTrue(self.users.set_permissions("operator", ["print", "folder"])[0])
         self.drive("operator", "operator")

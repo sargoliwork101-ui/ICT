@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: احراز هویت — کاربران، نقش‌ها (admin|operator)، کد کاربر، رمزهای هش‌شده
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 
 import hashlib
@@ -14,8 +14,37 @@ from datetime import datetime
 import permissions as perms
 
 _ITERATIONS = 200_000
-_ROLES = ("admin", "operator")
-_ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
+_ROLES = perms.ROLES
+_ROLE_FA = perms.ROLE_LABELS
+
+# رویدادهای حساب (لاگ ورود/خروج و تغییرات) — برچسب فارسی برای نمایش
+ACTION_LABELS = {
+    "login_ok": "ورود موفق",
+    "login_fail": "ورود ناموفق",
+    "logout": "خروج",
+    "password_change": "تغییر رمز",
+    "user_create": "ساخت کاربر",
+    "user_update": "ویرایش کاربر",
+    "user_delete": "حذف کاربر",
+}
+ACTIONS = tuple(ACTION_LABELS)
+
+
+def action_label(action):
+    return ACTION_LABELS.get(action, action or "")
+
+
+def _users_ddl():
+    """DDL جدول کاربران با CHECK نقش‌های فعلی (برای Migration نقش‌های تازه)."""
+    roles_sql = ", ".join("'%s'" % role for role in _ROLES)
+    return f"""CREATE TABLE IF NOT EXISTS users(
+                username TEXT PRIMARY KEY,
+                role TEXT NOT NULL CHECK(role IN ({roles_sql})),
+                salt TEXT NOT NULL,
+                hash TEXT NOT NULL,
+                code TEXT NOT NULL DEFAULT '',
+                permissions TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL)"""
 
 # قواعد نام کاربری و «کد» (کدی که ادمین به هر کاربر می‌دهد و با {user} روی لیبل چاپ می‌شود)
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
@@ -119,14 +148,7 @@ class UserStore:
         self.db_path = db_path
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         with _connect(db_path) as conn:
-            conn.execute("""CREATE TABLE IF NOT EXISTS users(
-                username TEXT PRIMARY KEY,
-                role TEXT NOT NULL CHECK(role IN ('admin','operator')),
-                salt TEXT NOT NULL,
-                hash TEXT NOT NULL,
-                code TEXT NOT NULL DEFAULT '',
-                permissions TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL)""")
+            conn.execute(_users_ddl())
             # Migration امن: ستون «کد» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
             if "code" not in columns:
@@ -139,7 +161,80 @@ class UserStore:
                 conn.execute("UPDATE users SET permissions=? WHERE username=?",
                              (perms.serialize(perms.defaults_for(row["role"])),
                               row["username"]))
+            # Migration نقش‌های تازه (۱.۳۲.۰): جدول قدیمی CHECK دو‌نقشی دارد و اجازهٔ
+            # INSERT نقش‌های تعمیرات/نت/کیفیت را نمی‌دهد → بازسازی امن با حفظ همهٔ داده‌ها
+            self._migrate_roles(conn)
+            # جدول «لاگ ورود/رویدادهای حساب» (۱.۳۲.۰)
+            conn.execute("""CREATE TABLE IF NOT EXISTS account_events(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                action TEXT NOT NULL,
+                actor TEXT NOT NULL DEFAULT '',
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL)""")
+            conn.execute("""CREATE INDEX IF NOT EXISTS idx_events_user
+                            ON account_events(username, created_at)""")
         self.ensure_default_users()
+
+    # -- نقش‌ها و لاگ ورود ------------------------------------------------
+    @staticmethod
+    def _migrate_roles(conn):
+        """اگر CHECK جدول قدیمی فقط admin/operator باشد، جدول را امن بازسازی می‌کند."""
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
+                           ).fetchone()
+        sql = (row["sql"] or "") if row else ""
+        if not sql or not perms.ROLES or all(role in sql for role in perms.ROLES):
+            return False
+        columns = "username, role, salt, hash, code, permissions, created_at"
+        conn.execute("ALTER TABLE users RENAME TO users_old_roles")
+        conn.execute(_users_ddl())
+        conn.execute(f"INSERT INTO users({columns}) SELECT {columns} FROM users_old_roles")
+        conn.execute("DROP TABLE users_old_roles")
+        return True
+
+    def log_event(self, username, action, actor="", detail=""):
+        """یک رویداد حساب ثبت می‌کند (ورود/خروج/تغییر رمز/تغییر کاربر).
+
+        هیچ‌وقت رمز یا هش ذخیره نمی‌شود؛ فقط نام کاربری، نوع رویداد، عامل و توضیح.
+        """
+        username = normalize_username(username) or (username or "").strip() or "(ناشناس)"
+        with _connect(self.db_path) as conn:
+            conn.execute("""INSERT INTO account_events(username, action, actor, detail, created_at)
+                            VALUES(?,?,?,?,?)""",
+                         (username, str(action), actor or "", detail or "",
+                          datetime.now().strftime("%Y-%m-%dT%H:%M:%S")))
+        return True
+
+    def list_events(self, limit=500, username=None, search="", actions=None):
+        """رویدادهای حساب، تازه‌ترین اول. جستجو در نام کاربری/عامل/نوع/توضیح/تاریخ."""
+        query = "SELECT * FROM account_events"
+        clauses, params = [], []
+        if username:
+            clauses.append("username = ?")
+            params.append(username)
+        if actions:
+            clauses.append("action IN (%s)" % ",".join("?" * len(actions)))
+            params.extend(actions)
+        if search:
+            like = f"%{search.strip()}%"
+            clauses.append("(username LIKE ? OR actor LIKE ? OR action LIKE ? OR detail LIKE ? "
+                           "OR created_at LIKE ?)")
+            params.extend([like] * 5)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY id DESC LIMIT ?"
+        params.append(int(limit))
+        with _connect(self.db_path) as conn:
+            return [dict(row) for row in conn.execute(query, params)]
+
+    def last_login(self, username):
+        """زمان آخرین ورود موفق (رشتهٔ میلادی) یا رشتهٔ خالی."""
+        with _connect(self.db_path) as conn:
+            row = conn.execute("""SELECT created_at FROM account_events
+                                  WHERE username=? AND action='login_ok'
+                                  ORDER BY id DESC LIMIT 1""",
+                               (normalize_username(username) or username,)).fetchone()
+        return row["created_at"] if row else ""
 
     # -- ساخت و مدیریت ----------------------------------------------------
     def ensure_default_users(self):
@@ -211,11 +306,16 @@ class UserStore:
             rows = conn.execute(
                 "SELECT username, role, code, permissions, created_at FROM users "
                 "ORDER BY role, username").fetchall()
-        return [{"username": r["username"], "role": r["role"],
-                 "code": r["code"] or "",
-                 "permissions": list(perms.parse(r["permissions"])),
-                 "permissions_text": r["permissions"] or "",
-                 "created_at": r["created_at"]} for r in rows]
+        result = []
+        for r in rows:
+            item = {"username": r["username"], "role": r["role"],
+                    "code": r["code"] or "",
+                    "permissions": list(perms.parse(r["permissions"])),
+                    "permissions_text": r["permissions"] or "",
+                    "created_at": r["created_at"]}
+            item["last_login"] = self.last_login(r["username"])
+            result.append(item)
+        return result
 
     def get_user(self, username):
         with _connect(self.db_path) as conn:

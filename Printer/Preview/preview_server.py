@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -35,6 +35,7 @@ sys.path.insert(0, CODE_DIR)
 
 import app_core          # noqa: E402
 import auth              # noqa: E402
+import jalali            # noqa: E402
 import backup            # noqa: E402
 import permissions as perms  # noqa: E402
 import storage           # noqa: E402
@@ -97,15 +98,22 @@ def users_payload(message="", ok=True):
     with USERS_LOCK:
         rows = USERS.list_users_detailed()
         admins = USERS.count_admins()
+    for row in rows:       # نمایش شمسی (منطق مشترک با برنامهٔ ویندوزی)
+        row["created_at_text"] = jalali.format_date(row.get("created_at"))
+        row["last_login_text"] = (jalali.format_datetime(row["last_login"])
+                                  if row.get("last_login") else "—")
     return {"ok": ok, "message": message, "users": rows, "admins": admins,
-            "roles": ["admin", "operator"],
+            "roles": list(perms.ROLES),
+            "role_labels": dict(perms.ROLE_LABELS),
+            "defaults_by_role": {role: list(perms.defaults_for(role))
+                                 for role in perms.ROLES},
             "permissions_catalog": [{"key": key, "label": label}
                                     for key, label in perms.CATALOG],
             "default_operator_permissions": list(perms.DEFAULT_OPERATOR)}
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.31.3"
+    server_version = "ICTPrinterPreview/1.32.0"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -150,11 +158,24 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.31.3", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.32.0", "db": DB_PATH})
             return
 
         if path == "/api/users":
             self._send_json(users_payload())
+            return
+
+        if path == "/api/events":
+            limit = 500
+            with USERS_LOCK:
+                rows = USERS.list_events(limit=limit)
+            for row in rows:
+                row["created_at_text"] = jalali.format_datetime(row.get("created_at"))
+                row["action_label"] = auth.action_label(row.get("action"))
+            self._send_json({"ok": True, "events": rows,
+                             "actions": [{"key": key, "label": auth.action_label(key)}
+                                         for key in auth.ACTIONS],
+                             "now": jalali.now_text()})
             return
 
         if path == "/api/palettes":
@@ -214,6 +235,10 @@ class PreviewHandler(BaseHTTPRequestHandler):
                     data.get("username", ""), data.get("password", ""),
                     data.get("role", "operator"), code=data.get("code", ""),
                     permissions=data.get("permissions"))
+                if ok:
+                    USERS.log_event(data.get("username", ""), "user_create",
+                                    actor=data.get("current") or "preview",
+                                    detail=f"نقش: {auth.role_label(data.get('role', ''))}")
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 
@@ -222,6 +247,10 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 ok, message = USERS.update_user(
                     data.get("username", ""), role=data.get("role"),
                     code=data.get("code"), permissions=data.get("permissions"))
+                if ok:
+                    USERS.log_event(data.get("username", ""), "user_update",
+                                    actor=data.get("current") or "preview",
+                                    detail=f"نقش: {auth.role_label(data.get('role', ''))}")
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 
@@ -231,6 +260,9 @@ class PreviewHandler(BaseHTTPRequestHandler):
                                                  data.get("confirm", data.get("password", "")))
                 ok = False if problem else USERS.set_password(data.get("username", ""),
                                                               data.get("password", ""))
+                if ok:
+                    USERS.log_event(data.get("username", ""), "password_change",
+                                    actor=data.get("current") or "preview")
             message = problem or ("رمز عوض شد." if ok else "تغییر رمز انجام نشد.")
             self._send_json(users_payload(message, bool(ok)), 200 if ok else 400)
             return
@@ -260,6 +292,9 @@ class PreviewHandler(BaseHTTPRequestHandler):
             with USERS_LOCK:
                 ok, message = USERS.delete_user(data.get("username", ""),
                                                 current_user=data.get("current") or None)
+                if ok:
+                    USERS.log_event(data.get("username", ""), "user_delete",
+                                    actor=data.get("current") or "preview")
             self._send_json(users_payload(message, ok), 200 if ok else 400)
             return
 

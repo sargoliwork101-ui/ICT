@@ -144,6 +144,49 @@ class TestPreviewApi(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("آخرین ادمین", data["message"])
 
+    def test_users_payload_has_new_roles_and_jalali(self):
+        status, body = self.get("/api/users")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["roles"],
+                         ["admin", "operator", "maintenance", "network", "quality"])
+        self.assertEqual(data["role_labels"]["quality"], "کیفیت")
+        self.assertEqual(data["defaults_by_role"]["maintenance"], [])
+        admin = [u for u in data["users"] if u["username"] == "admin"][0]
+        self.assertIn("۱۴۰", admin["created_at_text"])
+        self.assertIn("last_login_text", admin)
+
+    def test_create_new_role_user_via_api(self):
+        status, data = self.post("/api/users/create",
+                                 {"username": "tech1", "password": "pass1234",
+                                  "role": "maintenance", "permissions": [],
+                                  "current": "admin"})
+        try:
+            self.assertEqual(status, 200, data.get("message"))
+            user = [u for u in data["users"] if u["username"] == "tech1"][0]
+            self.assertEqual(user["role"], "maintenance")
+            self.assertEqual(user["permissions"], [])
+        finally:
+            preview_server.USERS.delete_user("tech1", current_user="admin")
+
+    def test_events_endpoint_reports_actions_in_jalali(self):
+        self.post("/api/users/create", {"username": "ev1", "password": "pass1234",
+                                        "role": "operator", "current": "admin"})
+        try:
+            status, body = self.get("/api/events")
+            data = json.loads(body)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(data["actions"]), 7)
+            self.assertEqual(data["actions"][0]["label"], "ورود موفق")
+            self.assertIn("۱۴۰", data["now"])
+            labels = [e["action_label"] for e in data["events"]]
+            self.assertIn("ساخت کاربر", labels)
+            first = data["events"][0]
+            self.assertIn("۱۴۰", first["created_at_text"])
+            self.assertEqual(first["actor"], "admin")
+        finally:
+            preview_server.USERS.delete_user("ev1", current_user="admin")
+
     def test_delete_unknown_user(self):
         status, data = self.post("/api/users/delete", {"username": "nobody"})
         self.assertEqual(status, 400)

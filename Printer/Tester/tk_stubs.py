@@ -42,6 +42,16 @@ class Var:
     def set(self, value):
         self._value = value
 
+    def trace_add(self, *_args, **_kwargs):
+        """مثل Tk واقعی: ثبت شنوندهٔ تغییر. (stub هیچ‌وقت صدا نمی‌زند)"""
+        return "trace"
+
+    def trace(self, *_args, **_kwargs):
+        return "trace"
+
+    def trace_remove(self, *_args, **_kwargs):
+        return None
+
 
 class Widget:
     def __init__(self, master=None, **kw):

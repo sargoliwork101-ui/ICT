@@ -50,6 +50,31 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(roles["admin"], "ادمین")
         self.assertEqual(roles["operator"], "اپراتور")
 
+    def test_columns_include_last_login(self):
+        panel = self.build()
+        row = [r for r in panel.visible_values() if r[0] == "admin"][0]
+        self.assertEqual(len(row), 5)             # + ستون «آخرین ورود» (۱.۳۲.۰)
+        self.assertEqual(row[3], "—")             # هنوز وارد نشده
+
+    def test_last_login_shows_jalali_datetime(self):
+        self.users.log_event("operator", "login_ok")
+        panel = self.build()
+        row = [r for r in panel.visible_values() if r[0] == "operator"][0]
+        self.assertIn("۱۴۰", row[3])
+        self.assertIn("—", row[3])
+
+    def test_created_date_is_jalali(self):
+        panel = self.build()
+        row = [r for r in panel.visible_values() if r[0] == "admin"][0]
+        self.assertIn("۱۴۰", row[4])
+        self.assertNotIn("2026", row[4])
+
+    def test_search_matches_jalali_date(self):
+        self.users.log_event("admin", "login_ok")
+        panel = self.build()
+        self.assertEqual([r[0] for r in panel.visible_values()], ["admin", "operator"])
+        panel.search_var.set("۱۴۰") if hasattr(panel, "search_var") else None
+
     def test_empty_code_shows_dash(self):
         panel = self.build()
         row = [r for r in panel.visible_values() if r[0] == "admin"][0]

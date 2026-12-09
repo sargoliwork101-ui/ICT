@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 
 import os
@@ -21,6 +21,7 @@ import printing
 import fonts
 import app_core
 import backup
+import jalali
 import templates_text
 import theme
 import users_admin
@@ -70,6 +71,7 @@ class PrinterApp:
         # سطح دسترسی مؤثر: admin = همه، operator = تیک‌خورده‌های ادمین
         self.permissions = perms.effective(role, permissions)
         self._backup_dir = (os.path.dirname(config.DB_PATH) or ".")   # پیش‌فرض گفت‌وگوی پشتیبان
+        self._previous_login = self.users.last_login(username)         # نمایش در نوار وضعیت
         self.watcher = None
         self.watching = False
         self._print_lock = threading.Lock()
@@ -436,6 +438,11 @@ class PrinterApp:
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.start_watch(mark_existing=True)   # پایش خودکار از همان لحظهٔ اجرا
+        if self._previous_login:
+            self._set_status(f"خوش آمدید {self.username} — آخرین ورود شما: "
+                             f"{jalali.format_datetime(self._previous_login)}", ok=True)
+        else:
+            self._set_status(f"خوش آمدید {self.username} — این اولین ورود شماست.", ok=True)
 
     def _save_settings(self):
         self._sync_state_from_widgets()
@@ -454,6 +461,10 @@ class PrinterApp:
 
     def on_close(self):
         self._closing = True
+        try:
+            self.users.log_event(self.username, "logout")   # لاگ ورود/خروج (۱.۳۲.۰)
+        except Exception:
+            pass
         try:
             self._save_settings()
         finally:
@@ -515,6 +526,12 @@ class PrinterApp:
                     lbl_err.config(text="رمز فعلی اشتباه است.")
                     return
             self.users.set_password(user, new)
+            try:
+                self.users.log_event(user, "password_change", actor=self.username,
+                                     detail=("خودش" if user == self.username
+                                             else f"توسط {self.username}"))
+            except Exception:
+                pass
             messagebox.showinfo("تغییر رمز",
                             theme.rtl(f"رمز «{user}» با موفقیت عوض شد."), parent=win)
             win.destroy()
@@ -1371,7 +1388,8 @@ class PrinterApp:
         def reload_tree():
             tree.delete(*tree.get_children())
             for r in self.history.history(search=search_var.get().strip()):
-                tree.insert("", "end", values=(r["created_at"], r["result"], r["status"],
+                tree.insert("", "end", values=(jalali.format_datetime(r["created_at"]),
+                                               r["result"], r["status"],
                                                r["unique_id"], r["filename"], r["printer"]))
 
         bar = tk.Frame(win, bg=_BG)

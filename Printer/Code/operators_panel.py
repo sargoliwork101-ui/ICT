@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پنل «اپراتورها» — فهرست کاربران و کدها با جستجو (پایین پنجرهٔ اصلی)
-# Version: 1.31.3
+# Version: 1.32.0
 # -------------------------------------------------------------------
 """پنل همیشگیِ پایین پنجرهٔ اصلی: مشخصات و کدِ همهٔ کاربران + جستجو.
 
@@ -18,14 +18,16 @@ import tkinter as tk
 from tkinter import ttk
 
 import auth
+import jalali
 import theme
 
 # ترتیب ستون‌ها: (کلید، عنوان، عرض)
 _COLUMNS = (
-    ("username", "نام کاربری", 150),
-    ("code", "کد ({user})", 130),
-    ("role", "نقش", 100),
-    ("created_at", "تاریخ ساخت", 160),
+    ("username", "نام کاربری", 140),
+    ("code", "کد ({user})", 120),
+    ("role", "نقش", 95),
+    ("last_login", "آخرین ورود", 165),
+    ("created_at", "تاریخ ساخت", 105),
 )
 
 _FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -38,9 +40,13 @@ def _norm(text):
 
 
 def _date_text(value):
-    """ISO → «YYYY-MM-DD HH:MM» برای خوانایی (بدون تغییر داده)."""
-    text = str(value or "").replace("T", " ")
-    return text[:16] if text else TEMPTY
+    """ISO → تاریخ شمسی (قواعد نمایش در `jalali` است؛ داده دست‌نخورده می‌ماند)."""
+    return jalali.format_date(value) if value else TEMPTY
+
+
+def _login_text(value):
+    """آخرین ورود به شمسی با ساعت."""
+    return jalali.format_datetime(value) if value else "—"
 
 
 class OperatorsPanel:
@@ -134,6 +140,7 @@ class OperatorsPanel:
         return (user.get("username", ""),
                 user.get("code") or TEMPTY,
                 auth.role_label(user.get("role", "")),
+                _login_text(user.get("last_login")),
                 _date_text(user.get("created_at")))
 
     def _row_haystack(self, user):
@@ -145,6 +152,8 @@ class OperatorsPanel:
             auth.role_label(user.get("role", "")),
             user.get("created_at", ""),
             _date_text(user.get("created_at")),
+            user.get("last_login", ""),
+            _login_text(user.get("last_login")),
         ))
 
     def matching_rows(self, query=None):
