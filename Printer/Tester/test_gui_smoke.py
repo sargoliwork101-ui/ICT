@@ -512,6 +512,54 @@ class TestGuiSmoke(unittest.TestCase):
         app.open_position_preview()
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ پیش‌نمایش ساخته نشد")
 
+    def test_witness_samples_dialog(self):
+        """پنجرهٔ «📋 نمونه‌های شاهد» بدون خطا ساخته شود (۱.۴۲.۰)."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.open_witness_samples()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ نمونه‌های شاهد ساخته نشد")
+
+    def test_global_witness_switch_disables_the_banner_button(self):
+        """کلید کلی «⚙ تنظیمات ← چاپ» دکمهٔ «نمونه‌های شاهد» را هم قفل می‌کند (۱.۴۲.۰)."""
+        import witness_bridge
+        app = self._make_app()
+        witness_bridge.set_enabled(app.history, False)
+        app._apply_role()
+        self.assertEqual(app.btn_witness.cget("state"), "disabled")
+        witness_bridge.set_enabled(app.history, True)
+        app._apply_role()
+        self.assertNotEqual(app.btn_witness.cget("state"), "disabled")
+
+    def test_position_print_button_does_not_save(self):
+        """«چاپ همین» در ۱.۴۲.۰ فقط چاپ می‌کند — نه ثبت، نه بستن پنجره."""
+        import printer_app
+        source = open(printer_app.__file__, encoding="utf-8").read()
+        self.assertNotIn("lambda: (commit(), self.test_template_print", source)
+        self.assertIn('(state["x"], state["y"])', source)
+        self.assertNotIn("askyesnocancel(", source,
+                         "«بستن بدون ذخیره» باید بدون پرسش ببندد")
+
+    def test_test_template_print_accepts_the_screen_offset(self):
+        """جایگاه ارسالی از پیش‌نمایش باید به چاپ برسد و چیزی ذخیره نشود."""
+        app = self._make_app()
+        captured = {}
+
+        def fake_print(printer_name, text, **kwargs):
+            captured.update(kwargs)
+            captured["printer"] = printer_name
+
+        import printer_app
+        saved = printer_app.printing.print_label
+        printer_app.printing.print_label = fake_print
+        try:
+            app.var_printer.set("POSTEK")
+            app.test_template_print("pass", (3.5, -2))
+        finally:
+            printer_app.printing.print_label = saved
+        self.assertEqual(captured.get("printer"), "POSTEK")
+        self.assertEqual((captured.get("offset_x_mm"), captured.get("offset_y_mm")), (3.5, -2))
+        self.assertEqual(app.history.get_kv("offset_pass_x_mm", "0"), "0")
+
     def test_change_password_dialog(self):
         """پنجرهٔ «تغییر رمز» بدون خطا ساخته شود."""
         app = self._make_app()

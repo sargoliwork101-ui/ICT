@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رندر متن‌های کاربر با متغیرهای مجاز ({serial}, {date}, {time}, …)
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 
 import re
@@ -16,8 +16,11 @@ def known_variables():
     return list(ALLOWED_VARIABLES)
 
 
-def render_template(template, context):
+def render_template(template, context, variables=None):
     """جایگزینی {variable} های مجاز با مقادیر context؛ بقیهٔ کروشه‌ها دست‌نخورده می‌مانند.
+
+    ``variables``: متغیرهای اضافیِ یک متن خاص (مثل `{code}`/`{title}` در برگهٔ
+    «نمونه شاهد»). پیش‌فرض `None` = فقط `ALLOWED_VARIABLES` — رفتار قبلی عوض نمی‌شود.
 
     به بزرگ/کوچک‌نویسی حساس نیست: {id} = {ID} = {Id}.
     — id:        شناسهٔ یکتای گزارش (همان چیزی که ضدچاپ تکراری استفاده می‌کند)
@@ -32,9 +35,13 @@ def render_template(template, context):
         if isinstance(key, str):
             ctx[key.lower()] = value
 
+    allowed = set(ALLOWED_VARIABLES)
+    if variables:
+        allowed |= {str(name).strip().lower() for name in variables}
+
     def _sub(match):
         key = match.group(1).lower()
-        if key in ALLOWED_VARIABLES and key in ctx:
+        if key in allowed and key in ctx:
             value = ctx[key]
             return "" if value is None else str(value)
         return match.group(0)

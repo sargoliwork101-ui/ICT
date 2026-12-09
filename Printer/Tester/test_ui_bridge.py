@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های پل رابط وب — بدون tkinter، بدون مرورگر، بدون سرور
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """پل «رابط مدرن» ↔ منطق برنامه.
 
@@ -19,6 +19,7 @@ CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
 sys.path.insert(0, CODE_DIR)
 
 import auth  # noqa: E402
+import permissions as perms  # noqa: E402
 import ui_bridge  # noqa: E402
 import users_view  # noqa: E402
 
@@ -111,7 +112,7 @@ class TestMutations(BridgeTestBase):
     def test_admin_role_gets_all_permissions(self):
         self.bridge.create_user({"username": "boss", "password": "pass1234", "role": "admin"})
         user = next(u for u in self.bridge.snapshot()["users"] if u["username"] == "boss")
-        self.assertEqual(len(user["permissions"]), 9)
+        self.assertEqual(len(user["permissions"]), len(perms.KEYS))
 
     def test_password_change_works_and_validates(self):
         self.bridge.create_user({"username": "nina", "password": "pass1234", "role": "operator"})

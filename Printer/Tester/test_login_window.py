@@ -117,7 +117,7 @@ class LoginWindowTest(unittest.TestCase):
     def test_login_admin_has_all_permissions(self):
         self.drive("admin", "admin")
         result = self.run_login()
-        self.assertEqual(len(result["permissions"]), 9)
+        self.assertEqual(len(result["permissions"]), len(auth.perms.KEYS))
         self.assertIn("manage_users", result["permissions"])
 
     def test_login_without_code_returns_empty_string(self):

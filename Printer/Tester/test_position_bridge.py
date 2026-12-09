@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پیش‌نمایش جایگاه چاپ — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `position_bridge.py` نوشته شدند.
 
@@ -207,6 +207,84 @@ class TestNudge(PositionBase):
     def test_unknown_direction_is_refused(self):
         result = self.bridge.nudge("pass", "sideways")
         self.assertFalse(result["ok"])
+
+
+class FakePrinterModule:
+    """جایگزین `printing.print_label` — هیچ چاپ واقعی انجام نمی‌شود."""
+
+    def __init__(self, fail_with=None):
+        self.calls = []
+        self.fail_with = fail_with
+
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
+                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                    paper_width_mm=None, paper_height_mm=None):
+        if self.fail_with is not None:
+            raise RuntimeError(str(self.fail_with))
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "job_name": job_name, "offset_x_mm": offset_x_mm,
+                           "offset_y_mm": offset_y_mm, "font_height_px": font_height_px,
+                           "paper_width_mm": paper_width_mm,
+                           "paper_height_mm": paper_height_mm})
+        return None
+
+
+class TestPrintCurrent(PositionBase):
+    """«چاپ همین» در ۱.۴۲.۰: چاپ با جایگاه فعلی، ماندن در صفحه، **هیچ ذخیره‌ای**.
+
+    درخواست صاحب پروژه: «چاپ هم باید چاپ کنه در همین صفحه بمونه و هیچیو ذخیره نکنه».
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.printer = FakePrinterModule()
+        self.bridge = position_bridge.PositionBridge(self.main, printer_module=self.printer)
+
+    def test_print_uses_the_position_on_screen(self):
+        result = self.bridge.print_current("pass", 3.5, -2)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(len(self.printer.calls), 1)
+        call = self.printer.calls[0]
+        self.assertEqual((call["offset_x_mm"], call["offset_y_mm"]), (3.5, -2.0))
+        self.assertTrue(call["box"], "PASS کادر دارد")
+        self.assertEqual(call["printer"], "POSTEK")
+
+    def test_print_saves_nothing(self):
+        self.bridge.print_current("pass", 3.5, -2)
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm", "0"), "0")
+        self.assertEqual(self.history.get_kv("offset_pass_y_mm", "0"), "0")
+        self.assertEqual(self.history.history(), [])
+
+    def test_print_after_saving_still_prints_the_screen_position(self):
+        self.bridge.commit("pass", 1, 1)
+        self.bridge.print_current("pass", 4, 0)
+        self.assertEqual(self.printer.calls[0]["offset_x_mm"], 4.0)
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm"), "1")
+
+    def test_print_uses_the_fail_template_without_a_box(self):
+        result = self.bridge.print_current("fail", 0, 0)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(self.printer.calls[0]["box"])
+        self.assertIn("FAIL", self.printer.calls[0]["text"].upper())
+
+    def test_print_reports_missing_printer(self):
+        self.main.printer = ""
+        result = self.bridge.print_current("pass", 0, 0)
+        self.assertFalse(result["ok"])
+        self.assertIn("پرینتر", result["message"])
+        self.assertEqual(self.printer.calls, [])
+
+    def test_print_reports_printer_errors(self):
+        self.printer.fail_with = "کاغذ تمام شد"
+        result = self.bridge.print_current("pass", 0, 0)
+        self.assertFalse(result["ok"])
+        self.assertIn("کاغذ تمام شد", result["message"])
+
+    def test_print_clamps_the_position_like_the_preview(self):
+        room = self.bridge.preview("pass", 500, 0)["room"]
+        result = self.bridge.print_current("pass", 500, 0)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.printer.calls[0]["offset_x_mm"], room[1])
 
 
 class TestPure(unittest.TestCase):

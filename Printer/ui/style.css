@@ -233,6 +233,23 @@ input,select,textarea{outline:0}
   grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
+/* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
+#view-witness{display:grid;grid-template-columns:minmax(0,1fr) 396px;
+  grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
+#view-witness>.page-head,#view-witness>.toolbar{grid-column:1/-1}
+#view-witness>.page-head{padding-bottom:4px}
+#view-witness .table-card{min-height:0}
+#wit-form{display:flex;flex-direction:column;gap:12px;padding:16px 18px 18px}
+.wit-template{min-height:150px;padding:12px 14px;resize:vertical;
+  border-radius:var(--radius-md);border:1px solid var(--line-strong);
+  background:rgba(var(--bg-deep-rgb),.45);color:var(--text);
+  font:13px/1.9 Consolas,"Courier New",monospace;direction:ltr;text-align:left;
+  transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
+.wit-template:focus{border-color:var(--primary);
+  box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12),0 0 12px rgba(var(--accent-rgb),.16)}
+.witness-switch{display:flex;flex-direction:column;gap:6px;margin-top:14px}
+.witness-switch .muted{margin:0;font-size:11px}
+
 .toolbar{display:flex;align-items:center;gap:12px}
 .search{position:relative;flex:1;display:flex;align-items:center;gap:8px;height:42px;padding:0 14px;
   border-radius:var(--radius-md);border:1px solid var(--line-strong);background:var(--panel);
@@ -333,12 +350,12 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 @media (max-width:1180px){
   .app{grid-template-columns:228px minmax(0,1fr)}
   .content{padding:0 18px}
-  #view-users{grid-template-columns:minmax(0,1fr) 352px}
+  #view-users,#view-witness{grid-template-columns:minmax(0,1fr) 352px}
 }
 @media (max-width:1020px){
   .row-2,.panels{grid-template-columns:1fr}
-  #view-users{grid-template-columns:1fr;grid-template-rows:auto auto minmax(240px,1fr) auto;
-    overflow:auto}
+  #view-users,#view-witness{grid-template-columns:1fr;
+    grid-template-rows:auto auto minmax(240px,1fr) auto;overflow:auto}
   .form-card{overflow:visible}
 }
 @media (prefers-reduced-motion:reduce){
@@ -413,6 +430,8 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
   border:1px solid rgba(var(--accent-rgb),.3)}
 .result-tag.failed,.result-tag.error{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
 .result-tag.skipped_empty{color:var(--warning);background:rgba(255,204,0,.1);border:1px solid rgba(255,204,0,.35)}
+.result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
+  border:1px solid rgba(var(--accent-rgb),.35)}
 
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 .check{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:var(--radius-md);

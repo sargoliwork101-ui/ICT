@@ -104,6 +104,9 @@
       <button class="tab" data-view="position" data-perm="print" type="button">
         <svg class="ico"><use href="#i-target"/></svg><span>پیش‌نمایش جایگاه</span>
       </button>
+      <button class="tab" data-view="witness" data-perm="witness" type="button">
+        <svg class="ico"><use href="#i-shield"/></svg><span>نمونه‌های شاهد</span>
+      </button>
       <button class="tab" data-view="driver" data-perm="settings" type="button">
         <svg class="ico"><use href="#i-sliders"/></svg><span>تنظیمات درایور</span>
       </button>
@@ -314,6 +317,9 @@
           <p>صفحهٔ سفید = ناحیهٔ چاپی چاپگر؛ جایگاه هر کادر جدا ذخیره می‌شود</p>
         </div>
         <div class="page-actions">
+          <button class="btn btn-ghost" id="btn-pos-close" type="button">
+            <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
+          </button>
           <button class="btn btn-primary" id="btn-pos-save" data-need="print" type="button">
             <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
           </button>
@@ -348,6 +354,115 @@
           <p class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</p>
         </div>
       </section>
+    </main>
+
+    <!-- ================= نمای نمونه‌های شاهد ================= -->
+    <main class="content view" id="view-witness" hidden>
+      <header class="page-head">
+        <div class="page-title">
+          <h1>نمونه‌های شاهد</h1>
+          <p>هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد — متن، فونت و جایگاه جدا؛ تعداد کدها محدود نیست</p>
+        </div>
+        <div class="page-actions">
+          <span class="muted" id="wit-count">—</span>
+        </div>
+      </header>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input id="wit-search" type="search" autocomplete="off"
+                 placeholder="جستجو در کد شاهد، عنوان و متن برگه…">
+          <span class="search-hint" id="wit-note"></span>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn btn-ghost" id="btn-wit-new" type="button">
+            <svg class="ico"><use href="#i-plus"/></svg><span>کد شاهد تازه</span>
+          </button>
+          <button class="btn btn-ghost btn-icon" id="btn-wit-refresh" type="button" title="تازه‌سازی">
+            <svg class="ico"><use href="#i-refresh"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <section class="card table-card">
+        <div class="card-head">
+          <h2><svg class="ico"><use href="#i-shield"/></svg><span>کدهای شاهد ثبت‌شده</span></h2>
+          <span class="muted" id="wit-note-count">—</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>کد شاهد</th><th>عنوان</th><th>فونت</th><th>جایگاه چاپ</th>
+                <th>آخرین ویرایش</th><th>چاپ برگه</th>
+              </tr>
+            </thead>
+            <tbody id="wit-rows"></tbody>
+          </table>
+          <div class="empty" id="wit-empty" hidden>
+            <div class="empty-icon"><svg class="ico"><use href="#i-inbox"/></svg></div>
+            <p>هنوز کد شاهدی ثبت نشده است — با «کد شاهد تازه» شروع کنید.</p>
+          </div>
+        </div>
+      </section>
+
+      <aside class="card form-card" id="wit-form-card">
+        <div class="card-head">
+          <h2 id="wit-form-title">برگهٔ چاپ کد شاهد</h2>
+          <button class="icon-btn" id="btn-wit-clear" type="button" title="پاک‌کردن فرم">
+            <svg class="ico"><use href="#i-x"/></svg>
+          </button>
+        </div>
+
+        <form id="wit-form" autocomplete="off">
+          <div class="grid2">
+            <div class="field">
+              <label for="wit-code">کد شاهد <em>(یکتا)</em></label>
+              <input id="wit-code" placeholder="مثلاً W-001">
+            </div>
+            <div class="field">
+              <label for="wit-title">عنوان / توضیح</label>
+              <input id="wit-title" placeholder="مثلاً نمونهٔ مرجع خط ۲">
+            </div>
+            <div class="field">
+              <label for="wit-font">فونت برگه (px)</label>
+              <input id="wit-font" inputmode="numeric" placeholder="خودکار">
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="field">
+              <label for="wit-x">جایگاه X (mm)</label>
+              <input id="wit-x" inputmode="decimal" placeholder="0">
+            </div>
+            <div class="field">
+              <label for="wit-y">جایگاه Y (mm)</label>
+              <input id="wit-y" inputmode="decimal" placeholder="0">
+            </div>
+          </div>
+
+          <h3 class="group-title">
+            <svg class="ico"><use href="#i-file-text"/></svg><span>متن برگهٔ همین کد</span>
+            <small>متغیرها هنگام چاپ جایگزین می‌شوند</small>
+          </h3>
+          <textarea id="wit-template" class="wit-template" spellcheck="false"></textarea>
+          <div class="chips" id="wit-vars"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="btn-wit-save">
+              <svg class="ico"><use href="#i-save"/></svg><span>ذخیره</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-wit-print" data-need="print">
+              <svg class="ico"><use href="#i-printer"/></svg><span>چاپ برگه</span>
+            </button>
+            <button type="button" class="btn btn-danger" id="btn-wit-delete">
+              <svg class="ico"><use href="#i-trash"/></svg><span>حذف</span>
+            </button>
+          </div>
+          <p class="muted" id="wit-hint"></p>
+        </form>
+      </aside>
     </main>
 
     <!-- ================= نمای تنظیمات درایور ================= -->
@@ -460,6 +575,13 @@
             <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
             <input id="set-font" class="num" inputmode="numeric">
             <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
+          </div>
+          <div class="witness-switch">
+            <label class="check" for="set-witness">
+              <input type="checkbox" id="set-witness">
+              <span>صفحهٔ «نمونه‌های شاهد» فعال باشد</span>
+            </label>
+            <p class="muted">اگر خاموش شود، تب پنهان می‌شود و چاپ برگه‌های شاهد هم انجام نمی‌شود؛ کدهای ثبت‌شده پاک نمی‌شوند.</p>
           </div>
         </div>
       </section>

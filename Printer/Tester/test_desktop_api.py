@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -64,7 +64,9 @@ class FakePrinter:
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                     paper_width_mm=None, paper_height_mm=None):
-        self.calls.append({"printer": printer_name, "text": text, "box": bool(box)})
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "offset": (offset_x_mm, offset_y_mm),
+                           "font": font_height_px, "job": job_name})
 
 
 class ApiBase(unittest.TestCase):
@@ -400,6 +402,25 @@ class TestPositionAndDriver(ApiBase):
         opened.assert_called_once_with("POSTEK")
 
 
+    def test_position_print_uses_the_screen_position_and_saves_nothing(self):
+        """«چاپ هم باید چاپ کنه در همین صفحه بمونه و هیچیو ذخیره نکنه»."""
+        self.login()
+        before = self.api._history.get_kv("offset_pass_x_mm", "0")
+        result = self.api.position_print("pass", 2, 1)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.printer.calls[-1]["offset"], (2.0, 1.0))
+        self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), before)
+        self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), "0")
+
+    def test_position_print_needs_the_print_permission(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["history"])
+        self.login("nina", "pass1234")
+        result = self.api.position_print("pass", 0, 0)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+
+
 class TestUsers(ApiBase):
     def test_user_mutations_refresh_the_session(self):
         self.login()
@@ -421,6 +442,80 @@ class TestUsers(ApiBase):
         self.assertTrue(data["ok"])
         self.assertEqual(data["current"], "admin")
         self.assertTrue(data["session"]["authenticated"])
+
+
+class TestWitness(ApiBase):
+    """«نمونه‌های شاهد» — صفحهٔ تازهٔ ۱.۴۲.۰: مجوز `witness` + کلید کلی تنظیمات."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = auth.UserStore(self.db)
+        self.store.create_user("nina", "pass1234", "operator", permissions=["print"])
+
+    def sheet(self, code="W-1", **over):
+        data = {"code": code, "title": "نمونهٔ مرجع", "font_px": "26",
+                "offset_x_mm": "1", "offset_y_mm": "0",
+                "template": "نمونهٔ شاهد\nکد: {code}\n{title}"}
+        data.update(over)
+        return data
+
+    def test_needs_login(self):
+        result = self.api.witness_list()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("auth_required"))
+        self.assertTrue(self.api.witness_save(self.sheet()).get("auth_required"))
+
+    def test_denied_without_the_permission(self):
+        self.login("nina", "pass1234")
+        result = self.api.witness_list()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+        self.assertIn(perms.label("witness"), result["message"])
+
+    def test_admin_can_save_list_print_and_delete(self):
+        self.login()
+        saved = self.api.witness_save(self.sheet())
+        self.assertTrue(saved["ok"], saved.get("message"))
+        data = self.api.witness_list()
+        self.assertTrue(data["ok"])
+        self.assertEqual([row["code"] for row in data["rows"]], ["W-1"])
+        sample_id = data["rows"][0]["id"]
+
+        printed = self.api.witness_print(sample_id)
+        self.assertTrue(printed["ok"], printed.get("message"))
+        self.assertEqual(self.printer.calls[-1]["offset"], (1.0, 0.0))
+        self.assertEqual(self.printer.calls[-1]["font"], 26)
+
+        deleted = self.api.witness_delete(sample_id)
+        self.assertTrue(deleted["ok"], deleted.get("message"))
+        self.assertEqual(self.api.witness_list()["count"], 0)
+
+    def test_app_state_reports_the_switch(self):
+        self.login()
+        self.assertTrue(self.api.app_state()["witness_enabled"])
+
+    def test_switch_off_from_settings_disables_the_feature(self):
+        self.login()
+        result = self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                         "paper_w_mm": "40", "paper_h_mm": "30",
+                                         "witness_enabled": False})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(result["witness_enabled"])
+        self.assertFalse(self.api.app_state()["witness_enabled"])
+        listed = self.api.witness_list()
+        self.assertFalse(listed["ok"])
+        self.assertTrue(listed.get("disabled"))
+        self.assertTrue(self.api.witness_save(self.sheet()).get("disabled"))
+
+    def test_switch_back_on(self):
+        self.login()
+        self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                "paper_w_mm": "40", "paper_h_mm": "30",
+                                "witness_enabled": False})
+        self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                "paper_w_mm": "40", "paper_h_mm": "30",
+                                "witness_enabled": True})
+        self.assertTrue(self.api.witness_list()["ok"])
 
 
 class TestStaticContract(unittest.TestCase):

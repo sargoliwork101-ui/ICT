@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) برای رابط HTML — بدون tkinter
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """همان چیزهایی که `printer_app.open_settings` ذخیره می‌کرد، با همان اعتبارسنجی‌ها.
 
@@ -21,6 +21,7 @@ import config
 import jalali
 import printing
 import theme
+import witness_bridge
 
 DEFAULT_TEST_TEXT = config.DEFAULT_TEST_TEXT
 DEFAULT_FONT_PX = 34
@@ -191,6 +192,7 @@ class SettingsBridge:
             "themes": [{"name": name, "label": theme.theme_label(name),
                         "swatches": theme_swatches(name), "css": theme_css(name)}
                        for name in theme.theme_names()],
+            "witness_enabled": witness_bridge.is_enabled(history),
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
@@ -266,6 +268,9 @@ class SettingsBridge:
         history.set_kv("preview_canvas_h_mm", canvas[1])
         history.set_kv("paper_w_mm", f"{width:g}")
         history.set_kv("paper_h_mm", f"{height:g}")
+        # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
+        if "witness_enabled" in payload:
+            witness_bridge.set_enabled(history, payload.get("witness_enabled"))
 
         printer = (self.main.printer or "").strip()
         if printer:

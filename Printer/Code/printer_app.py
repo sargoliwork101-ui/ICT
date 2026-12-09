@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 
 import os
@@ -26,6 +26,8 @@ import templates_text
 import theme
 import users_admin
 import operators_panel
+import witness_bridge
+import witness_store
 import permissions as perms
 from watcher import EventFolderWatcher
 from storage import PrintHistory
@@ -210,6 +212,9 @@ class PrinterApp:
         self.btn_users.pack(side="left", padx=4)
         self.btn_settings = self._banner_button(right, "⚙ تنظیمات", self.open_settings)
         self.btn_settings.pack(side="left", padx=4)
+        # ۱.۴۲.۰: صفحهٔ «نمونه‌های شاهد» — با مجوز `witness` (ادمین تیک می‌زند)
+        self.btn_witness = self._banner_button(right, "📋 نمونه‌های شاهد", self.open_witness_samples)
+        self.btn_witness.pack(side="left", padx=4)
         self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
         self._banner_button(right, "خروج", self.logout, kind="danger").pack(side="left", padx=4)
 
@@ -351,6 +356,10 @@ class PrinterApp:
         if not self.can("settings"):
             self.btn_driver.config(state="disabled")
             self.btn_settings.config(state="disabled")
+        # مجوز کاربر «و» کلید کلی تنظیمات — هر دو باید روشن باشند (۱.۴۲.۰)
+        self.btn_witness.config(
+            state="normal" if self.can("witness") and witness_bridge.is_enabled(self.history)
+            else "disabled")
         if not self.can("print"):
             self.btn_test.config(state="disabled")
             self.btn_preview.config(state="disabled")
@@ -604,8 +613,13 @@ class PrinterApp:
                                           f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}"))
 
     # ------------------------------------------------ چاپ تستِ کادر ----------
-    def test_template_print(self, kind):
-        """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند."""
+    def test_template_print(self, kind, offset=None):
+        """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند.
+
+        ``offset``: جایگاه (x, y) میلی‌متر. از ۱.۴۲.۰ پنجرهٔ پیش‌نمایش، جایگاه **روی
+        صفحه** را می‌فرستد تا «چاپ همین» بدون هیچ ذخیره‌ای همان چیزی را چاپ کند که
+        کاربر می‌بیند.
+        """
         if not self.can("print"):
             return self._admin_only(f"چاپ تست {kind.upper()}")
         printer = self.var_printer.get().strip()
@@ -618,6 +632,11 @@ class PrinterApp:
             messagebox.showwarning("چاپ تست", theme.ui("متن کادر خالی است."))
             return
         off_x, off_y = self._offsets[kind]
+        if offset is not None:
+            try:
+                off_x, off_y = float(offset[0]), float(offset[1])
+            except (TypeError, ValueError, IndexError):
+                off_x, off_y = self._offsets[kind]
         panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
         eff_font = printing.resolve_font_px(panel_font, self._font_px)
         now = datetime.now()
@@ -893,6 +912,19 @@ class PrinterApp:
         self._flat_button(font_row, "−", lambda: bump(-2),
                           font=("Vazirmatn", 10, "bold"), width=3).pack(side="left")
 
+        # --- صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰): دسترسی از داخل خود برنامه قابل تنظیم است ---
+        var_witness = tk.BooleanVar(value=witness_bridge.is_enabled(self.history))
+        witness_row = tk.Frame(tab_print, bg=_CARD)
+        witness_row.pack(anchor="e", padx=20, pady=(12, 0))
+        ttk.Checkbutton(witness_row, text="صفحهٔ «نمونه‌های شاهد» فعال باشد",
+                        variable=var_witness,
+                        style="Dark.TCheckbutton").pack(side="right")
+        tk.Label(tab_print,
+                 text="اگر خاموش شود، دکمه/تب این صفحه پنهان می‌شود و چاپ برگه‌های شاهد هم "
+                      "انجام نمی‌شود؛ کدهای ثبت‌شده پاک نمی‌شوند.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(2, 0))
+
         # --- متن چاپ آزمایشی ---
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
@@ -951,6 +983,8 @@ class PrinterApp:
                 self.history.set_kv("preview_canvas_h_mm", "")
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
+            witness_bridge.set_enabled(self.history, var_witness.get())
+            self._apply_role()      # دکمهٔ «نمونه‌های شاهد» فوراً پنهان/غیرفعال شود
             printer_name = self.var_printer.get().strip()
             if printer_name:
                 try:
@@ -1304,13 +1338,6 @@ class PrinterApp:
                 state["x"], state["y"] = new_x, new_y
                 redraw()
 
-        def committed_offsets():
-            return self._offsets.get(var_kind.get(), (0.0, 0.0))
-
-        def is_dirty():
-            cx, cy = committed_offsets()
-            return (round(state["x"], 1), round(state["y"], 1)) != (round(cx, 1), round(cy, 1))
-
         def commit():
             kind = var_kind.get()
             self._offsets[kind] = (state["x"], state["y"])
@@ -1350,22 +1377,17 @@ class PrinterApp:
 
         self._flat_button(bar, "💾 ثبت جایگاه", lambda: (commit(), win.destroy()),
                           kind="save", font=("Vazirmatn", 9, "bold")).pack(side="left")
+        # ۱.۴۲.۰ (درخواست صاحب پروژه): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
+        # هیچیو ذخیره نکنه» — چاپ با جایگاهِ روی صفحه، بدون commit و بدون بستن پنجره.
         btn_print = self._flat_button(bar, "🖨 چاپ همین (PASS)",
-                                      lambda: (commit(), self.test_template_print(var_kind.get())),
+                                      lambda: self.test_template_print(
+                                          var_kind.get(), (state["x"], state["y"])),
                                       kind="accent", font=("Vazirmatn", 9, "bold"))
         btn_print.pack(side="left", padx=6)
         self._flat_button(bar, "صفر کردن", zero).pack(side="left", padx=6)
         def close():
-            if is_dirty():
-                answer = messagebox.askyesnocancel(
-                    "ثبت جایگاه",
-                    theme.ui(f"جایگاه هنوز ثبت نشده است (X={state['x']:g}mm Y={state['y']:g}mm).\n"
-                           "«بله» = ثبت در برنامه و بستن — «خیر» = بستن بدون ثبت — «انصراف» = ماندن."),
-                    parent=win)
-                if answer is None:
-                    return
-                if answer:
-                    commit()
+            # ۱.۴۲.۰: «بستن بدون ذخیرهٔ موقعیت باید ببندد» — هیچ پرسشی در کار نیست.
+            # ذخیره فقط با دکمهٔ صریح «💾 ثبت جایگاه» انجام می‌شود.
             win.destroy()
 
         self._flat_button(bar, "بستن", close).pack(side="right")
@@ -1404,6 +1426,227 @@ class PrinterApp:
         redraw()
         self._center_on_root(win)
         pin_window()      # بعد از حل کامل چیدمان، اندازه را ثبت و قفل کن
+
+    # ------------------------------------------------ نمونه‌های شاهد -------
+    def open_witness_samples(self):
+        """«📋 نمونه‌های شاهد» — هر کد، برگهٔ چاپ مخصوص خودش (۱.۴۲.۰).
+
+        همان منطق رابط WebView2: `witness_store` برای داده و
+        `witness_bridge.print_sheet` برای چاپ، تا دو رابط رفتار یکسان داشته باشند.
+        """
+        if not self.can("witness"):
+            return self._admin_only("نمونه‌های شاهد")
+        if not witness_bridge.is_enabled(self.history):
+            messagebox.showinfo(
+                "نمونه‌های شاهد",
+                theme.ui("این صفحه در «⚙ تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
+                         "برای استفاده دوباره روشنش کنید."))
+            return
+        store = witness_store.WitnessStore(self.history.db_path)
+
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl("📋 نمونه‌های شاهد — برگهٔ چاپ مخصوص هر کد"))
+        win.configure(bg=_CARD)
+        win.transient(self.root)
+        theme.darken_window_frame(win)
+        win.geometry("920x660")
+
+        tk.Label(win,
+                 text="هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد: متن، فونت و جایگاه X/Y جدا. "
+                      "تعداد کدها محدود نیست.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9), justify="right",
+                 wraplength=860).pack(anchor="e", padx=18, pady=(12, 6))
+
+        body = tk.Frame(win, bg=_CARD)
+        body.pack(fill="both", expand=True, padx=18)
+
+        list_frame = tk.Frame(body, bg=_CARD)
+        list_frame.pack(fill="both", expand=True)
+        tree = ttk.Treeview(list_frame, columns=("code", "title", "font", "offset", "updated"),
+                            show="headings", height=8)
+        for key, title, width in (("code", "کد شاهد", 110), ("title", "عنوان", 260),
+                                  ("font", "فونت", 80), ("offset", "جایگاه", 130),
+                                  ("updated", "آخرین ویرایش", 160)):
+            tree.heading(key, text=theme.rtl(title))
+            tree.column(key, width=width, anchor="e")
+        scroll = ttk.Scrollbar(list_frame, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="left", fill="y")
+        tree.pack(side="right", fill="both", expand=True)
+
+        lbl_count = tk.Label(body, text="", bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8))
+        lbl_count.pack(anchor="e", pady=(4, 0))
+
+        form = tk.Frame(body, bg=_CARD)
+        form.pack(fill="x", pady=(8, 0))
+        var_code, var_title = tk.StringVar(), tk.StringVar()
+        var_font = tk.StringVar()
+        var_x = tk.StringVar(value="0")
+        var_y = tk.StringVar(value="0")
+
+        def _field(parent, label, var, width):
+            tk.Label(parent, text=label, bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9)).pack(side="right", padx=(10, 4))
+            entry = tk.Entry(parent, textvariable=var, width=width, justify="center",
+                             font=("Vazirmatn", 10), **theme.entry_widget_kwargs(_P))
+            entry.pack(side="right", ipady=3)
+            return entry
+
+        row = tk.Frame(form, bg=_CARD)
+        row.pack(fill="x")
+        _field(row, "کد شاهد:", var_code, 14)
+        _field(row, "عنوان:", var_title, 24)
+        _field(row, "فونت (px):", var_font, 6)
+        _field(row, "X (mm):", var_x, 5)
+        _field(row, "Y (mm):", var_y, 5)
+
+        tk.Label(form, text="متن برگهٔ همین کد (متغیرهای {code} و {title} هم جایگزین می‌شوند):",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(anchor="e", pady=(8, 4))
+        txt = tk.Text(form, height=7, font=("Vazirmatn", 10), wrap="word",
+                      **theme.entry_widget_kwargs(_P))
+        theme.rtl_text(txt, "left")          # متن برگه لاتین/کد است ← چپ‌چین
+        txt.pack(fill="x")
+
+        bar = tk.Frame(form, bg=_CARD)
+        bar.pack(fill="x", pady=(10, 12))
+        lbl_status = tk.Label(bar, text="", bg=_CARD, fg=_MUTED,
+                              font=("Vazirmatn", 8), anchor="e")
+        lbl_status.pack(side="right", fill="x", expand=True)
+
+        state = {"id": None}
+
+        def set_status(text, ok=None):
+            lbl_status.config(text=theme.ui(text or ""),
+                              fg=_OK if ok is True else (_ERR if ok is False else _MUTED))
+
+        def load(sample_id):
+            row_data = store.get(sample_id)
+            if not row_data:
+                return
+            state["id"] = row_data["id"]
+            var_code.set(row_data["code"])
+            var_title.set(row_data["title"] or "")
+            var_font.set(row_data["font_px"] or "")
+            var_x.set(row_data["offset_x_mm"] or "0")
+            var_y.set(row_data["offset_y_mm"] or "0")
+            txt.delete("1.0", "end")
+            txt.insert("1.0", row_data["template"])
+
+        def refresh(select=None):
+            for item in list(tree.get_children()):
+                tree.delete(item)
+            rows = store.list("")
+            for item in rows:
+                tree.insert("", "end", iid=str(item["id"]), values=(
+                    item["code"], item["title"] or "—",
+                    f"{item['font_px']}px" if item["font_px"] else "خودکار",
+                    f"X={item['offset_x_mm']} Y={item['offset_y_mm']}",
+                    jalali.format_datetime(item["updated_at"])))
+            lbl_count.config(text=theme.rtl(f"{len(rows)} کد شاهد ثبت شده است"))
+            if select:
+                try:
+                    tree.selection_set(str(select))
+                except tk.TclError:
+                    pass
+
+        def on_select(_event=None):
+            picked = list(tree.selection() or ())
+            if not picked:
+                return
+            try:
+                load(int(picked[0]))
+            except (TypeError, ValueError):
+                return
+
+        def new_code():
+            state["id"] = None
+            var_code.set("")
+            var_title.set("")
+            var_font.set("")
+            var_x.set("0")
+            var_y.set("0")
+            txt.delete("1.0", "end")
+            txt.insert("1.0", witness_store.default_template())
+            set_status("کد شاهد تازه — کد و متن برگه را پر کنید.")
+
+        def save():
+            result = store.save({"id": state["id"], "code": var_code.get(),
+                                 "title": var_title.get(), "font_px": var_font.get(),
+                                 "offset_x_mm": var_x.get(), "offset_y_mm": var_y.get(),
+                                 "template": txt.get("1.0", "end-1c")})
+            set_status(result.get("message", ""), ok=result.get("ok"))
+            if not result.get("ok"):
+                return
+            sample = result.get("sample") or {}
+            state["id"] = sample.get("id", state["id"])
+            refresh(select=state["id"])
+
+        def delete():
+            if not state["id"]:
+                return set_status("اول یک کد را از فهرست انتخاب کنید.", ok=False)
+            row_data = store.get(state["id"])
+            if not row_data:
+                return
+            if not messagebox.askyesno(
+                    "حذف کد شاهد",
+                    theme.ui(f"کد «{row_data['code']}» حذف شود؟"), parent=win):
+                return
+            result = store.delete(state["id"])
+            set_status(result.get("message", ""), ok=result.get("ok"))
+            if result.get("ok"):
+                new_code()
+                refresh()
+
+        def print_sheet():
+            if not state["id"]:
+                return set_status("اول کد را ذخیره و از فهرست انتخاب کنید.", ok=False)
+            row_data = store.get(state["id"])
+            if not row_data:
+                return set_status("این کد شاهد پیدا نشد — فهرست را تازه کنید.", ok=False)
+            printer_name = self.var_printer.get().strip()
+            try:
+                data = witness_bridge.print_sheet(
+                    printer_name, row_data,
+                    witness_bridge.sheet_context(row_data["code"], row_data["title"],
+                                                 user_code=self.user_code,
+                                                 username=self.username),
+                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+            except Exception as exc:
+                set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
+                messagebox.showerror("چاپ برگهٔ شاهد",
+                                     theme.ui(f"چاپ با خطا مواجه شد:\n{exc}"), parent=win)
+                return
+            detail = f"برگهٔ شاهد «{row_data['code']}»"
+            if row_data.get("title"):
+                detail += f" — {row_data['title']}"
+            detail += f" · توسط {self.username or '—'}"
+            try:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
+                self.history.record_event(
+                    unique_id=row_data["code"], filename="", status=witness_bridge.STATUS,
+                    result=witness_bridge.RESULT, printer=printer_name, detail=detail)
+            except Exception:
+                pass
+            message = (f"برگهٔ شاهد «{row_data['code']}» به پرینتر «{printer_name}» "
+                       f"ارسال شد — فونت {data['font_px']}px")
+            set_status(message, ok=True)
+            self._set_status(message, ok=True)
+
+        tree.bind("<<TreeviewSelect>>", on_select)
+        self._flat_button(bar, "💾 ذخیره", save, kind="save",
+                          font=("Vazirmatn", 9, "bold")).pack(side="left", padx=4)
+        btn_print = self._flat_button(bar, "🖨 چاپ برگه", print_sheet, kind="accent",
+                                      font=("Vazirmatn", 9, "bold"))
+        btn_print.pack(side="left", padx=4)
+        self._flat_button(bar, "➕ کد تازه", new_code).pack(side="left", padx=4)
+        self._flat_button(bar, "🗑 حذف", delete).pack(side="left", padx=4)
+        self._flat_button(bar, "بستن", win.destroy).pack(side="right", padx=4)
+        if not self.can("print"):
+            btn_print.config(state="disabled")
+
+        new_code()
+        refresh()
+        self._center_on_root(win)
+        return win
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پیش‌نمایش جایگاه چاپ برای رابط HTML — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`.
 
@@ -47,8 +47,10 @@ def _pair(x, y):
 class PositionBridge:
     """پیش‌نمایش، ثبت و جابه‌جایی جایگاه چاپ هر کادر (PASS / FAIL جدا)."""
 
-    def __init__(self, main_bridge):
+    def __init__(self, main_bridge, printer_module=None):
         self.main = main_bridge
+        # ماژول چاپ تزریقی است تا «چاپ همین» بدون پرینتر واقعی هم تست شود
+        self.printer_module = printer_module or printing
         self._repeat = None        # آخرین گام صفحه‌کلید: (kind, direction, x, y)
 
     # ------------------------------------------------------------ هندسه
@@ -212,6 +214,35 @@ class PositionBridge:
         data["message"] = (f"جایگاه {kind.upper()} در برنامه ثبت شد: "
                            f"X={offset_x:g}mm Y={offset_y:g}mm")
         return data
+
+    # ------------------------------------------------------------ چاپ بدون ذخیره
+    def print_current(self, kind, x=None, y=None, template=None):
+        """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
+
+        درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
+        هیچیو ذخیره نکنه». پس نه جایگاه در دیتابیس می‌نشیند، نه رویدادی در تاریخچه.
+        """
+        kind = _kind(kind)
+        data = self._build(kind, x, y, template)
+        printer = (self.main.printer or "").strip()
+        if not printer:
+            return {"ok": False, "kind": kind, "message": "پرینتری انتخاب نشده است."}
+        font = printing.resolve_font_px(self.main._fonts()[kind], self.main._default_font_px())
+        offset_x, offset_y = data["offset"]
+        try:
+            self.printer_module.print_label(
+                printer, self._sample_text(kind, template), box=(kind == "pass"),
+                offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
+                job_name=f"ICT Printer {kind.upper()} PREVIEW",
+                **self.main._paper_kwargs(printer))
+        except Exception as exc:
+            return {"ok": False, "kind": kind, "message": f"چاپ با خطا مواجه شد: {exc}"}
+        self._repeat = None
+        return {
+            "ok": True, "kind": kind, "offset": list(data["offset"]),
+            "message": (f"چاپ {kind.upper()} با جایگاه فعلی ارسال شد: "
+                        f"X={offset_x:g}mm Y={offset_y:g}mm — چیزی ذخیره نشد."),
+        }
 
     # ------------------------------------------------------------ صفحه‌کلید
     def _nudge_base(self, kind, direction, x, y):

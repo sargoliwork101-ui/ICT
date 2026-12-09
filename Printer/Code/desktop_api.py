@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -37,6 +37,8 @@ import storage
 import theme
 import ui_bridge
 import watch_bridge
+import witness_bridge
+import witness_store
 
 _LOGIN_FIRST = "برای این کار باید وارد حساب خود شوید."
 _ADMIN_ONLY = "پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است."
@@ -110,6 +112,7 @@ class DesktopApi:
         self._position = None
         self._driver = None
         self._logs = None
+        self._witness = None
         if not self._login_required:
             # همان رفتار Tk با LOGIN_REQUIRED = False: ورود خودکار با حساب ادمین
             self._open_session(self._session.profile("admin"))
@@ -132,10 +135,14 @@ class DesktopApi:
                 watcher_factory=self._watcher_factory)
             self._history_bridge = history_bridge.HistoryBridge(self._history)
             self._settings = settings_bridge.SettingsBridge(self._history, self._main)
-            self._position = position_bridge.PositionBridge(self._main)
+            self._position = position_bridge.PositionBridge(
+                self._main, printer_module=self._printer_module)
             self._driver = driver_bridge.DriverBridge(self._main)
             self._logs = logs_bridge.LogsBridge(self._store, self._history,
                                                 current_user=user["username"])
+            self._witness = witness_bridge.WitnessBridge(
+                witness_store.WitnessStore(self.db_path), self._main,
+                printer_module=self._printer_module)
             self._watch.start(mark_existing=True)
 
     def _close_session(self, logout=True):
@@ -148,7 +155,7 @@ class DesktopApi:
             self._user = None
             self._main = self._users = self._watch = None
             self._history_bridge = self._settings = None
-            self._position = self._driver = self._logs = None
+            self._position = self._driver = self._logs = self._witness = None
 
     def _refresh_session(self):
         """پس از ویرایش کاربرِ خودِ نشست، پروفایل و مجوزها دوباره از دیتابیس خوانده می‌شوند."""
@@ -176,6 +183,8 @@ class DesktopApi:
             "can": {key: True for key in perms.KEYS if key in self._permissions()} if user else {},
             "theme": theme.current_name(),
             "theme_css": settings_bridge.theme_css(theme.current_name()),
+            # کلید کلی «نمونه‌های شاهد» — تب فقط وقتی روشن باشد دیده می‌شود (۱.۴۲.۰)
+            "witness_enabled": witness_bridge.is_enabled(self._history),
         })
         return data
 
@@ -357,6 +366,28 @@ class DesktopApi:
     @_requires("print")
     def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None):
         return self._position.nudge(kind, direction, fine, x, y)
+
+    @_requires("print")
+    def position_print(self, kind="pass", x=None, y=None, template=None):
+        """چاپ با جایگاه فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (درخواست ۱.۴۲.۰)."""
+        return self._position.print_current(kind, x, y, template)
+
+    # ============================================================ نمونه‌های شاهد
+    @_requires("witness")
+    def witness_list(self, search=""):
+        return self._witness.list(search)
+
+    @_requires("witness")
+    def witness_save(self, data=None):
+        return self._witness.save(data)
+
+    @_requires("witness")
+    def witness_delete(self, sample_id=None):
+        return self._witness.delete(sample_id)
+
+    @_requires("witness")
+    def witness_print(self, sample_id=None):
+        return self._witness.print_sheet(sample_id)
 
     # ============================================================ تنظیمات درایور
     @_requires("settings")

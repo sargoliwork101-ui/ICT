@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.41.0
+# Version: 1.42.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -157,8 +157,8 @@ class TestModernStructure(unittest.TestCase):
         self.assertRegex(html, r'<nav[^>]*id="tabs"')
         self.assertEqual(
             sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
-            ["driver", "history", "logs", "position", "print", "settings", "users"],
-            "نوار کناری باید هر هفت نمای برنامه را داشته باشد")
+            ["driver", "history", "logs", "position", "print", "settings", "users", "witness"],
+            "نوار کناری باید هر هشت نمای برنامه را داشته باشد (۱.۴۲.۰: نمونه‌های شاهد)")
 
     def test_icons_are_inline_sprite(self):
         html = read("index.html")
@@ -178,6 +178,69 @@ class TestModernStructure(unittest.TestCase):
         css = read("style.css")
         self.assertIn("@media", css)
         self.assertIn("prefers-reduced-motion", css)
+
+
+class TestPositionFlow(unittest.TestCase):
+    """موارد ۱ تا ۳ درخواست ۱.۴۲.۰ — رفتار دکمه‌های «پیش‌نمایش جایگاه».
+
+    ۱) «ثبت جایگاه» = ذخیره و بستن پیش‌نمایش · ۲) «بستن» = بستن بدون ذخیره و بدون
+    پرسش · ۳) «چاپ همین» = چاپ با جایگاه روی صفحه، ماندن در صفحه و هیچ ذخیره‌ای.
+    """
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+
+    def test_save_button_saves_and_closes(self):
+        self.assertIn("if (await commitPosition()) leavePosition();", self.js)
+
+    def test_close_button_exists_and_closes_without_a_question(self):
+        self.assertIn('id="btn-pos-close"', self.html)
+        self.assertIn("$('btn-pos-close').addEventListener('click', leavePosition);", self.js)
+        self.assertNotIn("جایگاه هنوز ثبت نشده است. ثبت شود؟", self.js)
+        self.assertNotIn("جایگاه هنوز ثبت نشده است؛ بدون ثبت خارج می‌شوید؟", self.js)
+
+    def test_print_stays_on_the_page_and_saves_nothing(self):
+        self.assertIn("$('btn-pos-print').addEventListener('click', printPositionCurrent);",
+                      self.js)
+        self.assertIn("call('position_print', POS.kind, POS.x, POS.y", self.js)
+        self.assertNotIn("if (await commitPosition()) printTest(POS.kind);", self.js)
+
+
+class TestWitnessPage(unittest.TestCase):
+    """مورد ۴ درخواست ۱.۴۲.۰ — صفحهٔ «نمونه‌های شاهد» با دسترسی قابل تنظیم."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+
+    def test_tab_is_gated_by_the_witness_permission(self):
+        self.assertIn('data-view="witness" data-perm="witness"', self.html)
+
+    def test_page_is_hidden_in_the_markup(self):
+        self.assertRegex(self.html, r'id="view-witness"[^>]*hidden')
+
+    def test_form_and_table_elements_exist(self):
+        for element in ("view-witness", "wit-code", "wit-title", "wit-font", "wit-x", "wit-y",
+                        "wit-template", "wit-rows", "wit-empty", "btn-wit-save",
+                        "btn-wit-print", "btn-wit-delete"):
+            self.assertIn(f'id="{element}"', self.html, element)
+
+    def test_global_switch_hides_the_tab(self):
+        self.assertIn("SESSION.witness_enabled === false", self.js)
+        self.assertIn('id="set-witness"', self.html)
+
+    def test_rows_are_rendered_without_innerhtml(self):
+        start = self.js.index("function renderWitness")
+        end = self.js.index("function selectWitness", start)
+        block = self.js[start:end]
+        self.assertIn("textContent", block)
+        self.assertNotIn("innerHTML", block)
+
+    def test_print_goes_through_the_bridge(self):
+        self.assertIn("call('witness_print', target)", self.js)
+        self.assertIn("call('witness_save'", self.js)
+        self.assertIn("call('witness_delete'", self.js)
 
 
 class TestSafeRendering(unittest.TestCase):

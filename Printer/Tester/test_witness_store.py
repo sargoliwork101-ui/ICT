@@ -1,0 +1,243 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
+# Version: 1.42.0
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
+
+قرارداد صاحب پروژه (مورد ۴ درخواست ۱.۴۲.۰):
+- هر کد شاهد **یک ردیف** در دیتابیس محلی است؛ تعداد کدها **محدود نیست**.
+- هر کد **برگهٔ چاپ مخصوص خودش** را دارد: متن، فونت و جایگاه X/Y مستقل.
+- کدها **یکتا** هستند (به بزرگ/کوچک‌نویسی حساس نیست) و ورودی نامعتبر ذخیره نمی‌شود.
+- دادهٔ کاربر ارزشمند است: ذخیره = migration امن (`CREATE TABLE IF NOT EXISTS`)، نه پاک‌کردن.
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+sys.path.insert(0, CODE_DIR)
+
+import witness_store  # noqa: E402
+
+
+def sample(**overrides):
+    data = {"code": "W-001", "title": "نمونهٔ مرجع خط ۲",
+            "template": "نمونهٔ شاهد\nکد: {code}\n{title}", "font_px": "",
+            "offset_x_mm": "0", "offset_y_mm": "0"}
+    data.update(overrides)
+    return data
+
+
+class StoreBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "witness.db")
+        self.store = witness_store.WitnessStore(self.db)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+
+class TestCreateAndList(StoreBase):
+    def test_new_store_is_empty(self):
+        self.assertEqual(self.store.count(), 0)
+        self.assertEqual(self.store.list(), [])
+
+    def test_save_then_list_returns_the_full_sheet(self):
+        result = self.store.save(sample())
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(result["created"])
+        rows = self.store.list()
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        for key in ("id", "code", "title", "template", "font_px",
+                    "offset_x_mm", "offset_y_mm", "created_at", "updated_at"):
+            self.assertIn(key, row)
+        self.assertEqual(row["code"], "W-001")
+        self.assertEqual(row["title"], "نمونهٔ مرجع خط ۲")
+
+    def test_no_limit_on_witness_codes(self):
+        """«روی نمونه شاهد ها نباید محدودیتی باشه» — ۲۵۰ کد ثبت و خوانده می‌شود."""
+        for index in range(250):
+            result = self.store.save(sample(code=f"W-{index:03d}", title=f"کد {index}"))
+            self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.count(), 250)
+        self.assertEqual(len(self.store.list()), 250)
+
+    def test_rows_survive_a_new_store_instance(self):
+        self.store.save(sample(code="W-777"))
+        again = witness_store.WitnessStore(self.db)
+        self.assertEqual([row["code"] for row in again.list()], ["W-777"])
+
+    def test_list_is_sorted_by_code(self):
+        for code in ("W-010", "W-002", "W-100"):
+            self.store.save(sample(code=code))
+        self.assertEqual([row["code"] for row in self.store.list()],
+                         ["W-002", "W-010", "W-100"])
+
+    def test_rows_are_json_safe(self):
+        self.store.save(sample())
+        json.dumps(self.store.list(), ensure_ascii=False)
+
+
+class TestValidation(StoreBase):
+    def assertRejected(self, data, contains=""):
+        result = self.store.save(data)
+        self.assertFalse(result["ok"])
+        self.assertIn(contains, result["message"])
+        self.assertEqual(self.store.count(), 0)
+
+    def test_empty_code_rejected(self):
+        self.assertRejected(sample(code="   "), "کد شاهد")
+
+    def test_long_code_rejected(self):
+        self.assertRejected(sample(code="X" * (witness_store.CODE_MAX_LEN + 1)), "۳۲")
+
+    def test_code_with_newline_rejected(self):
+        self.assertRejected(sample(code="W-1\nW-2"), "خط جدید")
+
+    def test_empty_template_rejected(self):
+        self.assertRejected(sample(template="   "), "متن برگه")
+
+    def test_too_long_template_rejected(self):
+        self.assertRejected(sample(template="x" * (witness_store.TEMPLATE_MAX_LEN + 1)), "۴۰۰۰")
+
+    def test_too_long_title_rejected(self):
+        self.assertRejected(sample(title="x" * (witness_store.TITLE_MAX_LEN + 1)), "۱۲۰")
+
+    def test_font_must_be_between_6_and_120(self):
+        self.assertFalse(self.store.save(sample(font_px="5"))["ok"])
+        self.assertFalse(self.store.save(sample(font_px="121"))["ok"])
+        self.assertFalse(self.store.save(sample(font_px="abc"))["ok"])
+        self.assertTrue(self.store.save(sample(font_px="26"))["ok"])
+        self.assertEqual(self.store.list()[0]["font_px"], "26")
+
+    def test_empty_font_means_automatic(self):
+        self.assertTrue(self.store.save(sample(font_px=""))["ok"])
+        self.assertEqual(self.store.list()[0]["font_px"], "")
+
+    def test_offset_must_stay_within_100mm(self):
+        self.assertFalse(self.store.save(sample(offset_x_mm="101"))["ok"])
+        self.assertFalse(self.store.save(sample(offset_y_mm="-101"))["ok"])
+        self.assertTrue(self.store.save(sample(offset_x_mm="12.5"))["ok"])
+        self.assertEqual(self.store.list()[0]["offset_x_mm"], "12.5")
+
+    def test_persian_digits_are_accepted(self):
+        result = self.store.save(sample(font_px="۲۶", offset_x_mm="۱٫۵"))
+        self.assertTrue(result["ok"], result.get("message"))
+        row = self.store.list()[0]
+        self.assertEqual(row["font_px"], "26")
+        self.assertEqual(row["offset_x_mm"], "1.5")
+
+
+class TestUniqueness(StoreBase):
+    def test_duplicate_code_rejected(self):
+        self.assertTrue(self.store.save(sample(code="W-5"))["ok"])
+        again = self.store.save(sample(code="W-5", title="تکراری", template="متن دیگر"))
+        self.assertFalse(again["ok"])
+        self.assertIn("قبلاً ثبت شده", again["message"])
+        self.assertEqual(self.store.count(), 1)
+
+    def test_duplicate_is_case_insensitive(self):
+        self.assertTrue(self.store.save(sample(code="W-5"))["ok"])
+        self.assertFalse(self.store.save(sample(code="w-5"))["ok"])
+
+    def test_history_records_are_not_touched(self):
+        """انبار شاهد جدا از تاریخچهٔ چاپ است — هیچ رویدادی نمی‌سازد."""
+        import storage
+        history = storage.PrintHistory(self.db)
+        self.store.save(sample())
+        self.assertEqual(history.stats(), {"printed": 0, "failed": 0, "duplicates": 0})
+        self.assertEqual(history.history(), [])
+
+
+class TestUpdateAndDelete(StoreBase):
+    def test_update_changes_the_same_row(self):
+        created = self.store.save(sample(code="W-9"))
+        sample_id = created["sample"]["id"]
+        result = self.store.save(sample(id=sample_id, code="W-9",
+                                        title="عنوان تازه", template="متن تازه",
+                                        font_px="40", offset_x_mm="2"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(result["created"])
+        self.assertEqual(self.store.count(), 1)
+        row = self.store.get(sample_id)
+        self.assertEqual(row["title"], "عنوان تازه")
+        self.assertEqual(row["template"], "متن تازه")
+        self.assertEqual(row["font_px"], "40")
+        self.assertEqual(row["offset_x_mm"], "2")
+
+    def test_code_can_be_renamed_if_unique(self):
+        created = self.store.save(sample(code="W-1"))
+        sample_id = created["sample"]["id"]
+        self.assertTrue(self.store.save(sample(id=sample_id, code="W-2"))["ok"])
+        self.assertEqual(self.store.get(sample_id)["code"], "W-2")
+
+    def test_update_to_existing_code_rejected(self):
+        first = self.store.save(sample(code="W-1"))["sample"]["id"]
+        self.store.save(sample(code="W-2"))
+        result = self.store.save(sample(id=first, code="W-2"))
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.store.get(first)["code"], "W-1")
+
+    def test_update_unknown_id_fails(self):
+        result = self.store.save(sample(id=9999, code="W-3"))
+        self.assertFalse(result["ok"])
+        self.assertIn("پیدا نشد", result["message"])
+
+    def test_delete_removes_only_that_code(self):
+        first = self.store.save(sample(code="W-1"))["sample"]["id"]
+        self.store.save(sample(code="W-2"))
+        result = self.store.delete(first)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual([row["code"] for row in self.store.list()], ["W-2"])
+
+    def test_delete_unknown_fails(self):
+        self.assertFalse(self.store.delete(1234)["ok"])
+        self.assertFalse(self.store.delete(None)["ok"])
+
+    def test_get_and_by_code(self):
+        sample_id = self.store.save(sample(code="W-4"))["sample"]["id"]
+        self.assertEqual(self.store.get(sample_id)["code"], "W-4")
+        self.assertEqual(self.store.by_code("w-4")["id"], sample_id)
+        self.assertIsNone(self.store.get(4242))
+        self.assertIsNone(self.store.by_code("nope"))
+
+
+class TestSearch(StoreBase):
+    def setUp(self):
+        super().setUp()
+        self.store.save(sample(code="W-100", title="خط دو", template="متن آلفا"))
+        self.store.save(sample(code="W-200", title="خط سه", template="متن بتا"))
+
+    def test_search_matches_code(self):
+        self.assertEqual([row["code"] for row in self.store.list("200")], ["W-200"])
+
+    def test_search_matches_title(self):
+        self.assertEqual([row["code"] for row in self.store.list("خط دو")], ["W-100"])
+
+    def test_search_matches_template(self):
+        self.assertEqual([row["code"] for row in self.store.list("بتا")], ["W-200"])
+
+    def test_empty_search_returns_everything(self):
+        self.assertEqual(len(self.store.list("")), 2)
+
+
+class TestDefaults(unittest.TestCase):
+    def test_default_template_contains_the_sheet_variables(self):
+        text = witness_store.default_template()
+        for variable in ("{code}", "{title}", "{date}", "{time}", "{user}"):
+            self.assertIn(variable, text)
+
+    def test_module_does_not_import_gui(self):
+        source = open(os.path.join(CODE_DIR, "witness_store.py"), encoding="utf-8").read()
+        for forbidden in ("import tkinter", "import webview", "http.server", "import webbrowser"):
+            self.assertNotIn(forbidden, source)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
