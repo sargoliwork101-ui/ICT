@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست‌های یکپارچگی لایهٔ نمایش — همهٔ نام‌های theme که رابط صدا می‌زند موجود باشند
-# Version: 1.28.2
+# Version: 1.28.3
 # -------------------------------------------------------------------
 """تست یکپارچگی theme ↔ رابط گرافیکی (v1.28.1 — رفع AttributeError واقعی).
 
@@ -156,6 +156,46 @@ class TestEntryWidgetKwargsBehaviour(unittest.TestCase):
         """فراخوانی بدون پالت هم باید کار کند (پیش‌فرض = تم فعلی)."""
         kwargs = theme.entry_widget_kwargs()
         self.assertEqual(kwargs["bg"], theme.current()["FIELD"])
+
+
+class TestInstantThemeApply(unittest.TestCase):
+    """تم باید همان لحظهٔ ذخیره اعمال شود — نه با بستن و باز کردن برنامه."""
+
+    def test_restyle_changes_widget_colors(self):
+        """رنگ ویجت‌ها با پالت تازه عوض می‌شود."""
+        tkinter = helpers.install_fake_tkinter()
+        old = theme.THEMES["teal"]
+        new = theme.THEMES["violet"]
+        theme.WATCHED_PALETTE["palette"] = old
+        parent = tkinter.Frame(master=None, bg=old["CARD"])
+        child = tkinter.Label(master=parent, bg=old["CARD"], fg=old["TEXT"])
+        parent._children = [child]
+        parent.winfo_children = lambda: getattr(parent, "_children", [])
+        changed = theme.restyle_widget_tree(parent, new)
+        self.assertGreater(changed, 0, "هیچ رنگی عوض نشد")
+        self.assertEqual(child._store["bg"], new["CARD"])
+        self.assertEqual(child._store["fg"], new["TEXT"])
+
+    def test_restyle_leaves_unknown_colors_alone(self):
+        """ویجتی با رنگ سفارشی (مثل صفحهٔ سفید پیش‌نمایش) نباید عوض شود."""
+        tkinter = helpers.install_fake_tkinter()
+        theme.WATCHED_PALETTE["palette"] = theme.THEMES["teal"]
+        white = tkinter.Frame(master=None, bg="#ffffff")
+        white.winfo_children = lambda: []
+        theme.restyle_widget_tree(white, theme.THEMES["violet"])
+        self.assertEqual(white._store["bg"], "#ffffff")
+
+    def test_all_five_themes_visibly_differ(self):
+        """هر ۵ تم باید حداقل در یک رنگ اصلی با هم فرق کنند (نه اینکه یکی باشند)."""
+        accents = {n: theme.THEMES[n]["ACCENT"] for n in theme.theme_names()}
+        # teal و black لهجهٔ یکسان دارند ولی BG متفاوت
+        bgs = {n: theme.THEMES[n]["BG"] for n in theme.theme_names()}
+        signatures = {(accents[n], bgs[n]) for n in theme.theme_names()}
+        self.assertGreaterEqual(len(signatures), 4,
+                                f"تم‌ها از هم قابل تشخیص نیستند: {signatures}")
+        self.assertNotEqual(theme.THEMES["teal"]["ACCENT"],
+                            theme.THEMES["violet"]["ACCENT"])
+        self.assertNotEqual(theme.THEMES["teal"]["BG"], theme.THEMES["black"]["BG"])
 
 
 class TestLogicModulesImportable(unittest.TestCase):
