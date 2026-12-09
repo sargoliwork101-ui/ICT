@@ -225,6 +225,25 @@ User: {USER}</textarea>
     </div>
   </div>
 
+  <div class="grid">
+    <div class="section" style="grid-column:1/-1">
+      <h2> 👤 اپراتورها — پنل پایین پنجرهٔ اصلی</h2>
+      <div class="row">
+        <label>جستجو</label>
+        <input id="ops-search" class="grow" placeholder="نام کاربری، کد، نقش یا تاریخ…"
+               oninput="renderOps()">
+        <button class="btn" onclick="document.getElementById('ops-search').value=''; renderOps()">✖ پاک‌کردن</button>
+        <button class="btn" onclick="renderOps()">🔄 تازه‌سازی</button>
+        <span class="muted" id="ops-count"></span>
+      </div>
+      <table>
+        <thead><tr><th>نام کاربری</th><th>کد ({user})</th><th>نقش</th><th>تاریخ ساخت</th></tr></thead>
+        <tbody id="ops-body"></tbody>
+      </table>
+      <div class="hint">فقط خواندنی — در برنامهٔ واقعی همین پنل پایین پنجرهٔ اصلی است و تغییرات از پنجرهٔ «👥 کاربران» انجام می‌شود.</div>
+    </div>
+  </div>
+
   <div class="grid two">
     <div class="section">
       <h2> تم برنامه</h2>
@@ -244,7 +263,7 @@ User: {USER}</textarea>
 
   <div class="statusbar">
     <span>پیش‌نمایش — هیچ چاپ و پایش واقعی انجام نمی‌شود</span>
-    <span>ICT Printer 1.29.0</span>
+    <span>ICT Printer 1.29.1</span>
   </div>
 
   <div class="foot">
@@ -366,6 +385,7 @@ async function loadUsers() {
   USERS = data.users;
   if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
   renderUsers();
+  renderOps();
   updateChip();
 }
 
@@ -383,6 +403,7 @@ async function afterUserAction(fn) {
     USERS = data.users;
     if (!USERS.some((u) => u.username === SELECTED)) SELECTED = null;
     renderUsers();
+    renderOps();
     updateChip();
     setStatus(data.message, 'ok');
     await render();
@@ -419,6 +440,40 @@ function deleteUser() {
   if (!confirm(`کاربر «${SELECTED}» حذف شود؟`)) return;
   const current = $('login-user').value;
   afterUserAction(() => api('/api/users/delete', { username: SELECTED, current }));
+}
+
+
+/* ------------------------------------------------- پنل اپراتورها (پایین پنجره) */
+function normDigits(text) {
+  return String(text || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toLowerCase().trim();
+}
+
+function renderOps() {
+  const needle = normDigits($('ops-search').value);
+  const rows = USERS.filter((user) => {
+    if (!needle) return true;
+    const haystack = [
+      user.username, user.code, user.role, ROLE_FA[user.role] || '',
+      user.created_at, (user.created_at || '').replace('T', ' ')
+    ].map(normDigits).join(' | ');
+    return haystack.includes(needle);
+  });
+  const body = $('ops-body');
+  body.innerHTML = '';
+  rows.forEach((user) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${user.username}</td>
+      <td>${user.code ? `<code class="badge">${user.code}</code>` : '—'}</td>
+      <td class="${user.role === 'admin' ? 'role-admin' : 'role-operator'}">${ROLE_FA[user.role] || user.role}</td>
+      <td class="muted">${(user.created_at || '').replace('T', ' ').slice(0, 16)}</td>`;
+    body.appendChild(tr);
+  });
+  $('ops-count').textContent = rows.length === USERS.length
+    ? `${USERS.length} کاربر`
+    : `${rows.length} از ${USERS.length} کاربر (جستجو)`;
 }
 
 /* ------------------------------------------------------------- لیبل */

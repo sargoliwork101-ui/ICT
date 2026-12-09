@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.29.0
+# Version: 1.29.1
 # -------------------------------------------------------------------
 
 import os
@@ -23,6 +23,7 @@ import app_core
 import templates_text
 import theme
 import users_admin
+import operators_panel
 from watcher import EventFolderWatcher
 from storage import PrintHistory
 
@@ -140,6 +141,11 @@ class PrinterApp:
                       "{user} (= کد کاربر)  {username}   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 8)).pack(anchor="e", pady=(4, 0))
 
+        # پنل «اپراتورها»: فهرست خواندنیِ کاربران و کدها با جستجو (برای ادمین و اپراتور)
+        self.panel_operators = operators_panel.build(
+            body, self.users, palette=_P, can_manage=self.is_admin,
+            on_manage=self.open_users)
+
         self._build_statusbar()
 
     def _build_banner(self):
@@ -188,6 +194,10 @@ class PrinterApp:
         try:
             self.var_user_chip.set(self._user_chip_text())
         except (tk.TclError, AttributeError):
+            pass
+        try:
+            self.panel_operators.refresh()      # فهرست پایین پنجره هم تازه شود
+        except (AttributeError, tk.TclError):
             pass
 
     def open_users(self):
