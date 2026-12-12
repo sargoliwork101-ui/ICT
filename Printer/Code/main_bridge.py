@@ -156,6 +156,10 @@ class MainBridge:
             "templates": self._templates(),
             "fonts": self._fonts(),
             "styles": self._styles(),
+            "render_modes": {
+                "pass": self.history.get_kv("pass_render_mode", "text") or "text",
+                "fail": self.history.get_kv("fail_render_mode", "text") or "text",
+            },
             "style_labels": {kind: text_style.label(style)
                              for kind, style in self._styles().items()},
             "default_font_px": self._default_font_px(),
@@ -240,6 +244,11 @@ class MainBridge:
                                 message=f"فونت کادر {kind}: {exc}")
             self.history.set_kv(kv_key, raw)
             saved += 1
+        for mode_key in ("pass_render_mode", "fail_render_mode"):
+            if mode_key in data:
+                import codes as _codes
+                self.history.set_kv(mode_key, _codes.normalize_mode(data.get(mode_key)))
+                saved += 1
         if not saved:
             return dict(self.state(), ok=False, message="چیزی برای ذخیره نبود.")
         return dict(self.state(), message="متن و فونت کادرها ذخیره شد.")
@@ -285,11 +294,14 @@ class MainBridge:
         if style is None:
             style = self._styles()[kind]
         try:
+            rmode = self.history.get_kv(f"{kind}_render_mode", "text") or "text"
+            extra_kw = {"render_mode": rmode} if rmode != "text" else {}
             self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,
                                  job_name=f"ICT Printer {status} TEST",
-                                 **self._paper_kwargs(self.printer))
+                                 **self._paper_kwargs(self.printer),
+                                 **extra_kw)
         except Exception as exc:
             return dict(self.state(), ok=False,
                         message=f"چاپ با خطا مواجه شد: {exc}")

@@ -245,6 +245,16 @@ class PositionBridge:
             # داخل ناحیهٔ چاپ (لیبل) است؟ بیرون از آن روی کاغذ بریده می‌شود
             "ok": bool(px >= 0 and px + pw <= geo["dev_w"] and py >= 0 and py < geo["dev_h"]),
         } for px, py, line_text, pw in raw["lines"]]
+        rmode = "text"
+        if kind in ("pass", "fail"):
+            rmode = self.main.history.get_kv(f"{kind}_render_mode", "text") or "text"
+        code_svg, code_warn = "", ""
+        if rmode in ("qr", "barcode"):
+            try:
+                import codes as _codes
+                code_svg, code_warn = _codes.render_svg_data_uri(rmode, sheet["text"])
+            except Exception as exc:
+                code_warn = str(exc)
         data = {
             "ok": True,
             "message": "",
@@ -253,6 +263,9 @@ class PositionBridge:
             "offset": [offset_x, offset_y],
             "room": list(room),
             "lines": lines,
+            "render_mode": rmode,
+            "code_svg": code_svg,
+            "code_warn": code_warn,
             "font_mm": round(raw["font_height"] / dev_per_mm, 3),
             "font_px": font_px_effective,
             # ۱.۴۵.۰: سبک متن — هم رشته و هم CSS آمادهٔ رابط

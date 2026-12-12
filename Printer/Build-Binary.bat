@@ -71,6 +71,7 @@ python -m PyInstaller --noconfirm --clean --onefile --noconsole ^
   --hidden-import "pywintypes" ^
   --hidden-import "PIL" ^
   --hidden-import "PIL.Image" ^
+  --hidden-import "segno" ^
   "build_pyd\ui_launcher.py"
 
 set "BUILD_ERR=%errorlevel%"

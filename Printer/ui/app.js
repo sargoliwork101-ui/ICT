@@ -174,6 +174,8 @@ function printSignature() {
     $('tpl-pass').value, $('tpl-fail').value,
     $('font-pass').value.trim(), $('font-fail').value.trim(),
     styleString(PRINT.styles.pass), styleString(PRINT.styles.fail),
+    $('mode-pass') ? $('mode-pass').value : 'text',
+    $('mode-fail') ? $('mode-fail').value : 'text',
   ]);
 }
 
@@ -420,6 +422,7 @@ function applyPrint(data, quiet) {
     templates: data.templates || PRINT.templates,
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
+    render_modes: data.render_modes || PRINT.render_modes || { pass: 'text', fail: 'text' },
     recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
     datetime_mode: data.datetime_mode || PRINT.datetime_mode,
     datetime_modes: data.datetime_modes || PRINT.datetime_modes,
@@ -595,6 +598,9 @@ function renderPrint() {
   /* سبک هر کادر: آیکون‌ها و خطِ خلاصه از همان مقدار ذخیره‌شده پر می‌شوند */
   paintStyleButtons('pass');
   paintStyleButtons('fail');
+  const rmodes = PRINT.render_modes || {};
+  if ($('mode-pass') && $('mode-pass') !== document.activeElement) $('mode-pass').value = rmodes.pass || 'text';
+  if ($('mode-fail') && $('mode-fail') !== document.activeElement) $('mode-fail').value = rmodes.fail || 'text';
   const pass = PRINT.offsets.pass || [0, 0];
   const fail = PRINT.offsets.fail || [0, 0];
   $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
@@ -660,6 +666,9 @@ function panelPayload() {
     /* ۱.۴۵.۰: سبک متن هر کادر هم با همان ذخیرهٔ خودکار می‌رود */
     pass_style: styleGet('pass'),
     fail_style: styleGet('fail'),
+    /* ۱.۵۸.۰: حالت چاپ هر کادر (متن / QR Code / بارکد 128) */
+    pass_render_mode: $('mode-pass') ? $('mode-pass').value : 'text',
+    fail_render_mode: $('mode-fail') ? $('mode-fail').value : 'text',
   };
 }
 
@@ -741,6 +750,10 @@ function queueTemplateSave() {
 ['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
   const node = $(id);
   if (node) node.addEventListener('input', queueTemplateSave);
+});
+['mode-pass', 'mode-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('change', () => saveTemplates({ quiet: true }));
 });
 
 /* فونت هر کادر: خطِ آفست/فونت زیر همان کادر با هر کلید تازه می‌شود */
@@ -1078,16 +1091,36 @@ function renderPosition(data) {
 
   const lines = $('pos-lines');
   lines.textContent = '';
-  data.lines.forEach((line) => {
-    const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
-    node.style.left = (originX + line.x_mm * scale) + 'px';
-    node.style.top = (originY + line.y_mm * scale) + 'px';
-    node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
-    /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
-    node.setAttribute('style', node.getAttribute('style') + ';'
-      + styleCss(data.style === undefined ? POS.style : data.style));
-    lines.appendChild(node);
-  });
+  const rmode = data.render_mode || 'text';
+  if ((rmode === 'qr' || rmode === 'barcode') && data.code_svg) {
+    const img = document.createElement('img');
+    img.className = 'pos-code-img';
+    img.src = data.code_svg;
+    img.alt = rmode === 'qr' ? 'QR Code' : 'Code 128';
+    const boxW = Math.max(12, pageW * 0.90);
+    const boxH = Math.max(12, pageH * 0.90);
+    const side = rmode === 'qr' ? Math.min(boxW, boxH) : boxW;
+    const drawH = rmode === 'qr' ? side : boxH;
+    img.style.position = 'absolute';
+    img.style.left = (originX + (pageW - side) / 2 + data.offset[0] * scale) + 'px';
+    img.style.top = (originY + (pageH - drawH) / 2 + data.offset[1] * scale) + 'px';
+    img.style.width = side + 'px';
+    img.style.height = drawH + 'px';
+    img.style.imageRendering = 'pixelated';
+    img.style.pointerEvents = 'none';
+    lines.appendChild(img);
+  } else {
+    data.lines.forEach((line) => {
+      const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
+      node.style.left = (originX + line.x_mm * scale) + 'px';
+      node.style.top = (originY + line.y_mm * scale) + 'px';
+      node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
+      /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
+      node.setAttribute('style', node.getAttribute('style') + ';'
+        + styleCss(data.style === undefined ? POS.style : data.style));
+      lines.appendChild(node);
+    });
+  }
 
   updateReadout();
   const printed = data.kind === 'witness'

@@ -102,6 +102,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                    pass_font_px=None, fail_font_px=None,
                    pass_style=None, fail_style=None,
+                   pass_render_mode="text", fail_render_mode="text",
                    printer_module=printing,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
@@ -194,13 +195,16 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:
+        chosen_mode = pass_render_mode if is_pass else fail_render_mode
+        extra_kw = {"render_mode": chosen_mode} if chosen_mode and chosen_mode != "text" else {}
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
                                    # ۱.۴۵.۰: سبکِ همان کادر (ضخیم/مورب/زیرخط/خط‌خورده)
                                    style=pass_style if is_pass else fail_style,
                                    paper_width_mm=paper_width_mm,
-                                   paper_height_mm=paper_height_mm)
+                                   paper_height_mm=paper_height_mm,
+                                   **extra_kw)
     except Exception as exc:
         history.record_event(uid, parsed["filename"], status,
                              RESULT_FAILED, printer_name, exc, user=username)
