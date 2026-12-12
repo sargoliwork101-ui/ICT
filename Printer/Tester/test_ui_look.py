@@ -850,6 +850,28 @@ class TestFolderWindow148(unittest.TestCase):
             self.assertIn(rule, self.css)
 
 
+class TestPanelTitles148(unittest.TestCase):
+    """۱.۴۸.۰ — ««داخل کادر» و «بدون کادر» را از سرِ دو کادر بردار، فقط PASS/FAIL بماند»."""
+
+    def setUp(self):
+        self.html = read("index.html")
+
+    def test_headers_say_only_pass_and_fail(self):
+        for kind in ("pass", "fail"):
+            block = re.search(r'<section class="card panel panel--%s">.*?<div class="card-head">'
+                              r'.*?</div>' % kind, self.html, re.S)
+            self.assertIsNotNone(block, kind)
+            head = block.group(0)
+            self.assertIn("متن چاپ", head)
+            self.assertNotIn("داخل کادر", head)
+            self.assertNotIn("بدون کادر", head)
+
+    def test_the_words_are_gone_from_the_whole_page(self):
+        markup = remove_comments(self.html)
+        self.assertNotIn("داخل کادر", markup)
+        self.assertNotIn("بدون کادر", markup)
+
+
 class TestUnsavedChangesWarning146(unittest.TestCase):
     """۱.۴۶.۰ — «اگر تنظیمات/نمونه‌های شاهد ذخیره نشده بود، موقع رفتن هشدار بده.»"""
 

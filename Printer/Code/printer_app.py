@@ -169,10 +169,10 @@ class PrinterApp:
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
         frm_texts.pack(fill="both", expand=True, pady=(10, 0))
-        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS — داخل کادر" +
+        self.txt_pass = self._text_panel(frm_texts, "متن چاپ PASS" +
                                          ("" if self.can("templates") else _LOCK_NOTE),
                                          kind="pass", right=False)
-        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL — بدون کادر" +
+        self.txt_fail = self._text_panel(frm_texts, "متن چاپ FAIL" +
                                          ("" if self.can("templates") else _LOCK_NOTE),
                                          kind="fail", right=True)
 

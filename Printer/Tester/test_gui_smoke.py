@@ -1046,6 +1046,27 @@ class TestFolderWindowTk148(unittest.TestCase):
         self.assertIn('if not self.can("folder"):', self._dialog())
 
 
+class TestPanelTitlesTk148(unittest.TestCase):
+    """۱.۴۸.۰ — سرِ دو کادر Tk هم فقط PASS/FAIL است، بدون «داخل/بدون کادر»."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_titles_are_clean(self):
+        src = self._source()
+        self.assertIn('"متن چاپ PASS" +', src)
+        self.assertIn('"متن چاپ FAIL" +', src)
+        self.assertNotIn("داخل کادر", src)
+        self.assertNotIn("بدون کادر", src)
+
+    def test_printed_defaults_do_not_carry_the_words(self):
+        import config
+        for text in (config.DEFAULT_PASS_TEMPLATE, config.DEFAULT_FAIL_TEMPLATE):
+            self.assertNotIn("کادر", text)
+            self.assertNotIn("box", text.lower())
+
+
 class TestUnsavedWarningTk146(unittest.TestCase):
     """۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» در رابط Tk (منبع، چون tkinter نیست)."""
 
