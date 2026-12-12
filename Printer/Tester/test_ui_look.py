@@ -1068,7 +1068,7 @@ class TestStatsAndProfile147(unittest.TestCase):
 
     def test_profile_modal_has_identity_stats_days_and_two_tables(self):
         for element_id in ("prof-identity", "prof-stats", "prof-account",
-                           "prof-days", "prof-prints", "prof-account-rows"):
+                           "prof-from", "prof-to", "prof-prints", "prof-account-rows"):
             self.assertIn(f'id="{element_id}"', self.html, f"{element_id} نیست")
         self.assertIn("آخرین چاپ‌های این کاربر", self.html)
         self.assertIn("هنوز چاپی برای این کاربر ثبت نشده است.", self.html)

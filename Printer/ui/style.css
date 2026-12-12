@@ -587,10 +587,20 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .profile-card{width:min(920px,94vw);max-height:88vh;overflow:auto}
 #prof-identity,#prof-account{text-align:center;margin:8px 0;padding:8px 12px;
   border-radius:var(--radius-sm);background:rgba(255,255,255,.025);border:1px solid var(--line)}
-/* ۱.۵۳.۰: همهٔ ۸ کارت آمار پروندهٔ کاربر در یک ردیف منظم + نوار جستجو و فیلتر */
+/* ۱.۵۴.۱: نوار ابزار پروندهٔ کاربر هم‌تم با برنامه + فیلتر تاریخ و ساعت + ۸ کارت یک‌ردیفه */
 .prof-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px}
-.prof-toolbar .prof-search{flex:1 1 220px;min-width:180px}
-.prof-toolbar select{min-width:128px}
+.prof-toolbar input,.prof-toolbar select,#hist-days-filter{
+  height:36px;padding:0 10px;border-radius:var(--radius-sm);
+  background:rgba(255,255,255,.04);border:1px solid var(--line);
+  color:var(--text);font-family:inherit;font-size:12.5px;outline:none;
+  transition:border-color .15s,box-shadow .15s}
+.prof-toolbar input:focus,.prof-toolbar select:focus,#hist-days-filter:focus{
+  border-color:var(--primary);box-shadow:0 0 0 2px rgba(45,212,191,.18)}
+.prof-toolbar select option,#hist-days-filter option{background:#151c24;color:var(--text)}
+.prof-toolbar .prof-search{flex:1 1 200px;min-width:170px}
+.prof-toolbar select{min-width:120px}
+.prof-dt-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.prof-dt-field input[type="datetime-local"]{direction:ltr;color-scheme:dark;min-width:168px}
 .prof-stats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:12px 0}
 .prof-stat{min-width:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;gap:4px;padding:10px 6px;

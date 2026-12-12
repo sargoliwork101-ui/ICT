@@ -1816,14 +1816,13 @@ function renderLogs(data) {
   $('log-count').textContent = `${fa(rows.length)} رویداد`;
 }
 
-/* ================================================ ۱.۴۷.۰ و ۱.۵۳.۰: پروندهٔ کاربر */
-const PROF_STATE = { username: '', days: null, data: null };
+/* ================================================ ۱.۴۷.۰ و ۱.۵۴.۱: پروندهٔ کاربر */
+const PROF_STATE = { username: '', data: null };
 
-async function openUserProfile(username, days) {
+async function openUserProfile(username) {
   const name = String(username || '').trim();
   if (!name) return;
-  const wantDays = days !== undefined ? days : PROF_STATE.days;
-  const data = await call('log_user_profile', name, wantDays);
+  const data = await call('log_user_profile', name, 0);
   if (!data) return;
   if (!data.ok) {
     toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
@@ -1831,13 +1830,10 @@ async function openUserProfile(username, days) {
   }
   PROF_STATE.username = name;
   PROF_STATE.data = data;
-  if (days === undefined && $('prof-search')) {
-    $('prof-search').value = '';
-    if ($('prof-result-filter')) $('prof-result-filter').value = '';
-  }
-  const periodDays = (data.period && data.period.days !== undefined) ? data.period.days : 1;
-  PROF_STATE.days = periodDays;
-  if ($('prof-days-filter')) $('prof-days-filter').value = String(periodDays);
+  if ($('prof-search')) $('prof-search').value = '';
+  if ($('prof-from')) $('prof-from').value = '';
+  if ($('prof-to')) $('prof-to').value = '';
+  if ($('prof-result-filter')) $('prof-result-filter').value = '';
   renderUserProfile(data);
   $('modal-profile').hidden = false;
 }
@@ -1860,15 +1856,36 @@ function profileResultBucket(row) {
   return '';
 }
 
+function profileTimeBounds() {
+  const fromVal = $('prof-from') ? $('prof-from').value : '';
+  const toVal = $('prof-to') ? $('prof-to').value : '';
+  return [
+    fromVal ? Date.parse(fromVal) : NaN,
+    toVal ? Date.parse(toVal) : NaN,
+  ];
+}
+
+function inProfileTimeRange(isoStr, fromMs, toMs) {
+  if (Number.isNaN(fromMs) && Number.isNaN(toMs)) return true;
+  const raw = String(isoStr || '').trim().replace(' ', 'T');
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) return true;
+  if (!Number.isNaN(fromMs) && ms < fromMs) return false;
+  if (!Number.isNaN(toMs) && ms > toMs) return false;
+  return true;
+}
+
 function renderUserProfileTables() {
   const data = PROF_STATE.data;
   if (!data) return;
   const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
   const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const [fromMs, toMs] = profileTimeBounds();
 
   const printsBody = $('prof-prints');
   printsBody.textContent = '';
   const filteredPrints = (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
     if (resFilter && profileResultBucket(row) !== resFilter) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
@@ -1876,6 +1893,7 @@ function renderUserProfileTables() {
     return hay.includes(q);
   });
   $('prof-prints-empty').hidden = filteredPrints.length > 0;
+  const pFrag = document.createDocumentFragment();
   filteredPrints.forEach((row) => {
     const tr = document.createElement('tr');
     tr.className = 'static';
@@ -1886,13 +1904,16 @@ function renderUserProfileTables() {
     tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
     tr.appendChild(el('td', 'muted', row.filename || '—'));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
-    printsBody.appendChild(tr);
+    pFrag.appendChild(tr);
   });
+  printsBody.appendChild(pFrag);
 
   const accountBody = $('prof-account-rows');
   accountBody.textContent = '';
   const account = data.account || {};
+  const aFrag = document.createDocumentFragment();
   (account.recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
       .join(' ').toLowerCase();
@@ -1906,8 +1927,9 @@ function renderUserProfileTables() {
     tr.appendChild(action);
     tr.appendChild(el('td', 'muted', row.actor || '—'));
     tr.appendChild(el('td', 'muted', row.detail || '—'));
-    accountBody.appendChild(tr);
+    aFrag.appendChild(tr);
   });
+  accountBody.appendChild(aFrag);
 }
 
 function exportUserProfileCsv() {
@@ -1915,7 +1937,9 @@ function exportUserProfileCsv() {
   if (!data) return;
   const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
   const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const [fromMs, toMs] = profileTimeBounds();
   const rows = (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
     if (resFilter && profileResultBucket(row) !== resFilter) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
@@ -1964,16 +1988,7 @@ function renderUserProfile(data) {
     + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
     + ` · خروج: ${fa(account.logouts || 0)}`
     + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
-    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`
-    + ` · بازهٔ شمارش: ${(data.period || {}).label || '—'}`;
-  const days = $('prof-days');
-  days.textContent = '';
-  (prints.recent_days || []).forEach((item) => {
-    const chip = el('span', 'prof-day');
-    chip.appendChild(el('span', 'prof-day-count', fa(item.count || 0)));
-    chip.appendChild(el('span', 'prof-day-date', (item.date || '').slice(5)));
-    days.appendChild(chip);
-  });
+    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`;
   renderUserProfileTables();
 }
 
@@ -1983,10 +1998,9 @@ function closeUserProfile() {
 
 $('btn-prof-close').addEventListener('click', closeUserProfile);
 $('prof-search').addEventListener('input', renderUserProfileTables);
+$('prof-from').addEventListener('change', renderUserProfileTables);
+$('prof-to').addEventListener('change', renderUserProfileTables);
 $('prof-result-filter').addEventListener('change', renderUserProfileTables);
-$('prof-days-filter').addEventListener('change', () => {
-  if (PROF_STATE.username) openUserProfile(PROF_STATE.username, Number($('prof-days-filter').value));
-});
 $('btn-prof-csv').addEventListener('click', exportUserProfileCsv);
 $('modal-profile').addEventListener('click', (event) => {
   if (event.target === $('modal-profile')) closeUserProfile();

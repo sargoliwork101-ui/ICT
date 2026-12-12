@@ -1279,12 +1279,14 @@
       <div class="prof-toolbar">
         <input id="prof-search" class="prof-search" type="search"
                placeholder="جستجو در چاپ‌ها و رویدادها (شناسه، پرینتر، فایل، نتیجه…)">
-        <select id="prof-days-filter" title="بازهٔ زمانی">
-          <option value="1">امروز (۱ روز)</option>
-          <option value="7">۷ روز اخیر</option>
-          <option value="30">۳۰ روز اخیر</option>
-          <option value="0">همهٔ زمان‌ها</option>
-        </select>
+        <label class="prof-dt-field">
+          <span>از</span>
+          <input id="prof-from" type="datetime-local" title="از تاریخ و ساعت">
+        </label>
+        <label class="prof-dt-field">
+          <span>تا</span>
+          <input id="prof-to" type="datetime-local" title="تا تاریخ و ساعت">
+        </label>
         <select id="prof-result-filter" title="فیلتر نتیجهٔ چاپ">
           <option value="">همهٔ نتایج</option>
           <option value="pass">PASS</option>
@@ -1297,7 +1299,6 @@
       </div>
       <div class="prof-stats" id="prof-stats"></div>
       <p class="muted" id="prof-account">—</p>
-      <div class="prof-days" id="prof-days"></div>
       <h3 class="prof-heading">آخرین چاپ‌های این کاربر</h3>
       <div class="table-wrap prof-table">
         <table>
