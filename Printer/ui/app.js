@@ -155,7 +155,7 @@ function settingsSignature() {
     $('set-font').value.trim(), $('set-test-text').value,
     $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
-    $('set-watch-limit').value.trim(), $('set-witness').checked,
+    $('set-watch-limit').value.trim(), true,
     $('set-stats-period').value,
     SETTINGS ? SETTINGS.theme : '',
   ]);
@@ -1648,8 +1648,7 @@ function applySettings(data) {
   }
   if (periodSelect) periodSelect.value = String(data.stats_period == null ? 1 : data.stats_period);
   if (data.watch_limit) WATCH.limit = data.watch_limit;
-  $('set-witness').checked = data.witness_enabled !== false;
-  SESSION.witness_enabled = data.witness_enabled !== false;
+  SESSION.witness_enabled = true;
   applyPermissions();
   renderThemes(data.themes || [], data.theme);
   refreshCanvasHint();
@@ -1718,7 +1717,7 @@ async function saveSettings(options) {
     /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
     stats_period: $('set-stats-period').value,
     theme: SETTINGS ? SETTINGS.theme : null,
-    witness_enabled: $('set-witness').checked,
+    witness_enabled: true,
   });
   if (!data) return false;
   toast(data.message, data.ok ? 'ok' : 'err');
@@ -1813,18 +1812,28 @@ function renderLogs(data) {
   $('log-count').textContent = `${fa(rows.length)} رویداد`;
 }
 
-/* ================================================ ۱.۴۷.۰: پروندهٔ کاربر */
-/* «می‌خوام بتونم کاربر رو کامل ترک کنم» — همهٔ عددها از سرور می‌آید
-   (`log_user_profile`) و این‌جا فقط نمایش داده می‌شود. */
-async function openUserProfile(username) {
+/* ================================================ ۱.۴۷.۰ و ۱.۵۳.۰: پروندهٔ کاربر */
+const PROF_STATE = { username: '', days: null, data: null };
+
+async function openUserProfile(username, days) {
   const name = String(username || '').trim();
   if (!name) return;
-  const data = await call('log_user_profile', name);
+  const wantDays = days !== undefined ? days : PROF_STATE.days;
+  const data = await call('log_user_profile', name, wantDays);
   if (!data) return;
   if (!data.ok) {
     toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
     return;
   }
+  PROF_STATE.username = name;
+  PROF_STATE.data = data;
+  if (days === undefined && $('prof-search')) {
+    $('prof-search').value = '';
+    if ($('prof-result-filter')) $('prof-result-filter').value = '';
+  }
+  const periodDays = (data.period && data.period.days !== undefined) ? data.period.days : 1;
+  PROF_STATE.days = periodDays;
+  if ($('prof-days-filter')) $('prof-days-filter').value = String(periodDays);
   renderUserProfile(data);
   $('modal-profile').hidden = false;
 }
@@ -1834,6 +1843,90 @@ function profileStat(label, value, tone) {
   box.appendChild(el('span', 'prof-stat-label', label));
   box.appendChild(el('strong', '', fa(value)));
   return box;
+}
+
+function profileResultBucket(row) {
+  const tone = String(row.result_tone || '').toLowerCase();
+  const label = String(row.result_label || '');
+  if (tone.includes('witness') || label.includes('شاهد')) return 'witness';
+  if (tone.includes('pass') || label.includes('PASS')) return 'pass';
+  if (tone.includes('fail') || label.includes('FAIL')) return 'fail';
+  if (tone.includes('dup') || label.includes('تکراری')) return 'dup';
+  if (tone.includes('err') || tone.includes('warn') || label.includes('ناموفق') || label.includes('خطا')) return 'error';
+  return '';
+}
+
+function renderUserProfileTables() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
+  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+
+  const printsBody = $('prof-prints');
+  printsBody.textContent = '';
+  const filteredPrints = (data.prints_recent || []).filter((row) => {
+    if (resFilter && profileResultBucket(row) !== resFilter) return false;
+    if (!q) return true;
+    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  $('prof-prints-empty').hidden = filteredPrints.length > 0;
+  filteredPrints.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const result = el('td');
+    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
+    tr.appendChild(result);
+    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
+    tr.appendChild(el('td', 'muted', row.filename || '—'));
+    tr.appendChild(el('td', 'muted', row.printer || '—'));
+    printsBody.appendChild(tr);
+  });
+
+  const accountBody = $('prof-account-rows');
+  accountBody.textContent = '';
+  const account = data.account || {};
+  (account.recent || []).filter((row) => {
+    if (!q) return true;
+    const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  }).forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const action = el('td');
+    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
+    tr.appendChild(action);
+    tr.appendChild(el('td', 'muted', row.actor || '—'));
+    tr.appendChild(el('td', 'muted', row.detail || '—'));
+    accountBody.appendChild(tr);
+  });
+}
+
+function exportUserProfileCsv() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
+  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const rows = (data.prints_recent || []).filter((row) => {
+    if (resFilter && profileResultBucket(row) !== resFilter) return false;
+    if (!q) return true;
+    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['تاریخ و ساعت', 'نتیجه', 'شناسه', 'فایل', 'پرینتر'].map(esc).join(',')];
+  rows.forEach((r) => lines.push([r.created_at_text, r.result_label, r.unique_id, r.filename, r.printer].map(esc).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `profile_${PROF_STATE.username || 'user'}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function renderUserProfile(data) {
@@ -1877,35 +1970,7 @@ function renderUserProfile(data) {
     chip.appendChild(el('span', 'prof-day-date', (item.date || '').slice(5)));
     days.appendChild(chip);
   });
-  const printsBody = $('prof-prints');
-  printsBody.textContent = '';
-  const recentPrints = data.prints_recent || [];
-  $('prof-prints-empty').hidden = recentPrints.length > 0;
-  recentPrints.forEach((row) => {
-    const tr = document.createElement('tr');
-    tr.className = 'static';
-    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
-    const result = el('td');
-    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
-    tr.appendChild(result);
-    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
-    tr.appendChild(el('td', 'muted', row.filename || '—'));
-    tr.appendChild(el('td', 'muted', row.printer || '—'));
-    printsBody.appendChild(tr);
-  });
-  const accountBody = $('prof-account-rows');
-  accountBody.textContent = '';
-  (account.recent || []).forEach((row) => {
-    const tr = document.createElement('tr');
-    tr.className = 'static';
-    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
-    const action = el('td');
-    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
-    tr.appendChild(action);
-    tr.appendChild(el('td', 'muted', row.actor || '—'));
-    tr.appendChild(el('td', 'muted', row.detail || '—'));
-    accountBody.appendChild(tr);
-  });
+  renderUserProfileTables();
 }
 
 function closeUserProfile() {
@@ -1913,6 +1978,12 @@ function closeUserProfile() {
 }
 
 $('btn-prof-close').addEventListener('click', closeUserProfile);
+$('prof-search').addEventListener('input', renderUserProfileTables);
+$('prof-result-filter').addEventListener('change', renderUserProfileTables);
+$('prof-days-filter').addEventListener('change', () => {
+  if (PROF_STATE.username) openUserProfile(PROF_STATE.username, Number($('prof-days-filter').value));
+});
+$('btn-prof-csv').addEventListener('click', exportUserProfileCsv);
 $('modal-profile').addEventListener('click', (event) => {
   if (event.target === $('modal-profile')) closeUserProfile();
 });
@@ -2421,7 +2492,7 @@ $('btn-wit-scan').addEventListener('click', () => {
   if (node) node.addEventListener('input', updateWitnessSummary);
 });
 updateWitnessSummary();
-$('set-witness').addEventListener('change', () => { saveSettings(); });
+/* ۱.۵۳.۰: تیک غیرفعال‌سازی تب نمونه‌های شاهد حذف شد؛ کنترل دسترسی از نقش کاربر است */
 
 $('btn-drv-refresh').addEventListener('click', loadDriver);
 $('btn-drv-prefs').addEventListener('click', () => driverAction('preferences'));

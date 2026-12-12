@@ -685,13 +685,6 @@
             <input id="set-font" class="num" inputmode="numeric">
             <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
           </div>
-          <div class="witness-switch">
-            <label class="check" for="set-witness">
-              <input type="checkbox" id="set-witness">
-              <span>صفحهٔ «نمونه‌های شاهد» فعال باشد</span>
-            </label>
-            <p class="muted">اگر خاموش شود، تب پنهان می‌شود و چاپ برگه‌های شاهد هم انجام نمی‌شود؛ کدهای ثبت‌شده پاک نمی‌شوند.</p>
-          </div>
         </div>
       </section>
 
@@ -1276,6 +1269,25 @@
     </div>
     <div class="modal-body">
       <p class="muted" id="prof-identity">—</p>
+      <div class="prof-toolbar">
+        <input id="prof-search" class="prof-search" type="search"
+               placeholder="جستجو در چاپ‌ها و رویدادها (شناسه، پرینتر، فایل، نتیجه…)">
+        <select id="prof-days-filter" title="بازهٔ زمانی">
+          <option value="1">امروز (۱ روز)</option>
+          <option value="7">۷ روز اخیر</option>
+          <option value="30">۳۰ روز اخیر</option>
+          <option value="0">همهٔ زمان‌ها</option>
+        </select>
+        <select id="prof-result-filter" title="فیلتر نتیجهٔ چاپ">
+          <option value="">همهٔ نتایج</option>
+          <option value="pass">PASS</option>
+          <option value="fail">FAIL</option>
+          <option value="witness">برگهٔ شاهد</option>
+          <option value="error">ناموفق</option>
+          <option value="dup">تکراری</option>
+        </select>
+        <button class="btn btn-ghost" id="btn-prof-csv" type="button" title="ذخیرهٔ چاپ‌های فیلترشده در فایل CSV">خروجی CSV</button>
+      </div>
       <div class="prof-stats" id="prof-stats"></div>
       <p class="muted" id="prof-account">—</p>
       <div class="prof-days" id="prof-days"></div>

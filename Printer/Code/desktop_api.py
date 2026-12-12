@@ -500,9 +500,9 @@ class DesktopApi:
         return self._logs.login_events(search, action, only_me)
 
     @_requires("manage_users")
-    def log_user_profile(self, username=""):
-        """۱.۴۷.۰: «روی یک کلیک روی لاگ، همهٔ اطلاعات همان کاربر از سرور خوانده شود.»"""
-        return self._logs.user_profile(username)
+    def log_user_profile(self, username="", days=None):
+        """۱.۴۷.۰ و ۱.۵۳.۰: پروندهٔ کامل یک کاربر با پشتیبانی فیلتر زمانی (days)."""
+        return self._logs.user_profile(username, days=days)
 
     @_requires("manage_users")
     def logs_clear(self):

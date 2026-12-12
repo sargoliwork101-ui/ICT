@@ -618,9 +618,8 @@ class TestWitnessPage(unittest.TestCase):
                         "btn-wit-print", "btn-wit-delete"):
             self.assertIn(f'id="{element}"', self.html, element)
 
-    def test_global_switch_hides_the_tab(self):
-        self.assertIn("SESSION.witness_enabled === false", self.js)
-        self.assertIn('id="set-witness"', self.html)
+    def test_global_switch_removed_in_favor_of_roles(self):
+        self.assertNotIn('id="set-witness"', self.html)
 
     def test_rows_are_rendered_without_innerhtml(self):
         start = self.js.index("function renderWitness")
