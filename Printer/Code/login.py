@@ -123,28 +123,10 @@ def run_login(db_path):
     btn.pack(ipady=8, pady=(6, 2))
 
     def show_recovery():
-        import shutil
         from tkinter import messagebox
-        msg = theme.ui("اگر رمز ادمین را فراموش کرده‌اید:\n\n"
-                       "یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه"
-                       " بازنشانی می‌شوند (admin/admin و operator/operator).\n"
-                       "تاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n"
-                       f"مسیر دیتابیس این برنامه:\n{db_path}\n\n"
-                       "بازنشانی انجام شود؟")
-        if not messagebox.askyesno("بازیابی دسترسی", msg, parent=win):
-            return
-        try:
-            backup = f"{db_path}.bak-reset-{__import__('datetime').datetime.now():%Y%m%d-%H%M%S}"
-            shutil.copy2(db_path, backup)
-            users.reset_default_users()
-            auth.log_login_startup(db_path)
-            messagebox.showinfo("بازیابی دسترسی",
-                                theme.ui(f"انجام شد ✅\n\nپشتیبان: {backup}\n\n"
-                                         "حالا با admin / admin وارد شوید."),
-                                parent=win)
-        except Exception as exc:
-            messagebox.showerror("بازیابی دسترسی",
-                                 theme.ui(f"بازنشانی انجام نشد:\n{exc}"), parent=win)
+        messagebox.showinfo("فراموشی رمز عبور",
+                            theme.ui("برای بازیابی رمز عبور با مدیر سیستم (ادمین) تماس بگیرید."),
+                            parent=win)
 
     tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat", bd=0,
               bg=_CARD, fg=_MUTED, activebackground=_CARD, activeforeground=_P["ACCENT"],

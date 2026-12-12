@@ -82,7 +82,8 @@ class UsersBridge:
         data = self._clean(data)
         ok, message = self.store.update_user(
             data.get("username", ""), role=data.get("role"), code=data.get("code"),
-            permissions=data.get("permissions"), dedup_parts=data.get("dedup_parts"))
+            permissions=data.get("permissions"), dedup_parts=data.get("dedup_parts"),
+            current_user=self.current_user)
         if ok:
             self._log(data.get("username", ""), "user_update",
                       detail="نقش: %s · شناسهٔ تکرار: %s" % (

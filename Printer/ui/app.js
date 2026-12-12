@@ -330,21 +330,11 @@ async function logout() {
 }
 
 async function recoverAccess() {
-  const question = 'اگر رمز ادمین را فراموش کرده‌اید:\n\n'
-    + 'یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه بازنشانی می‌شوند '
-    + '(admin/admin و operator/operator).\nتاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n'
-    + 'بازنشانی انجام شود؟';
-  const ok = await askConfirm(question, { title: 'بازنشانی دسترسی', okLabel: 'بازنشانی کن',
-    cancelLabel: 'انصراف', danger: true });
-  if (!ok) return;
-  const data = await call('recover_access');
-  if (!data) return;
-  if (!data.ok) { setError('login-error', data.message); return; }
-  showLogin(data.state);
-  $('login-user').value = 'admin';
-  $('login-pass').focus();
-  say(data.message, 'ok');
-  toast(data.message, 'ok');
+  /* ۱.۵۰.۰ (امنیت): کاربران عادی نباید به بازنشانی رمز ادمین دسترسی داشته باشند.
+     بازیابی رمز ادمین فقط با توکن امن (admin_recovery.token / Reset-Admin.bat) ممکن است. */
+  const msg = 'برای بازیابی رمز عبور با مدیر سیستم (ادمین) تماس بگیرید.';
+  say(msg, 'ok');
+  toast(msg, 'ok');
 }
 
 /* ------------------------------------------------------------ تب‌ها */

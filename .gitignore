@@ -4,4 +4,5 @@ __pycache__/
 # ۱.۴۸.۰: خروجی ساخت exe با PyInstaller
 Printer/build/
 Printer/dist/
+Printer/admin_recovery.token
 *.spec.bak

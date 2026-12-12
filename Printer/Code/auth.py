@@ -494,7 +494,7 @@ class UserStore:
         return True, "کاربر ساخته شد."
 
     def update_user(self, username, role=None, code=None, permissions=None,
-                    dedup_parts=None):
+                    dedup_parts=None, current_user=None):
         """ویرایش نقش و/یا کد. خروجی: (موفق؟, پیام فارسی)."""
         user = self.get_user(username)
         if user is None:
@@ -522,6 +522,14 @@ class UserStore:
             if bad:
                 return False, f"مجوز ناشناخته: {bad[0]}"
             new_permissions = perms.normalize(permissions)
+
+        # ۱.۵۰.۰ (امنیت): هیچ‌کس غیر از خود ادمین اصلی (admin) — حتی مدیر جدید —
+        # نمی‌تواند نقش یا سطح دسترسی حساب admin را تغییر دهد.
+        if user["username"].lower() == "admin" and current_user:
+            if str(current_user).strip().lower() != "admin":
+                old_perms = perms.parse(user["permissions_text"])
+                if new_role != user["role"] or set(new_permissions) != set(old_perms):
+                    return False, "فقط خود ادمین اصلی (admin) می‌تواند نقش یا سطح دسترسی حساب admin را تغییر دهد."
 
         if dedup_parts is None:
             new_parts = None                     # دست نمی‌خورد

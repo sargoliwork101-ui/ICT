@@ -478,7 +478,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         ok, message = users.update_user(username, role=_role_value(), code=var_code.get(),
                                         permissions=(None if _role_value() == "admin"
                                                       else _selected_permissions()),
-                                        dedup_parts=_selected_parts())
+                                        dedup_parts=_selected_parts(),
+                                        current_user=current_user)
         if not ok:
             _say(message, ok=False)
             return
