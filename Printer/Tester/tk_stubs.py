@@ -282,10 +282,22 @@ class Combobox(Widget):
 
 
 class Canvas(Widget):
-    """بوم جعلی — برای قاب اسکرول‌شوندهٔ پنجرهٔ کاربران."""
+    """بوم جعلی — برای قاب اسکرول‌شوندهٔ پنجرهٔ کاربران و نوار گرادیانی سربرگ."""
+
+    def __init__(self, *a, **k):
+        self.items = []
+        super().__init__(*a, **k)
 
     def create_window(self, *a, **k):
         return 1
+
+    def create_rectangle(self, *a, **k):
+        self.items.append(("rectangle", a, k))
+        return len(self.items)
+
+    def delete(self, *a, **k):
+        self.items = []
+
 
     def itemconfigure(self, *a, **k):
         pass

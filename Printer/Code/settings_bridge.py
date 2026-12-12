@@ -1,0 +1,414 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) برای رابط HTML — بدون tkinter
+# Version: 1.48.0
+# -------------------------------------------------------------------
+"""همان چیزهایی که `printer_app.open_settings` ذخیره می‌کرد، با همان اعتبارسنجی‌ها.
+
+کلیدهای دیتابیس و توابع عوض نشده‌اند: `print_font_px` · `test_print_text` ·
+`paper_w_mm` · `paper_h_mm` · `preview_canvas_w_mm` · `preview_canvas_h_mm` ·
+`theme.set_theme` · `printing.set_custom_paper_size` · `backup.create/inspect/restore`.
+
+تنها چیز تازه «نگاشت تم به توکن‌های CSS» است: پالت `theme.THEMES` (که Tk استفاده
+می‌کند) به متغیرهای CSS رابط تازه تبدیل می‌شود تا هر دو رابط یک تم داشته باشند.
+توکن‌های تم پیش‌فرض (`analyzer`) عیناً همان مقادیر `ui/style.css` هستند؛ تست
+`test_settings_bridge.py` این برابری را قفل می‌کند تا ظاهر پذیرفته‌شده عوض نشود.
+"""
+import os
+
+import backup
+import config
+import jalali
+import printing
+import storage
+import theme
+import watch_bridge
+import witness_bridge
+
+DEFAULT_TEST_TEXT = config.DEFAULT_TEST_TEXT
+DEFAULT_FONT_PX = 34
+
+# توکن‌های «برگ» CSS (توکن‌های مشتق مثل --panel از روی این‌ها ساخته می‌شوند).
+ANALYZER_CSS = {
+    "--bg": "#0b1120",
+    "--bg-deep": "#020617",
+    "--surface": "#0f172a",
+    "--panel-solid": "#1e293b",
+    "--header": "#111827",
+    "--surface-rgb": "15,23,42",
+    "--panel-rgb": "30,41,59",
+    "--bg-deep-rgb": "2,6,23",
+    "--accent-rgb": "0,242,255",
+    "--glow-rgb": "56,189,248",
+    "--deep-rgb": "0,114,255",
+    "--grad-rgb": "0,198,255",
+    "--line": "rgba(255,255,255,.06)",
+    "--line-strong": "rgba(255,255,255,.12)",
+    "--primary": "#00f2ff",
+    "--primary-soft": "#a5f3fc",
+    "--primary-ink": "#04222a",
+    "--deep": "#0072ff",
+    "--grad-from": "#00c6ff",
+    "--grad-to": "#0072ff",
+    "--strip-end": "#7bfaff",
+    "--success": "#00ff99",
+    "--danger": "#ff0055",
+    "--warning": "#ffcc00",
+    "--text": "#f8fafc",
+    "--muted": "#94a3b8",
+    "--faint": "#64748b",
+    "--field": "rgba(255,255,255,.05)",
+    "--field-focus": "rgba(2,6,23,.6)",
+}
+
+_SWATCH_KEYS = ("BG", "CARD", "FIELD", "ACCENT", "ACCENT_DEEP", "ERROR")
+_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+# ---------------------------------------------------------------- توابع خالص
+def _digits(text):
+    """ارقام فارسی/عربی را به انگلیسی تبدیل می‌کند (ورودی کاربر ممکن است فارسی باشد)."""
+    return str(text if text is not None else "").strip().translate(_DIGIT_MAP)
+
+
+def _mm(text):
+    """همان `_mm` پنجرهٔ تنظیمات Tk: عدد بین ۵ تا ۳۰۰ میلی‌متر، وگرنه ValueError."""
+    raw = _digits(text).replace("٬", "").replace(",", ".")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ValueError("ابعاد لیبل باید عدد باشند (مثلاً ۴۰ و ۳۰)")
+    if not (5 <= value <= 300):
+        raise ValueError("ابعاد لیبل باید بین ۵ تا ۳۰۰ میلی‌متر باشد")
+    return value
+
+
+def _rgb_triplet(color):
+    """«#0b1120» → «11,17,32» (برای rgba(var(--x),.5) در CSS)."""
+    value = theme.normalize_hex(color).lstrip("#")
+    return ",".join(str(int(value[i:i + 2], 16)) for i in (0, 2, 4))
+
+
+def _css_from_palette(palette):
+    """پالت Tk → همان توکن‌های CSS (کلیدها دقیقاً برابر ANALYZER_CSS)."""
+    bg, surface, card = palette["BG"], palette["SURFACE"], palette["CARD"]
+    accent, accent_deep = palette["ACCENT"], palette["ACCENT_DEEP"]
+    bg_deep = theme.lerp_hex(bg, "#000000", 0.7)
+    grad_from = theme.lerp_hex(accent_deep, accent, 0.18)
+    return {
+        "--bg": bg,
+        "--bg-deep": bg_deep,
+        "--surface": surface,
+        "--panel-solid": card,
+        "--header": theme.lerp_hex(surface, bg, 0.4),
+        "--surface-rgb": _rgb_triplet(surface),
+        "--panel-rgb": _rgb_triplet(card),
+        "--bg-deep-rgb": _rgb_triplet(bg_deep),
+        "--accent-rgb": _rgb_triplet(accent),
+        "--glow-rgb": _rgb_triplet(accent),
+        "--deep-rgb": _rgb_triplet(accent_deep),
+        "--grad-rgb": _rgb_triplet(grad_from),
+        "--line": ANALYZER_CSS["--line"],
+        "--line-strong": ANALYZER_CSS["--line-strong"],
+        "--primary": accent,
+        "--primary-soft": palette["ACCENT_HOVER"],
+        "--primary-ink": palette["ON_ACCENT"],
+        "--deep": accent_deep,
+        "--grad-from": grad_from,
+        "--grad-to": accent_deep,
+        "--strip-end": palette["ACCENT_HOVER"],
+        "--success": palette["OK"],
+        "--danger": palette["ERROR"],
+        "--warning": palette["WARN"],
+        "--text": palette["TEXT"],
+        "--muted": palette["MUTED"],
+        "--faint": theme.lerp_hex(palette["MUTED"], bg, 0.5),
+        "--field": ANALYZER_CSS["--field"],
+        "--field-focus": f"rgba({_rgb_triplet(bg_deep)},.6)",
+    }
+
+
+def theme_css(name):
+    """توکن‌های CSS یک تم (تم پیش‌فرض = همان مقادیر `ui/style.css`)."""
+    if name == theme.DEFAULT_THEME:
+        return dict(ANALYZER_CSS)
+    return _css_from_palette(theme.THEMES[name])
+
+
+def theme_swatches(name):
+    """شش رنگ نمونهٔ تم — همان ترتیبی که پنجرهٔ تنظیمات Tk نشان می‌داد."""
+    palette = theme.THEMES[name]
+    return [palette[key] for key in _SWATCH_KEYS]
+
+
+class SettingsBridge:
+    """تنظیمات برنامه برای رابط تازه."""
+
+    def __init__(self, history, main_bridge):
+        self.history = history
+        self.main = main_bridge
+
+    # ------------------------------------------------------------ خواندن
+    def _detected_paper(self):
+        try:
+            detected = printing.detect_paper_mm((self.main.printer or "").strip())
+        except Exception:
+            detected = None
+        if not detected:
+            return None
+        try:
+            return [float(detected[0]), float(detected[1])]
+        except (TypeError, ValueError, IndexError):
+            return None
+
+    def state(self):
+        history = self.history
+        detected = self._detected_paper()
+        raw_w = history.get_kv("paper_w_mm", "")
+        raw_h = history.get_kv("paper_h_mm", "")
+        saved = bool(raw_w and raw_h)
+        if saved:
+            paper_w, paper_h = raw_w, raw_h
+        elif detected:
+            paper_w, paper_h = f"{detected[0]:g}", f"{detected[1]:g}"
+        else:
+            paper_w, paper_h = "", ""
+        try:
+            font_px = printing.parse_font_px(history.get_kv("print_font_px", str(DEFAULT_FONT_PX)))
+        except ValueError:
+            font_px = DEFAULT_FONT_PX
+        test_text = history.get_kv("test_print_text", DEFAULT_TEST_TEXT) or DEFAULT_TEST_TEXT
+        current = theme.current_name()
+        return {
+            "ok": True,
+            "message": "",
+            "version": config.APP_VERSION,
+            "db_path": history.db_path,
+            "printer": (self.main.printer or "").strip(),
+            "font_px": font_px,
+            "test_text": test_text,
+            "paper": {"w": paper_w, "h": paper_h, "saved": saved, "detected": detected},
+            "canvas": {"w": history.get_kv("preview_canvas_w_mm", ""),
+                       "h": history.get_kv("preview_canvas_h_mm", "")},
+            "theme": current,
+            "themes": [{"name": name, "label": theme.theme_label(name),
+                        "swatches": theme_swatches(name), "css": theme_css(name)}
+                       for name in theme.theme_names()],
+            "witness_enabled": witness_bridge.is_enabled(history),
+            "auto_backup_enabled": history.get_kv("auto_backup_enabled", "1") != "0",
+            "auto_backup_interval_hours": int(history.get_kv("auto_backup_interval_hours", "24") or 24),
+            # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
+            "watch_limit": watch_bridge.watch_limit(history),
+            # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
+            "watch_recursive": watch_bridge.watch_recursive(history),
+            # ۱.۴۷.۰: بازهٔ شمارش کارت آمار («روزبه‌روز از صفر»؛ دیفالت ۱ روز)
+            "stats_period": history.period_days(),
+            "stats_periods": [{"value": value, "label": label}
+                              for value, label in storage.PERIOD_CHOICES],
+            "backup": {"default_name": backup.default_name(),
+                       "dir": os.path.dirname(history.db_path) or "."},
+        }
+
+    def canvas_hint(self, paper_w, paper_h, canvas_w="", canvas_h=""):
+        """راهنمای زندهٔ «حداقل ابعاد صفحهٔ سفید» — همان متن پنجرهٔ Tk."""
+        try:
+            lw, lh = _mm(paper_w), _mm(paper_h)
+            cw, ch = printing.preview_canvas_mm(lw, lh, _digits(canvas_w), _digits(canvas_h))
+        except (ValueError, TypeError):
+            return {"ok": False, "message": "ابتدا ابعاد لیبل را وارد کنید"}
+        margin = 2 * printing.PREVIEW_MARGIN_MM
+        min_w, min_h = lw + margin, lh + margin
+        room_x = (cw - lw) / 2
+        return {
+            "ok": True,
+            "message": (f"حداقل {min_w:g} × {min_h:g} — فعلی {cw:g} × {ch:g}"
+                        f" (حرکت {room_x:g} میلی‌متر هر طرف)"),
+            "min_w": min_w,
+            "min_h": min_h,
+            "canvas_w": cw,
+            "canvas_h": ch,
+            "room_x": room_x,
+        }
+
+    # ------------------------------------------------------------ نوشتن
+    def save(self, payload):
+        """اعتبارسنجی کامل قبل از هر نوشتن؛ بعد ذخیره و اعمال روی درایور."""
+        if not isinstance(payload, dict):
+            return {"ok": False, "message": "اطلاعات تنظیمات نامعتبر است."}
+        history = self.history
+
+        try:
+            font_px = printing.parse_font_px(_digits(payload.get("font_px")))
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
+        text = str(payload.get("test_text") or "")
+        if not text.strip():
+            return {"ok": False, "message": "متن چاپ آزمایشی نمی‌تواند خالی باشد."}
+        try:
+            width, height = _mm(payload.get("paper_w_mm")), _mm(payload.get("paper_h_mm"))
+            printing.build_user_devmode({}, width, height)      # اعتبارسنجی مضاعف
+        except (ValueError, TypeError) as exc:
+            return {"ok": False, "message": str(exc)}
+
+        name = payload.get("theme")
+        theme_changed = False
+        if name is not None:
+            name = str(name)
+            if name not in theme.THEMES:
+                return {"ok": False, "message": f"تم «{name}» شناخته‌شده نیست."}
+            theme_changed = name != theme.current_name()
+
+        # ۱.۴۶.۰: تیک «زیرپوشه‌ها هم بررسی شوند» — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
+        recursive_changed = False
+        new_recursive = None
+        if "watch_recursive" in payload:
+            new_recursive = watch_bridge.parse_recursive(payload.get("watch_recursive"))
+            recursive_changed = new_recursive != watch_bridge.watch_recursive(history)
+
+        # ۱.۴۷.۰: بازهٔ شمارش کارت آمار — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
+        new_period = None
+        period_changed = False
+        if "stats_period" in payload:
+            new_period = storage.normalize_period(payload.get("stats_period"))
+            period_changed = new_period != history.period_days()
+
+        # ۱.۴۲.۴: «تعداد رویدادهای نمایش» — اگر فرستاده نشده باشد، مقدار فعلی دست نمی‌خورد
+        new_watch_limit = None
+        if "watch_limit" in payload:
+            try:
+                new_watch_limit = watch_bridge.parse_watch_limit(payload.get("watch_limit"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"تعداد رویدادهای نمایش: {exc}"}
+
+        canvas = ("", "")
+        raw_cw = _digits(payload.get("canvas_w_mm"))
+        raw_ch = _digits(payload.get("canvas_h_mm"))
+        if raw_cw or raw_ch:
+            try:
+                cw, ch = printing.preview_canvas_mm(width, height, raw_cw, raw_ch)
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
+            canvas = (f"{cw:g}", f"{ch:g}")
+
+        if theme_changed:
+            try:
+                theme.set_theme(name)
+            except (ValueError, OSError) as exc:
+                return {"ok": False, "message": f"ذخیرهٔ تم ناموفق بود: {exc}"}
+
+        history.set_kv("print_font_px", str(font_px))
+        history.set_kv("test_print_text", text)
+        history.set_kv("preview_canvas_w_mm", canvas[0])
+        history.set_kv("preview_canvas_h_mm", canvas[1])
+        history.set_kv("paper_w_mm", f"{width:g}")
+        history.set_kv("paper_h_mm", f"{height:g}")
+        if new_watch_limit is not None:
+            history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
+        if new_recursive is not None:
+            watch_bridge.set_watch_recursive(history, new_recursive)
+        if new_period is not None:
+            history.set_period_days(new_period)
+        # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
+        if "witness_enabled" in payload:
+            witness_bridge.set_enabled(history, payload.get("witness_enabled"))
+        if "auto_backup_enabled" in payload:
+            history.set_kv("auto_backup_enabled", "1" if payload.get("auto_backup_enabled") else "0")
+        if "auto_backup_interval_hours" in payload:
+            try:
+                hrs = max(1, int(payload.get("auto_backup_interval_hours") or 24))
+            except (TypeError, ValueError):
+                hrs = 24
+            history.set_kv("auto_backup_interval_hours", str(hrs))
+
+        printer = (self.main.printer or "").strip()
+        if printer:
+            try:
+                level = printing.set_custom_paper_size(printer, width, height)
+                driver_msg = f" + درایور «{printer}» اعمال شد (سطح {level})"
+            except Exception as exc:
+                driver_msg = f" — ولی درایور اعمال نشد: {exc}"
+        else:
+            driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
+
+        data = self.state()
+        note = ""
+        if recursive_changed:
+            note = (" — پایش خودکار دوباره راه افتاد و از حالا زیرپوشه‌ها هم بررسی می‌شوند"
+                    if new_recursive else
+                    " — پایش خودکار دوباره راه افتاد و دیگر زیرپوشه‌ها بررسی نمی‌شوند")
+        if period_changed:
+            note += f" — کارت آمار از حالا «{storage.period_label(new_period)}» را می‌شمارد"
+        data["stats_period"] = history.period_days()
+        data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
+                           + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
+                           + note)
+        if recursive_changed:
+            data["watch_restart"] = True
+        return data
+
+    # ------------------------------------------------------------ پشتیبان
+    def _ensure_schema(self):
+        """جدول کاربران را در دیتابیس‌های قدیمی/آزمایشی تضمین می‌کند (بدون تغییر داده)."""
+        try:
+            import auth
+            auth.UserStore(self.history.db_path)
+        except Exception:
+            pass
+
+    def backup_create(self, dest_path):
+        self._ensure_schema()
+        report = backup.create(self.history.db_path, dest_path)
+        if not report.get("ok"):
+            return {"ok": False, "message": report.get("message", "پشتیبان ساخته نشد."), "path": ""}
+        return {
+            "ok": True,
+            "message": "پشتیبان ساخته شد.",
+            "path": report["path"],
+            "summary": backup.describe(report),
+            "users": report["users"],
+            "history": report["history"],
+            "settings": report["settings"],
+            "size": report["size"],
+        }
+
+    def backup_inspect(self, path):
+        report = backup.inspect(path)
+        if not report.get("ok"):
+            return {"ok": False, "message": report.get("message", "فایل پشتیبان معتبر نیست."),
+                    "path": str(path or "")}
+        return {
+            "ok": True,
+            "message": report.get("message", ""),
+            "path": str(path or ""),
+            "summary": backup.describe(report),
+            "users": report["users"],
+            "history": report["history"],
+            "settings": report["settings"],
+            "size": report["size"],
+            "mtime_text": jalali.format_datetime(report.get("mtime")),
+        }
+
+    def backup_restore(self, path):
+        self._ensure_schema()
+        report = backup.restore(self.history.db_path, path)
+        if not report.get("ok"):
+            return {"ok": False, "message": report.get("message", "بازگردانی انجام نشد.")}
+        report = dict(report)
+        try:
+            report["size"] = os.path.getsize(self.history.db_path)     # backup.describe به اندازه نیاز دارد
+        except OSError:
+            report["size"] = 0
+        return {
+            "ok": True,
+            "message": "بازگردانی انجام شد.",
+            "safety_path": report.get("safety_path") or "",
+            "summary": backup.describe(report),
+            "users": report["users"],
+            "history": report["history"],
+            "settings": report["settings"],
+            "size": report.get("size", 0),
+        }
+
+    @staticmethod
+    def backup_default_name():
+        return backup.default_name()

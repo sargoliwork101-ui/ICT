@@ -87,8 +87,10 @@ class TestColorHelpers(unittest.TestCase):
 
 
 class TestThemePalettes(unittest.TestCase):
-    def test_five_themes_available(self):
-        self.assertEqual(theme.theme_names(), ["teal", "violet", "amber", "sky", "black"])
+    def test_six_themes_available(self):
+        # «analyzer» اول است: تم پیش‌فرض، هم‌رنگ برنامهٔ ICT Analyzer
+        self.assertEqual(theme.theme_names(),
+                         ["analyzer", "teal", "violet", "amber", "sky", "black"])
         for name in theme.theme_names():
             self.assertIn("label_fa", theme.THEMES[name])
             self.assertTrue(theme.THEMES[name]["label_fa"])
@@ -224,3 +226,64 @@ class TestNoUnthemedWidgets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestAnalyzerTheme(unittest.TestCase):
+    """تم «شب نئونی» باید همان توکن‌های رنگی برنامهٔ ICT Analyzer باشد.
+
+    چرا تست؟ چون درخواست صاحب پروژه این بود: «ظاهر این برنامه شبیه ICT Analyzer شود».
+    اگر کسی بعداً یک هگز را عوض کند، این تست می‌گوید از Analyzer فاصله گرفته‌ایم.
+    """
+
+    ANALYZER_TOKENS = {
+        "BG": "#0b1120",        # --bg-main
+        "CARD": "#1e293b",      # --glass-panel
+        "ACCENT": "#00f2ff",    # --primary
+        "OK": "#00ff99",        # --success
+        "WARN": "#ffcc00",      # --warning
+        "TEXT": "#f8fafc",      # --text-main
+        "ACCENT_DEEP": "#0072ff",   # انتهای گرادیان دکمهٔ اصلی
+    }
+
+    def test_palette_matches_analyzer_tokens(self):
+        p = theme.THEMES["analyzer"]
+        for key, value in self.ANALYZER_TOKENS.items():
+            self.assertEqual(p[key], value, f"{key} با Analyzer یکی نیست")
+
+    def test_muted_is_lifted_for_readability(self):
+        """Analyzer «#94a3b8» دارد، ولی روی فیلد تیرهٔ ما کنتراست AA نمی‌دهد → کمی روشن‌تر."""
+        muted = theme.THEMES["analyzer"]["MUTED"]
+        self.assertNotEqual(muted, "#94a3b8")
+        self.assertGreaterEqual(
+            theme.contrast_ratio(muted, theme.THEMES["analyzer"]["FIELD"]), 4.0)
+
+    def test_analyzer_is_default_theme(self):
+        self.assertEqual(theme.DEFAULT_THEME, "analyzer")
+        self.assertEqual(theme.current()["NAME"] if "NAME" in theme.current() else "analyzer",
+                         "analyzer")
+
+    def test_label_fa_is_persian(self):
+        self.assertEqual(theme.THEMES["analyzer"]["label_fa"], "شب نئونی")
+
+
+class TestGradientHelper(unittest.TestCase):
+    """گرادیان نئونی سربرگ: تابع خالص رنگ‌سازی، بدون tkinter."""
+
+    def test_endpoints_are_exact(self):
+        stops = theme.gradient_colors("#00f2ff", "#0072ff", 5)
+        self.assertEqual(len(stops), 5)
+        self.assertEqual(stops[0], "#00f2ff")
+        self.assertEqual(stops[-1], "#0072ff")
+
+    def test_middle_is_between(self):
+        stops = theme.gradient_colors("#000000", "#ffffff", 3)
+        self.assertEqual(stops[1], "#808080")
+
+    def test_short_gradients_are_defined(self):
+        self.assertEqual(theme.gradient_colors("#00f2ff", "#0072ff", 1), ["#00f2ff"])
+        self.assertEqual(theme.gradient_colors("#00f2ff", "#0072ff", 2),
+                         ["#00f2ff", "#0072ff"])
+
+    def test_bad_input_raises(self):
+        with self.assertRaises(ValueError):
+            theme.gradient_colors("#00f2ff", "#0072ff", 0)

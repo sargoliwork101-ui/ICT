@@ -1,0 +1,6 @@
+Serial Number: SN-2601-0042
+Date: 01/05/26
+Time: 08:00:00
+Status: PASS
+Step	Board	Type	Device	Ideal	CH+	CH-	LC	STD	T+	T-	Meas	Error%	Result
+1	1	R	RA1	4.7K	397	391	A1	4.661K	10	10	4.661K	0%	PASS

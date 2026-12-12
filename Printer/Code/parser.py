@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: خواندن و پارس گزارش تست ICT (.txt)
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 def parse_ict_text(text):
@@ -28,9 +28,9 @@ def parse_ict_text(text):
                 break
             continue
         key, _, value = raw.partition(":")
-        key = key.strip().lower().replace("  ", " ")
+        key = " ".join(key.strip().lower().split())
         value = value.strip()
-        if key in ("serial number", "serial number "):
+        if key in ("serial number", "serial"):
             header["serial"] = value
         elif key == "date":
             header["date"] = value
@@ -81,19 +81,39 @@ def build_unique_id(parsed, filename="", parts=None):
     return " | ".join(chosen) if chosen else _auto()
 
 
-def parse_report_file(path, unique_parts=None):
-    """خواندن و پارس یک فایل گزارش از مسیر. BOM حذف می‌شود."""
+def read_report_text(path):
+    """متن خام گزارش (BOM حذف‌شده) → (text, filename, error).
+
+    ۱.۴۴.۰: تطبیق «بارکد روی برد» با نمونه‌های شاهد به متنِ **کامل** فایل نیاز دارد
+    (بارکد ممکن است در سربرگ یا داخل ردیف‌ها باشد). برای همین خواندن فایل از پارس
+    جدا شد تا هر فایل یک‌بار خوانده شود و هم پارس و هم تطبیق از همان متن استفاده کنند.
+    """
     import os
-    name = os.path.basename(path)
+    name = os.path.basename(str(path))
     try:
         with open(path, "rb") as fh:
             raw = fh.read()
     except OSError as exc:
-        return {"ok": False, "error": f"خواندن فایل ممکن نشد: {exc}",
-                "serial": "", "date": "", "time": "", "status": "",
-                "unique_id": None, "filename": name}
+        return None, name, f"خواندن فایل ممکن نشد: {exc}"
+    return raw.decode("utf-8-sig", errors="replace"), name, None
 
-    text = raw.decode("utf-8-sig", errors="replace")
+
+def parse_report_file(path, unique_parts=None, text=None):
+    """خواندن و پارس یک فایل گزارش از مسیر. BOM حذف می‌شود.
+
+    ``text``: متنی که قبلاً با `read_report_text` خوانده شده (اختیاری — فایل دوباره
+    خوانده نمی‌شود).
+    """
+    import os
+    if text is None:
+        text, name, error = read_report_text(path)
+        if text is None:
+            return {"ok": False, "error": error,
+                    "serial": "", "date": "", "time": "", "status": "",
+                    "unique_id": None, "filename": name}
+    else:
+        name = os.path.basename(str(path))
+
     parsed = parse_ict_text(text)
     parsed["filename"] = name
     parsed["unique_id"] = build_unique_id(parsed, name, unique_parts)

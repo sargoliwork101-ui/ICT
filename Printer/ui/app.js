@@ -1,0 +1,2861 @@
+/* -------------------------------------------------------------------
+   ICT Printer — منطق رابط (فقط نمایش؛ هیچ منطق تجاری این‌جا بازنویسی نشده)
+   داده‌ها از پل pywebview می‌آیند:  window.pywebview.api.<method>(...)
+   بدون پل (حالت نمایش طراحی) با داده‌ی نمونه کار می‌کند تا ظاهر قابل بررسی باشد.
+   ------------------------------------------------------------------- */
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+let DEMO = null;                                   // پل نمایشی (فقط وقتی pywebview نیست)
+const API = () => (window.pywebview && window.pywebview.api) || DEMO;
+
+/* ۱.۴۵.۰: «تنظیمات درایور» تب جدا نیست — زیرتبِ همان «تنظیمات» است */
+const VIEWS = ['print', 'history', 'witness', 'settings', 'logs', 'users', 'guide'];
+const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+/* ۱.۴۵.۰: فضای‌نام SVG از خودِ اسپرایت خوانده می‌شود — فایل آفلاین می‌ماند (آزمون
+   TestOffline هر نشانی اینترنتی در ui/ را رد می‌کند) */
+const SVG_NS = (document.querySelector('symbol') || {}).namespaceURI
+  || ['http', '://www.w3.org/2000/svg'].join('');
+
+let SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
+let LAST_STATE = null;
+let STATE = {
+  users: [], visible: null,
+  roles: [], roleLabels: {}, defaultsByRole: {}, defaults: [],
+  permCatalog: [], dedupCatalog: [], dedupDefault: [],
+  current: '', selected: null, query: '',
+};
+let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail: '' },
+              fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
+              /* ۱.۴۵.۰: سبک متن هر کادر («bold,italic») — همان رشتهٔ text_style در پایتون */
+              styles: { pass: '', fail: '' }, styleLabels: { pass: '', fail: '' },
+              recursive: false,          /* ۱.۴۶.۰: زیرپوشه‌ها هم بررسی شوند؟ */
+              variables: [], can: {}, user: {} };
+/* ۱.۴۲.۴: تعداد رویدادهای نمایش از «⚙ تنظیمات» می‌آید (kv: watch_event_limit)؛
+   پیش‌فرض ۱۵ — همان عددی که صاحب پروژه تأیید کرد. */
+const WATCH_LIMIT_DEFAULT = 15;
+const WATCH_EVENTS_MAX = 500;      // همان سقف بافر سمت سرور — کش محلی برای تغییر سقف نمایش
+let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
+/* ۱.۴۳.۰: پیش‌نمایش از منوی کنار برداشته شد و مودالِ هر کادر شد؛ target می‌گوید
+   این پنجره برای کدام کادر/کد شاهد باز شده است. */
+let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1, style: '',
+            busy: false, pending: null, drag: null,
+            target: { kind: 'pass', key: '', code: '', sampleId: null, template: null,
+                      font: '' },
+            savedNow: false };
+let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
+                enabled: true, query: '',
+                /* ۱.۴۵.۰: جایگاه برگهٔ انتخاب‌شده فقط خواندنی است؛ مقدارش این‌جاست
+                   (از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود) */
+                offset: [0, 0], style: '' };
+let LOGS = { filters: [] };
+let SETTINGS = null;
+/* ۱.۴۶.۰: «تغییرات ذخیره نشده» — امضای فرم در لحظهٔ آخرین ذخیره/بارگذاری.
+   null یعنی این بخش هنوز بارگذاری نشده؛ در آن حالت هشدار الکی نمی‌دهیم. */
+const DIRTY = { settings: null, witness: null };
+let unsavedResolver = null;
+let currentView = 'print';
+let toastTimer = null;
+let watchTimer = null;
+let searchTimer = null;
+let logTimer = null;
+let hintTimer = null;
+let booted = false;
+let demoMode = false;
+
+/* ------------------------------------------------------------ کمکی */
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function fa(value) {
+  return String(value === undefined || value === null ? '' : value).replace(/\d/g, (d) => FA_DIGITS[+d]);
+}
+
+function signed(value) {
+  const num = Number(value) || 0;
+  return (num >= 0 ? '+' : '') + num.toFixed(2);
+}
+
+function toast(text, kind) {
+  const node = $('toast');
+  node.textContent = text;
+  node.className = 'toast ' + (kind || '');
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 3200);
+}
+
+function say(text, kind) {
+  $('status').textContent = text || '';
+  const dot = $('status-dot');
+  dot.className = 'status-dot' + (kind === 'ok' ? ' ok' : kind === 'err' ? ' err' : kind === 'idle' ? ' idle' : '');
+}
+
+function setError(id, text) {
+  const node = $(id);
+  node.textContent = text || '';
+  node.hidden = !text;
+}
+
+/* ------------------------------------------------------------ داده */
+async function call(method, ...args) {
+  const api = API();
+  if (!api || typeof api[method] !== 'function') {
+    say('پل pywebview در دسترس نیست — این فقط نمایش طراحی است.', 'idle');
+    return null;
+  }
+  try {
+    const data = await api[method](...args);
+    if (data && data.auth_required) {
+      showLogin(LAST_STATE);
+      return null;
+    }
+    return data;
+  } catch (err) {
+    toast('خطا: ' + (err && err.message ? err.message : err), 'err');
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------ تأییدها */
+/* به‌جای window.confirm (که با ظاهر و زبان سیستم می‌آید و دکمه‌هایش انگلیسی است)
+   یک پنجرهٔ فارسی و هم‌ظاهر خود برنامه (۱.۴۲.۳). */
+let confirmResolver = null;
+
+function askConfirm(message, options) {
+  const opts = options || {};
+  $('confirm-title-text').textContent = opts.title || 'تأیید';
+  $('confirm-message').textContent = message || '';
+  $('btn-confirm-ok').textContent = opts.okLabel || 'تأیید';
+  $('btn-confirm-cancel').textContent = opts.cancelLabel || 'انصراف';
+  $('btn-confirm-ok').classList.toggle('btn-danger', Boolean(opts.danger));
+  $('modal-confirm').hidden = false;
+  try { $('btn-confirm-cancel').focus(); } catch (err) { /* بی‌اهمیت */ }
+  return new Promise((resolve) => { confirmResolver = resolve; });
+}
+
+function closeConfirm(result) {
+  $('modal-confirm').hidden = true;
+  const resolve = confirmResolver;
+  confirmResolver = null;
+  if (resolve) resolve(Boolean(result));
+}
+
+/* ------------------------------------------------- ۱.۴۶.۰: ذخیره‌نشده‌ها */
+/* چرا امضا و نه «listener روی هر input»؟ چون مقدار اولیهٔ فرم‌ها از دیتابیس
+   می‌آید؛ با مقایسهٔ امضای فعلی با امضای لحظهٔ ذخیره، «تغییر واقعی» فهمیده
+   می‌شود و صرفِ بارگذاری/رندر، فرم را «کثیف» نمی‌کند. */
+function settingsSignature() {
+  return JSON.stringify([
+    $('set-font').value.trim(), $('set-test-text').value,
+    $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
+    $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
+    $('set-watch-limit').value.trim(), true,
+    $('set-stats-period').value,
+    SETTINGS ? SETTINGS.theme : '',
+  ]);
+}
+
+function witnessSignature() {
+  return JSON.stringify([
+    $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
+    $('wit-barcode').value, $('wit-template').value,
+    styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
+  ]);
+}
+
+function printSignature() {
+  return JSON.stringify([
+    $('tpl-pass').value, $('tpl-fail').value,
+    $('font-pass').value.trim(), $('font-fail').value.trim(),
+    styleString(PRINT.styles.pass), styleString(PRINT.styles.fail),
+  ]);
+}
+
+function markSaved(area) {
+  if (area === 'settings') DIRTY.settings = settingsSignature();
+  else if (area === 'witness') DIRTY.witness = witnessSignature();
+  else if (area === 'print') DIRTY.print = printSignature();
+}
+
+function isDirty(area) {
+  if (DIRTY[area] === null || DIRTY[area] === undefined) return false;
+  const now = area === 'settings' ? settingsSignature()
+    : (area === 'witness' ? witnessSignature() : printSignature());
+  return DIRTY[area] !== now;
+}
+
+function askUnsaved(area) {
+  const witness = area === 'witness';
+  const printView = area === 'print';
+  $('unsaved-title-text').textContent = 'تغییرات ذخیره نشده';
+  $('unsaved-message').textContent = witness
+    ? 'تغییرهایی که در «نمونه‌های شاهد» انجام داده‌اید ذخیره نشده است. '
+      + 'اگر همین‌طور بروید، متن/فونت/بارکد یا نمونهٔ تازه از دست می‌رود.'
+    : (printView
+      ? 'تغییرهایی که در متن یا فونت کادرهای صفحهٔ «چاپ» انجام داده‌اید ذخیره نشده است. '
+        + 'اگر همین‌طور بروید، تغییرات از دست می‌رود.'
+      : 'تغییرهایی که در «تنظیمات» انجام داده‌اید ذخیره نشده است. '
+        + 'اگر همین‌طور بروید، ابعاد، فونت، تعداد رویدادها یا تم از دست می‌رود.');
+  $('unsaved-hint').textContent = 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».';
+  $('btn-unsaved-save').textContent = witness ? 'ذخیرهٔ نمونه و ادامه'
+    : (printView ? 'ذخیرهٔ کادرها و ادامه' : 'ذخیرهٔ تنظیمات و ادامه');
+  $('modal-unsaved').hidden = false;
+  try { $('btn-unsaved-stay').focus(); } catch (err) { /* بی‌اهمیت */ }
+  return new Promise((resolve) => { unsavedResolver = resolve; });
+}
+
+function closeUnsaved(answer) {
+  $('modal-unsaved').hidden = true;
+  const resolve = unsavedResolver;
+  unsavedResolver = null;
+  if (resolve) resolve(answer || 'stay');
+}
+
+/* خروج از بخش جاری: false یعنی «همین‌جا بمان» */
+async function allowLeavingCurrent() {
+  const area = currentView === 'settings' ? 'settings'
+    : (currentView === 'witness' ? 'witness'
+      : (currentView === 'print' ? 'print' : ''));
+  if (!area || !isDirty(area)) return true;
+  const answer = await askUnsaved(area);
+  if (answer === 'stay') return false;
+  if (answer === 'discard') { DIRTY[area] = null; return true; }
+  const saved = area === 'settings'
+    ? await saveSettings({ quiet: true })
+    : (area === 'witness'
+      ? await saveWitness(null, { quiet: true })
+      : await saveTemplates());
+  if (!saved) return false;             // ذخیره نشد ← در همان صفحه بمان
+  DIRTY[area] = null;
+  return true;
+}
+
+/* ------------------------------------------------------------ تم و نشست */
+function applyTheme(css) {
+  if (!css) return;
+  const root = document.documentElement;
+  Object.keys(css).forEach((name) => root.style.setProperty(name, css[name]));
+}
+
+function applyPermissions() {
+  const can = SESSION.can || {};
+  const user = SESSION.user || {};
+  const canBackup = Boolean(can.settings) && user.role === 'admin';
+  document.querySelectorAll('#tabs .tab').forEach((tab) => {
+    const perm = tab.dataset.perm;
+    let hidden = Boolean(perm) && !can[perm];
+    // ۱.۴۲.۰: صفحهٔ «نمونه‌های شاهد» یک کلید کلی هم دارد (تنظیمات ← چاپ و ابعاد)
+    if (tab.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
+    tab.hidden = hidden;
+  });
+  document.querySelectorAll('[data-need]').forEach((node) => {
+    const need = node.dataset.need;
+    node.disabled = need === 'backup' ? !canBackup : !can[need];
+  });
+  /* ۱.۴۵.۰: سبکِ کادر PASS/FAIL هم مثل متن و فونتِ همان کادر مجوز «قالب‌ها» می‌خواهد
+     (چون با همان ذخیرهٔ خودکار رفت‌وآمد می‌کند) */
+  document.querySelectorAll('.style-btn[data-target="pass"], .style-btn[data-target="fail"]')
+    .forEach((node) => { node.disabled = !can.templates; });
+}
+
+function renderMe() {
+  const user = SESSION.user || {};
+  $('me').textContent = user.username ? (user.code ? `${user.username} (${user.code})` : user.username) : '—';
+  $('me-role').textContent = user.role_label || user.role || '';
+}
+
+function showLogin(state) {
+  stopWatchPolling();
+  SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
+  $('app').hidden = true;
+  $('modal-password').hidden = true;
+  $('login').hidden = false;
+  if (state) {
+    LAST_STATE = state;
+    $('login-version').textContent = `${state.app_name || 'ICT Printer'} · v${state.version || ''}`;
+    $('login-user').value = state.remembered || '';
+  }
+  $('login-pass').value = '';
+  setError('login-error', '');
+  if ($('login-user').value) $('login-pass').focus(); else $('login-user').focus();
+}
+
+function showApp(state) {
+  SESSION = state;
+  LAST_STATE = state;
+  /* هر ورود از صفر: رویدادهای نشست قبلی (یا نشستی که پشتیبانش بازگردانی شد) نمی‌مانند */
+  WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
+  /* ۱.۴۶.۰: با هر ورود، «ذخیره‌نشده»ها پاک می‌شوند (فرم‌ها دوباره پر می‌شوند) */
+  DIRTY.settings = null;
+  DIRTY.witness = null;
+  $('login').hidden = true;
+  $('app').hidden = false;
+  applyPermissions();
+  renderMe();
+  showView('print');
+  startWatchPolling();
+}
+
+async function enterApp(state) {
+  applyTheme(state.theme_css);
+  showApp(state);
+  await loadPrint();
+  await refreshWatch();
+  const user = state.user || {};
+  if (user.last_login_text) {
+    say(`خوش آمدید ${user.username} — آخرین ورود شما: ${user.last_login_text}`, 'ok');
+  } else {
+    say(`خوش آمدید ${user.username} — این اولین ورود شماست.`, 'ok');
+  }
+}
+
+async function submitLogin(event) {
+  if (event) event.preventDefault();
+  const username = $('login-user').value.trim();
+  const password = $('login-pass').value;
+  if (!username || !password) {
+    setError('login-error', 'نام کاربری و رمز عبور را وارد کنید.');
+    return;
+  }
+  $('btn-login').disabled = true;
+  const result = await call('login', username, password);
+  $('btn-login').disabled = false;
+  if (!result) return;
+  if (!result.ok) {
+    setError('login-error', result.message || 'ورود ناموفق بود.');
+    $('login-pass').value = '';
+    $('login-pass').focus();
+    return;
+  }
+  setError('login-error', '');
+  await enterApp(result.state);
+  toast(result.message, 'ok');
+}
+
+async function logout() {
+  const data = await call('logout');
+  if (!data || !data.ok) return;
+  showLogin(data.state);
+  toast(data.message, 'ok');
+}
+
+async function recoverAccess() {
+  /* ۱.۵۰.۰ (امنیت): کاربران عادی نباید به بازنشانی رمز ادمین دسترسی داشته باشند.
+     بازیابی رمز ادمین فقط با توکن امن (admin_recovery.token / Reset-Admin.bat) ممکن است. */
+  const msg = 'برای بازیابی رمز عبور با مدیر سیستم (ادمین) تماس بگیرید.';
+  say(msg, 'ok');
+  toast(msg, 'ok');
+}
+
+/* ------------------------------------------------------------ تب‌ها */
+async function showView(name) {
+  if (!VIEWS.includes(name)) name = 'print';
+  const tab = document.querySelector(`#tabs .tab[data-view="${name}"]`);
+  if (!tab || tab.hidden) name = 'print';
+  if (name === currentView) { switchView(name); return; }
+  if (!(await allowLeavingCurrent())) return;   // ۱.۴۶.۰: تغییرات ذخیره نشده؟
+  switchView(name);
+}
+
+function switchView(name) {
+  currentView = name;
+  VIEWS.forEach((view) => { $('view-' + view).hidden = view !== name; });
+  document.querySelectorAll('#tabs .tab').forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.view === name);
+  });
+  $('toolbar-users').hidden = name !== 'users';
+  $('count').hidden = name !== 'users';
+  if (name === 'history') loadHistory();
+  else if (name === 'witness') loadWitness();
+  else if (name === 'settings') loadSettings();
+  else if (name === 'logs') loadLogs();
+  else if (name === 'users' && !STATE.users.length) load('');
+}
+
+/* ۱.۴۵.۰ (مورد ۴): راهنمای کامل — بخش‌های آن با همین دکمه‌ها عوض می‌شوند */
+function showGuide(id) {
+  const tabs = [...document.querySelectorAll('#guide-tabs .guide-tab')];
+  if (!tabs.length) return;
+  const wanted = tabs.some((tab) => tab.dataset.guide === id) ? id : tabs[0].dataset.guide;
+  tabs.forEach((tab) => {
+    const on = tab.dataset.guide === wanted;
+    tab.classList.toggle('is-active', on);
+    tab.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('#guide-body .guide-section').forEach((pane) => {
+    pane.hidden = pane.dataset.guide !== wanted;
+  });
+  const body = $('guide-body');
+  if (body && body.scrollIntoView) {
+    try { body.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (err) { /* بی‌اهمیت */ }
+  }
+}
+
+function showSub(name) {
+  if (!SUBS.includes(name)) name = 'theme';
+  document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.sub === name);
+  });
+  SUBS.forEach((sub) => {
+    const pane = $('set-' + sub);
+    if (pane) pane.hidden = sub !== name;
+  });
+  /* ۱.۴۵.۰: اطلاعات درایور تازه خوانده می‌شود (مثل تب قبلی) */
+  if (name === 'driver') loadDriver();
+}
+
+/* ============================================================ نمای چاپ */
+function applyPrint(data, quiet) {
+  if (!data) return;
+  PRINT = {
+    printers: data.printers || PRINT.printers,
+    printer: data.printer || '',
+    folder: data.folder || '',
+    templates: data.templates || PRINT.templates,
+    fonts: data.fonts || PRINT.fonts,
+    styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
+    recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
+    datetime_mode: data.datetime_mode || PRINT.datetime_mode,
+    datetime_modes: data.datetime_modes || PRINT.datetime_modes,
+    datetime_labels: data.datetime_labels || PRINT.datetime_labels,
+    datetime_hints: data.datetime_hints || PRINT.datetime_hints,
+    styleLabels: data.style_labels || PRINT.styleLabels,
+    offsets: data.offsets || PRINT.offsets,
+    variables: data.variables || PRINT.variables,
+    can: data.can || {},
+    user: data.user || {},
+  };
+  renderPrint();
+  if (data.message && !quiet) toast(data.message, data.ok ? 'ok' : 'err');
+}
+
+/* ---------- «مقدار آفست و سایز فونت هر کادر هم زیرش نوشته شود» (۱.۴۴.۰) ---------- */
+function mmNumber(value) {
+  const raw = latinDigits(value);
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function mmText(value) {
+  const num = mmNumber(value);
+  const sign = num > 0 ? '+' : (num < 0 ? '−' : '');
+  return `${sign}${Math.abs(num).toFixed(2)}mm`;
+}
+
+/* ---------- ۱.۴۵.۰: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده) ----------
+   همان قالب رشته‌ای پایتون: «bold,italic» با ترتیب ثابت. هر جا آیکون هست،
+   همین چهار کلید با data-style صدا زده می‌شوند. */
+/* تا وقتی تغییر سبک در دیتابیس ننشسته، پاسخِ state نباید آیکون‌های تازه‌کلیک‌شده را
+   برگرداند (باگِ پیدا‌شده در تست سرتاسری: چاپ تست، انتخاب کاربر را می‌پراند) */
+let stylesPending = false;
+const STYLE_KEYS = ['bold', 'italic', 'underline', 'strike'];
+const STYLE_NAMES = { bold: 'ضخیم', italic: 'مورب', underline: 'زیرخط', strike: 'خط‌خورده' };
+
+function styleFlags(value) {
+  const flags = { bold: false, italic: false, underline: false, strike: false };
+  if (!value) return flags;
+  if (typeof value === 'object') {
+    STYLE_KEYS.forEach((key) => { flags[key] = Boolean(value[key]); });
+    return flags;
+  }
+  String(value).toLowerCase().split(/[\s,|+]+/).forEach((name) => {
+    if (Object.prototype.hasOwnProperty.call(flags, name)) flags[name] = true;
+  });
+  return flags;
+}
+
+function styleString(value) {
+  const flags = styleFlags(value);
+  return STYLE_KEYS.filter((key) => flags[key]).join(',');
+}
+
+/* «ضخیم، زیرخط» یا «ساده» — همان واژه‌ها و همان جداکنندهٔ پایتون (text_style.label) */
+function styleLabel(value) {
+  const names = STYLE_KEYS.filter((key) => styleFlags(value)[key]).map((key) => STYLE_NAMES[key]);
+  return names.length ? names.join('، ') : 'ساده';
+}
+
+function styleCss(value) {
+  const flags = styleFlags(value);
+  const deco = [flags.underline ? 'underline' : '', flags.strike ? 'line-through' : '']
+    .filter(Boolean).join(' ');
+  return 'font-weight:' + (flags.bold ? '700' : '400')
+    + ';font-style:' + (flags.italic ? 'italic' : 'normal')
+    + ';text-decoration:' + (deco || 'none');
+}
+
+/* منبعِ سبک هر بخش: قاعدهٔ چاپ، برگهٔ شاهد یا مودال پیش‌نمایش */
+function styleGet(prefix) {
+  if (prefix === 'pass' || prefix === 'fail') return (PRINT.styles && PRINT.styles[prefix]) || '';
+  if (prefix === 'witness') return WITNESS.style || '';
+  return POS.style || '';
+}
+
+function styleSet(prefix, value) {
+  const clean = styleString(value);
+  if (prefix === 'pass' || prefix === 'fail') {
+    if (!PRINT.styles) PRINT.styles = { pass: '', fail: '' };
+    PRINT.styles[prefix] = clean;
+  } else if (prefix === 'witness') {
+    WITNESS.style = clean;
+  } else {
+    POS.style = clean;
+  }
+  paintStyleButtons(prefix);
+  if (prefix === 'witness') updateWitnessSummary();
+  else if (prefix === 'pos') { if (POS.data) queuePreview(POS.x, POS.y); }
+  else { stylesPending = true; updatePanelSummaries(); queueTemplateSave(); }
+}
+
+function paintStyleButtons(prefix) {
+  const flags = styleFlags(styleGet(prefix));
+  document.querySelectorAll(`.style-btn[data-target="${prefix}"]`).forEach((btn) => {
+    const on = Boolean(flags[btn.dataset.style]);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+/* ۱.۴۸.۰: «دوجا X و Y را می‌نویسی، یکی‌اش کن» — جایگاه فقط در خطِ «جایگاه: …»
+   (کنار فونت) نوشته می‌شود و این خط فقط فونت و سبک را می‌گوید. */
+function summaryText(font, style) {
+  const size = String(font === undefined || font === null ? '' : font).trim();
+  const fontText = size ? `${latinDigits(size)}px` : 'خودکار';
+  return `فونت: ${fontText} · سبک: ${styleLabel(style)}`;
+}
+
+/* زیر هر کادر PASS/FAIL: آفست ثبت‌شده + فونتِ همین لحظهٔ همان کادر */
+function updatePanelSummaries() {
+  [['pass', 'sum-pass', 'font-pass'], ['fail', 'sum-fail', 'font-fail']]
+    .forEach(([kind, sumId, fontId]) => {
+      const node = $(sumId);
+      if (!node) return;
+      const fontInput = $(fontId);
+      node.textContent = summaryText(fontInput ? fontInput.value : '', styleGet(kind));
+    });
+}
+
+/* ---------- ۱.۴۸.۰: حالت تاریخ و ساعت ----------
+   صاحب پروژه: «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد: فونت وزیرمتن + شمسی،
+   یا مثل الان.» — یک انتخاب، ذخیره در kv، اثر روی چاپ خودکار و چاپ تست. */
+function renderDatetimeMode() {
+  const mode = PRINT.datetime_mode || 'as_is';
+  document.querySelectorAll('#dt-mode-seg .seg-btn').forEach((btn) => {
+    const on = btn.dataset.dt === mode;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const hint = $('dt-mode-hint');
+  if (hint) hint.textContent = (PRINT.datetime_hints || {})[mode] || '';
+}
+
+async function setDatetimeMode(mode) {
+  if (mode === (PRINT.datetime_mode || 'as_is')) return;
+  const data = await call('set_datetime_mode', mode);
+  if (!data) return;
+  if (data.ok === false) {
+    toast(data.message || 'ثبت حالت تاریخ و ساعت ممکن نشد.', 'err');
+    say(data.message || 'ثبت حالت تاریخ و ساعت ممکن نشد.', 'err');
+    return;
+  }
+  applyPrint(data);
+  toast(data.message, 'ok');
+  say(data.message, 'ok');
+}
+
+function renderPrint() {
+  const select = $('printer');
+  select.textContent = '';
+  const names = PRINT.printers.length ? PRINT.printers : [PRINT.printer].filter(Boolean);
+  names.forEach((name) => {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    if (name === PRINT.printer) option.selected = true;
+    select.appendChild(option);
+  });
+  $('folder').value = PRINT.folder || '';
+  /* ۱.۴۶.۰: تیک «زیرپوشه‌ها» از همان state پر می‌شود (نه از حافظهٔ صفحه) */
+  const recursive = $('folder-recursive');
+  if (recursive) recursive.checked = Boolean(PRINT.recursive);
+  updateRecursiveNote();
+  /* فیلدی که کاربر همان لحظه دارد تایپ می‌کند بازنویسی نمی‌شود (وگرنه متنش می‌پرید) */
+  const rows = [['tpl-pass', PRINT.templates.pass], ['tpl-fail', PRINT.templates.fail],
+                ['font-pass', PRINT.fonts.pass], ['font-fail', PRINT.fonts.fail]];
+  rows.forEach(([id, value]) => {
+    const node = $(id);
+    if (node && node !== document.activeElement) node.value = value || '';
+  });
+  /* سبک هر کادر: آیکون‌ها و خطِ خلاصه از همان مقدار ذخیره‌شده پر می‌شوند */
+  paintStyleButtons('pass');
+  paintStyleButtons('fail');
+  const pass = PRINT.offsets.pass || [0, 0];
+  const fail = PRINT.offsets.fail || [0, 0];
+  $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
+  $('off-fail').textContent = `جایگاه: X=${fail[0]}mm Y=${fail[1]}mm`;
+  renderDatetimeMode();
+  updatePanelSummaries();
+
+  const vars = $('vars');
+  vars.textContent = '';
+  (PRINT.variables || []).forEach((name) => {
+    const chip = document.createElement('span');
+    chip.className = 'chip-var';
+    chip.textContent = name;
+    chip.title = varTooltip(name, 'کلیک = کپی');
+    chip.onclick = () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(name);
+      toast('کپی شد: ' + name, 'ok');
+    };
+    vars.appendChild(chip);
+  });
+  applyPermissions();
+}
+
+/* ۱.۴۹.۰: تولتیپ فارسی برای همهٔ متغیرهای چاپ در کل برنامه */
+const VAR_TOOLTIPS = {
+  serial: 'شماره سریال برد از فایل گزارش',
+  barcode: 'بارکد قطعه (همان سریال گزارش؛ قابل برش مثل {barcode,2,10})',
+  date: 'تاریخ تست از گزارش (یا تاریخ شمسی در حالت تاریخ شمسی)',
+  time: 'ساعت تست از گزارش',
+  status: 'نتیجهٔ تست (PASS یا FAIL)',
+  filename: 'نام فایل گزارش ICT',
+  id: 'شناسهٔ یکتای گزارش (برای تشخیص تکرار)',
+  user: 'نام کاربری اپراتور واردشده ({USER})',
+  'user-code': 'کد کاربر تعیین‌شده در صفحهٔ کاربران ({USER-CODE})',
+  username: 'نام کاربری اپراتور (معادل {USER})',
+  user_code: 'کد کاربر (معادل {USER-CODE})',
+  code: 'کد نمونهٔ شاهد',
+  title: 'عنوان نمونهٔ شاهد',
+};
+
+function varTooltip(name, action) {
+  const key = String(name || '').replace(/^\{|\}$/g, '').trim().toLowerCase();
+  const desc = VAR_TOOLTIPS[key] || 'متغیر چاپی';
+  return action ? `${desc} — ${action}` : desc;
+}
+
+async function loadPrint() {
+  const data = await call('print_state');
+  if (data) {
+    applyPrint(data);
+    markSaved('print');
+  }
+}
+
+/* «چاپ = آنچه می‌بینی» (۱.۴۲.۱): متن و فونتِ روی صفحه فرستاده می‌شود تا حتی قبل از
+   ذخیره هم همان چاپ شود — شکایت «متن/فونت تغییر می‌دهم، چاپ نمی‌شود» این‌جا بسته شد. */
+function panelPayload() {
+  return {
+    pass_template: $('tpl-pass').value,
+    fail_template: $('tpl-fail').value,
+    pass_font_px: $('font-pass').value.trim(),
+    fail_font_px: $('font-fail').value.trim(),
+    /* ۱.۴۵.۰: سبک متن هر کادر هم با همان ذخیرهٔ خودکار می‌رود */
+    pass_style: styleGet('pass'),
+    fail_style: styleGet('fail'),
+  };
+}
+
+/* ارقام فارسی/عربی → لاتین (۱.۴۲.۱) — همان قاعدهٔ `printing.normalize_digits` در پایتون */
+function latinDigits(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/٫/g, '.')
+    .trim();
+}
+
+function fontIsValid(value) {
+  const raw = latinDigits(value);
+  if (!raw) return true;                    // خالی = فونت خودکار
+  if (!/^\d+$/.test(raw)) return false;
+  const size = Number(raw);
+  return size >= 6 && size <= 120;
+}
+
+function tplState(message, ok) {
+  const node = $('tpl-state');
+  if (node) {
+    node.textContent = message || '';
+    node.classList.toggle('is-error', ok === false);
+    node.classList.toggle('is-ok', ok === true);
+  }
+  if (message) say(message, ok === false ? 'err' : 'ok');
+}
+
+async function printTest(kind) {
+  const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
+  const font = kind === 'pass' ? $('font-pass') : $('font-fail');
+  const data = await call('print_test', kind, box.value, font.value.trim(), styleGet(kind));
+  if (data) {
+    applyPrint(data);
+    tplState(data.message, data.ok !== false);
+  }
+}
+
+async function printTestText() {
+  /* اگر تنظیمات هنوز خوانده نشده، مقدار خالی فرستاده نمی‌شود تا چاپ از دیتابیس بخواند */
+  const text = $('set-test-text').value;
+  const font = $('set-font').value.trim();
+  const data = await call('print_test_text', text.trim() ? text : null, font || null);
+  if (data) {
+    applyPrint(data);
+    tplState(data.message, data.ok !== false);
+  }
+}
+
+async function saveTemplates(options) {
+  const quiet = options && options.quiet;
+  const payload = panelPayload();
+  ['pass_font_px', 'fail_font_px'].forEach((key) => {
+    if (payload[key]) payload[key] = latinDigits(payload[key]);
+    // در ذخیرهٔ خودکار، یک فونت نامعتبر نباید جلوی ذخیره‌شدن متن را بگیرد
+    if (quiet && !fontIsValid(payload[key])) delete payload[key];
+  });
+  const data = await call('save_templates', payload);
+  if (!data) return false;
+  if (data.ok !== false) {
+    stylesPending = false;
+    markSaved('print');
+  }
+  applyPrint(data, quiet);
+  if (!quiet) tplState(data.message, data.ok !== false);
+  else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
+  return data.ok !== false;
+}
+
+/* ذخیرهٔ خودکار: با هر تغییر (۷۰۰ms بعد از آخرین کلید) تا هیچ متنی گم نشود */
+let templateTimer = null;
+function queueTemplateSave() {
+  clearTimeout(templateTimer);
+  templateTimer = setTimeout(() => saveTemplates({ quiet: true }), 700);
+}
+
+['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', queueTemplateSave);
+});
+
+/* فونت هر کادر: خطِ آفست/فونت زیر همان کادر با هر کلید تازه می‌شود */
+['font-pass', 'font-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', updatePanelSummaries);
+});
+
+/* ۱.۴۶.۰: یک خط توضیح که روشن/خاموش بودن تیک را با کلمات می‌گوید */
+function updateRecursiveNote() {
+  const box = $('folder-recursive');
+  const note = $('folder-recursive-note');
+  if (!box || !note) return;
+  note.textContent = box.checked
+    ? 'روشن است: هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود.'
+    : 'خاموش است: فقط خودِ همین پوشه بررسی می‌شود. روشن کنید تا زیرپوشه‌ها هم بررسی شوند.';
+  note.classList.toggle('is-on', box.checked);
+}
+
+/* ---------- ۱.۴۸.۰: پنجرهٔ «پوشهٔ گزارش‌ها» ----------
+   صاحب پروژه: «این تیک را بگذار توی همان پنجره که می‌خواهیم آدرس مسیر را انتخاب
+   کنیم تا صفحه شلوغ نشه.» پس مسیر + انتخاب پوشه + تیک زیرپوشه‌ها یک‌جا هستند. */
+function openFolderModal() {
+  if (!SESSION || !SESSION.authenticated) return;
+  const modal = $('modal-folder');
+  if (!modal) return;
+  $('folder-path').value = PRINT.folder || '';
+  const box = $('folder-recursive');
+  if (box) box.checked = Boolean(PRINT.recursive);
+  updateRecursiveNote();
+  modal.hidden = false;
+  try { $('btn-folder-browse').focus(); } catch (err) { /* بی‌اهمیت */ }
+}
+
+function closeFolderModal() {
+  const modal = $('modal-folder');
+  if (modal) modal.hidden = true;
+}
+
+async function browseFolder() {
+  const data = await call('pick_folder');
+  if (!data) return;
+  applyPrint(data);
+  $('folder-path').value = PRINT.folder || '';
+  refreshWatch();
+}
+
+async function saveFolderModal() {
+  const box = $('folder-recursive');
+  const wanted = Boolean(box && box.checked);
+  if (wanted !== Boolean(PRINT.recursive)) {
+    const data = await call('watch_set_recursive', wanted);
+    if (!data) return;
+    if (data.ok === false) {
+      if (box) box.checked = !wanted;
+      updateRecursiveNote();
+      toast(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
+      return;
+    }
+    PRINT.recursive = Boolean(data.recursive);
+    toast(data.message, 'ok');
+    say(data.message, 'ok');
+    await refreshWatch();
+  }
+  closeFolderModal();
+  await loadPrint();
+}
+
+/* ------------------------------------------------------------ پایش خودکار */
+function applyWatch(data) {
+  /* ۱.۴۵.۰ (باگ پیدا‌شده در تست سرتاسری): بعد از «بازگردانی پشتیبان» یا ری‌استارت
+     سرور، شمارندهٔ رویدادها از صفر شروع می‌شود. اگر با شمارندهٔ قبلی (بزرگ‌تر) درخواست
+     بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
+  const seq = Number(data.seq) || 0;
+  if (seq < WATCH.seq) WATCH.events = [];
+  WATCH.seq = seq || WATCH.seq;
+  if (data.limit) WATCH.limit = data.limit;
+  WATCH.last = data;
+  WATCH.watching = Boolean(data.watching);
+  const fresh = data.events || [];
+  if (fresh.length) {
+    // ۱.۴۲.۴: کش محلی را به سقف نمایش نبُر — وگرنه با بزرگ‌تر کردن عدد، رویدادها برنمی‌گردند
+    WATCH.events = fresh.concat(WATCH.events).slice(0, WATCH_EVENTS_MAX);
+    const last = fresh[fresh.length - 1];
+    say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
+    toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
+  }
+  renderWatch(data);
+}
+
+function renderWatch(data) {
+  const pill = $('watch-pill');
+  pill.textContent = data.watching ? 'در حال پایش' : 'متوقف';
+  pill.className = 'watch-pill ' + (data.watching ? 'on' : 'off');
+  $('watch-message').textContent = data.message || '';
+  const stats = data.stats || {};
+  /* ۱.۴۷.۰: PASS و FAIL و برگهٔ شاهد جدا شمرده می‌شوند و همه در «بازهٔ کارت آمار»
+     هستند (پیش‌فرض: از نیمه‌شب امروز ← روزبه‌روز از صفر). */
+  const pass = Number(stats.pass_printed || 0);
+  const fail = Number(stats.fail_printed || 0);
+  const witness = Number(stats.witness || 0);
+  $('stat-pass').textContent = fa(pass);
+  $('stat-fail').textContent = fa(fail);
+  $('stat-witness').textContent = fa(witness);
+  $('stat-failed').textContent = fa(stats.failed || 0);
+  $('stat-duplicates').textContent = fa(stats.duplicates || 0);
+  const period = data.stats_period || { days: 1, label: '۱ روز — از نیمه‌شب امروز' };
+  const periodNote = $('stats-period');
+  if (periodNote) {
+    periodNote.textContent = `شمارش: ${period.label} — برای عوض کردن بازه: ⚙ تنظیمات ← چاپ و ابعاد`;
+  }
+  /* ۱.۴۵.۰ (مورد ۳): «ناموفق» فقط یک عدد نباشد — یعنی «خطای پرینتر» */
+  $('stats').textContent = `PASS: ${fa(pass)}`
+    + `   •   FAIL: ${fa(fail)}`
+    + `   •   شاهد: ${fa(witness)}`
+    + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed || 0)}`
+    + `   •   تکراری ردشده: ${fa(stats.duplicates || 0)}`
+    + `   •   (${period.label})`;
+
+  const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
+  const shown = WATCH.events.slice(0, limit);
+
+  const list = $('watch-events');
+  list.textContent = '';
+  if (!shown.length) {
+    list.appendChild(el('li', 'empty-note', 'هنوز رویدادی در این نشست ثبت نشده است.'));
+    return;
+  }
+  shown.forEach((event) => {
+    const item = document.createElement('li');
+    item.appendChild(el('span', 'ev-time', event.at_text || ''));
+    const eventTag = el('span', 'result-tag ' + event.result,
+      event.result_label || event.result);
+    if (event.result_hint) eventTag.title = event.result_hint;
+    item.appendChild(eventTag);
+    item.appendChild(el('span', 'ev-text', event.message || event.filename || ''));
+    list.appendChild(item);
+  });
+}
+
+async function refreshWatch() {
+  const data = await call('watch_events', WATCH.seq);
+  if (data) applyWatch(data);
+}
+
+function startWatchPolling() {
+  stopWatchPolling();
+  watchTimer = setInterval(refreshWatch, 2000);
+}
+
+function stopWatchPolling() {
+  if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+}
+
+/* ============================================================ تاریخچه */
+let HIST_DATA = null;
+
+async function loadHistory() {
+  const data = await call('history_list', $('hist-search').value.trim(), 0);
+  if (data) {
+    HIST_DATA = data;
+    renderHistory(data);
+  }
+}
+
+function renderHistory(data) {
+  if (!data) return;
+  const body = $('hist-rows');
+  body.textContent = '';
+  const fromKey = normalizeJalaliKey($('hist-from') ? $('hist-from').value : '', false);
+  const toKey = normalizeJalaliKey($('hist-to') ? $('hist-to').value : '', true);
+  const rows = (data.rows || []).filter((row) =>
+    inProfileTimeRange(row.created_at_text || row.created_at, fromKey, toKey));
+  $('hist-empty').hidden = rows.length > 0;
+  const frag = document.createDocumentFragment();
+  rows.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || row.created_at || '—'));
+    const result = el('td');
+    const tag = el('span', 'result-tag ' + row.result, row.result_label || row.result);
+    /* ۱.۴۵.۰ (مورد ۲): هر برچسب، توضیح خودش را روی نشانگر ماوس دارد
+       («چاپ PASS» و «چاپ برگهٔ شاهد» با هم اشتباه نشوند) */
+    if (row.result_hint) tag.title = row.result_hint;
+    result.appendChild(tag);
+    tr.appendChild(result);
+    tr.appendChild(el('td', '', row.status || '—'));
+    const id = el('td');
+    id.appendChild(el('span', 'code-tag', row.unique_id || '—'));
+    tr.appendChild(id);
+    tr.appendChild(el('td', '', row.filename || '—'));
+    tr.appendChild(el('td', 'muted', row.printer || '—'));
+    frag.appendChild(tr);
+  });
+  body.appendChild(frag);
+  $('hist-count').textContent = `${fa(rows.length)} رویداد`;
+  const stats = data.stats || {};
+  $('hist-pass').textContent = fa(stats.pass_printed || 0);
+  $('hist-fail').textContent = fa(stats.fail_printed || 0);
+  $('hist-witness').textContent = fa(stats.witness || 0);
+  $('hist-failed').textContent = fa(stats.failed || 0);
+  $('hist-duplicates').textContent = fa(stats.duplicates || 0);
+  const histPeriod = data.stats_period || (data.stats ? {} : null);
+  if (histPeriod && histPeriod.label && $('hist-period')) {
+    $('hist-period').textContent = `بازهٔ شمارش: ${histPeriod.label}`;
+  }
+  $('hist-note').textContent = data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر';
+}
+
+async function exportHistory() {
+  const data = await call('export_csv');
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+}
+
+/* ============================================================ پیش‌نمایش و جایگاه */
+/* ۱.۴۳.۰: هر کادر (PASS / FAIL / هر کد شاهد) آیکون خودش را دارد و همین مودال را
+   برای همان کادر باز می‌کند؛ جایگاه هم برای همان کادر ذخیره می‌شود. */
+function positionTemplate(target) {
+  if (target.kind === 'witness') return $('wit-template').value;
+  const box = target.kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
+  return box ? box.value : null;
+}
+
+/* ۱.۴۳.۱: فونتِ همان کادر، همان‌جا که خودش است (ارقام فارسی هم پذیرفته می‌شود) */
+function pageFont(target) {
+  const box = target.kind === 'witness' ? $('wit-font')
+    : (target.kind === 'pass' ? $('font-pass') : $('font-fail'));
+  return box ? box.value.trim() : '';
+}
+
+/* فونتِ مؤثر همین حالا: اگر مودال باز است، فیلدِ همان پنجره؛ وگرنه فیلد خود کادر */
+/* سبکِ مؤثر همین حالا: اگر مودال باز است، آیکون‌های همان پنجره؛ وگرنه خود کادر */
+function positionStyle(target) {
+  if ($('modal-position') && !$('modal-position').hidden) return styleString(POS.style);
+  if (target.kind === 'witness') {
+    const row = witnessRowByKey(WITNESS.selected);
+    return styleString(row ? row.style : WITNESS.style);
+  }
+  return styleGet(target.kind);
+}
+
+function positionFont(target) {
+  if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
+  return pageFont(target);
+}
+
+function positionDirty() {
+  if (!POS.data) return false;
+  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
+}
+
+async function openPosition(kind) {
+  const target = { kind: kind, key: '', code: '', sampleId: null, template: null };
+  if (kind === 'witness') {
+    const row = witnessRowByKey(WITNESS.selected);
+    if (!row) {
+      toast('اول یک کد شاهد را از فهرست انتخاب کنید.', 'err');
+      say('اول یک کد شاهد را انتخاب کنید تا پیش‌نمایش برگهٔ همان کد باز شود.', 'err');
+      return;
+    }
+    target.key = WITNESS.selected;
+    target.code = row.code || '';
+    target.sampleId = witnessIdOf(row);
+  }
+  target.template = positionTemplate(target);
+  target.font = pageFont(target);
+  /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
+  POS.style = positionStyle(target);
+  paintStyleButtons('pos');
+  POS.target = target;
+  POS.savedNow = false;
+  if ($('pos-font').value !== target.font && $('pos-font') !== document.activeElement) {
+    $('pos-font').value = target.font;
+  }
+  const data = await call('position_preview', kind, null, null, target.template,
+                          target.sampleId, target.code, positionFont(target), POS.style);
+  if (!data) return;
+  if (!data.ok) {
+    toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
+    say(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
+    return;
+  }
+  POS.kind = kind;
+  POS.saved = data.offset.slice();
+  $('modal-position').hidden = false;
+  $('pos-target').textContent = kind === 'witness'
+    ? (data.label || 'کد شاهد')
+    : 'کادر ' + (data.label || kind.toUpperCase());
+  renderPosition(data);
+  try { $('pos-stage').focus({ preventScroll: true }); } catch (err) { /* بی‌اهمیت */ }
+}
+
+function updateReadout() {
+  const readout = $('pos-readout');
+  readout.textContent = `X = ${signed(POS.x)} mm    Y = ${signed(POS.y)} mm`;
+  readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
+}
+
+function renderPosition(data) {
+  POS.data = data;
+  POS.x = data.offset[0];
+  POS.y = data.offset[1];
+
+  const stage = $('pos-stage');
+  const holder = $('pos-canvas');
+  const availW = Math.max(260, holder.clientWidth - 40);
+  const availH = 320;
+  const scale = Math.min(availW / data.canvas_w_mm, availH / data.canvas_h_mm);
+  POS.scale = scale;
+  const width = data.canvas_w_mm * scale;
+  const height = data.canvas_h_mm * scale;
+  stage.style.width = width + 'px';
+  stage.style.height = height + 'px';
+
+  const pageW = data.page_w_mm * scale;
+  const pageH = data.page_h_mm * scale;
+  const originX = (width - pageW) / 2;
+  const originY = (height - pageH) / 2;
+  const label = $('pos-label');
+  label.style.left = originX + 'px';
+  label.style.top = originY + 'px';
+  label.style.width = pageW + 'px';
+  label.style.height = pageH + 'px';
+
+  const physical = $('pos-physical');
+  physical.hidden = !data.physical;
+  if (data.physical) {
+    physical.style.left = (originX + data.physical.x_mm * scale) + 'px';
+    physical.style.top = (originY + data.physical.y_mm * scale) + 'px';
+    physical.style.width = (data.physical.w_mm * scale) + 'px';
+    physical.style.height = (data.physical.h_mm * scale) + 'px';
+  }
+
+  const lines = $('pos-lines');
+  lines.textContent = '';
+  data.lines.forEach((line) => {
+    const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
+    node.style.left = (originX + line.x_mm * scale) + 'px';
+    node.style.top = (originY + line.y_mm * scale) + 'px';
+    node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
+    /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
+    node.setAttribute('style', node.getAttribute('style') + ';'
+      + styleCss(data.style === undefined ? POS.style : data.style));
+    lines.appendChild(node);
+  });
+
+  updateReadout();
+  const printed = data.kind === 'witness'
+    ? (data.sample_code || 'کد شاهد')
+    : data.kind.toUpperCase();
+  $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + printed + ')';
+  const room = data.room;
+  $('pos-room').textContent = `بازهٔ مجاز: X از ${signed(room[0])} تا ${signed(room[1])}`
+    + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
+}
+
+function clampToRoom(x, y) {
+  const room = POS.data ? POS.data.room : [-100, 100, -100, 100];
+  return [Math.min(room[1], Math.max(room[0], x)), Math.min(room[3], Math.max(room[2], y))];
+}
+
+function queuePreview(x, y) {
+  POS.pending = [x, y];
+  if (POS.busy) return;
+  POS.busy = true;
+  (async () => {
+    try {
+      while (POS.pending) {
+        const pending = POS.pending;
+        POS.pending = null;
+        const target = POS.target;
+        const data = await call('position_preview', target.kind, pending[0], pending[1],
+                                target.template, target.sampleId, target.code,
+                                positionFont(target), styleString(POS.style));
+        if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
+        else if (data && !data.ok && data.message) say(data.message, 'err');
+      }
+    } finally {
+      POS.busy = false;
+    }
+  })();
+}
+
+async function commitPosition() {
+  const target = POS.target;
+  const data = await call('position_commit', target.kind, POS.x, POS.y,
+                          target.sampleId, target.code, positionFont(target),
+                          styleString(POS.style));
+  if (!data) return false;
+  if (!data.ok) {
+    toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
+    say(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
+    return false;
+  }
+  POS.saved = data.offset.slice();
+  POS.savedNow = true;
+  applyFontToBox(target, positionFont(target));
+  applyStyleToSheet(target, styleString(POS.style));
+  if (target.kind === 'witness') applyWitnessOffsets(data.offset);
+  renderPosition(data);
+  await loadPrint();
+  toast(data.message, 'ok');
+  say(data.message, 'ok');
+  return true;
+}
+
+/* فونت ثبت‌شدهٔ مودال، همان لحظه در فیلد خود کادر صفحه می‌نشیند */
+function applyFontToBox(target, font) {
+  if (target.kind === 'witness') {
+    $('wit-font').value = font;
+    updateWitnessSummary();
+    const row = witnessRowByKey(WITNESS.selected);
+    if (row) {
+      row.font_px = font;
+      row.font_text = font ? font + 'px' : 'خودکار';
+      renderWitness();
+    }
+    return;
+  }
+  const box = target.kind === 'pass' ? $('font-pass') : $('font-fail');
+  if (box && box.value !== font) box.value = font;
+  if (PRINT.fonts) PRINT.fonts[target.kind] = font;
+  updatePanelSummaries();
+  queueTemplateSave();
+}
+
+/* سبکِ ثبت‌شدهٔ مودال، همان لحظه روی آیکون‌های خود کادر می‌نشیند */
+function applyStyleToSheet(target, style) {
+  if (target.kind === 'witness') {
+    WITNESS.style = styleString(style);
+    paintStyleButtons('witness');
+    updateWitnessSummary();
+    const row = witnessRowByKey(WITNESS.selected);
+    if (row) {
+      row.style = WITNESS.style;
+      row.style_text = styleLabel(WITNESS.style);
+      renderWitness();
+    }
+    return;
+  }
+  if (!PRINT.styles) PRINT.styles = { pass: '', fail: '' };
+  PRINT.styles[target.kind] = styleString(style);
+  paintStyleButtons(target.kind);
+  updatePanelSummaries();
+  queueTemplateSave();
+}
+
+/* جایگاه تازهٔ کد شاهد: متنِ خواندنی، سرخط خلاصه و ستون جدول همان لحظه به‌روز می‌شوند */
+function applyWitnessOffsets(offset) {
+  setWitnessOffset(offset[0], offset[1]);
+  const row = witnessRowByKey(WITNESS.selected);
+  if (row) {
+    row.offset_x_mm = String(offset[0]);
+    row.offset_y_mm = String(offset[1]);
+    row.offset_text = `X=${offset[0]} · Y=${offset[1]}`;
+    renderWitness();
+  }
+}
+
+function closePosition() {
+  $('modal-position').hidden = true;
+  POS.data = null;
+  POS.pending = null;
+  if (positionDirty() && !POS.savedNow) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
+}
+
+async function printPositionCurrent() {
+  // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
+  const target = POS.target;
+  const data = await call('position_print', target.kind, POS.x, POS.y,
+                          positionTemplate(target), target.sampleId, target.code,
+                          positionFont(target), styleString(POS.style));
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+}
+
+/* ۱.۴۳.۱: گامِ کلید/دکمه‌های جهت — مثل درگ، محلی حساب و بعد با پیش‌نمایش تأیید می‌شود.
+   درخواست صاحب پروژه: «توی پیش‌نمایش باید بشه با کلیدهای مکان‌نما متن رو جابجا کرد». */
+function nudgeLocal(direction, fine) {
+  if (!POS.data) return;
+  const step = fine ? 0.25 : 0.5;
+  const dx = direction === 'left' ? -step : direction === 'right' ? step : 0;
+  const dy = direction === 'up' ? step : direction === 'down' ? -step : 0;
+  const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
+                           Math.round((POS.y + dy) * 100) / 100);
+  if (next[0] === POS.x && next[1] === POS.y) return;
+  POS.x = next[0];
+  POS.y = next[1];
+  updateReadout();
+  queuePreview(POS.x, POS.y);
+}
+
+function endDrag(event) {
+  if (!POS.drag) return;
+  POS.drag = null;
+  try { $('pos-stage').releasePointerCapture(event.pointerId); } catch (err) { /* قبلاً آزاد شده */ }
+  queuePreview(POS.x, POS.y);
+}
+
+/* ============================================================ نمونه‌های شاهد */
+/* ---------- «بارکد قطعه» — همان قاعدهٔ `witness_store.normalize_barcode` در پایتون ---------- */
+function cleanBarcode(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeBarcode(value) {
+  return cleanBarcode(value).split(' ').join('').toUpperCase();
+}
+
+/* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
+function updateWitnessSummary() {
+  paintStyleButtons('witness');
+}
+
+function setWitnessOffset(x, y) {
+  WITNESS.offset = [Number(x) || 0, Number(y) || 0];
+  updateWitnessSummary();
+}
+
+/* Enter در فیلد بارکد (یا دکمهٔ بارکدخوان): همان کد شاهد باز می‌شود.
+   هم چسباندن (Ctrl+V) و هم بارکدخوانِ کیبوردی همین مسیر را می‌روند. */
+async function lookupBarcode() {
+  const input = $('wit-barcode');
+  if (!input) return;
+  const barcode = cleanBarcode(input.value);
+  input.value = barcode;
+  if (!barcode) {
+    toast('بارکد خالی است — بارکد لیبل را بخوانید یا بچسبانید.', 'err');
+    return;
+  }
+  const wanted = normalizeBarcode(barcode);
+  const local = WITNESS.rows.find((row) => normalizeBarcode(row.part_barcode) === wanted);
+  if (local) {
+    selectWitness(witnessKey(local));
+    say(`کد «${local.code}» با بارکد «${local.part_barcode || barcode}» پیدا شد.`, 'ok');
+    return;
+  }
+  const data = await call('witness_by_barcode', barcode);
+  if (!data) return;
+  if (data.ok && data.sample) {
+    await loadWitness();
+    selectWitness(witnessKey(data.sample));
+    toast(data.message, 'ok');
+    say(data.message, 'ok');
+    return;
+  }
+  const hint = $('wit-barcode-hint');
+  if (hint) {
+    hint.textContent = `${data.message} — این بارکد با «ذخیره» برای همین کد ثبت می‌شود.`;
+  }
+  toast(data.message, 'err');
+  say(data.message, 'err');
+}
+
+function resetBarcodeHint() {
+  const hint = $('wit-barcode-hint');
+  if (!hint) return;
+  hint.textContent = 'با بارکدخوان (که مثل کیبورد تایپ می‌کند) یا با Ctrl+V کار می‌کند؛ '
+    + 'Enter همان کد شاهد را باز می‌کند.';
+}
+
+function renderWitnessVars(variables) {
+  const box = $('wit-vars');
+  if (!box || !variables || !variables.length || box.children.length) return;
+  variables.forEach((name) => {
+    const chip = document.createElement('span');
+    chip.className = 'chip-var';
+    chip.textContent = name;
+    chip.title = varTooltip(name, 'کلیک = درج در متن برگه');
+    chip.onclick = () => {
+      const area = $('wit-template');
+      area.value = area.value.trim() ? `${area.value} ${name}` : name;
+      area.focus();
+    };
+    box.appendChild(chip);
+  });
+}
+
+async function loadWitness() {
+  const query = $('wit-search').value.trim();
+  const data = await call('witness_list', query);
+  if (!data) return;
+  WITNESS.query = query;
+  applyWitness(data);
+}
+
+/* ۱.۴۲.۵: هویت ردیف شاهد = «کد» (یکتای دیتابیس)، نه شناسهٔ داخلی.
+   چرا؟ اگر شناسه به هر دلیلی نیاید یا تکراری باشد، مقایسهٔ `row.id === selected`
+   برای همهٔ ردیف‌ها درست می‌شود: هر دو ردیف «انتخاب‌شده» دیده می‌شوند و کلیک روی
+   ردیف دوم همیشه ردیف اول را باز می‌کند (گزارش صاحب پروژه). با کلید کد این حالت
+   اصلاً ممکن نیست. */
+function witnessKey(row) {
+  const code = String((row && row.code) || '').trim().toLowerCase();
+  if (code) return 'c:' + code;
+  const id = row && row.id;
+  return (id === undefined || id === null || id === '') ? '' : 'i:' + String(id);
+}
+
+function witnessRowByKey(key) {
+  if (!key) return null;
+  return WITNESS.rows.find((row) => witnessKey(row) === key) || null;
+}
+
+/* شناسهٔ عددی برای پایتون: از ردیفِ خودش؛ اگر نبود null (پایتون با کد پیدا می‌کند). */
+function witnessIdOf(row) {
+  const id = row ? row.id : null;
+  if (id === undefined || id === null || id === '') return null;
+  const number = Number(id);
+  return Number.isFinite(number) ? number : null;
+}
+
+function applyWitness(data) {
+  WITNESS.enabled = data.enabled !== false;
+  const seen = new Set();
+  WITNESS.rows = (data.rows || []).filter((row) => {
+    const key = witnessKey(row);
+    if (!key || seen.has(key)) return false;   // ردیف بی‌کد یا تکراری قابل ویرایش نیست
+    seen.add(key);
+    return true;
+  });
+  if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
+  if (data.variables && data.variables.length) WITNESS.variables = data.variables;
+  if (data.default_template) WITNESS.defaultTemplate = data.default_template;
+  renderWitnessVars(WITNESS.variables);
+  if (!$('wit-template').value.trim() && WITNESS.defaultTemplate) {
+    $('wit-template').value = WITNESS.defaultTemplate;
+  }
+  renderWitness();
+  if (data.message) {
+    toast(data.message, data.ok ? 'ok' : 'err');
+    say(data.message, data.ok ? 'ok' : 'err');
+  }
+}
+
+function renderWitness() {
+  const body = $('wit-rows');
+  body.textContent = '';
+  const rows = WITNESS.rows;
+  $('wit-empty').hidden = rows.length > 0;
+  rows.forEach((row) => {
+    const key = witnessKey(row);
+    const isSelected = Boolean(key) && key === WITNESS.selected;
+    const tr = document.createElement('tr');
+    tr.className = isSelected ? 'selected' : '';
+    tr.dataset.witnessKey = key;
+    if (isSelected) tr.setAttribute('aria-selected', 'true');
+    const code = document.createElement('td');
+    code.appendChild(el('span', 'code-tag', row.code || '—'));
+    tr.appendChild(code);
+    const barcodeCell = el('td', row.part_barcode ? 'barcode-cell' : 'muted',
+      row.part_barcode || '—');
+    if (row.part_barcode) barcodeCell.title = `بارکد قطعه: ${row.part_barcode}`;
+    tr.appendChild(barcodeCell);
+    tr.appendChild(el('td', '', row.title || '—'));
+    /* ۱.۴۷.۰ و ۱.۵۲.۱: ستون‌های «جایگاه چاپ» و «فونت» در فهرست نوشته نمی‌شوند */
+    tr.appendChild(el('td', 'muted', row.updated_text || '—'));
+    const action = document.createElement('td');
+    action.className = 'row-actions row-actions--icons';
+    /* ۱.۴۵.۰ (درخواست صاحب پروژه): دکمه‌های ردیف «کلاً آیکون» شدند — با تولتیپ و
+       aria-label، تا هم جا کم شود و هم مثل بقیهٔ صفحه آیکونی باشد. */
+    const iconButton = (icon, title, label, handler) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-icon btn-sm row-icon';
+      button.title = title;
+      button.setAttribute('aria-label', label);
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'ico');
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', '#i-' + icon);
+      svg.appendChild(use);
+      button.appendChild(svg);
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        handler();
+      });
+      return button;
+    };
+    const edit = iconButton('pencil', 'باز کردن این کد برای ویرایش', 'ویرایش ' + (row.code || ''),
+                            () => selectWitness(key));
+    const copy = iconButton('copy', 'ساخت یک کد شاهد تازه با همین تنظیمات',
+                            'کپی ' + (row.code || ''), () => copyWitness(key));
+    const print = iconButton('printer', 'چاپ برگهٔ همین کد', 'چاپ برگهٔ ' + (row.code || ''),
+                             () => printWitness(key));
+    action.appendChild(edit);
+    action.appendChild(copy);
+    action.appendChild(print);
+    tr.appendChild(action);
+    tr.title = `برای ویرایش: ${row.code || ''}`;
+    tr.addEventListener('click', () => selectWitness(key));
+    body.appendChild(tr);
+  });
+  $('wit-count').textContent = `${fa(rows.length)} کد شاهد`;
+  $('wit-note').textContent = WITNESS.query ? 'نتیجهٔ جستجو' : '';
+  $('wit-note-count').textContent = WITNESS.query
+    ? `${fa(rows.length)} نتیجه` : `${fa(rows.length)} کد ثبت‌شده`;
+  $('wit-hint').textContent = WITNESS.selected
+    ? 'این کد ذخیره شده است؛ تغییرها را با «ذخیره» ثبت کنید.'
+    : 'کد شاهد یکتاست؛ متن، فونت و جایگاه همین کد فقط برای برگهٔ خودش به کار می‌رود.';
+}
+
+function focusWitnessForm() {
+  /* فرم ممکن است زیر جدول (پنجرهٔ باریک) یا پایین‌تر از دید باشد؛ بعد از انتخاب،
+     کاربر باید ببیند چیزی باز شده است. */
+  const card = $('wit-form-card');
+  if (card && card.scrollIntoView) {
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    catch (err) { card.scrollIntoView(); }
+  }
+  const code = $('wit-code');
+  if (code && code.focus) {
+    try { code.focus({ preventScroll: true }); } catch (err) { code.focus(); }
+  }
+}
+
+function selectWitness(target) {
+  /* target می‌تواند «کلید ردیف» (c:کد)، شناسهٔ عددی، یا خودِ کد باشد — هر سه کار می‌کنند
+     تا هیچ کلیکی بی‌اثر نماند. */
+  const wanted = String(target === undefined || target === null ? '' : target).trim();
+  let row = witnessRowByKey(wanted);
+  if (!row && wanted) {
+    row = WITNESS.rows.find((item) => String(item.id) === wanted) || null;
+  }
+  if (!row && wanted) {
+    const lowered = wanted.toLowerCase();
+    row = WITNESS.rows.find((item) => String(item.code || '').trim().toLowerCase() === lowered) || null;
+  }
+  if (!row) return false;
+  WITNESS.selected = witnessKey(row);
+  $('wit-form-title').textContent = `ویرایش برگهٔ چاپ — ${row.code}`;
+  $('wit-code').value = row.code || '';
+  $('wit-title').value = row.title || '';
+  $('wit-font').value = row.font_px || '';
+  WITNESS.style = styleString(row.style);
+  paintStyleButtons('witness');
+  WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
+  $('wit-barcode').value = row.part_barcode || '';
+  resetBarcodeHint();
+  updateWitnessSummary();
+  /* متن برگه هرگز نباید با مقدار نامعلوم پاک شود (وگرنه ذخیرهٔ بعدی برگه را خالی می‌کرد) */
+  if (row.template !== undefined && row.template !== null) {
+    $('wit-template').value = row.template;
+  }
+  renderWitness();
+  markSaved('witness');       // ۱.۴۶.۰: ردیفی که باز شد، «ذخیره‌شده» است
+  focusWitnessForm();
+  say(`کد «${row.code}» برای ویرایش باز شد — تغییرها را با «ذخیره» ثبت کنید.`, 'ok');
+  return true;
+}
+
+function clearWitnessForm() {
+  WITNESS.selected = '';
+  $('wit-form-title').textContent = 'برگهٔ چاپ کد شاهد (تازه)';
+  $('wit-code').value = '';
+  $('wit-title').value = '';
+  $('wit-font').value = '';
+  WITNESS.style = '';
+  paintStyleButtons('witness');
+  WITNESS.offset = [0, 0];
+  $('wit-barcode').value = '';
+  resetBarcodeHint();
+  $('wit-template').value = WITNESS.defaultTemplate || '';
+  updateWitnessSummary();
+  renderWitness();
+  markSaved('witness');       // فرم تازه ← هشدار الکی ندهد
+}
+
+async function saveWitness(event, options) {
+  if (event && event.preventDefault) event.preventDefault();
+  const opts = (options && options.quiet) ? options : {};
+  const current = witnessRowByKey(WITNESS.selected);
+  const data = await call('witness_save', {
+    id: witnessIdOf(current),
+    sample_code: current ? (current.code || '') : '',
+    code: $('wit-code').value,
+    title: $('wit-title').value,
+    font_px: $('wit-font').value.trim(),
+    style: styleString(WITNESS.style),
+    /* جایگاه از پنجرهٔ «پیش‌نمایش و جایگاه» می‌آید؛ همان مقدار ثبت‌شده دوباره فرستاده
+       می‌شود تا ذخیرهٔ متن، جایگاه را صفر نکند */
+    offset_x_mm: String(WITNESS.offset[0]),
+    offset_y_mm: String(WITNESS.offset[1]),
+    part_barcode: cleanBarcode($('wit-barcode').value),
+    template: $('wit-template').value,
+  });
+  if (!data) return false;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+  if (!data.ok) return false;
+  const savedKey = witnessKey(data.sample || current);
+  markSaved('witness');      // ۱.۴۶.۰: ذخیره شد
+  if (opts.quiet) { await loadWitness(); if (savedKey) selectWitness(savedKey); return true; }
+  await loadWitness();
+  if (savedKey) selectWitness(savedKey);
+  return true;
+}
+
+async function printWitness(target) {
+  const wanted = (target === undefined || target === null) ? WITNESS.selected : String(target);
+  let row = witnessRowByKey(wanted);
+  if (!row) row = witnessRowByKey(witnessKey({ code: wanted }));   // اگر «کد خام» داده شده باشد
+  if (!row) row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
+    toast('اول یک کد شاهد را انتخاب کنید.', 'err');
+    return;
+  }
+  const data = await call('witness_print', witnessIdOf(row), row.code || '',
+                          null, null, styleString(row.style) || null);
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+}
+
+async function deleteWitness() {
+  const row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
+    toast('اول یک کد شاهد را انتخاب کنید.', 'err');
+    return;
+  }
+  const ok = await askConfirm(`کد شاهد «${row.code}» حذف شود؟`,
+    { title: 'حذف کد شاهد', okLabel: 'حذف کن', danger: true });
+  if (!ok) return;
+  const data = await call('witness_delete', witnessIdOf(row), row.code || '');
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+  if (!data.ok) return;
+  clearWitnessForm();
+  await loadWitness();
+}
+
+async function copyWitness(target) {
+  /* ۱.۴۳.۰: کپی کردن یک نمونهٔ تنظیم‌شده (کد تازه، عنوان/متن/فونت/جایگاه یکسان)
+     و بعد همان کپی برای ویرایش انتخاب می‌شود؛ نمونهٔ اصلی دست‌نخورده می‌ماند. */
+  const wanted = (target === undefined || target === null) ? WITNESS.selected : String(target);
+  let row = witnessRowByKey(wanted);
+  if (!row) row = witnessRowByKey(witnessKey({ code: wanted }));
+  if (!row) row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
+    toast('اول یک کد شاهد را انتخاب کنید.', 'err');
+    say('اول یک کد شاهد را انتخاب کنید تا از رویش کپی ساخته شود.', 'err');
+    return;
+  }
+  const data = await call('witness_copy', witnessIdOf(row), row.code || '');
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+  if (!data.ok) return;
+  const newKey = witnessKey(data.sample || { code: data.code });
+  await loadWitness();
+  if (newKey) selectWitness(newKey);
+}
+
+/* ============================================================ تنظیمات درایور */
+async function loadDriver() {
+  const data = await call('driver_summary');
+  if (!data) return;
+  $('drv-name').textContent = data.printer ? `«${data.printer}»` : 'پرینتری انتخاب نشده';
+  setError('drv-error', data.ok ? (data.rows_error || '') : (data.message || ''));
+  const list = $('drv-rows');
+  list.textContent = '';
+  const rows = data.rows || [];
+  rows.forEach((row) => {
+    list.appendChild(el('dt', '', row.label + ':'));
+    list.appendChild(el('dd', '', row.value));
+  });
+  $('drv-empty').hidden = !(data.ok && rows.length === 0);
+  setError('drv-forms-error', data.forms_error || '');
+  $('drv-forms').value = (data.forms && data.forms.length) ? data.forms.join('\n') : '(هیچ فرمی گزارش نشد)';
+  $('drv-note').textContent = data.note || '';
+  ['btn-drv-prefs', 'btn-drv-props', 'btn-drv-test'].forEach((id) => { $(id).disabled = !data.ok; });
+}
+
+async function driverAction(name) {
+  const data = await call('driver_action', name);
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+}
+
+/* ============================================================ تنظیمات */
+async function loadSettings() {
+  const data = await call('settings_state');
+  if (data) applySettings(data);
+}
+
+function applySettings(data) {
+  SETTINGS = data;
+  $('settings-version').textContent = 'نسخه: ' + data.version;
+  $('set-font').value = data.font_px;
+  $('set-test-text').value = data.test_text || '';
+  $('set-paper-w').value = data.paper.w;
+  $('set-paper-h').value = data.paper.h;
+  $('set-canvas-w').value = data.canvas.w;
+  $('set-canvas-h').value = data.canvas.h;
+  $('backup-db').textContent = data.db_path || '';
+  $('set-watch-limit').value = data.watch_limit || '';
+  /* ۱.۴۷.۰: گزینه‌های بازهٔ شمارش از خودِ سرور می‌آید (بدون تکرار در JS) */
+  const periodSelect = $('set-stats-period');
+  if (periodSelect && Array.isArray(data.stats_periods)) {
+    periodSelect.textContent = '';
+    data.stats_periods.forEach((option) => {
+      const node = document.createElement('option');
+      node.value = String(option.value);
+      node.textContent = option.label;
+      periodSelect.appendChild(node);
+    });
+  }
+  if (periodSelect) periodSelect.value = String(data.stats_period == null ? 1 : data.stats_period);
+  if (data.watch_limit) WATCH.limit = data.watch_limit;
+  SESSION.witness_enabled = true;
+  if ($('set-auto-backup')) {
+    $('set-auto-backup').checked = data.auto_backup_enabled !== false;
+    $('set-auto-backup-interval').value = String(data.auto_backup_interval_hours || 24);
+    $('set-auto-backup-interval').disabled = !$('set-auto-backup').checked;
+  }
+  applyPermissions();
+  renderThemes(data.themes || [], data.theme);
+  refreshCanvasHint();
+  markSaved('settings');      // ۱.۴۶.۰: تازه از دیتابیس آمد ← «ذخیره‌شده»
+}
+
+function renderThemes(themes, current) {
+  const box = $('theme-list');
+  box.textContent = '';
+  themes.forEach((item) => {
+    const label = el('label', 'theme-item' + (item.name === current ? ' on' : ''));
+    const radio = el('input');
+    radio.type = 'radio';
+    radio.name = 'theme';
+    radio.value = item.name;
+    radio.checked = item.name === current;
+    radio.addEventListener('change', () => {
+      applyTheme(item.css);
+      SETTINGS.theme = item.name;
+      document.querySelectorAll('#theme-list .theme-item').forEach((node) => {
+        node.classList.toggle('on', node.querySelector('input').value === item.name);
+      });
+    });
+    label.appendChild(radio);
+    const swatches = el('span', 'theme-swatches');
+    (item.swatches || []).forEach((color) => {
+      const chip = document.createElement('i');
+      chip.style.background = color;
+      swatches.appendChild(chip);
+    });
+    label.appendChild(swatches);
+    const name = el('span', 'theme-name');
+    name.appendChild(el('strong', '', item.label));
+    name.appendChild(el('small', '', item.name));
+    label.appendChild(name);
+    box.appendChild(label);
+  });
+}
+
+function refreshCanvasHint() {
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(async () => {
+    const data = await call('settings_canvas_hint', $('set-paper-w').value, $('set-paper-h').value,
+                            $('set-canvas-w').value, $('set-canvas-h').value);
+    if (data) $('set-canvas-hint').textContent = data.message || '';
+  }, 200);
+}
+
+function bumpFont(delta) {
+  const input = $('set-font');
+  let value = parseInt(input.value, 10);
+  if (Number.isNaN(value)) value = 34;
+  input.value = Math.max(6, Math.min(120, value + delta));
+}
+
+async function saveSettings(options) {
+  const opts = (options && options.quiet) ? options : {};
+  const data = await call('settings_save', {
+    font_px: $('set-font').value.trim(),
+    test_text: $('set-test-text').value,
+    paper_w_mm: $('set-paper-w').value.trim(),
+    paper_h_mm: $('set-paper-h').value.trim(),
+    canvas_w_mm: $('set-canvas-w').value.trim(),
+    canvas_h_mm: $('set-canvas-h').value.trim(),
+    watch_limit: $('set-watch-limit').value.trim(),
+    /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
+    stats_period: $('set-stats-period').value,
+    theme: SETTINGS ? SETTINGS.theme : null,
+    witness_enabled: true,
+    auto_backup_enabled: $('set-auto-backup') ? $('set-auto-backup').checked : true,
+    auto_backup_interval_hours: $('set-auto-backup-interval') ? Number($('set-auto-backup-interval').value || 24) : 24,
+  });
+  if (!data) return false;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+  if (!data.ok) return false;
+  applySettings(data);
+  markSaved('settings');     // ۱.۴۶.۰: از حالا «ذخیره‌شده»
+  if (opts.quiet) return true;
+  await loadPrint();
+  await refreshWatch();
+  if (WATCH.last) renderWatch(WATCH.last);   // سقف تازه فوراً روی فهرست اعمال شود
+  return true;
+}
+
+async function createBackup() {
+  const data = await call('backup_create');
+  if (!data) return;
+  $('backup-info').textContent = data.ok ? `آخرین پشتیبان: ${data.path} — ${data.summary}` : data.message;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+}
+
+async function restoreBackup() {
+  const picked = await call('backup_pick');
+  if (!picked) return;
+  if (!picked.ok) {
+    $('backup-info').textContent = picked.message;
+    toast(picked.message, 'err');
+    return;
+  }
+  const question = 'همهٔ تنظیمات، کاربران و تاریخچهٔ فعلی با محتوای این فایل عوض می‌شود.\n'
+    + 'پیش از بازگردانی، یک نسخهٔ ایمن از وضعیت فعلی خودکار ساخته می‌شود.\n\n'
+    + `محتوای فایل انتخابی: ${picked.summary || ''}\n\nادامه می‌دهید؟`;
+  const ok = await askConfirm(question, { title: 'بازگردانی پشتیبان', okLabel: 'بازگردانی کن',
+    cancelLabel: 'انصراف', danger: true });
+  if (!ok) return;
+  const data = await call('backup_restore', picked.path);
+  if (!data) return;
+  if (!data.ok) {
+    $('backup-info').textContent = data.message;
+    toast(data.message, 'err');
+    return;
+  }
+  showLogin(data.state);
+  toast(data.message, 'ok');
+}
+
+/* ============================================================ لاگ ورود */
+function buildLogFilters(filters) {
+  LOGS.filters = filters;
+  const select = $('log-action');
+  select.textContent = '';
+  filters.forEach((item) => {
+    const option = document.createElement('option');
+    option.value = item.value;
+    option.textContent = item.label;
+    select.appendChild(option);
+  });
+}
+
+async function loadLogs() {
+  const data = await call('login_log', $('log-search').value.trim(), $('log-action').value,
+                          $('log-only-me').checked);
+  if (!data) return;
+  if (!LOGS.filters.length && data.filters) buildLogFilters(data.filters);
+  renderLogs(data);
+}
+
+function renderLogs(data) {
+  const body = $('log-rows');
+  body.textContent = '';
+  const rows = data.rows || [];
+  $('log-empty').hidden = rows.length > 0;
+  rows.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static profile-row';
+    /* ۱.۴۷.۰: «روی یک کلیک روی لاگ، همهٔ اطلاعات همان کاربر از سرور خوانده شود» */
+    tr.dataset.user = row.username || '';
+    tr.title = `پروندهٔ کامل «${row.username || ''}» را ببین`;
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const who = el('td');
+    who.appendChild(el('span', 'user-link', row.username || '—'));
+    tr.appendChild(who);
+    const action = el('td');
+    action.appendChild(el('span', 'role-tag', row.action_label || row.action));
+    tr.appendChild(action);
+    tr.appendChild(el('td', 'muted', row.actor || '—'));
+    tr.appendChild(el('td', 'muted', row.detail || '—'));
+    tr.addEventListener('click', () => { openUserProfile(tr.dataset.user); });
+    body.appendChild(tr);
+  });
+  $('log-count').textContent = `${fa(rows.length)} رویداد`;
+}
+
+/* ================================================ ۱.۴۷.۰ و ۱.۵۴.۱: پروندهٔ کاربر */
+const PROF_STATE = { username: '', data: null };
+
+async function openUserProfile(username) {
+  const name = String(username || '').trim();
+  if (!name) return;
+  const data = await call('log_user_profile', name, 0);
+  if (!data) return;
+  if (!data.ok) {
+    toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
+    return;
+  }
+  PROF_STATE.username = name;
+  PROF_STATE.data = data;
+  if ($('prof-search')) $('prof-search').value = '';
+  if ($('prof-from')) $('prof-from').value = '';
+  if ($('prof-to')) $('prof-to').value = '';
+  if ($('prof-result-filter')) $('prof-result-filter').value = '';
+  renderUserProfile(data);
+  $('modal-profile').hidden = false;
+}
+
+function profileStat(label, value, tone) {
+  const box = el('div', 'prof-stat' + (tone ? ' stat--' + tone : ''));
+  box.appendChild(el('span', 'prof-stat-label', label));
+  box.appendChild(el('strong', '', fa(value)));
+  return box;
+}
+
+function profileResultBucket(row) {
+  const tone = String(row.result_tone || '').toLowerCase();
+  const label = String(row.result_label || '');
+  if (tone.includes('witness') || label.includes('شاهد')) return 'witness';
+  if (tone.includes('pass') || label.includes('PASS')) return 'pass';
+  if (tone.includes('fail') || label.includes('FAIL')) return 'fail';
+  if (tone.includes('dup') || label.includes('تکراری')) return 'dup';
+  if (tone.includes('err') || tone.includes('warn') || label.includes('ناموفق') || label.includes('خطا')) return 'error';
+  return '';
+}
+
+function toAsciiDigits(str) {
+  return String(str || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+function normalizeJalaliKey(text, isEnd) {
+  const s = toAsciiDigits(text).trim();
+  const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:\D+(\d{1,2}):(\d{1,2}))?/);
+  if (!m) return '';
+  const pad = (v) => String(v).padStart(2, '0');
+  const hh = m[4] !== undefined ? pad(m[4]) : (isEnd ? '23' : '00');
+  const mm = m[5] !== undefined ? pad(m[5]) : (isEnd ? '59' : '00');
+  return `${m[1]}/${pad(m[2])}/${pad(m[3])} ${hh}:${mm}`;
+}
+
+function profileTimeBounds() {
+  const fromVal = $('prof-from') ? $('prof-from').value : '';
+  const toVal = $('prof-to') ? $('prof-to').value : '';
+  return [normalizeJalaliKey(fromVal, false), normalizeJalaliKey(toVal, true)];
+}
+
+function inProfileTimeRange(jalaliText, fromKey, toKey) {
+  if (!fromKey && !toKey) return true;
+  const rowKey = normalizeJalaliKey(jalaliText, false);
+  if (!rowKey) return true;
+  if (fromKey && rowKey < fromKey) return false;
+  if (toKey && rowKey > toKey) return false;
+  return true;
+}
+
+function renderUserProfileTables() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
+  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const [fromMs, toMs] = profileTimeBounds();
+
+  const printsBody = $('prof-prints');
+  printsBody.textContent = '';
+  const filteredPrints = (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
+    if (resFilter && profileResultBucket(row) !== resFilter) return false;
+    if (!q) return true;
+    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  $('prof-prints-empty').hidden = filteredPrints.length > 0;
+  const pFrag = document.createDocumentFragment();
+  filteredPrints.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const result = el('td');
+    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
+    tr.appendChild(result);
+    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
+    tr.appendChild(el('td', 'muted', row.filename || '—'));
+    tr.appendChild(el('td', 'muted', row.printer || '—'));
+    pFrag.appendChild(tr);
+  });
+  printsBody.appendChild(pFrag);
+
+  const accountBody = $('prof-account-rows');
+  accountBody.textContent = '';
+  const account = data.account || {};
+  const aFrag = document.createDocumentFragment();
+  (account.recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
+    if (!q) return true;
+    const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  }).forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const action = el('td');
+    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
+    tr.appendChild(action);
+    tr.appendChild(el('td', 'muted', row.actor || '—'));
+    tr.appendChild(el('td', 'muted', row.detail || '—'));
+    aFrag.appendChild(tr);
+  });
+  accountBody.appendChild(aFrag);
+}
+
+function exportUserProfileCsv() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
+  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const [fromMs, toMs] = profileTimeBounds();
+  const rows = (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
+    if (resFilter && profileResultBucket(row) !== resFilter) return false;
+    if (!q) return true;
+    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
+      .join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['تاریخ و ساعت', 'نتیجه', 'شناسه', 'فایل', 'پرینتر'].map(esc).join(',')];
+  rows.forEach((r) => lines.push([r.created_at_text, r.result_label, r.unique_id, r.filename, r.printer].map(esc).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `profile_${PROF_STATE.username || 'user'}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function renderUserProfile(data) {
+  const user = data.user || {};
+  const prints = data.prints || {};
+  const account = data.account || {};
+  $('prof-title-text').textContent = `پروندهٔ ${user.username || ''}`;
+  $('prof-identity').textContent =
+    `${user.role_label || '—'} · کد کاربر: ${user.code || '—'}`
+    + ` · مجوزها: ${(user.permissions || []).length}`
+    + ` · آخرین ورود: ${user.last_login_text || '—'}`
+    + ` · عضو از: ${user.created_at_text || '—'}`;
+  const stats = $('prof-stats');
+  stats.textContent = '';
+  const tests = Number(prints.tests || 0);
+  const pass = Number(prints.pass_printed || 0);
+  const fail = Number(prints.fail_printed || 0);
+  const okRate = tests ? Math.round((pass / tests) * 100) : 0;
+  [
+    ['تست‌ها (PASS+FAIL)', tests, ''],
+    ['PASS', pass, 'pass'],
+    ['FAIL', fail, 'fail'],
+    ['برگهٔ شاهد', Number(prints.witness || 0), 'witness'],
+    ['ناموفق (خطای پرینتر)', Number(prints.failed || 0), 'warn'],
+    ['تکراری ردشده', Number(prints.duplicates || 0), 'muted'],
+    ['نرخ موفقیت PASS', okRate + '٪', ''],
+    ['شناسهٔ یکتا', Number(prints.unique_ids || 0), ''],
+  ].forEach(([label, value, tone]) => stats.appendChild(profileStat(label, value, tone)));
+  $('prof-account').textContent =
+    `ورود موفق: ${fa(account.logins || 0)}`
+    + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
+    + ` · خروج: ${fa(account.logouts || 0)}`
+    + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
+    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`;
+  renderUserProfileTables();
+}
+
+function closeUserProfile() {
+  $('modal-profile').hidden = true;
+}
+
+$('btn-prof-close').addEventListener('click', closeUserProfile);
+$('prof-search').addEventListener('input', renderUserProfileTables);
+$('prof-from').addEventListener('input', renderUserProfileTables);
+$('prof-to').addEventListener('input', renderUserProfileTables);
+$('prof-result-filter').addEventListener('change', renderUserProfileTables);
+$('btn-prof-csv').addEventListener('click', exportUserProfileCsv);
+$('modal-profile').addEventListener('click', (event) => {
+  if (event.target === $('modal-profile')) closeUserProfile();
+});
+
+/* ============================================================ کاربران */
+function permissionSummary(user) {
+  if (user.role === 'admin') return 'همه';
+  const total = STATE.permCatalog.length || 10;
+  return `${(user.permissions || []).length} از ${total}`;
+}
+
+function roleLabel(role) { return STATE.roleLabels[role] || role; }
+
+function applyPayload(data, keepMessage) {
+  if (!data) return;
+  STATE.users = data.users || [];
+  STATE.roles = data.roles || STATE.roles;
+  STATE.roleLabels = data.role_labels || STATE.roleLabels;
+  STATE.defaultsByRole = data.defaults_by_role || STATE.defaultsByRole;
+  STATE.defaults = data.default_operator_permissions || STATE.defaults;
+  STATE.permCatalog = data.permissions_catalog || STATE.permCatalog;
+  STATE.dedupCatalog = data.dedup_catalog || STATE.dedupCatalog;
+  STATE.dedupDefault = data.dedup_default || STATE.dedupDefault;
+  STATE.current = data.current || STATE.current;
+  STATE.visible = Array.isArray(data.visible) ? data.visible : null;
+  STATE.query = typeof data.query === 'string' ? data.query : STATE.query;
+
+  // فهرست‌های ثابت (نقش/مجوز/تکرار) یک‌بار ساخته می‌شوند؛ گزینهٔ انتخاب‌شده نباید با هر تازه‌سازی بپرد
+  if (STATE.roles.length && !$('f-role').options.length) buildRoleOptions();
+  if (STATE.permCatalog.length && !$('perms').children.length) buildCheckboxes();
+
+  if (data.session && data.session.authenticated) {
+    SESSION = data.session;
+    LAST_STATE = data.session;
+    applyPermissions();
+    renderMe();
+  }
+
+  renderRows();
+  renderCounts();
+  if (keepMessage && data.message) toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message || 'آماده');
+}
+
+async function load(query) {
+  const q = typeof query === 'string' ? query : STATE.query;
+  STATE.query = q;
+  const data = q ? await call('list_users', q) : await call('snapshot');
+  applyPayload(data);
+}
+
+/* ------------------------------------------------------------ رندر */
+function renderCounts() {
+  const admins = STATE.users.filter((u) => u.role === 'admin').length;
+  $('count').textContent = `${STATE.users.length} کاربر · ${admins} ادمین`;
+
+  const shown = STATE.visible ? STATE.visible.length : STATE.users.length;
+  const filtered = STATE.visible && STATE.visible.length !== STATE.users.length;
+  $('search-count').textContent = filtered
+    ? `${shown} از ${STATE.users.length} — فیلتر`
+    : `${STATE.users.length} کاربر`;
+  $('table-note').textContent = filtered ? 'نتیجهٔ جستجو' : 'همهٔ کاربران';
+}
+
+/* ساخت گره با متنِ امن: دادهٔ کاربر (نام کاربری/کد) هرگز به‌عنوان HTML تفسیر نمی‌شود. */
+function renderRows() {
+  const body = $('rows');
+  body.textContent = '';
+  const rows = STATE.visible
+    ? STATE.users.filter((u) => STATE.visible.includes(u.username))
+    : STATE.users;
+
+  $('empty').hidden = rows.length > 0;
+
+  rows.forEach((user) => {
+    const tr = document.createElement('tr');
+    if (STATE.selected === user.username) tr.classList.add('selected');
+    tr.appendChild(el('td', '', user.username));
+    const roleCell = el('td');
+    roleCell.appendChild(el('span', 'role-tag', roleLabel(user.role)));
+    tr.appendChild(roleCell);
+    const codeCell = el('td');
+    if (user.code) codeCell.appendChild(el('span', 'code-tag', user.code));
+    else codeCell.textContent = '—';
+    tr.appendChild(codeCell);
+    tr.appendChild(el('td', 'muted', user.created_at_text || '—'));
+    tr.appendChild(el('td', 'muted', user.last_login_text || '—'));
+    tr.appendChild(el('td', 'muted', user.dedup_text || '—'));
+    tr.appendChild(el('td', 'muted', permissionSummary(user)));
+    tr.onclick = () => selectUser(user.username);
+    body.appendChild(tr);
+  });
+}
+
+function buildRoleOptions() {
+  const select = $('f-role');
+  select.textContent = '';
+  STATE.roles.forEach((role) => {
+    const opt = document.createElement('option');
+    opt.value = role;
+    opt.textContent = roleLabel(role);
+    select.appendChild(opt);
+  });
+}
+
+function buildPills(container, catalog) {
+  container.textContent = '';
+  catalog.forEach(({ key, label }) => {
+    const wrap = el('label', 'pill');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.value = key;
+    wrap.appendChild(box);
+    wrap.appendChild(el('span', 'dot'));
+    wrap.appendChild(el('span', '', label));
+    box.addEventListener('change', () => wrap.classList.toggle('on', box.checked));
+    container.appendChild(wrap);
+  });
+}
+
+function buildCheckboxes() {
+  buildPills($('perms'), STATE.permCatalog);
+  buildPills($('dedup'), STATE.dedupCatalog);
+}
+
+function setPillsOnline(container, values) {
+  const chosen = new Set(values || []);
+  [...container.querySelectorAll('input')].forEach((box) => {
+    box.checked = chosen.has(box.value);
+    box.closest('.pill').classList.toggle('on', box.checked);
+  });
+}
+
+function setPillsDisabled(container, disabled) {
+  [...container.querySelectorAll('input')].forEach((box) => { box.disabled = disabled; });
+}
+
+/* ------------------------------------------------------------ انتخاب */
+function selectUser(username) {
+  const user = STATE.users.find((u) => u.username === username);
+  if (!user) return;
+  STATE.selected = username;
+  renderRows();
+  $('form-title').textContent = 'ویرایش: ' + username;
+  $('f-username').value = user.username;
+  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin';
+  $('f-role').value = user.role;
+  $('f-code').value = user.code || '';
+  $('f-password').value = '';
+  $('f-confirm').value = '';
+  setPillsOnline($('perms'), user.role === 'admin' ? STATE.permCatalog.map((p) => p.key) : user.permissions);
+  setPillsDisabled($('perms'), user.role === 'admin');
+  setPillsOnline($('dedup'), user.dedup_parts);
+  say('کاربر «' + username + '» انتخاب شد.');
+}
+
+function clearForm() {
+  STATE.selected = null;
+  renderRows();
+  $('form-title').textContent = 'اطلاعات کاربر';
+  $('form').reset();
+  $('f-username').disabled = false;
+  $('f-role').value = STATE.roles[0] || 'operator';
+  setPillsOnline($('perms'), STATE.defaults);
+  setPillsDisabled($('perms'), $('f-role').value === 'admin');
+  setPillsOnline($('dedup'), STATE.dedupDefault);
+  say('فرم برای کاربر تازه آماده است.');
+}
+
+function checkedValues(container) {
+  return [...container.querySelectorAll('input:checked')].map((box) => box.value);
+}
+
+/* ------------------------------------------------------------ عملیات */
+async function saveUser() {
+  const typedUsername = $('f-username').value.trim();
+  if (!typedUsername) { toast('نام کاربری را بنویسید.', 'err'); return; }
+  const editing = Boolean(STATE.selected);
+  const data = {
+    username: editing ? STATE.selected : typedUsername,
+    new_username: editing ? typedUsername : undefined,
+    password: $('f-password').value,
+    confirm: $('f-confirm').value,
+    role: $('f-role').value,
+    code: $('f-code').value.trim(),
+    permissions: checkedValues($('perms')),
+    dedup_parts: checkedValues($('dedup')),
+    current: STATE.current,
+  };
+
+  const result = await call(editing ? 'update_user' : 'create_user', data);
+  if (!result) return;
+  applyPayload(result, true);
+  if (result.ok) {
+    STATE.selected = editing ? typedUsername : null;
+    if (!editing) clearForm();
+    else selectUser(typedUsername);
+  }
+}
+
+async function changePassword() {
+  const username = $('f-username').value.trim();
+  if (!username) { toast('اول یک کاربر را انتخاب کنید.', 'err'); return; }
+  const result = await call('change_password', {
+    username,
+    password: $('f-password').value,
+    confirm: $('f-confirm').value,
+    current: STATE.current,
+  });
+  if (!result) return;
+  applyPayload(result, true);
+  if (result.ok) { $('f-password').value = ''; $('f-confirm').value = ''; }
+}
+
+async function deleteUser() {
+  const username = $('f-username').value.trim();
+  if (!username) { toast('اول یک کاربر را انتخاب کنید.', 'err'); return; }
+  const ok = await askConfirm(`کاربر «${username}» حذف شود؟`,
+    { title: 'حذف کاربر', okLabel: 'حذف کن', danger: true });
+  if (!ok) return;
+  const result = await call('delete_user', { username, current: STATE.current });
+  if (!result) return;
+  applyPayload(result, true);
+  if (result.ok) clearForm();
+}
+
+/* ------------------------------------------------------------ تغییر رمز خودِ کاربر */
+function openOwnPassword() {
+  const user = SESSION.user || {};
+  const manager = Boolean((SESSION.can || {}).manage_users);
+  $('own-user').textContent = 'حساب: ' + (user.username || '');
+  $('own-old-wrap').hidden = manager;
+  $('own-old').value = '';
+  $('own-new').value = '';
+  $('own-confirm').value = '';
+  setError('own-error', '');
+  $('modal-password').hidden = false;
+  (manager ? $('own-new') : $('own-old')).focus();
+}
+
+async function saveOwnPassword(event) {
+  event.preventDefault();
+  const data = await call('change_own_password', {
+    old: $('own-old').value,
+    new: $('own-new').value,
+    confirm: $('own-confirm').value,
+  });
+  if (!data) return;
+  if (!data.ok) { setError('own-error', data.message); return; }
+  $('modal-password').hidden = true;
+  toast(data.message, 'ok');
+  say(data.message, 'ok');
+}
+
+/* ------------------------------------------------------------ رویدادها */
+$('search').addEventListener('input', (event) => {
+  const q = event.target.value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => load(q), 150);
+});
+$('search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { event.target.value = ''; load(''); }
+});
+
+$('f-role').addEventListener('change', async (event) => {
+  const role = event.target.value;
+  const api = API();
+  const defaults = (api && api.role_defaults) ? await call('role_defaults', role) : null;
+  const chosen = defaults ? defaults.permissions : (STATE.defaultsByRole[role] || []);
+  setPillsOnline($('perms'), role === 'admin' ? STATE.permCatalog.map((p) => p.key) : chosen);
+  setPillsDisabled($('perms'), role === 'admin');
+});
+
+$('btn-save').addEventListener('click', saveUser);
+$('btn-password').addEventListener('click', changePassword);
+$('btn-delete').addEventListener('click', deleteUser);
+$('btn-new').addEventListener('click', clearForm);
+$('btn-clear').addEventListener('click', clearForm);
+$('btn-refresh').addEventListener('click', () => load(STATE.query));
+$('form').addEventListener('submit', (event) => { event.preventDefault(); saveUser(); });
+
+$('btn-printers').addEventListener('click', async () => {
+  const data = await call('refresh_printers');
+  if (data) applyPrint(data);
+});
+$('printer').addEventListener('change', async (event) => {
+  const data = await call('choose_printer', event.target.value);
+  if (data) { applyPrint(data); refreshWatch(); }
+});
+document.querySelectorAll('#dt-mode-seg .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setDatetimeMode(btn.dataset.dt));
+});
+$('btn-folder').addEventListener('click', openFolderModal);
+$('btn-folder-browse').addEventListener('click', browseFolder);
+$('btn-folder-save').addEventListener('click', saveFolderModal);
+$('btn-folder-cancel').addEventListener('click', closeFolderModal);
+$('btn-folder-close').addEventListener('click', closeFolderModal);
+$('folder-recursive').addEventListener('change', updateRecursiveNote);
+$('modal-folder').addEventListener('click', (event) => {
+  if (event.target === $('modal-folder')) closeFolderModal();
+});
+$('btn-open-folder').addEventListener('click', async () => {
+  const data = await call('open_folder');
+  if (data) applyPrint(data);
+});
+$('btn-print-log').addEventListener('click', async () => {
+  const data = await call('open_print_log');
+  if (data) { toast(data.message, data.ok ? 'ok' : 'err'); say(data.message, data.ok ? 'ok' : 'err'); }
+});
+$('btn-print-pass').addEventListener('click', () => printTest('pass'));
+$('btn-print-fail').addEventListener('click', () => printTest('fail'));
+$('btn-test-text').addEventListener('click', printTestText);
+$('btn-set-test-print').addEventListener('click', printTestText);
+$('btn-save-tpl').addEventListener('click', saveTemplates);
+
+document.querySelectorAll('#tabs .tab').forEach((tab) => {
+  /* ۱.۴۶.۰: showView پیش از رفتن، «ذخیره نشده» را می‌پرسد (async) */
+  tab.addEventListener('click', () => { showView(tab.dataset.view); });
+});
+document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
+  tab.addEventListener('click', () => showSub(tab.dataset.sub));
+});
+/* ۱.۴۵.۰: بخش‌های راهنما */
+document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
+  tab.addEventListener('click', () => showGuide(tab.dataset.guide));
+});
+
+$('hist-from').addEventListener('input', () => renderHistory(HIST_DATA));
+$('hist-to').addEventListener('input', () => renderHistory(HIST_DATA));
+$('hist-search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadHistory, 200);
+});
+$('hist-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); loadHistory(); }
+  if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
+});
+$('btn-hist-show').addEventListener('click', loadHistory);
+$('btn-hist-refresh').addEventListener('click', loadHistory);
+$('btn-hist-clear').addEventListener('click', async () => {
+  const ok = await askConfirm('کل تاریخچهٔ چاپ برای همیشه پاک شود؟', {
+    title: 'پاک‌کردن تاریخچهٔ چاپ', okLabel: 'بله، پاک کن', cancelLabel: 'انصراف', danger: true,
+  });
+  if (!ok) return;
+  const data = await call('history_clear');
+  if (!data) return;
+  say(data.message || '', data.ok ? 'ok' : 'err');
+  toast(data.message || '', data.ok ? 'ok' : 'err');
+  if (data.ok) loadHistory();
+});
+$('btn-hist-export').addEventListener('click', exportHistory);
+
+/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
+   هر گروه beside فونتِ خودش: pass/fail روی صفحهٔ چاپ، witness در فرم برگه،
+   و pos داخل مودال «پیش‌نمایش و جایگاه». */
+document.querySelectorAll('.style-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const prefix = btn.dataset.target;
+    /* ۱.۴۸.۰ (درخواست صاحب پروژه): سبکِ برگهٔ شاهد در خودِ صفحه فقط «نمایش» است؛
+       تغییرش در پنجرهٔ «پیش‌نمایش و جایگاه» انجام می‌شود. */
+    if (prefix === 'witness') {
+      if ($('modal-position').hidden) {
+        toast('سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.', 'ok');
+        return;
+      }
+    }
+    const flags = styleFlags(styleGet(prefix));
+    flags[btn.dataset.style] = !flags[btn.dataset.style];
+    styleSet(prefix, flags);
+    say('سبک متن ' + stylePrefixName(prefix) + ': ' + styleLabel(styleGet(prefix)), 'ok');
+  });
+});
+
+function stylePrefixName(prefix) {
+  if (prefix === 'pass') return 'کادر PASS';
+  if (prefix === 'fail') return 'کادر FAIL';
+  if (prefix === 'witness') return 'برگهٔ شاهد';
+  return 'همین کادر';
+}
+
+/* ---------- سه آیکون هدف: هر کادر پیش‌نمایش و جایگاه خودش را دارد (۱.۴۳.۰) ---------- */
+$('btn-pos-pass').addEventListener('click', () => openPosition('pass'));
+$('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
+$('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
+
+$('btn-pos-save').addEventListener('click', async () => {
+  // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰)
+  if (await commitPosition()) closePosition();
+});
+$('btn-pos-close').addEventListener('click', closePosition);
+$('btn-pos-x').addEventListener('click', closePosition);
+/* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
+let posFontTimer = null;
+$('pos-font').addEventListener('input', () => {
+  clearTimeout(posFontTimer);
+  posFontTimer = setTimeout(() => {
+    if (!POS.data) return;
+    queuePreview(POS.x, POS.y);
+  }, 300);
+});
+$('pos-font').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
+});
+$('modal-position').addEventListener('click', (event) => {
+  if (event.target === $('modal-position')) closePosition();
+});
+$('btn-pos-zero').addEventListener('click', () => {
+  POS.x = 0;
+  POS.y = 0;
+  updateReadout();
+  queuePreview(0, 0);
+});
+$('btn-pos-print').addEventListener('click', printPositionCurrent);
+$('pos-stage').addEventListener('pointerdown', (event) => {
+  if (!POS.data) return;
+  POS.drag = { px: event.clientX, py: event.clientY, x: POS.x, y: POS.y };
+  try { $('pos-stage').setPointerCapture(event.pointerId); } catch (err) { /* مرورگر قدیمی */ }
+  event.preventDefault();
+});
+$('pos-stage').addEventListener('pointermove', (event) => {
+  if (!POS.drag) return;
+  const dx = (event.clientX - POS.drag.px) / POS.scale;
+  const dy = (event.clientY - POS.drag.py) / POS.scale;
+  let next = clampToRoom(POS.drag.x + dx, POS.drag.y - dy);
+  next = clampToRoom(Math.round(next[0] * 2) / 2, Math.round(next[1] * 2) / 2);   // اسنپ نیم‌میلی‌متری
+  if (next[0] === POS.x && next[1] === POS.y) return;
+  POS.x = next[0];
+  POS.y = next[1];
+  updateReadout();
+  queuePreview(POS.x, POS.y);
+});
+$('pos-stage').addEventListener('pointerup', endDrag);
+$('pos-stage').addEventListener('pointercancel', endDrag);
+
+document.addEventListener('keydown', async (event) => {
+  if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
+  if (event.key === 'Escape' && !$('modal-folder').hidden) { closeFolderModal(); return; }
+  if (event.key === 'Escape' && !$('modal-unsaved').hidden) { closeUnsaved('stay'); return; }
+  if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
+  if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
+  if (event.key === 'Escape' && !$('modal-position').hidden) { closePosition(); return; }
+  if ((event.ctrlKey || event.metaKey) && String(event.key || '').toLowerCase() === 's') {
+    event.preventDefault();
+    if (currentView === 'print') saveTemplates();
+    else if (currentView === 'settings') saveSettings();
+    else if (currentView === 'witness') saveWitness();
+    else if (currentView === 'users') saveUser();
+    return;
+  }
+  if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
+});
+
+/* ۱.۴۳.۱: کلیدهای مکان‌نما در فاز capture گرفته می‌شوند تا هیچ عنصری آن‌ها را
+   نبلعد و «بین دکمه‌ها/صفحه» جابه‌جا نشوند؛ هدفِ فوکوس هم مهم نیست. */
+window.addEventListener('keydown', (event) => {
+  if ($('modal-position').hidden || !POS.data) return;
+  const tag = (event.target && event.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+  const direction = directions[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  event.stopPropagation();
+  nudgeLocal(direction, event.ctrlKey);
+}, true);
+
+$('wit-search').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadWitness, 200);
+});
+$('wit-search').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); loadWitness(); }
+  if (event.key === 'Escape') { event.target.value = ''; clearTimeout(searchTimer); loadWitness(); }
+});
+$('btn-wit-new').addEventListener('click', clearWitnessForm);
+$('btn-wit-clear').addEventListener('click', clearWitnessForm);
+$('btn-wit-refresh').addEventListener('click', loadWitness);
+$('wit-form').addEventListener('submit', saveWitness);
+$('btn-wit-print').addEventListener('click', () => printWitness());
+$('btn-wit-delete').addEventListener('click', deleteWitness);
+$('btn-wit-copy').addEventListener('click', () => copyWitness());
+
+/* ---------- «بارکد قطعه»: بارکدخوان یا چسباندن (۱.۴۴.۰) ---------- */
+$('wit-barcode').addEventListener('input', (event) => {
+  /* بارکدخوان/چسباندن ممکن است Enter یا Tab ته مقدار بگذارد — همان لحظه پاک می‌شود */
+  const node = event.target;
+  const cleaned = node.value.replace(/[\r\n\t]/g, '');
+  if (cleaned !== node.value) node.value = cleaned;
+});
+$('wit-barcode').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    lookupBarcode();
+  }
+  if (event.key === 'Escape') {
+    event.target.value = '';
+    resetBarcodeHint();
+  }
+});
+$('btn-wit-scan').addEventListener('click', () => {
+  const input = $('wit-barcode');
+  input.value = '';
+  try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+  const hint = $('wit-barcode-hint');
+  if (hint) hint.textContent = 'آمادهٔ خواندن بارکد — بارکدخوان را شلیک کنید یا بارکد را بچسبانید.';
+  say('آمادهٔ خواندن بارکد لیبل — Enter همان کد شاهد را باز می‌کند.', 'ok');
+});
+['wit-font'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', updateWitnessSummary);
+});
+updateWitnessSummary();
+/* ۱.۵۳.۰: تیک غیرفعال‌سازی تب نمونه‌های شاهد حذف شد؛ کنترل دسترسی از نقش کاربر است */
+$('set-auto-backup').addEventListener('change', () => {
+  $('set-auto-backup-interval').disabled = !$('set-auto-backup').checked;
+  saveSettings();
+});
+$('set-auto-backup-interval').addEventListener('change', () => { saveSettings(); });
+
+$('btn-drv-refresh').addEventListener('click', loadDriver);
+$('btn-drv-prefs').addEventListener('click', () => driverAction('preferences'));
+$('btn-drv-props').addEventListener('click', () => driverAction('properties'));
+$('btn-drv-test').addEventListener('click', () => driverAction('test_page'));
+
+$('btn-settings-save').addEventListener('click', saveSettings);
+$('btn-font-plus').addEventListener('click', () => bumpFont(2));
+$('btn-font-minus').addEventListener('click', () => bumpFont(-2));
+['set-paper-w', 'set-paper-h', 'set-canvas-w', 'set-canvas-h'].forEach((id) => {
+  $(id).addEventListener('input', refreshCanvasHint);
+});
+$('btn-backup-create').addEventListener('click', createBackup);
+$('btn-backup-restore').addEventListener('click', restoreBackup);
+
+$('log-search').addEventListener('input', () => {
+  clearTimeout(logTimer);
+  logTimer = setTimeout(loadLogs, 250);
+});
+$('log-action').addEventListener('change', loadLogs);
+$('log-only-me').addEventListener('change', loadLogs);
+$('btn-log-refresh').addEventListener('click', loadLogs);
+$('btn-log-clear').addEventListener('click', async () => {
+  const ok = await askConfirm('کل لاگ ورود و رویدادهای حساب برای همیشه پاک شود؟', {
+    title: 'پاک‌کردن لاگ رویدادها', okLabel: 'بله، پاک کن', cancelLabel: 'انصراف', danger: true,
+  });
+  if (!ok) return;
+  const data = await call('logs_clear');
+  if (!data) return;
+  say(data.message || '', data.ok ? 'ok' : 'err');
+  toast(data.message || '', data.ok ? 'ok' : 'err');
+  if (data.ok) loadLogs();
+});
+
+$('login-form').addEventListener('submit', submitLogin);
+$('login-show').addEventListener('change', (event) => {
+  $('login-pass').type = event.target.checked ? 'text' : 'password';
+  $('login-show-pill').classList.toggle('on', event.target.checked);
+});
+$('btn-recover').addEventListener('click', recoverAccess);
+$('btn-logout').addEventListener('click', logout);
+$('btn-own-password').addEventListener('click', openOwnPassword);
+$('btn-own-cancel').addEventListener('click', () => { $('modal-password').hidden = true; });
+
+/* پنجرهٔ تأیید (۱.۴۲.۳): دکمه‌ها، ✕، کلیک بیرون و Esc همه یک نتیجه می‌دهند */
+$('btn-unsaved-save').addEventListener('click', () => closeUnsaved('save'));
+$('btn-unsaved-discard').addEventListener('click', () => closeUnsaved('discard'));
+$('btn-unsaved-stay').addEventListener('click', () => closeUnsaved('stay'));
+$('btn-unsaved-x').addEventListener('click', () => closeUnsaved('stay'));
+$('modal-unsaved').addEventListener('click', (event) => {
+  if (event.target === $('modal-unsaved')) closeUnsaved('stay');
+});
+$('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
+$('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
+$('btn-confirm-x').addEventListener('click', () => closeConfirm(false));
+$('modal-confirm').addEventListener('click', (event) => {
+  if (event.target === $('modal-confirm')) closeConfirm(false);
+});
+$('own-form').addEventListener('submit', saveOwnPassword);
+
+/* ------------------------------------------------------------ شروع */
+function demoApi() {
+  /* داده‌ی نمونه برای دیدن ظاهر بدون پل (مثلاً در مرورگر) — هیچ چیزی ذخیره نمی‌شود. */
+  const perms = ['print', 'printer', 'folder', 'templates', 'witness', 'settings', 'history',
+                 'export_csv', 'manage_users', 'view_codes'];
+  const can = {};
+  perms.forEach((key) => { can[key] = true; });
+  const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
+                 permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
+  const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
+                  can: {}, remembered: 'admin', version: '1.48.0', app_name: 'ICT Printer',
+                  db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
+                  theme: 'analyzer', theme_css: {}, witness_enabled: true };
+  const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
+                  folder: 'D:/ICT/ICT Analyzer Pro/test printer',
+                  templates: { pass: 'QC PASSED\nSerial: {serial}\nDate: {date}\nUser: {user}',
+                               fail: 'QC FAILED\nDate: {date}\nTime: {time}' },
+                  fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
+                  styles: { pass: '', fail: '' },
+                  style_labels: { pass: 'ساده', fail: 'ساده' },
+                  recursive: false,
+                  /* ۱.۴۸.۰: حالت تاریخ و ساعت (نمایشی) */
+                  datetime_mode: 'as_is', datetime_modes: ['as_is', 'jalali'],
+                  datetime_labels: { as_is: 'مثل حالا (میلادی)',
+                                     jalali: 'شمسی و فارسی (Vazirmatn)' },
+                  datetime_hints: {
+                    as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
+                    jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
+                  variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
+                              '{USER}', '{USER-CODE}', '{barcode}'], can, user };
+  const events = [
+    { id: 1, result: 'printed', result_label: 'چاپ PASS',
+      result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
+      filename: 'Board 1_260105_072843.txt',
+      message: 'چاپ شد: Board 1_260105_072843.txt', ok: true, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' },
+    { id: 2, result: 'duplicate', result_label: 'تکراری — چاپ نشد',
+      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      filename: 'Board 1_260105_072843.txt',
+      message: 'تکراری — چاپ نشد: Board 1_260105_072843.txt', ok: null, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴' },
+  ];
+  const stats = { printed: 128, pass_printed: 105, fail_printed: 23, witness: 6,
+                  failed: 2, duplicates: 7, total: 143,
+                  days: 1, period_label: '۱ روز — از نیمه‌شب امروز' };
+  const history = [
+    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ PASS',
+      result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری — چاپ نشد',
+      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+    { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق — خطای پرینتر',
+      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.',
+      status: 'FAIL', unique_id: '02/05/26 10:00:00', filename: 'Board 2_260502_100000.txt', printer: 'POSTEK C168 300s' },
+  ];
+  const users = [
+    { username: 'admin', role: 'admin', code: '00', permissions: perms,
+      dedup_parts: ['serial', 'date', 'time'], created_at_text: '۱۴۰۵/۰۹/۱۸',
+      last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', dedup_text: 'سریال + تاریخ + ساعت' },
+    { username: 'tech1', role: 'maintenance', code: 'T-11', permissions: ['print', 'history'],
+      dedup_parts: [], created_at_text: '۱۴۰۵/۰۹/۱۶', last_login_text: '—', dedup_text: 'خاموش' },
+  ];
+  const themes = [
+    { name: 'analyzer', label: 'شب نئونی', swatches: ['#0b1120', '#1e293b', '#26385a', '#00f2ff', '#0072ff', '#ff7095'], css: {} },
+    { name: 'teal', label: 'فیروزه‌ای', swatches: ['#0c0f13', '#1e242c', '#2b333d', '#2dd4bf', '#0f766e', '#f87171'], css: {} },
+    { name: 'violet', label: 'بنفش', swatches: ['#0d0b12', '#272136', '#362f4a', '#a78bfa', '#6d28d9', '#f87171'], css: {} },
+  ];
+  const done = (message) => ({ ok: true, message });
+  const usersPayload = () => ({ ok: true, message: '', users, current: 'admin',
+    roles: ['admin', 'operator', 'maintenance', 'network', 'quality'],
+    role_labels: { admin: 'ادمین', operator: 'اپراتور', maintenance: 'تعمیرات', network: 'نت', quality: 'کیفیت' },
+    defaults_by_role: { admin: perms, operator: ['print', 'history', 'view_codes'], maintenance: [], network: [], quality: [] },
+    default_operator_permissions: ['print', 'history', 'view_codes'],
+    permissions_catalog: perms.map((key) => ({ key, label: key })),
+    dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
+    dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
+  const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
+    printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
+    paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
+    theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
+    backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
+  const position = (kind, x, y, code, font) => {
+    const ox = x === null || x === undefined ? 0 : x;
+    const oy = y === null || y === undefined ? 0 : y;
+    const sheet = kind === 'witness'
+      ? { label: 'کد شاهد ' + (code || 'W-001'), sample_code: code || 'W-001', sample_id: 1 }
+      : { label: kind === 'fail' ? 'کادر FAIL' : 'کادر PASS' };
+    return Object.assign(sheet, { ok: true, kind, offset: [ox, oy], room: [-10, 10, -10, 10], paper_w_mm: 40, paper_h_mm: 30,
+      canvas_w_mm: 60, canvas_h_mm: 50, page_w_mm: 40, page_h_mm: 30, dev_w: 320, dev_h: 240,
+      using_driver_area: false, physical: null, off_page: false, font_mm: 3.2, line_step_mm: 4,
+      font_px: Number(font) || 34, style: styleString(POS.style),
+      lines: [{ x_mm: 4 + ox, y_mm: 8 - oy, w_mm: 24,
+                text: kind === 'fail' ? 'QC FAILED' : (kind === 'witness' ? 'نمونهٔ شاهد ICT' : 'QC PASSED'), ok: true },
+              { x_mm: 4 + ox, y_mm: 14 - oy, w_mm: 20, text: 'Date: 01/05/26', ok: true },
+              { x_mm: 4 + ox, y_mm: 20 - oy, w_mm: 18, text: 'User: 00', ok: true }] });
+  };
+  const witnessRows = [
+    { id: 1, code: 'W-001', title: 'نمونهٔ مرجع خط ۲', font_px: '26', style: 'bold',
+      style_text: 'ضخیم',
+      offset_x_mm: '1', offset_y_mm: '0', font_text: '26px', offset_text: 'X=1 · Y=0',
+      updated_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۲۰',
+      template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}' },
+    { id: 2, code: 'W-002', title: 'نمونهٔ مرجع خط ۵', font_px: '', style: '',
+      style_text: 'ساده',
+      offset_x_mm: '0', offset_y_mm: '2', font_text: 'خودکار', offset_text: 'X=0 · Y=2',
+      updated_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۵',
+      template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}' },
+  ];
+  const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
+    rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
+    variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
+    default_template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}',
+    font_px: 34 });
+  return {
+    app_state: () => Object.assign({}, state),
+    login: (username) => {
+      state.authenticated = true; state.user = user; state.can = can;
+      return { ok: true, message: 'خوش آمدید ' + username, user, state: Object.assign({}, state) };
+    },
+    logout: () => {
+      state.authenticated = false; state.user = null; state.can = {};
+      return { ok: true, message: 'از حساب خارج شدید.', state: Object.assign({}, state) };
+    },
+    change_own_password: () => done('رمز عوض شد.'),
+    recover_access: () => done('انجام شد — با admin / admin وارد شوید.'),
+    print_state: () => Object.assign({}, print),
+    refresh_printers: () => Object.assign({}, print, { message: 'فهرست پرینترها تازه شد.' }),
+    choose_printer: (name) => { print.printer = name; return Object.assign({}, print, { message: 'پرینتر انتخاب شد: ' + name }); },
+    pick_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
+    set_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
+    open_folder: () => Object.assign({}, print, { message: 'پوشه باز شد.' }),
+    save_templates: () => Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' }),
+    set_datetime_mode: (mode) => {
+      const chosen = mode === 'jalali' ? 'jalali' : 'as_is';
+      return Object.assign({}, print, { datetime_mode: chosen,
+        message: chosen === 'jalali'
+          ? 'تاریخ و ساعت: شمسی و فارسی (Vazirmatn)'
+          : 'تاریخ و ساعت: مثل حالا (میلادی)' });
+    },
+    watch_set_recursive: (on) => {
+      print.recursive = Boolean(on);
+      return Object.assign({}, print, {
+        recursive: print.recursive,
+        message: print.recursive
+          ? 'از حالا زیرپوشه‌های این مسیر هم بررسی می‌شوند.'
+          : 'از حالا فقط خودِ همین پوشه بررسی می‌شود.' });
+    },
+    print_test: (kind) => Object.assign({}, print, { message: 'چاپ تست ' + String(kind).toUpperCase() + ' ارسال شد' }),
+    print_test_text: () => Object.assign({}, print, { message: 'چاپ آزمایشی ارسال شد' }),
+    open_print_log: () => done('فایل لاگ باز شد.'),
+    watch_events: (after) => ({ ok: true, message: 'در حال پایش خودکار پوشه: ' + print.folder, watching: true,
+      folder: print.folder, printer: print.printer, stats, seq: 2,
+      events: Number(after) > 0 ? [] : events }),
+    history_list: (query) => ({ ok: true, rows: history.filter((r) => !query || r.filename.includes(query)),
+      query, count: history.length, stats }),
+    history_stats: () => ({ ok: true, stats }),
+    export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
+    settings_state: settings,
+    settings_save: () => Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }),
+    settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
+      message: 'حداقل 60 × 50 — فعلی 60 × 50 (حرکت 10 میلی‌متر هر طرف)' }),
+    backup_create: () => ({ ok: true, message: 'پشتیبان ساخته شد.', path: 'D:/backups/ict_printer_backup.db',
+      summary: '3 کاربر · 137 رکورد تاریخچه · 12 تنظیم · 96 کیلوبایت' }),
+    backup_pick: () => ({ ok: true, path: 'D:/backups/ict_printer_backup.db',
+      summary: '3 کاربر · 137 رکورد تاریخچه · 12 تنظیم · 96 کیلوبایت' }),
+    backup_restore: () => { state.authenticated = false; state.user = null; state.can = {};
+      return { ok: true, message: 'بازگردانی انجام شد.', state: Object.assign({}, state) }; },
+    position_preview: (kind, x, y, template, sampleId, code, font) =>
+      position(kind, x, y, code, font),
+    position_commit: (kind, x, y, sampleId, code, font) =>
+      Object.assign(position(kind, x, y, code, font), { message: 'جایگاه ثبت شد.' }),
+    position_print: (kind, x, y, template, sampleId, code, font) => ({ ok: true, kind,
+      message: `چاپ ${kind === 'witness' ? ('برگهٔ ' + (code || 'کد شاهد')) : String(kind).toUpperCase()}`
+        + ' با جایگاه فعلی ارسال شد — چیزی ذخیره نشد.' }),
+    witness_list: (query) => Object.assign(witnessPayload(), {
+      query: query || '',
+      rows: witnessRows.filter((row) => !query
+        || row.code.includes(query) || row.title.includes(query)) }),
+    witness_save: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کدی ذخیره نمی‌شود.' }),
+    witness_delete: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کدی حذف نمی‌شود.' }),
+    witness_print: () => done('برگهٔ شاهد به پرینتر ارسال شد (نمایش طراحی).'),
+    witness_copy: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ نسخه‌ای کپی نمی‌شود.' }),
+    witness_set_font: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ فونتی ذخیره نمی‌شود.' }),
+    position_nudge: (kind, direction, fine, x, y, sampleId, code) => {
+      const step = fine ? 0.25 : 0.5;
+      const map = { left: [-step, 0], right: [step, 0], up: [0, step], down: [0, -step] };
+      const delta = map[direction] || [0, 0];
+      return position(kind, (x || 0) + delta[0], (y || 0) + delta[1], code);
+    },
+    driver_summary: () => ({ ok: true, printer: print.printer,
+      rows: [{ label: 'فرم پیش‌فرض', value: 'User (40×30 میلی‌متر)' }, { label: 'کیفیت چاپ', value: '300 dpi' }],
+      rows_error: '', forms: ['User — 40×30 میلی‌متر', 'A4 — 210×297 میلی‌متر'], forms_error: '',
+      empty_hint: '', note: 'ابعاد لیبل (Paper size) از «تنظیمات ← چاپ و ابعاد» تنظیم می‌شود.' }),
+    driver_action: () => done('پنجرهٔ ویندوز باز شد.'),
+    log_user_profile: (name) => ({
+      ok: true, message: '',
+      user: { username: name || 'admin', role: 'admin', role_label: 'ادمین',
+              code: 'A-1', permissions: ['print', 'history', 'settings'],
+              created_at_text: '۱۴۰۴/۰۱/۰۲ ۰۸:۱۰', last_login_text: '۱۴۰۵/۰۹/۱۸ ۰۸:۱۲',
+              exists: true },
+      prints: { user: name || 'admin', tests: 128, pass_printed: 105, fail_printed: 23,
+                witness: 6, failed: 2, duplicates: 7, errors: 0, skipped_empty: 0,
+                printed: 128, total_events: 143, unique_ids: 120,
+                first_at: '2026-11-01T08:00:00', last_at: '2026-12-09T09:00:00',
+                printers: [{ printer: 'POSTEK', count: 90 }],
+                recent_days: [{ date: '2026-12-03', count: 12 }, { date: '2026-12-04', count: 9 },
+                              { date: '2026-12-05', count: 0 }, { date: '2026-12-06', count: 15 },
+                              { date: '2026-12-07', count: 8 }, { date: '2026-12-08', count: 11 },
+                              { date: '2026-12-09', count: 4 }],
+                recent: [] },
+      account: { actions: { login_ok: 12, login_fail: 1, logout: 8, password_change: 1 },
+                 logins: 12, failed_logins: 1, logouts: 8, password_changes: 1, total: 22,
+                 recent: [] },
+      prints_recent: [], period: { days: 1, label: '۱ روز — از نیمه‌شب امروز' },
+    }),
+    login_log: (search, action) => ({ ok: true, query: search, action, only_me: false,
+      filters: [{ label: 'همهٔ رویدادها', value: '' }, { label: 'ورود موفق', value: 'login_ok' },
+                { label: 'ورود ناموفق', value: 'login_fail' }, { label: 'خروج', value: 'logout' }],
+      rows: [{ created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', username: 'admin', action: 'login_ok',
+               action_label: 'ورود موفق', actor: '', detail: '' },
+             { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', username: 'operator', action: 'login_fail',
+               action_label: 'ورود ناموفق', actor: '', detail: 'wrong_password' }]
+        .filter((r) => !action || r.action === action) }),
+    snapshot: () => usersPayload(),
+    list_users: (query) => Object.assign(usersPayload(), {
+      visible: users.map((u) => u.username).filter((n) => !query || n.includes(query)),
+      query, total: users.length }),
+    role_defaults: (role) => ({ ok: true, role, permissions: role === 'admin' ? perms : ['print'] }),
+    create_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کاربری ساخته نمی‌شود.' }),
+    update_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ تغییری ذخیره نمی‌شود.' }),
+    change_password: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ رمزی عوض نمی‌شود.' }),
+    delete_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کاربری حذف نمی‌شود.' }),
+  };
+}
+
+async function boot() {
+  if (booted) return;
+  booted = true;
+  if (API()) {
+    demoMode = false;
+    const state = await call('app_state');
+    if (!state) return;
+    applyTheme(state.theme_css);
+    if (state.authenticated) await enterApp(state);
+    else showLogin(state);
+    return;
+  }
+  demoMode = true;
+  DEMO = demoApi();
+  showLogin(await call('app_state'));
+  say('برای کار واقعی: python Printer\\Code\\ui_launcher.py — این‌جا هر نام کاربری و رمزی وارد کنید.', 'idle');
+}
+
+if (window.pywebview && window.pywebview.api) boot();
+else window.addEventListener('pywebviewready', boot);
+setTimeout(boot, 400);

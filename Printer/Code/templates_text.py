@@ -1,23 +1,82 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رندر متن‌های کاربر با متغیرهای مجاز ({serial}, {date}, {time}, …)
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 import re
 
 # متغیرهای مجاز — خارج از این‌ها دست نخورده باقی می‌مانند (بدون eval و بدون format خطرناک)
 ALLOWED_VARIABLES = ("serial", "date", "time", "status", "filename", "id",
-                     "user", "username", "user_code")
-_VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+                     "user", "user-code", "username", "user_code", "barcode")
+
+# ۱.۴۹.۰: توضیح فارسی هر متغیر برای نمایش در تولتیپ‌های برنامه و راهنما
+VARIABLE_TOOLTIPS = {
+    "serial": "شماره سریال برد از فایل گزارش",
+    "barcode": "بارکد قطعه (همان سریال گزارش؛ قابل برش مثل {barcode,2,10})",
+    "date": "تاریخ تست از گزارش (یا تاریخ شمسی در حالت تاریخ شمسی)",
+    "time": "ساعت تست از گزارش",
+    "status": "نتیجهٔ تست (PASS یا FAIL)",
+    "filename": "نام فایل گزارش ICT",
+    "id": "شناسهٔ یکتای گزارش (برای تشخیص تکرار)",
+    "user": "نام کاربری اپراتور واردشده ({USER})",
+    "user-code": "کد کاربر تعیین‌شده در صفحهٔ کاربران ({USER-CODE})",
+    "username": "نام کاربری اپراتور (معادل {USER})",
+    "user_code": "کد کاربر (معادل {USER-CODE})",
+    "code": "کد نمونهٔ شاهد",
+    "title": "عنوان نمونهٔ شاهد",
+}
+
+# ۱.۴۵.۰: «برش» اختیاری برای همهٔ متغیرهای مجاز — {barcode,2,10} یعنی از کاراکتر ۲
+# تا ۱۰ (شمارش از ۱، دوسر بسته). ۱.۴۹.۰: پذیرش خط تیره برای {USER-CODE}.
+_VAR_RE = re.compile(
+    r"\{([A-Za-z_][A-Za-z0-9_-]*)"
+    r"(?:\s*,\s*([0-9۰-۹٠-٩]*)\s*(?:,\s*([0-9۰-۹٠-٩]*)\s*)?)?\}")
+
+
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def parse_slice(text):
+    """«۲،۱۰» → (2, 10)؛ خالی = None؛ ارقام فارسی پذیرفته می‌شود؛ نامعتبر = ValueError."""
+    raw = str(text if text is not None else "").strip().translate(_DIGITS)
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"«{text}» عدد معتبری برای برش نیست")
+
+
+def slice_value(value, start=None, end=None):
+    """برش کاراکتری با شمارش از ۱ و دوسر بسته: (۲،۱۰) = کاراکترهای ۲..۱۰.
+
+    هر کدام None باشد یعنی «از ابتدا» / «تا آخر». خارج از طول متن، به طول متن
+    بریده می‌شود (هیچ خطایی نمی‌دهد — لیبل نباید به‌خاطر یک عدد خالی بماند).
+    """
+    text = "" if value is None else str(value)
+    if start is None and end is None:
+        return text
+    first = 1 if start is None else int(start)
+    last = len(text) if end is None else int(end)
+    if first < 1:
+        first = 1
+    if last > len(text):
+        last = len(text)
+    if last < first or first > len(text):
+        return ""
+    return text[first - 1:last]
 
 
 def known_variables():
     return list(ALLOWED_VARIABLES)
 
 
-def render_template(template, context):
+def render_template(template, context, variables=None):
     """جایگزینی {variable} های مجاز با مقادیر context؛ بقیهٔ کروشه‌ها دست‌نخورده می‌مانند.
+
+    ``variables``: متغیرهای اضافیِ یک متن خاص (مثل `{code}`/`{title}` در برگهٔ
+    «نمونه شاهد»). پیش‌فرض `None` = فقط `ALLOWED_VARIABLES` — رفتار قبلی عوض نمی‌شود.
 
     به بزرگ/کوچک‌نویسی حساس نیست: {id} = {ID} = {Id}.
     — id:        شناسهٔ یکتای گزارش (همان چیزی که ضدچاپ تکراری استفاده می‌کند)
@@ -32,11 +91,23 @@ def render_template(template, context):
         if isinstance(key, str):
             ctx[key.lower()] = value
 
+    allowed = set(ALLOWED_VARIABLES)
+    if variables:
+        allowed |= {str(name).strip().lower() for name in variables}
+
     def _sub(match):
         key = match.group(1).lower()
-        if key in ALLOWED_VARIABLES and key in ctx:
-            value = ctx[key]
+        raw_start, raw_end = match.group(2), match.group(3)
+        if key not in allowed or key not in ctx:
+            return match.group(0)
+        value = ctx[key]
+        if raw_start is None:
             return "" if value is None else str(value)
-        return match.group(0)
+        try:
+            first = parse_slice(raw_start)
+            last = parse_slice(raw_end)
+        except ValueError:
+            return match.group(0)          # عدد نامعتبر ← متن دست‌نخورده می‌ماند
+        return slice_value(value, first, last)
 
     return _VAR_RE.sub(_sub, str(template))

@@ -41,8 +41,8 @@ class TestRenderLogic(unittest.TestCase):
 
     def test_user_variable_prints_code(self):
         self.assertTrue(self.users.create_user("ali", "pass1234", "operator", code="1024")[0])
-        out = preview_server.render_label("User: {USER}", "ali", "PASS")
-        self.assertEqual(out["text"], "User: 1024")
+        out = preview_server.render_label("User: {USER} Code: {USER-CODE}", "ali", "PASS")
+        self.assertEqual(out["text"], "User: ali Code: 1024")
         self.assertEqual(out["code"], "1024")
 
     def test_user_variable_falls_back_to_username(self):
@@ -113,7 +113,8 @@ class TestPreviewApi(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual(status, 200)
         self.assertIn("teal", data["palettes"])
-        self.assertEqual(len(data["palettes"]), 5)
+        self.assertIn("analyzer", data["palettes"])
+        self.assertEqual(len(data["palettes"]), 6)
         self.assertIn("BG", data["palettes"]["teal"])
 
     def test_font_is_served(self):
@@ -128,8 +129,8 @@ class TestPreviewApi(unittest.TestCase):
         self.assertEqual(status, 200, data.get("message"))
         self.assertEqual(len(data["users"]), 3)
         status, rendered = self.post("/api/render",
-                                     {"template": "U={user}", "username": "omid"})
-        self.assertEqual(rendered["text"], "U=OM-3")
+                                     {"template": "U={USER} C={USER-CODE}", "username": "omid"})
+        self.assertEqual(rendered["text"], "U=omid C=OM-3")
 
     def test_duplicate_username_rejected(self):
         status, data = self.post("/api/users/create",

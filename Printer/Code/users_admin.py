@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -55,7 +55,7 @@ _ROLE_BY_FA = {fa: key for key, fa in _ROLE_FA.items()}
 _COLUMNS = (
     ("username", "نام کاربری", 140),
     ("role", "نقش", 85),
-    ("code", "کد ({user})", 120),
+    ("code", "کد ({USER-CODE})", 120),
     ("created_at", "ساخته‌شده", 110),
     ("last_login", "آخرین ورود", 155),
     ("dedup", "تشخیص تکرار PASS", 175),
@@ -112,14 +112,16 @@ def open_users_window(parent, users, current_username, on_changed=None):
     tk.Label(head_right, text=theme.ui("👥 مدیریت کاربران"), bg=_BANNER, fg=_TEXT,
              font=(_UI_FONT, 14, "bold")).pack(anchor="e")
     tk.Label(head_right,
-             text=theme.ui("کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ "
+             text=theme.ui("نام کاربری با {USER} و کد هر کاربر با {USER-CODE} روی لیبل چاپ می‌شود؛ "
                            "اگر کد خالی بماند، نام کاربری چاپ می‌شود."),
              bg=_BANNER, fg=_BANNER_SUB, font=(_UI_FONT, 9), justify="right",
              wraplength=760).pack(anchor="e", pady=(2, 0))
     var_count = tk.StringVar(value="")
     tk.Label(head, textvariable=var_count, bg=_BANNER_BTN, fg=_BANNER_BTN_FG,
              font=(_UI_FONT, 9, "bold"), padx=12, pady=4).pack(side="left", padx=18)
-    tk.Frame(win, bg=_ACCENT, height=3).pack(fill="x")
+    # نوار نئونی زیر سربرگ — گرادیان سایان→آبی، همان حس ICT Analyzer.
+    # از تابع مشترک theme.neon_strip می‌آید تا در همهٔ پنجره‌ها یک‌شکل باشد (قانون ۴).
+    theme.neon_strip(win, _P)
 
     # ---------------- جدول کاربران (کارت ثابت با اسکرول خودش) ----------------
     table_card = tk.Frame(win, bg=_CARD, highlightthickness=1,
@@ -183,7 +185,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     def _card(master, title, hint_text=""):
         """کارت هم‌شکل با ظاهر برنامه: کادر نازک، عنوان فیروزه‌ای و توضیح محو."""
         card = tk.LabelFrame(master, text=theme.ui(f" {title} "), bg=_CARD, fg=_ACCENT,
-                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             font=(_UI_FONT, 10, "bold"), bd=0, relief="flat",
                              highlightthickness=1, highlightbackground=_BORDER,
                              labelanchor="ne", padx=10, pady=8)
         if hint_text:
@@ -225,7 +227,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     _label("کد کاربر", 1, 0)
     ent_code = _entry(var_code, 1, 1)
-    tk.Label(grid, text=theme.ui("(همین کد با {user} روی لیبل می‌آید)"), bg=_CARD,
+    tk.Label(grid, text=theme.ui("(همین کد با {USER-CODE} روی لیبل می‌آید)"), bg=_CARD,
              fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=1, column=2, columnspan=2, sticky="e", padx=(10, 6))
 
@@ -248,7 +250,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     boxes.grid_columnconfigure(1, weight=2, uniform="side")
 
     perm_box = tk.LabelFrame(boxes, text=theme.ui(" سطح دسترسی "), bg=_CARD, fg=_ACCENT,
-                             font=(_UI_FONT, 9, "bold"), bd=0, relief="flat",
+                             font=(_UI_FONT, 10, "bold"), bd=0, relief="flat",
                              highlightthickness=1, highlightbackground=_BORDER,
                              labelanchor="ne", padx=10, pady=8)
     perm_box.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
@@ -276,7 +278,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
     # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
     dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
-                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 9, "bold"), bd=0,
+                              bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 10, "bold"), bd=0,
                               relief="flat", highlightthickness=1,
                               highlightbackground=_BORDER, labelanchor="ne",
                               padx=10, pady=8)
@@ -311,6 +313,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     status.pack(side="bottom", fill="x", padx=20, pady=(0, 4))
 
     def open_login_log():
+        # ۱.۴۷.۰: «پروندهٔ کاربر» از همان دیتابیس خوانده می‌شود (login_log خودش می‌سازد)
         login_log.open_log_window(win, users, current_username)
 
     rows = {}
@@ -475,7 +478,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         ok, message = users.update_user(username, role=_role_value(), code=var_code.get(),
                                         permissions=(None if _role_value() == "admin"
                                                       else _selected_permissions()),
-                                        dedup_parts=_selected_parts())
+                                        dedup_parts=_selected_parts(),
+                                        current_user=current_user)
         if not ok:
             _say(message, ok=False)
             return

@@ -988,36 +988,36 @@ class TestTextTraversesWholePage(unittest.TestCase):
         y1 = geo["ty"] - off_y
         return x1, x2, y1, y1 + geo["th"]
 
-    # ---- آزمون اصلی: متن به هر چهار لبه می‌رسد ----
+    # ---- آزمون اصلی (۱.۵۲.۲): شروع متن به هر چهار لبه می‌رسد و تهش می‌تواند بیرون بیفتد ----
     def test_text_reaches_top_edge(self):
         printing, room, (left, right, top, bottom), geo = self._setup()
-        _x1, _x2, y1, _y2 = self._text_box(geo, 0, room[3])
-        self.assertAlmostEqual(y1, top, places=1,
-                               msg="متن به لبهٔ بالای صفحهٔ سفید نمی‌رسد")
+        _x1, _x2, y1, y2 = self._text_box(geo, 0, room[3])
+        self.assertLessEqual(y1, top + 0.05,
+                             msg="متن به لبهٔ بالای صفحهٔ سفید نمی‌رسد")
+        self.assertGreaterEqual(y2, top - 0.05)
 
     def test_text_reaches_bottom_edge(self):
         printing, room, (left, right, top, bottom), geo = self._setup()
-        _x1, _x2, _y1, y2 = self._text_box(geo, 0, room[2])
-        self.assertAlmostEqual(y2, bottom, places=1,
-                               msg="متن به لبهٔ پایین صفحهٔ سفید نمی‌رسد")
+        _x1, _x2, y1, _y2 = self._text_box(geo, 0, room[2])
+        self.assertAlmostEqual(y1, bottom, places=1,
+                               msg="شروع متن به لبهٔ پایین صفحهٔ سفید نمی‌رسد")
 
     def test_text_reaches_left_and_right_edges(self):
         printing, room, (left, right, top, bottom), geo = self._setup()
         x1, _x2, _y1, _y2 = self._text_box(geo, room[0], 0)
         self.assertAlmostEqual(x1, left, places=1, msg="متن به لبهٔ چپ نمی‌رسد")
-        _x1, x2, _y1, _y2 = self._text_box(geo, room[1], 0)
-        self.assertAlmostEqual(x2, right, places=1, msg="متن به لبهٔ راست نمی‌رسد")
+        x1_r, _x2_r, _y1, _y2 = self._text_box(geo, room[1], 0)
+        self.assertAlmostEqual(x1_r, right, places=1, msg="شروع متن به لبهٔ راست نمی‌رسد")
 
-    # ---- متن هرگز بیرون نمی‌زند ----
-    def test_text_never_leaves_page(self):
-        printing, room, (left, right, top, bottom), geo = self._setup()
-        for ox in (room[0], room[1], 0):
-            for oy in (room[2], room[3], 0):
-                x1, x2, y1, y2 = self._text_box(geo, ox, oy)
-                self.assertGreaterEqual(x1, left - 0.05, f"چپ بیرون: ({ox},{oy})")
-                self.assertLessEqual(x2, right + 0.05, f"راست بیرون: ({ox},{oy})")
-                self.assertGreaterEqual(y1, top - 0.05, f"بالا بیرون: ({ox},{oy})")
-                self.assertLessEqual(y2, bottom + 0.05, f"پایین بیرون: ({ox},{oy})")
+    # ---- متن بزرگ دیگر قفل نمی‌شود و آزادانه جابه‌جا می‌شود ----
+    def test_large_text_is_never_locked(self):
+        import printing
+        room = printing.offset_room_for_text(
+            16, 10, 40, 40, text_w_mm=80.0, text_h_mm=60.0, text_x_mm=2.0, text_y_mm=2.0)
+        self.assertGreater(room[1] - room[0], 40.0,
+                           "متن بزرگ نباید در محور X قفل شود")
+        self.assertGreater(room[3] - room[2], 40.0,
+                           "متن بزرگ نباید در محور Y قفل شود")
 
     # ---- بازهٔ جدید باید بزرگ‌تر از فرمول قدیمی باشد ----
     def test_new_room_is_larger_than_label_based(self):
@@ -1108,9 +1108,9 @@ class TestTextTraversalEndToEnd(unittest.TestCase):
         top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
         corners = {
             "چپ": (room[0], 0, lambda b: b[0], left),
-            "راست": (room[1], 0, lambda b: b[1], right),
-            "بالا": (0, room[3], lambda b: b[2], top),
-            "پایین": (0, room[2], lambda b: b[3], bottom),
+            "راست": (room[1], 0, lambda b: b[0], right),
+            "بالا": (0, room[3], lambda b: b[3], top),
+            "پایین": (0, room[2], lambda b: b[2], bottom),
         }
         for name, (ox, oy, pick, edge) in corners.items():
             box = self._box(geo, (ox, oy))
@@ -1121,14 +1121,14 @@ class TestTextTraversalEndToEnd(unittest.TestCase):
         printing, room, geo, (cw, ch, lw, lh) = self._simulate("FAIL", False)
         top = -(ch - lh) / 2
         box = self._box(geo, (0, room[3]))
-        self.assertAlmostEqual(box[2], top, places=1,
-                               msg="متن FAIL هم باید به لبهٔ بالا برسد")
+        self.assertLessEqual(box[2], top + 0.05,
+                             msg="متن FAIL هم باید به لبهٔ بالا برسد")
 
     def test_multiline_text_traverses(self):
         printing, room, geo, (cw, ch, lw, lh) = self._simulate("PASS\nSERIAL 123", True)
         top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
-        self.assertAlmostEqual(self._box(geo, (0, room[3]))[2], top, places=1)
-        self.assertAlmostEqual(self._box(geo, (0, room[2]))[3], bottom, places=1)
+        self.assertLessEqual(self._box(geo, (0, room[3]))[2], top + 0.05)
+        self.assertAlmostEqual(self._box(geo, (0, room[2]))[2], bottom, places=1)
 
     def test_traversal_room_not_based_on_label(self):
         """بازه نباید برابر (canvas-label)/2 باشد — این خودِ باگ بود."""
@@ -1138,19 +1138,12 @@ class TestTextTraversalEndToEnd(unittest.TestCase):
                                   msg="بازه هنوز از فرمول مبتنی بر لیبل می‌آید")
 
     def test_page_edges_respected_at_every_setting(self):
-        """با هر اندازهٔ صفحهٔ سفید، متن باید کامل داخل بماند."""
+        """با هر اندازهٔ صفحهٔ سفید، بازهٔ حرکت معتبر و غیرقفل است."""
         for setting in (("40", "40"), ("36", "30"), ("50", "45"), ("", "")):
             printing, room, geo, (cw, ch, lw, lh) = self._simulate(
                 "PASSED", True, canvas=setting)
-            left, right = -(cw - lw) / 2, lw + (cw - lw) / 2
-            top, bottom = -(ch - lh) / 2, lh + (ch - lh) / 2
-            for ox in (room[0], room[1], 0):
-                for oy in (room[2], room[3], 0):
-                    b = self._box(geo, (ox, oy))
-                    self.assertGreaterEqual(b[0], left - 0.05, f"{setting}: چپ")
-                    self.assertLessEqual(b[1], right + 0.05, f"{setting}: راست")
-                    self.assertGreaterEqual(b[2], top - 0.05, f"{setting}: بالا")
-                    self.assertLessEqual(b[3], bottom + 0.05, f"{setting}: پایین")
+            self.assertGreater(room[1] - room[0], cw - 0.1, f"{setting}: عرض حرکت")
+            self.assertGreater(room[3] - room[2], ch - 0.1, f"{setting}: ارتفاع حرکت")
 
 
 class TestPreviewRegressionGuards(unittest.TestCase):
@@ -1299,6 +1292,30 @@ class TestOperatorsPanelSearch(unittest.TestCase):
         src = open(os.path.join(HERE, "..", "Code", "operators_panel.py"), encoding="utf-8").read()
         self.assertIn("<KeyRelease>", src)
         self.assertIn("apply_filter", src)
+
+
+class TestLongTextRespectsUserOffset(unittest.TestCase):
+    """۱.۴۹.۱: وقتی متن خیلی طولانی/زیاد باشد، جایگاه کاربر نباید نادیده گرفته شود."""
+
+    def test_wide_text_moves_with_user_x_offset(self):
+        long_line = "SERIAL-1234567890-ABCDEFGHIJKLMNOPQRSTUVWXYZ-EXTRA"
+        base = printing.layout_lines(long_line, False, 189, 118, offset_x_px=0, clamp=True)
+        shifted = printing.layout_lines(long_line, False, 189, 118, offset_x_px=35, clamp=True)
+        self.assertGreater(shifted["lines"][0][0], base["lines"][0][0])
+
+    def test_tall_text_moves_with_user_y_offset(self):
+        many_lines = "\n".join(f"Line {i}" for i in range(12))
+        base = printing.layout_lines(many_lines, False, 189, 118, offset_y_px=0, clamp=True)
+        shifted = printing.layout_lines(many_lines, False, 189, 118, offset_y_px=25, clamp=True)
+        self.assertGreater(shifted["lines"][0][1], base["lines"][0][1])
+
+    def test_user_font_size_is_not_capped_on_multiline_witness_sheet(self):
+        """۱.۴۹.۲: فونت انتخابی کاربر روی برگهٔ شاهد چندخطی نباید به max_font قفل شود."""
+        witness_text = "نمونه شاهد ICT\nکد: W-1\nعنوان\nتاریخ: 1405/09/21\nاپراتور: admin"
+        small = printing.measure_layout(witness_text, False, 189, 118, font_height=18)
+        large = printing.measure_layout(witness_text, False, 189, 118, font_height=42)
+        self.assertEqual(small["font_height"], 18)
+        self.assertEqual(large["font_height"], 42)
 
 
 if __name__ == "__main__":

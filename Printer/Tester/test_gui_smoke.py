@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.5
+# Version: 1.48.0
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -512,6 +512,54 @@ class TestGuiSmoke(unittest.TestCase):
         app.open_position_preview()
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ پیش‌نمایش ساخته نشد")
 
+    def test_witness_samples_dialog(self):
+        """پنجرهٔ «📋 نمونه‌های شاهد» بدون خطا ساخته شود (۱.۴۲.۰)."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app.open_witness_samples()
+        self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ نمونه‌های شاهد ساخته نشد")
+
+    def test_global_witness_switch_disables_the_banner_button(self):
+        """کلید کلی «⚙ تنظیمات ← چاپ» دکمهٔ «نمونه‌های شاهد» را هم قفل می‌کند (۱.۴۲.۰)."""
+        import witness_bridge
+        app = self._make_app()
+        witness_bridge.set_enabled(app.history, False)
+        app._apply_role()
+        self.assertEqual(app.btn_witness.cget("state"), "disabled")
+        witness_bridge.set_enabled(app.history, True)
+        app._apply_role()
+        self.assertNotEqual(app.btn_witness.cget("state"), "disabled")
+
+    def test_position_print_button_does_not_save(self):
+        """«چاپ همین» در ۱.۴۲.۰ فقط چاپ می‌کند — نه ثبت، نه بستن پنجره."""
+        import printer_app
+        source = open(printer_app.__file__, encoding="utf-8").read()
+        self.assertNotIn("lambda: (commit(), self.test_template_print", source)
+        self.assertIn('(state["x"], state["y"])', source)
+        self.assertNotIn("askyesnocancel(", source,
+                         "«بستن بدون ذخیره» باید بدون پرسش ببندد")
+
+    def test_test_template_print_accepts_the_screen_offset(self):
+        """جایگاه ارسالی از پیش‌نمایش باید به چاپ برسد و چیزی ذخیره نشود."""
+        app = self._make_app()
+        captured = {}
+
+        def fake_print(printer_name, text, **kwargs):
+            captured.update(kwargs)
+            captured["printer"] = printer_name
+
+        import printer_app
+        saved = printer_app.printing.print_label
+        printer_app.printing.print_label = fake_print
+        try:
+            app.var_printer.set("POSTEK")
+            app.test_template_print("pass", (3.5, -2))
+        finally:
+            printer_app.printing.print_label = saved
+        self.assertEqual(captured.get("printer"), "POSTEK")
+        self.assertEqual((captured.get("offset_x_mm"), captured.get("offset_y_mm")), (3.5, -2))
+        self.assertEqual(app.history.get_kv("offset_pass_x_mm", "0"), "0")
+
     def test_change_password_dialog(self):
         """پنجرهٔ «تغییر رمز» بدون خطا ساخته شود."""
         app = self._make_app()
@@ -759,6 +807,343 @@ class TestHelperArgumentCollisions(unittest.TestCase):
                          "آرگومان تکراری با آرگومان‌های داخلی _flat_button:\n"
                          + "\n".join(bad))
 
+
+
+class TestWitnessPreviewAndCopy(unittest.TestCase):
+    """۱.۴۳.۰ — پیش‌نمایش/جایگاه هر کادر کنار خودش و «کپی» هر نمونهٔ شاهد (Tk)."""
+
+    def _source(self):
+        # بدون import کردن tkinter (روی لینوکس نیست) — فقط متن منبع خوانده می‌شود
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_no_global_preview_button_in_the_printer_row(self):
+        """«صفحهٔ پیش‌نمایش از نوار بالا/منو برداشته شود» — فقط کنار هر کادر."""
+        src = self._source()
+        self.assertNotIn("self.btn_preview", src)
+        self.assertIn('setattr(self, f"btn_pos_{kind}", btn_pos)', src)
+        self.assertIn('btn_pos.pack(side="left", padx=(0, 4))', src)
+
+    def test_preview_accepts_a_target_and_saves_its_own_offsets(self):
+        """پنجرهٔ پیش‌نمایش باید target (کادر یا کد شاهد) و callback ذخیره بگیرد."""
+        src = self._source()
+        self.assertIn('def open_position_preview(self, kind="pass", sample=None, '
+                      'template=None, on_saved=None,\n                              style=None):', src)
+        self.assertIn("update_offsets(", src)
+        self.assertIn('if on_saved:', src)
+
+    def test_witness_window_has_preview_and_copy(self):
+        """🎯 پیش‌نمایش برگهٔ همین کد و «📑 کپی» در پنجرهٔ نمونه‌های شاهد."""
+        src = self._source()
+        self.assertIn("def preview_code():", src)
+        self.assertIn("def copy_code():", src)
+        self.assertIn("store.copy(state[\"id\"])", src)
+        self.assertIn('"پیش‌نمایش و جایگاه"', src)
+        self.assertIn('"📑 کپی"', src)
+
+    def test_preview_window_has_a_font_field_per_box(self):
+        """۱.۴۳.۱: «سایز فونت هر کادر هم باید کنارش باشه که بشه تغییرش داد»."""
+        src = self._source()
+        self.assertIn("var_font_box", src)
+        self.assertIn("def font_changed", src)
+        self.assertIn('tk.Label(font_row, text="فونت (px):"', src)
+        self.assertIn('self.history.set_kv(f"{kind}_font_px", font_value)', src)
+        self.assertIn("store.update_font(", src)
+        # ۱.۴۵.۰: سبکِ متن هم به فرم برمی‌گردد
+        self.assertIn('on_saved(state["x"], state["y"], font_value, style_now)', src)
+
+    def test_preview_buttons_have_no_unrelated_emoji(self):
+        """آیکون/برچسب پیش‌نمایش دیگر 🎯 نیست (درخواست ۱.۴۳.۱)."""
+        src = self._source()
+        self.assertNotIn('"🎯 پیش‌نمایش', src)
+
+    def test_witness_sheet_text_comes_from_the_bridge(self):
+        """متن/فونت برگهٔ شاهد از witness_bridge می‌آید، نه منطق تکراری در Tk."""
+        src = self._source()
+        self.assertIn("witness_bridge.render_sheet(witness, context)", src)
+        self.assertIn("witness.get(\"font_px\")", src)
+
+
+class TestOffsetFontUnderBoxAndBarcode(unittest.TestCase):
+    """۱.۴۴.۰ — «آفست و فونت هر کادر زیرش» و «بارکد قطعه» در رابط Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_each_box_has_a_summary_line_under_it(self):
+        src = self._source()
+        self.assertIn('setattr(self, f"lbl_sum_{kind}", lbl_sum)', src)
+        self.assertIn("def _refresh_panel_summary(self, kind=None)", src)
+        # ۱.۴۸.۰: خطِ خلاصه دیگر آفست را تکرار نمی‌کند (جایگاه یک‌جا نوشته می‌شود)
+        self.assertIn('note = f"فونت: {effective}px"', src)
+        self.assertIn("· سبک:", src)
+        self.assertNotIn('f"آفست: X={float(x):+.2f}mm', src)
+        # بعد از ثبت جایگاه و در بارگذاری اولیه تازه می‌شود
+        self.assertIn("self._refresh_panel_summary(kind)", src)
+        self.assertIn("self._offsets = self._load_offsets()\n        self._refresh_panel_summary()", src)
+
+    def test_font_changes_refresh_the_summary(self):
+        src = self._source()
+        self.assertIn('var_font.trace_add("write"', src)
+
+    def test_witness_sheet_has_a_summary_too(self):
+        src = self._source()
+        self.assertIn("lbl_sheet_sum", src)
+        self.assertIn("def refresh_sheet_summary(*_args):", src)
+
+    def test_witness_form_has_a_part_barcode_field(self):
+        src = self._source()
+        self.assertIn('var_barcode = tk.StringVar()', src)
+        self.assertIn("بارکد قطعه (بارکد روی برد):", src)
+        self.assertIn('"part_barcode": var_barcode.get()', src)
+        self.assertIn('var_barcode.set(row_data.get("part_barcode") or "")', src)
+
+    def test_tree_shows_the_barcode_column(self):
+        src = self._source()
+        self.assertIn('("barcode", "بارکد قطعه"', src)
+        self.assertIn('item.get("part_barcode") or "—"', src)
+
+    def test_scanning_enter_opens_the_same_sample(self):
+        src = self._source()
+        self.assertIn("def lookup_barcode(event=None):", src)
+        self.assertIn('entry_barcode.bind("<Return>", lookup_barcode)', src)
+        self.assertIn("store.by_barcode(barcode)", src)
+
+    def test_auto_print_uses_the_witness_store(self):
+        src = self._source()
+        self.assertIn("witness_store=w_store", src)
+        self.assertIn("witness_bridge.is_enabled(self.history) else None", src)
+        self.assertIn("app_core.RESULT_WITNESS", src)
+        self.assertIn("برگهٔ شاهد", src)
+
+
+class TestWitnessLayoutAndDriverTab145(unittest.TestCase):
+    """۱.۴۵.۰ — «X/Y یک متن خواندنی کنار کادر» و «تنظیمات درایور داخل تنظیمات» در رابط Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_no_separate_xy_entries_in_the_witness_form(self):
+        src = self._source()
+        self.assertNotIn('_field(row, "X (mm):", var_x', src)
+        self.assertNotIn('_field(row, "Y (mm):", var_y', src)
+
+    def test_offset_is_a_read_only_line_next_to_the_sheet_text(self):
+        src = self._source()
+        self.assertIn("lbl_sheet_off", src)
+        self.assertIn('f"جایگاه: X={var_x.get()}mm  Y={var_y.get()}mm"', src)
+        # همان متغیرها را پنجرهٔ پیش‌نمایش پر می‌کند (ذخیرهٔ فرم جایگاه را صفر نمی‌کند)
+        self.assertIn('def apply_offsets(x, y, font="", style=None):', src)
+
+    def test_slice_directive_is_explained_in_the_form(self):
+        self.assertIn("{barcode,2,10} = از کاراکتر ۲ تا ۱۰", self._source())
+
+    def test_driver_settings_live_in_the_settings_notebook(self):
+        src = self._source()
+        self.assertIn('nb.add(tab_driver, text=" 🖨 درایور پرینتر ")', src)
+        self.assertIn("self.show_driver_settings", src)
+        # دکمهٔ نوار بالای صفحهٔ چاپ برداشته شد
+        self.assertNotIn('self._flat_button(frm_printer, "تنظیمات درایور…"', src)
+
+
+
+class TestRecursiveFolderCheckbox146(unittest.TestCase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند» در پنجرهٔ Tk.
+
+    چون tkinter در محیط تست نیست، فقط **منبع** بررسی می‌شود: تیک ساخته شود،
+    از kv خوانده و در kv نوشته شود، و به پایشگر برسد.
+    """
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_checkbox_exists_inside_the_folder_window(self):
+        """۱.۴۸.۰: «این تیک را بگذار توی همان پنجره که آدرس مسیر را انتخاب می‌کنیم»."""
+        src = self._source()
+        self.assertIn('self.var_recursive = tk.BooleanVar(value=False)', src)
+        self.assertIn("زیرپوشه‌های این مسیر هم بررسی شوند", src)
+        self.assertIn("self.chk_recursive.pack", src)
+        # داخل تابع پنجرهٔ پوشه ساخته می‌شود، نه در خودِ صفحهٔ اصلی
+        at_dialog = src.index("def _open_folder_window(self):")
+        at_box = src.index("self.chk_recursive = ttk.Checkbutton(")
+        self.assertGreater(at_box, at_dialog)
+        self.assertLess(at_box - at_dialog, 2500)
+        # و از چیدمان صفحهٔ اصلی بیرون رفته است (بین پوشه و متن‌ها)
+        at_folder = src.index('self.ent_folder = tk.Entry(frm_folder')
+        at_texts = src.index('frm_texts = tk.Frame(body, bg=_BG)')
+        self.assertNotIn("ttk.Checkbutton(", src[at_folder:at_texts])
+
+    def test_checkbox_uses_the_dark_ttk_style(self):
+        """قانون ظاهر: هیچ Checkbutton بومی tk نماند (تیک سفید ویندوز)."""
+        src = self._source()
+        self.assertIn("self.chk_recursive = ttk.Checkbutton(", src)
+        at = src.index("self.chk_recursive = ttk.Checkbutton(")
+        snippet = src[at:at + 400]
+        self.assertIn('style="Dark.TCheckbutton"', snippet)
+        self.assertIn("variable=self.var_recursive", snippet)
+
+    def test_value_is_read_saved_and_applied(self):
+        src = self._source()
+        self.assertIn("self.var_recursive.set(watch_bridge.watch_recursive(self.history))", src)
+        self.assertIn("watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())",
+                      src)
+        self.assertIn("recursive = bool(self.var_recursive.get())", src)
+        self.assertIn("recursive=recursive)", src)
+        # پیام وضعیت باید بگوید زیرپوشه‌ها هم پایش می‌شوند
+        self.assertIn('where = " و زیرپوشه‌های آن" if recursive else ""', src)
+
+    def test_saving_the_window_applies_the_tick(self):
+        """تیک با «ذخیره و بستن» همان پنجره ثبت می‌شود (نه با هر کلیک)."""
+        src = self._source()
+        self.assertIn("watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())", src)
+        at_dialog = src.index("def _open_folder_window(self):")
+        at_save = src.index("def save():", at_dialog)
+        snippet = src[at_save:at_save + 700]
+        self.assertIn("set_watch_recursive", snippet)
+        self.assertIn("import watch_bridge", src)
+
+
+
+class TestFolderWindowTk148(unittest.TestCase):
+    """۱.۴۸.۰ — همان پنجرهٔ پوشه در Tk: مسیر + انتخاب + تیک + ذخیره/انصراف."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def _dialog(self):
+        src = self._source()
+        at = src.index("def _open_folder_window(self):")
+        return src[at:src.index("def _apply_folder(self, path):", at)]
+
+    def test_button_opens_the_window(self):
+        src = self._source()
+        self.assertIn("self.btn_folder = self._flat_button(frm_folder, \"انتخاب پوشه…\",\n"
+                      "                                            self._open_folder_window)", src)
+        self.assertIn('win.title(theme.rtl("پوشهٔ گزارش‌های تست"))', self._dialog())
+
+    def test_window_has_path_pick_tick_and_buttons(self):
+        body = self._dialog()
+        self.assertIn("var_path = tk.StringVar(value=self.var_folder.get())", body)
+        self.assertIn("filedialog.askdirectory(parent=win", body)
+        self.assertIn("self.chk_recursive = ttk.Checkbutton(", body)
+        self.assertIn('"ذخیره و بستن"', body)
+        self.assertIn('"انصراف"', body)
+
+    def test_saving_validates_and_reports_persian(self):
+        src = self._source()
+        at = src.index("def _apply_folder(self, path):")
+        body = src[at:at + 900]
+        self.assertIn("if not os.path.isdir(clean):", body)
+        self.assertIn("پوشه پیدا نشد:", body)
+        self.assertIn("self._save_settings()", body)
+        self.assertIn("زیرپوشه‌ها هم بررسی می‌شوند", body)
+
+    def test_permission_is_checked_before_opening(self):
+        self.assertIn('if not self.can("folder"):', self._dialog())
+
+
+class TestPanelTitlesTk148(unittest.TestCase):
+    """۱.۴۸.۰ — سرِ دو کادر Tk هم فقط PASS/FAIL است، بدون «داخل/بدون کادر»."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_titles_are_clean(self):
+        src = self._source()
+        self.assertIn('"متن چاپ PASS" +', src)
+        self.assertIn('"متن چاپ FAIL" +', src)
+        self.assertNotIn("داخل کادر", src)
+        self.assertNotIn("بدون کادر", src)
+
+    def test_printed_defaults_do_not_carry_the_words(self):
+        import config
+        for text in (config.DEFAULT_PASS_TEMPLATE, config.DEFAULT_FAIL_TEMPLATE):
+            self.assertNotIn("کادر", text)
+            self.assertNotIn("box", text.lower())
+
+
+class TestUnsavedWarningTk146(unittest.TestCase):
+    """۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» در رابط Tk (منبع، چون tkinter نیست)."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_three_way_dialog_exists(self):
+        src = self._source()
+        self.assertIn("def _ask_unsaved(self, title, message):", src)
+        self.assertIn('"⚠ تغییرات ذخیره نشده"', src)
+        for label in ("💾 ذخیره و ادامه", "بدون ذخیره ادامه", "همین‌جا بمانم"):
+            self.assertIn(label, src)
+        self.assertIn('return answer["value"]', src)
+
+    def test_closing_means_stay_by_default(self):
+        src = self._source()
+        at = src.index("def _ask_unsaved(self, title, message):")
+        snippet = src[at:at + 2200]
+        self.assertIn('answer = {"value": "stay"}', snippet)
+        self.assertIn('win.protocol("WM_DELETE_WINDOW", lambda: pick("stay"))', snippet)
+        self.assertIn('win.bind("<Escape>", lambda _e: pick("stay"))', snippet)
+
+    def test_settings_dialog_guards_the_x_button(self):
+        src = self._source()
+        self.assertIn("def signature():", src)
+        self.assertIn('win.protocol("WM_DELETE_WINDOW", close_window)', src)
+        self.assertIn('self._flat_button(bar, "بستن", close_window).pack(side="right")', src)
+        self.assertIn('"تنظیمات ذخیره نشده"', src)
+
+    def test_witness_window_guards_unsaved_samples(self):
+        src = self._source()
+        self.assertIn("def form_signature():", src)
+        self.assertIn('"نمونهٔ شاهد ذخیره نشده"', src)
+        self.assertIn('self._flat_button(bar, "بستن", close_window).pack(side="right", padx=4)',
+                      src)
+        # هر دو مسیر «ذخیره» و «بارگذاری» امضا را تازه می‌کنند
+        self.assertIn("def mark_saved():", src)
+        self.assertGreaterEqual(src.count("mark_saved()"), 5)
+
+
+class TestSheetFooterTidy148(unittest.TestCase):
+    """۱.۴۸.۰ — «نظم این قسمت را بهتر کن» و «فونت/سبک فقط نمایش باشد» در Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_offset_is_not_repeated_in_the_sheet_summary(self):
+        src = self._source()
+        self.assertIn('f"فونت: {eff}px"', src)
+        self.assertNotIn('f"آفست: X={float(x):+.2f}mm', src)
+        # جایگاه فقط یک‌جا (همان خطِ «جایگاه: X=… Y=…»)
+        self.assertIn('f"جایگاه: X={var_x.get()}mm  Y={var_y.get()}mm"', src)
+
+    def test_sheet_font_field_is_read_only(self):
+        src = self._source()
+        self.assertIn('state="readonly"', src)
+        self.assertIn('readonlybackground=_P["FIELD"]', src)
+
+    def test_style_buttons_on_the_sheet_are_display_only(self):
+        src = self._source()
+        self.assertIn("readonly=True", src)
+        self.assertIn("def _style_buttons(self, parent, var_style, on_change=None, readonly=False):",
+                      src)
+        self.assertIn("if readonly:", src)
+        self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", src)
+
+    def test_footer_is_grouped_in_a_meta_bar(self):
+        src = self._source()
+        for needle in ('meta_bar = tk.Frame(form, bg=_CARD)',
+                       'tk.Label(meta_bar, text="فونت (px):"',
+                       'tk.Label(meta_bar, text="سبک:"',
+                       'lbl_sheet_off.pack(side="left"',
+                       'hint_row = tk.Frame(form, bg=_CARD)',
+                       "فونت، سبک و جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شوند."):
+            self.assertIn(needle, src, needle)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

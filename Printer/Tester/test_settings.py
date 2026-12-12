@@ -176,6 +176,18 @@ class TestParseFontPx(unittest.TestCase):
             with self.assertRaises((ValueError, TypeError)):
                 printing.parse_font_px(bad)
 
+    def test_persian_and_arabic_digits_are_accepted(self):
+        """۱.۴۲.۱: کاربر با کیبورد فارسی «۴۸» می‌نویسد — نباید بی‌صدا به پیش‌فرض برگردد."""
+        self.assertEqual(printing.parse_font_px("۴۸"), 48)
+        self.assertEqual(printing.parse_font_px("٤٨"), 48)
+        self.assertEqual(printing.parse_offset("۲٫۵"), 2.5)
+        self.assertEqual(printing.parse_offset("-۳"), -3)
+        self.assertEqual(printing.parse_offset("۱٫۵"), 1.5)
+        self.assertEqual(printing.parse_offset("۱٬۵"), 15.0)   # «٬» جداکنندهٔ هزارگان است
+
+    def test_normalize_digits_leaves_other_text(self):
+        self.assertEqual(printing.normalize_digits(" فونت ۳۶px "), "فونت 36px")
+
     def test_signatures_carry_font(self):
         outer = inspect.signature(printing.print_label).parameters
         inner = inspect.signature(printing._print_label_impl).parameters

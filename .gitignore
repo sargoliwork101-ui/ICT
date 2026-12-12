@@ -1,3 +1,9 @@
 __pycache__/
 *.pyc
 .arena/
+# ۱.۴۸.۰: خروجی ساخت exe با PyInstaller
+Printer/build/
+Printer/dist/
+Printer/admin_recovery.token
+Printer/Backups/
+*.spec.bak

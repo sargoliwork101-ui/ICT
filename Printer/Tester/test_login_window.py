@@ -117,7 +117,7 @@ class LoginWindowTest(unittest.TestCase):
     def test_login_admin_has_all_permissions(self):
         self.drive("admin", "admin")
         result = self.run_login()
-        self.assertEqual(len(result["permissions"]), 9)
+        self.assertEqual(len(result["permissions"]), len(auth.perms.KEYS))
         self.assertIn("manage_users", result["permissions"])
 
     def test_login_without_code_returns_empty_string(self):
@@ -155,17 +155,14 @@ class LoginWindowTest(unittest.TestCase):
         self.assertEqual(fields[1].kw.get("show"), "●")
 
     def test_recovery_resets_default_accounts(self):
+        # ۱.۵۰.۰ (امنیت): دکمهٔ «فراموشی رمز؟» در صفحهٔ ورود دیگر حساب‌ها را بازنشانی
+        # نمی‌کند (فقط پیام تماس با مدیر سیستم نشان می‌دهد؛ بازیابی با توکن امن است).
         self.assertTrue(self.users.create_user("ali", "pass1234", "operator", code="1024")[0])
-        self.drive("", "")           # فقط پنجره ساخته شود (ورود زده نمی‌شود)
+        self.drive("", "")
         HOOK["fn"] = lambda _win: button("فراموشی").invoke()
         self.run_login()
-        self.assertTrue(MESSAGEBOX["calls"], "تأیید بازنشانی پرسیده نشد")
         store = auth.UserStore(self.db)
-        self.assertEqual(store.verify("admin", "admin"), "admin")
-        self.assertEqual(store.verify("operator", "operator"), "operator")
-        self.assertIsNone(store.get_user("ali"), "حساب‌های سفارشی پس از بازنشانی باید پاک شوند")
-        backups = [n for n in os.listdir(self.tmp) if ".bak-reset-" in n]
-        self.assertTrue(backups, "از دیتابیس پشتیبان گرفته نشد")
+        self.assertIsNotNone(store.get_user("ali"), "فراموشی رمز نباید حساب‌ها را پاک کند")
 
     def test_recovery_cancelled_changes_nothing(self):
         self.assertTrue(self.users.create_user("ali", "pass1234", "operator", code="1024")[0])

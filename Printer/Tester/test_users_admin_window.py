@@ -27,6 +27,7 @@ tk_stubs.install()
 import auth          # noqa: E402
 import dedup         # noqa: E402
 import permissions as perms   # noqa: E402
+import storage       # noqa: E402
 import theme         # noqa: E402
 import users_admin   # noqa: E402
 
@@ -136,7 +137,8 @@ class UsersWindowTest(unittest.TestCase):
         """چیدمان تازه (۱.۳۴.۰): پنجره قابل تغییر اندازه + ناحیهٔ فرم اسکرول‌شونده."""
         self.assertEqual(self.win.resizable_spec, (True, True))
         self.assertEqual(self.win.minsize_spec, (900, 620))
-        canvases = [w for w in CREATED if isinstance(w, Canvas)]
+        # بوم اسکرول + بوم باریک نوار گرادیانی سربرگ (۱.۳۷.۰) — فقط اولی اسکرول دارد
+        canvases = [w for w in CREATED if isinstance(w, Canvas) and w.kw.get("height") != 4]
         self.assertEqual(len(canvases), 1, "بوم اسکرول ساخته نشد")
         self.assertIn("yscrollcommand", canvases[0].kw)
         self.assertIn("all:<MouseWheel>", self.win.binds, "چرخ ماوس وصل نشد")
@@ -161,6 +163,17 @@ class UsersWindowTest(unittest.TestCase):
         perm = labels[theme.ui(" سطح دسترسی ")]
         self.assertEqual(perm.kw.get("highlightbackground"), tk_stubs.PALETTE["BORDER"])
         self.assertEqual(perm.kw.get("bd"), 0)
+
+    def test_neon_gradient_strip_under_header(self):
+        """ظاهر Analyzer: نوار باریک گرادیانی (سایان→آبی) زیر سربرگ کشیده می‌شود."""
+        strip = next((w for w in CREATED if isinstance(w, tk_stubs.Canvas)
+                      and w.kw.get("height") == 4), None)
+        self.assertIsNotNone(strip, "نوار گرادیانی نئونی ساخته نشد")
+        self.assertIn("<Configure>", strip.binds, "گرادیان با تغییر عرض دوباره کشیده نمی‌شود")
+        canvas = tk_stubs.Canvas()
+        theme.paint_gradient(canvas, 300, 4, theme.current()["ACCENT"],
+                             theme.current()["ACCENT_DEEP"])
+        self.assertTrue(canvas.items, "هیچ قطعه‌ای روی بوم کشیده نشد")
 
     def test_permission_and_dedup_boxes_are_side_by_side(self):
         """دو کادر «سطح دسترسی» و «شناسهٔ تکرار» باید هم‌ردیف باشند (نه پشت هم)."""
@@ -531,6 +544,87 @@ class UsersWindowTest(unittest.TestCase):
             if isinstance(widget, Combobox):
                 return widget.kw["textvariable"]
         raise AssertionError("کمبوباکس نقش پیدا نشد")
+
+
+
+class UserProfileWindow147(unittest.TestCase):
+    """۱.۴۷.۰ — «می‌خوام بتونم کاربر رو کامل ترک کنم»: پروندهٔ کاربر از پنجرهٔ لاگ."""
+
+    def setUp(self):
+        CREATED.clear()
+        MESSAGEBOX["answer"] = True
+        MESSAGEBOX["calls"].clear()
+        self.tmp = tempfile.mkdtemp(prefix="ict_profile_")
+        db = os.path.join(self.tmp, "profile.db")
+        self.users = auth.UserStore(db)
+        self.history = storage.PrintHistory(db)
+        self.users.create_user("nina", "pass1234", "operator", permissions=["print"])
+        self.users.log_event("nina", "login_ok")
+        self.users.log_event("nina", "login_fail", detail="wrong_password")
+        self.users.log_event("admin", "login_ok")
+        self.history.record_printed("N1", "a.txt", "PASS", "POSTEK", user="nina")
+        self.history.record_event("N2", "b.txt", "FAIL", "printed", "POSTEK", "", user="nina")
+        self.history.record_event("A1", "c.txt", "PASS", "printed", "POSTEK", "", user="admin")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def lines(self, username="nina"):
+        import login_log
+        return login_log._profile_lines(self.users, self.history, username)
+
+    def test_profile_lines_count_only_that_user(self):
+        text = "\n".join(self.lines())
+        self.assertIn("کاربر: nina", text)
+        self.assertIn("تست‌ها (PASS+FAIL): ۲", text)   # ارقام فارسی
+        self.assertIn("PASS: ۱", text)
+        self.assertIn("FAIL: ۱", text)
+        self.assertIn("نرخ موفقیت PASS: ۵۰٪", text)
+        self.assertIn("مجوزها: ۱ مورد", text)
+        self.assertIn("ورود موفق: ۱", text)
+        self.assertIn("ورود ناموفق: ۱", text)
+        self.assertIn("بازهٔ شمارش:", text)
+
+    def test_unknown_user_gives_zeros_not_an_error(self):
+        text = "\n".join(self.lines("ghost"))
+        self.assertIn("کاربر: ghost", text)
+        self.assertIn("تست‌ها (PASS+FAIL): ۰", text)
+        self.assertIn("نرخ موفقیت PASS: —", text)
+
+    def test_profile_lines_are_rtl_safe_strings(self):
+        for line in self.lines():
+            self.assertIsInstance(line, str)
+            self.assertNotIn("→", line)
+            self.assertNotIn("nan", line)
+
+    def test_open_log_window_accepts_a_history_and_builds_one(self):
+        import inspect
+        import login_log
+        params = inspect.signature(login_log.open_log_window).parameters
+        self.assertEqual(list(params), ["parent", "users", "current_username", "history"])
+        self.assertEqual(params["history"].default, None)
+        src = open(os.path.join(helpers.CODE_DIR, "login_log.py"), encoding="utf-8").read()
+        self.assertIn("storage.PrintHistory", src)
+        self.assertIn("پروندهٔ کاربر", src)
+
+    def test_window_with_history_has_a_profile_button(self):
+        import login_log
+        window = login_log.open_log_window(Toplevel(), self.users, "admin",
+                                           history=self.history)
+        self.assertIsNotNone(window)
+        buttons = [w for w in CREATED if isinstance(w, Button)
+                   and "پروندهٔ کاربر" in w.kw.get("text", "")]
+        self.assertEqual(len(buttons), 1, "دکمهٔ پروندهٔ کاربر ساخته نشد")
+        trees = [w for w in CREATED if isinstance(w, Treeview)]
+        self.assertTrue(any(key.strip("<>") == "Double-1" for w in trees for key in w.binds),
+                        "دوبار کلیک روی ردیف لاگ باید پرونده را باز کند")
+
+    def test_window_without_history_is_still_usable(self):
+        import login_log
+        window = login_log.open_log_window(Toplevel(), self.users, "admin", history=None)
+        self.assertIsNotNone(window)
+        self.users.log_event("nina", "logout")
+        # هیچ خطایی نباید رخ دهد حتی وقتی دیتابیس چاپ در دسترس نیست
 
 
 if __name__ == "__main__":

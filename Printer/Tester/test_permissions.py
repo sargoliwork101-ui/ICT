@@ -23,15 +23,15 @@ CODE_DIR = helpers.CODE_DIR
 
 class TestCatalog(unittest.TestCase):
     def test_catalog_shape(self):
-        self.assertEqual(len(p.CATALOG), 9)
-        self.assertEqual(len(set(p.KEYS)), 9)
+        self.assertEqual(len(p.CATALOG), 10)
+        self.assertEqual(len(set(p.KEYS)), 10)
         for key, label in p.CATALOG:
             self.assertTrue(key.isascii())
             self.assertTrue(label.strip())
 
     def test_expected_keys_present(self):
         for key in ("print", "printer", "folder", "templates", "settings",
-                    "history", "export_csv", "manage_users", "view_codes"):
+                    "history", "export_csv", "manage_users", "view_codes", "witness"):
             self.assertIn(key, p.KEYS)
 
     def test_default_operator_is_subset(self):
@@ -173,7 +173,10 @@ class TestAppWiring(unittest.TestCase):
         }
         for method, permission in expected.items():
             start = self.src.index(f"def {method}(")
-            block = self.src[start:start + 500]
+            # کل تابع (تا «def» بعدی) بررسی می‌شود؛ محدود کردن به چند کاراکتر
+            # با بلندشدن docstring/test های بعدی بی‌دلیل می‌شکست (۱.۴۳.۰).
+            end = self.src.find("\n    def ", start + 5)
+            block = self.src[start:end if end > 0 else len(self.src)]
             self.assertIn(f'self.can("{permission}")', block,
                           f"{method} به مجوز {permission} وصل نیست")
 

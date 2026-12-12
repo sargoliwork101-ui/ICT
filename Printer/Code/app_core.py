@@ -1,65 +1,162 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید ← پارس ← ضدتکرار ← چاپ ← ثبت»
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 import templates_text
+import datetime_text
 import parser as ict_parser
 import printing
+import witness_bridge
+import witness_match
 
 RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
 RESULT_FAILED = "failed"
 RESULT_ERROR = "error"
 RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود ← هیچی چاپ نشد
+RESULT_WITNESS = "witness"               # ۱.۴۴.۰: برگهٔ نمونهٔ شاهد چاپ شد
 
 
 def build_context(parsed, user=None, username=None):
     """مقادیر متغیرهای متن چاپ.
 
-    user     = کدِ کاربرِ نشست (چیزی که روی لیبل با {user} چاپ می‌شود)
-    username = نام کاربریِ نشست
+    ۱.۴۹.۰:
+      {USER} / {user}           = نام کاربری اپراتور (username؛ در نبودش user_code)
+      {USER-CODE} / {user-code} = کد کاربر تعیین‌شده در صفحهٔ کاربران (user)
     """
     user_code = (user or "").strip()
     login_name = (username or "").strip()
     return {
         "serial": parsed.get("serial", ""),
+        # ۱.۴۵.۰: «بارکد» روی لیبل = همان سریال گزارش (برای {barcode,2,10})
+        "barcode": parsed.get("serial", ""),
         "date": parsed.get("date", ""),
         "time": parsed.get("time", ""),
         "status": parsed.get("status", ""),
         "filename": parsed.get("filename", ""),
         "id": parsed.get("unique_id", "") or "",
-        # {user} = کد کاربر؛ اگر کد تعریف نشده باشد نام کاربری تا لیبل خالی نماند
-        "user": user_code or login_name,
+        "user": login_name or user_code,
+        "user-code": user_code,
         "username": login_name,
         "user_code": user_code,
     }
 
 
+def _paper_kwargs(paper_width_mm=None, paper_height_mm=None):
+    paper = {}
+    if paper_width_mm is not None:
+        paper["paper_width_mm"] = paper_width_mm
+    if paper_height_mm is not None:
+        paper["paper_height_mm"] = paper_height_mm
+    return paper
+
+
+def print_witness_report(hit, history, printer_name, filename="", user=None, username=None,
+                         printer_module=printing, default_font_px=None,
+                         paper_width_mm=None, paper_height_mm=None, datetime_mode=None):
+    """۱.۴۴.۰: برگهٔ کد شاهدِ منطبق با بارکد را چاپ و در تاریخچه ثبت می‌کند.
+
+    ضدتکرار اعمال **نمی‌شود**: هر بار برد با همین بارکد بیاید، متن خودش چاپ می‌شود.
+    خروجی: (result, detail)
+    """
+    sample = dict(hit.get("sample") or {})
+    code = str(sample.get("code") or "")
+    try:
+        data = witness_bridge.print_sheet(
+            printer_name, sample,
+            witness_bridge.sheet_context(code, sample.get("title", ""),
+                                         user_code=user, username=username,
+                                         barcode=sample.get("part_barcode", ""),
+                                         datetime_mode=datetime_mode),
+            paper=_paper_kwargs(paper_width_mm, paper_height_mm),
+            default_font_px=default_font_px, printer_module=printer_module)
+    except Exception as exc:
+        try:
+            history.record_event(code, filename, witness_bridge.STATUS,
+                                 RESULT_FAILED, printer_name, exc, user=username)
+        except Exception:
+            pass
+        return RESULT_FAILED, f"چاپ برگهٔ شاهد «{code}» ناموفق بود: {exc}"
+
+    barcode = str(sample.get("part_barcode") or "").strip()
+    how = witness_match.HOW_LABELS.get(hit.get("how", ""), "")
+    detail = f"بارکد قطعه «{barcode}»{(' (' + how + ')') if how else ''} ← برگهٔ شاهد «{code}»"
+    if sample.get("title"):
+        detail += f" — {sample['title']}"
+    if filename:
+        detail += f" · فایل {filename}"
+    detail += f" · فونت {data.get('font_px')}px"
+    try:
+        history.record_event(unique_id=code, filename=filename,
+                             status=witness_bridge.STATUS, result=witness_bridge.RESULT,
+                             printer=printer_name, detail=detail, user=username)
+    except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
+        pass
+    sample["font_px_used"] = data.get("font_px")
+    return RESULT_WITNESS, detail
+
+
 def process_report(path, history, printer_name, pass_template, fail_template,
                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                    pass_font_px=None, fail_font_px=None,
+                   pass_style=None, fail_style=None,
                    printer_module=printing,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
-                   user=None, dedup_parts=None, username=None):
+                   user=None, dedup_parts=None, username=None,
+                   witness_store=None, witness_default_font_px=None,
+                   datetime_mode=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
-    result ∈ printed | duplicate | failed | error | skipped_empty
+    result ∈ printed | duplicate | failed | error | skipped_empty | witness
 
     قانون‌های چاپ (به خواست صاحب پروژه):
     - ضدچاپ تکراری فقط برای PASS اعمال می‌شود (یک شناسه = یک‌بار چاپ تا ابد).
     - FAIL هیچ‌وقت «تکراری» نیست — هر بار فایل پردازش شود چاپ می‌شود.
     - اگر متن چاپِ متناظر با وضعیت فایل خالی/سفید باشد، **هیچ‌چیز چاپ نمی‌شود**
       و شناسه «چاپ‌شده» ثبت نمی‌شود (تا پس از پر شدن متن، با پردازش دوباره چاپ شود).
+    - ۱.۴۴.۰: اگر «بارکد روی برد» در گزارش با «بارکد قطعهٔ» یک نمونهٔ شاهد بخواند،
+      برگهٔ همان کد شاهد چاپ می‌شود — پیش از هر ضدتکرار و بدون توجه به PASS/FAIL.
+    - ۱.۴۸.۰: ``datetime_mode`` حالت تاریخ/ساعت روی لیبل است («مثل حالا» یا
+      «شمسی و فارسی»). فقط متن نمایشی عوض می‌شود؛ شناسهٔ ضدتکرار و ثبت تاریخچه
+      با مقدار اصلیِ گزارش کار می‌کنند.
     """
-    parsed = ict_parser.parse_report_file(path, unique_parts=dedup_parts)
+    text, filename, read_error = ict_parser.read_report_text(path)
+    if text is None:
+        parsed = {"ok": False, "error": read_error, "serial": "", "date": "", "time": "",
+                  "status": "", "unique_id": None, "filename": filename}
+        history.record_event("", filename, "", RESULT_ERROR, printer_name, read_error,
+                             user=username)
+        return RESULT_ERROR, parsed
+
+    # ۱.۴۴.۰: «این برد نمونهٔ شاهد است؟» — از بارکد روی برد
+    if witness_store is not None:
+        probe = ict_parser.parse_ict_text(text)
+        probe["filename"] = filename
+        hit = witness_match.match_text(text, probe, witness_store)
+        if hit is not None:
+            result, detail = print_witness_report(
+                hit, history, printer_name, filename=filename, user=user, username=username,
+                printer_module=printer_module, default_font_px=witness_default_font_px,
+                paper_width_mm=paper_width_mm, paper_height_mm=paper_height_mm,
+                datetime_mode=datetime_mode)
+            sample = dict(hit.get("sample") or {})
+            probe.update({"ok": result == RESULT_WITNESS, "status": witness_bridge.STATUS,
+                          "unique_id": str(sample.get("part_barcode") or ""),
+                          "witness_code": sample.get("code", ""),
+                          "witness_title": sample.get("title", ""),
+                          "witness_how": hit.get("how", ""),
+                          "detail": detail})
+            return result, probe
+
+    parsed = ict_parser.parse_report_file(path, unique_parts=dedup_parts, text=text)
     if not parsed.get("ok"):
         history.record_event(parsed.get("unique_id") or "", parsed.get("filename", ""),
                              parsed.get("status") or "", RESULT_ERROR, printer_name,
-                             parsed.get("error", "unknown"))
+                             parsed.get("error", "unknown"), user=username)
         return RESULT_ERROR, parsed
 
     uid = parsed["unique_id"]
@@ -79,40 +176,48 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
     if is_pass and parts and history.is_printed(uid):
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است")
+                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است",
+                             user=username)
         return RESULT_DUPLICATE, parsed
 
     template = pass_template if is_pass else fail_template
     if not template or not str(template).strip():
         history.record_event(uid, parsed["filename"], status, RESULT_SKIPPED_EMPTY,
                              printer_name,
-                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد")
+                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username)
         return RESULT_SKIPPED_EMPTY, parsed
 
+    # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
+    shown = datetime_text.convert(parsed, datetime_mode)
     text = templates_text.render_template(
-        template, build_context(parsed, user=user, username=username))
+        template, build_context(shown, user=user, username=username))
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
+                                   # ۱.۴۵.۰: سبکِ همان کادر (ضخیم/مورب/زیرخط/خط‌خورده)
+                                   style=pass_style if is_pass else fail_style,
                                    paper_width_mm=paper_width_mm,
                                    paper_height_mm=paper_height_mm)
     except Exception as exc:
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_FAILED, printer_name, exc)
+                             RESULT_FAILED, printer_name, exc, user=username)
         return RESULT_FAILED, parsed
 
     if is_pass:
         try:
-            history.record_printed(uid, parsed["filename"], status, printer_name)
+            history.record_printed(uid, parsed["filename"], status, printer_name,
+                                     user=username)
         except Exception:
             # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
             history.record_event(uid, parsed["filename"], status,
-                                 RESULT_PRINTED, printer_name, "ثبت در جدول چاپ‌ها ناموفق بود")
+                                 RESULT_PRINTED, printer_name,
+                                 "ثبت در جدول چاپ‌ها ناموفق بود", user=username)
     else:
         # FAIL چاپ شد ولی «چاپ‌شدهٔ یکتا» ثبت نمی‌شود — FAIL همیشه قابل چاپ دوباره است
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)")
+                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)",
+                             user=username)
     return RESULT_PRINTED, parsed

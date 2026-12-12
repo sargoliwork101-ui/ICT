@@ -1,0 +1,712 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
+# Version: 1.48.0
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
+
+قرارداد کلیدی:
+  ۱) تا وقتی کاربر وارد نشده، **هیچ** متدی جز متدهای نشست کار نمی‌کند.
+  ۲) هر متد مجوز خودش را از `permissions` می‌گیرد (همان قفل‌های `_apply_role` در Tk).
+  ۳) ورود/خروج، پایش خودکار را شروع/متوقف می‌کند و رویداد خروج را ثبت می‌کند.
+  ۴) بازگردانی پشتیبان، نشست را می‌بندد تا کاربر با دیتابیس تازه دوباره وارد شود.
+  ۵) هیچ tkinter/webview/سروری در این لایه نیست؛ دیالوگ‌های بومی تزریقی‌اند.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+sys.path.insert(0, HERE)
+sys.path.insert(0, CODE_DIR)
+
+import helpers        # noqa: E402
+import auth           # noqa: E402
+import desktop_api    # noqa: E402
+import permissions as perms  # noqa: E402
+import printing       # noqa: E402
+import theme          # noqa: E402
+
+
+class FakeWatcher:
+    instances = []
+
+    def __init__(self, folder, on_ready=None, **_kw):
+        self.folder = folder
+        self.on_ready = on_ready
+        self.kwargs = dict(_kw)            # ۱.۴۶.۰: برای بررسی رسیدن تیک زیرپوشه‌ها
+        self.marked = False
+        self.started = False
+        self.stopped = False
+        FakeWatcher.instances.append(self)
+
+    def mark_existing(self):
+        self.marked = True
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+    def deliver(self, path):
+        self.on_ready(path)
+
+
+class FakePrinter:
+    def __init__(self):
+        self.calls = []
+
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
+                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
+                    paper_width_mm=None, paper_height_mm=None, style=None):
+        self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
+                           "offset": (offset_x_mm, offset_y_mm),
+                           "font": font_height_px, "job": job_name})
+
+
+class ApiBase(unittest.TestCase):
+    def setUp(self):
+        FakeWatcher.instances.clear()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, "app.db")
+        self.folder = os.path.join(self.tmp.name, "reports")
+        os.makedirs(self.folder)
+        self.printer = FakePrinter()
+        self.saved_to = []
+        self.opened = []
+        self.patches = [
+            mock.patch.object(printing, "list_windows_printers",
+                              return_value=["POSTEK", "PDF Printer"]),
+            mock.patch.object(printing, "get_default_printer", return_value="POSTEK"),
+            mock.patch.object(printing, "detect_paper_mm", return_value=(40.0, 30.0)),
+            mock.patch.object(printing, "get_physical_caps", return_value=None),
+            mock.patch.object(printing, "get_devmode_summary", return_value=[("فرم", "A4")]),
+            mock.patch.object(printing, "list_forms", return_value=["A4"]),
+            mock.patch.object(printing, "set_custom_paper_size", return_value=8),
+            mock.patch.object(theme, "settings_path",
+                              return_value=os.path.join(self.tmp.name, "theme.json")),
+        ]
+        for p in self.patches:
+            p.start()
+        theme._current_name_cache = None
+        self.api = self.make_api()
+
+    def tearDown(self):
+        theme._current_name_cache = None
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def fake_open_picker(self, extension="", directory=""):
+        """جایگزین دیالوگ «انتخاب فایل»: مثل کاربری که آخرین پشتیبانِ ساخته‌شده را
+        انتخاب می‌کند، آن را به نامی که دیالوگ برمی‌گرداند کپی می‌کند.
+
+        (دیالوگ واقعی همیشه یک فایلِ موجود برمی‌گرداند؛ فایلِ ناموجود پشتیبانِ معتبری نیست.)
+        """
+        self.opened.append(extension)
+        chosen = os.path.join(self.tmp.name, "chosen" + (extension or ""))
+        for name in reversed(self.saved_to):
+            source = os.path.join(self.tmp.name, name)
+            if name.endswith(extension or "") and os.path.isfile(source):
+                shutil.copyfile(source, chosen)
+                break
+        return chosen
+
+    def make_api(self, **over):
+        options = dict(
+            db_path=self.db,
+            folder_picker=lambda: self.folder,
+            save_picker=lambda default_name="", extension="", directory="": (
+                self.saved_to.append(default_name) or
+                os.path.join(self.tmp.name, default_name or "out" + extension)),
+            open_picker=self.fake_open_picker,
+            printer_module=self.printer,
+            watcher_factory=lambda folder, on_ready=None, **kw: FakeWatcher(folder, on_ready, **kw),
+        )
+        options.update(over)
+        return desktop_api.DesktopApi(**options)
+
+    def login(self, username="admin", password="admin"):
+        result = self.api.login(username, password)
+        self.assertTrue(result["ok"], result.get("message"))
+        return result
+
+
+class TestSession(ApiBase):
+    def test_starts_unauthenticated(self):
+        state = self.api.app_state()
+        self.assertTrue(state["ok"])
+        self.assertTrue(state["login_required"])
+        self.assertFalse(state["authenticated"])
+        self.assertIsNone(state["user"])
+        self.assertEqual(state["can"], {})
+        self.assertIn("theme_css", state)
+        self.assertEqual(state["theme"], theme.DEFAULT_THEME)
+
+    def test_everything_is_refused_before_login(self):
+        for name, args in (("print_state", ()), ("history_list", ()), ("settings_state", ()),
+                           ("snapshot", ()), ("watch_status", ()), ("position_preview", ()),
+                           ("driver_summary", ()), ("login_log", ()), ("export_csv", ())):
+            result = getattr(self.api, name)(*args)
+            self.assertFalse(result["ok"], name)
+            self.assertTrue(result.get("auth_required"), name)
+
+    def test_login_opens_the_session(self):
+        result = self.login()
+        self.assertEqual(result["user"]["username"], "admin")
+        self.assertTrue(result["state"]["authenticated"])
+        self.assertEqual(sorted(result["state"]["can"]), sorted(perms.KEYS))
+        self.assertEqual(result["state"]["user"]["role"], "admin")
+        self.assertTrue(self.api.print_state()["ok"])
+
+    def test_wrong_password_keeps_session_closed(self):
+        result = self.api.login("admin", "nope")
+        self.assertFalse(result["ok"])
+        self.assertFalse(self.api.app_state()["authenticated"])
+        self.assertTrue(self.api.print_state().get("auth_required"))
+
+    def test_logout_closes_the_session(self):
+        self.login()
+        result = self.api.logout()
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["state"]["authenticated"])
+        self.assertTrue(self.api.print_state().get("auth_required"))
+        events = auth.UserStore(self.db).list_events(limit=20)
+        self.assertTrue(any(e["action"] == "logout" for e in events))
+
+    def test_login_after_logout_switches_user(self):
+        self.login()
+        self.api.logout()
+        result = self.login("operator", "operator")
+        self.assertEqual(result["user"]["username"], "operator")
+        self.assertEqual(sorted(result["state"]["can"]), sorted(perms.DEFAULT_OPERATOR))
+
+    def test_login_can_be_disabled_like_tk(self):
+        api = self.make_api(login_required=False)
+        state = api.app_state()
+        self.assertFalse(state["login_required"])
+        self.assertTrue(state["authenticated"])
+        self.assertEqual(state["user"]["username"], "admin")
+
+    def test_own_password_change(self):
+        self.login("operator", "operator")
+        bad = self.api.change_own_password({"old": "wrong", "new": "newpass", "confirm": "newpass"})
+        self.assertFalse(bad["ok"])
+        good = self.api.change_own_password({"old": "operator", "new": "newpass",
+                                             "confirm": "newpass"})
+        self.assertTrue(good["ok"], good.get("message"))
+        self.api.logout()
+        self.assertTrue(self.api.login("operator", "newpass")["ok"])
+
+    def test_own_password_change_needs_login(self):
+        result = self.api.change_own_password({"old": "x", "new": "newpass", "confirm": "newpass"})
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("auth_required"))
+
+    def test_recover_access_is_available_before_login(self):
+        auth.UserStore(self.db).set_password("admin", "forgotten")
+        result = self.api.recover_access()
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(self.api.login("admin", "admin")["ok"])
+
+    def test_shutdown_stops_watcher_and_logs_out(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        result = self.api.shutdown()
+        self.assertTrue(result["ok"])
+        self.assertTrue(FakeWatcher.instances[-1].stopped)
+        self.assertFalse(self.api.app_state()["authenticated"])
+
+    def test_state_is_json_safe(self):
+        self.login()
+        json.dumps(self.api.app_state(), ensure_ascii=False)
+
+
+class TestPermissions(ApiBase):
+    def setUp(self):
+        super().setUp()
+        self.store = auth.UserStore(self.db)
+        self.store.create_user("nina", "pass1234", "operator", permissions=["print", "history"])
+
+    def test_operator_cannot_open_settings_or_users(self):
+        self.login("nina", "pass1234")
+        for name in ("settings_state", "settings_save", "driver_summary", "snapshot",
+                     "list_users", "login_log", "create_user"):
+            result = getattr(self.api, name)({}) if name in ("settings_save", "create_user") \
+                else getattr(self.api, name)()
+            self.assertFalse(result["ok"], name)
+            self.assertTrue(result.get("denied"), name)
+
+    def test_operator_can_print_and_read_history(self):
+        self.login("nina", "pass1234")
+        self.assertTrue(self.api.print_state()["ok"])
+        self.assertTrue(self.api.history_list()["ok"])
+        self.assertTrue(self.api.position_preview("pass")["ok"])
+        self.assertFalse(self.api.export_csv()["ok"])
+
+    def test_granted_permission_opens_the_feature(self):
+        self.store.update_user("nina", permissions=["print", "history", "export_csv", "settings"])
+        self.login("nina", "pass1234")
+        self.assertTrue(self.api.settings_state()["ok"])
+        self.assertTrue(self.api.export_csv()["ok"])
+
+    def test_backup_is_admin_only(self):
+        self.store.update_user("nina", permissions=list(perms.KEYS))
+        self.login("nina", "pass1234")
+        result = self.api.backup_create()
+        self.assertFalse(result["ok"])
+        self.assertIn("ادمین", result["message"])
+
+    def test_denied_message_names_the_permission(self):
+        self.login("nina", "pass1234")
+        message = self.api.settings_state()["message"]
+        self.assertIn(perms.label("settings"), message)
+
+
+class TestWatch(ApiBase):
+    def test_login_starts_watching_when_folder_and_printer_exist(self):
+        self.api.set_folder  # noqa: B018 — فقط نام متد
+        auth.UserStore(self.db)
+        self.api._history.set_kv("folder", self.folder)
+        self.api._history.set_kv("printer", "POSTEK")
+        self.login()
+        self.assertTrue(self.api.watch_status()["watching"])
+        self.assertTrue(FakeWatcher.instances[-1].started)
+        self.assertTrue(FakeWatcher.instances[-1].marked)
+
+    def test_set_folder_starts_the_watcher(self):
+        self.login()
+        self.assertFalse(self.api.watch_status()["watching"])
+        result = self.api.set_folder(self.folder)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(self.api.watch_status()["watching"])
+        self.assertEqual(FakeWatcher.instances[-1].folder, self.folder)
+
+    def test_choose_printer_restarts_the_watcher(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        first = FakeWatcher.instances[-1]
+        result = self.api.choose_printer("PDF Printer")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(first.stopped)
+        self.assertTrue(FakeWatcher.instances[-1].started)
+        self.assertEqual(self.api.watch_status()["printer"], "PDF Printer")
+
+    def test_new_report_is_printed_and_pushed_to_the_ui(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "board.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertEqual(len(self.printer.calls), 1)
+        events = self.api.watch_events(0)["events"]
+        self.assertEqual(events[0]["result"], "printed")
+        self.assertEqual(self.api.watch_status()["stats"]["printed"], 1)
+
+    def test_watch_events_needs_login(self):
+        self.assertTrue(self.api.watch_events(0).get("auth_required"))
+
+
+class TestRecursiveWatchThroughApi(ApiBase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند» از رابط وب."""
+
+    def test_off_by_default(self):
+        self.login()
+        self.assertFalse(self.api.watch_set_recursive()["recursive"])
+        self.assertFalse(self.api.print_state()["recursive"])
+
+    def test_turning_it_on_restarts_the_watcher_with_the_flag(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        before = FakeWatcher.instances[-1]
+        result = self.api.watch_set_recursive(True)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(result["recursive"])
+        self.assertIn("زیرپوشه", result["message"])
+        self.assertTrue(before.stopped)
+        fresh = FakeWatcher.instances[-1]
+        self.assertTrue(fresh.started)
+        self.assertTrue(fresh.kwargs.get("recursive"))
+
+    def test_turning_it_off_is_reported_and_persisted(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        self.api.watch_set_recursive("on")
+        result = self.api.watch_set_recursive("")
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["recursive"])
+        self.assertEqual(self.api._history.get_kv("watch_recursive"), "")
+        self.assertFalse(FakeWatcher.instances[-1].kwargs.get("recursive"))
+        self.assertFalse(self.api.watch_status()["recursive"])
+
+    def test_saved_flag_is_used_when_login_starts_watching(self):
+        auth.UserStore(self.db)
+        self.api._history.set_kv("folder", self.folder)
+        self.api._history.set_kv("printer", "POSTEK")
+        self.api._history.set_kv("watch_recursive", "1")
+        self.login()
+        self.assertTrue(FakeWatcher.instances[-1].kwargs.get("recursive"))
+
+    def test_it_needs_the_folder_permission(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print", "history"])
+        self.login("nina", "pass1234")
+        result = self.api.watch_set_recursive(True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+        self.assertEqual(self.api._history.get_kv("watch_recursive", ""), "")
+
+
+class TestTemplatesThroughApi(ApiBase):
+    """۱.۴۲.۱: متن/فونتِ روی صفحه از درگاه رد می‌شود و «همان که می‌بینی» چاپ می‌شود."""
+
+    def test_print_test_forwards_the_on_screen_text_and_font(self):
+        self.login()
+        result = self.api.print_test("pass", "از صفحه {serial}", "۴۴")
+        self.assertTrue(result["ok"], result["message"])
+        call = self.printer.calls[-1]
+        self.assertEqual(call["text"], "از صفحه 123456")
+        self.assertEqual(call["font"], 44)
+
+    def test_print_test_text_forwards_the_settings_text(self):
+        self.login()
+        result = self.api.print_test_text("متن آزمایشی از صفحه", "۲۰")
+        self.assertTrue(result["ok"], result["message"])
+        call = self.printer.calls[-1]
+        self.assertEqual(call["text"], "متن آزمایشی از صفحه")
+        self.assertEqual(call["font"], 20)
+
+    def test_save_templates_normalizes_persian_font_digits(self):
+        self.login()
+        result = self.api.save_templates({"pass_font_px": "۳۶"})
+        self.assertTrue(result["ok"], result["message"])
+        self.assertEqual(self.api.print_state()["fonts"]["pass"], "36")
+
+
+class TestHistory(ApiBase):
+    def test_history_list_and_export(self):
+        self.login()
+        self.api._history.record_printed("U-1", "b.txt", "PASS", "POSTEK")
+        data = self.api.history_list("b.txt")
+        self.assertTrue(data["ok"])
+        self.assertEqual(len(data["rows"]), 1)
+        result = self.api.export_csv()
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(os.path.isfile(result["path"]))
+        self.assertRegex(self.saved_to[-1], r"^print_history_\d{8}_\d{6}\.csv$")
+
+    def test_export_without_picker_is_refused(self):
+        api = self.make_api(save_picker=None)
+        api.login("admin", "admin")
+        result = api.export_csv()
+        self.assertFalse(result["ok"])
+
+
+class TestSettingsAndBackup(ApiBase):
+    def test_settings_save_and_state(self):
+        self.login()
+        result = self.api.settings_save({"font_px": "44", "test_text": "سلام",
+                                         "paper_w_mm": "50", "paper_h_mm": "40"})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.api.settings_state()["font_px"], 44)
+
+    def test_canvas_hint(self):
+        self.login()
+        hint = self.api.settings_canvas_hint("40", "30", "", "")
+        self.assertTrue(hint["ok"])
+        self.assertEqual(hint["min_w"], 60.0)
+
+    def test_backup_create_pick_and_restore(self):
+        self.login()
+        self.api._history.set_kv("folder", "D:/reports")
+        created = self.api.backup_create()
+        self.assertTrue(created["ok"], created.get("message"))
+        self.assertTrue(os.path.isfile(created["path"]))
+        self.assertIn("ict_printer_backup_", self.saved_to[-1])
+
+        self.api._history.set_kv("folder", "D:/other")
+        picked = self.api.backup_pick()
+        self.assertTrue(picked["ok"], picked.get("message"))
+        self.assertEqual(picked["path"], os.path.join(self.tmp.name, "chosen.db"))
+
+        restored = self.api.backup_restore(picked["path"])
+        self.assertTrue(restored["ok"], restored.get("message"))
+        self.assertFalse(restored["state"]["authenticated"], "بعد از بازگردانی باید دوباره وارد شد")
+        self.assertEqual(self.api._history.get_kv("folder"), "D:/reports")
+        self.assertTrue(self.api.login("admin", "admin")["ok"])
+
+    def test_restore_of_foreign_file_keeps_session(self):
+        self.login()
+        foreign = os.path.join(self.tmp.name, "foreign.db")
+        with open(foreign, "wb") as fh:
+            fh.write(b"nope")
+        result = self.api.backup_restore(foreign)
+        self.assertFalse(result["ok"])
+        self.assertTrue(self.api.app_state()["authenticated"])
+
+    def test_backup_pick_without_picker_is_refused(self):
+        api = self.make_api(open_picker=None)
+        api.login("admin", "admin")
+        self.assertFalse(api.backup_pick()["ok"])
+
+
+class TestPositionAndDriver(ApiBase):
+    def test_position_commit_updates_print_state(self):
+        self.login()
+        result = self.api.position_commit("pass", 2, 0)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.api.print_state()["offsets"]["pass"], [2.0, 0.0])
+
+    def test_position_preview_accepts_template_override(self):
+        self.login()
+        data = self.api.position_preview("pass", None, None, "ONLY {user}")
+        self.assertEqual(data["lines"][0]["text"], "ONLY admin")
+
+    def test_driver_summary_and_action(self):
+        self.login()
+        summary = self.api.driver_summary()
+        self.assertTrue(summary["ok"])
+        self.assertEqual(summary["rows"], [{"label": "فرم", "value": "A4"}])
+        with mock.patch.object(printing, "open_printer_preferences") as opened:
+            result = self.api.driver_action("preferences")
+        self.assertTrue(result["ok"], result.get("message"))
+        opened.assert_called_once_with("POSTEK")
+
+
+    def test_position_print_uses_the_screen_position_and_saves_nothing(self):
+        """«چاپ هم باید چاپ کنه در همین صفحه بمونه و هیچیو ذخیره نکنه»."""
+        self.login()
+        before = self.api._history.get_kv("offset_pass_x_mm", "0")
+        result = self.api.position_print("pass", 2, 1)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.printer.calls[-1]["offset"], (2.0, 1.0))
+        self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), before)
+        self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), "0")
+
+    def test_position_commit_saves_the_font_for_the_admin(self):
+        self.login()
+        result = self.api.position_commit("pass", 1, 0, None, "", "46")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "46")
+        self.assertIn("فونت", result["message"])
+
+    def test_font_without_templates_permission_is_not_saved(self):
+        """۱.۴۳.۱: جایگاه ثبت می‌شود، ولی فونت فقط با مجوز «متن و فونت»."""
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print"])
+        self.login("nina", "pass1234")
+        result = self.api.position_commit("pass", 1, 0, None, "", "46")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "")
+        self.assertIn("مجوز", result["message"])
+
+    def test_position_print_needs_the_print_permission(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["history"])
+        self.login("nina", "pass1234")
+        result = self.api.position_print("pass", 0, 0)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+
+
+class TestUsers(ApiBase):
+    def test_user_mutations_refresh_the_session(self):
+        self.login()
+        result = self.api.update_user({"username": "admin", "code": "Z-9",
+                                       "role": "admin", "permissions": list(perms.KEYS)})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["session"]["user"]["code"], "Z-9")
+        self.assertEqual(self.api.print_state()["user"]["code"], "Z-9")
+
+    def test_admin_cannot_delete_self_and_stays_logged_in(self):
+        self.login()
+        result = self.api.delete_user({"username": "admin"})
+        self.assertFalse(result["ok"])
+        self.assertTrue(self.api.app_state()["authenticated"])
+
+    def test_snapshot_has_session_info(self):
+        self.login()
+        data = self.api.snapshot()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["current"], "admin")
+        self.assertTrue(data["session"]["authenticated"])
+
+
+class TestWitness(ApiBase):
+    """«نمونه‌های شاهد» — صفحهٔ تازهٔ ۱.۴۲.۰: مجوز `witness` + کلید کلی تنظیمات."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = auth.UserStore(self.db)
+        self.store.create_user("nina", "pass1234", "operator", permissions=["print"])
+
+    def sheet(self, code="W-1", **over):
+        data = {"code": code, "title": "نمونهٔ مرجع", "font_px": "26",
+                "offset_x_mm": "1", "offset_y_mm": "0",
+                "template": "نمونهٔ شاهد\nکد: {code}\n{title}"}
+        data.update(over)
+        return data
+
+    def test_needs_login(self):
+        result = self.api.witness_list()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("auth_required"))
+        self.assertTrue(self.api.witness_save(self.sheet()).get("auth_required"))
+
+    def test_denied_without_the_permission(self):
+        self.login("nina", "pass1234")
+        result = self.api.witness_list()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+        self.assertIn(perms.label("witness"), result["message"])
+
+    def test_admin_can_save_list_print_and_delete(self):
+        self.login()
+        saved = self.api.witness_save(self.sheet())
+        self.assertTrue(saved["ok"], saved.get("message"))
+        data = self.api.witness_list()
+        self.assertTrue(data["ok"])
+        self.assertEqual([row["code"] for row in data["rows"]], ["W-1"])
+        sample_id = data["rows"][0]["id"]
+
+        printed = self.api.witness_print(sample_id)
+        self.assertTrue(printed["ok"], printed.get("message"))
+        self.assertEqual(self.printer.calls[-1]["offset"], (1.0, 0.0))
+        self.assertEqual(self.printer.calls[-1]["font"], 26)
+
+        deleted = self.api.witness_delete(sample_id)
+        self.assertTrue(deleted["ok"], deleted.get("message"))
+        self.assertEqual(self.api.witness_list()["count"], 0)
+
+    def test_barcode_is_saved_and_can_be_scanned_back(self):
+        """۱.۴۴.۰: «بارکد قطعه» ذخیره می‌شود و با بارکدخوان پیدا می‌شود."""
+        self.login()
+        saved = self.api.witness_save(self.sheet(part_barcode="SN-2601-0042"))
+        self.assertTrue(saved["ok"], saved.get("message"))
+        self.assertEqual(saved["sample"]["part_barcode"], "SN-2601-0042")
+        row = self.api.witness_list()["rows"][0]
+        self.assertEqual(row["barcode"], "SN-2601-0042")
+        found = self.api.witness_by_barcode(" sn-2601-0042\r\n")
+        self.assertTrue(found["ok"], found.get("message"))
+        self.assertEqual(found["sample"]["code"], "W-1")
+        self.assertEqual(self.api.witness_by_barcode("NOPE")["ok"], False)
+
+    def test_set_barcode_endpoint(self):
+        self.login()
+        self.api.witness_save(self.sheet())
+        result = self.api.witness_set_barcode(code="W-1", barcode="A-7")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["sample"]["part_barcode"], "A-7")
+
+    def test_barcode_endpoints_need_the_permission(self):
+        self.store.create_user("sara", "pass1234", "operator", permissions=["print", "witness"])
+        self.login("sara", "pass1234")
+        self.api.witness_save(self.sheet(part_barcode="X-1"))
+        self.assertTrue(self.api.witness_by_barcode("X-1")["ok"])
+        self.store.update_user("sara", permissions=["print"])
+        self.login("sara", "pass1234")
+        for call in (lambda: self.api.witness_by_barcode("X-1"),
+                     lambda: self.api.witness_set_barcode(code="W-1", barcode="Z-1")):
+            result = call()
+            self.assertFalse(result["ok"])
+            self.assertTrue(result.get("denied"))
+
+    def test_app_state_reports_the_switch(self):
+        self.login()
+        self.assertTrue(self.api.app_state()["witness_enabled"])
+
+    def test_switch_off_from_settings_disables_the_feature(self):
+        self.login()
+        result = self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                         "paper_w_mm": "40", "paper_h_mm": "30",
+                                         "witness_enabled": False})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(result["witness_enabled"])
+        self.assertFalse(self.api.app_state()["witness_enabled"])
+        listed = self.api.witness_list()
+        self.assertFalse(listed["ok"])
+        self.assertTrue(listed.get("disabled"))
+        self.assertTrue(self.api.witness_save(self.sheet()).get("disabled"))
+
+    def test_switch_back_on(self):
+        self.login()
+        self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                "paper_w_mm": "40", "paper_h_mm": "30",
+                                "witness_enabled": False})
+        self.api.settings_save({"font_px": "34", "test_text": "سلام",
+                                "paper_w_mm": "40", "paper_h_mm": "30",
+                                "witness_enabled": True})
+        self.assertTrue(self.api.witness_list()["ok"])
+
+
+class TestStaticContract(unittest.TestCase):
+    def test_no_gui_or_server_imports(self):
+        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        for banned in ("import tkinter", "import webview", "http.server", "import webbrowser",
+                       "serve_forever"):
+            self.assertNotIn(banned, src, f"{banned} نباید در لایهٔ API باشد")
+
+    def test_launcher_exposes_the_same_api(self):
+        import ui_launcher
+        self.assertIs(ui_launcher.DesktopApi, desktop_api.DesktopApi)
+
+    def test_passwords_are_never_logged(self):
+        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        self.assertNotIn("log_login_failure(self.db_path, username, password)", src)
+
+
+
+class TestDatabaseAndProfile147(ApiBase):
+    """۱.۴۷.۰ — «اولین بار دیتابیس می‌سازد؟» و «پروندهٔ کامل کاربر»."""
+
+    def test_first_run_creates_the_database_then_reuses_it(self):
+        refused = self.api.database_info()
+        self.assertFalse(refused["ok"])
+        self.login()
+        info = self.api.database_info()
+        self.assertTrue(info["ok"])
+        self.assertTrue(info["created"])
+        self.assertEqual(info["path"], self.db)
+        self.assertEqual(info["users"], 2)
+        for table in ("events", "printed_ids", "kv", "users", "account_events"):
+            self.assertIn(table, info["tables"])
+        self.assertEqual(info["period_days"], 1)
+        self.assertIn("تازه", info["message"])
+
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                        permissions=["print"])
+        fresh = self.make_api()
+        self.assertTrue(fresh.login("admin", "admin")["ok"])
+        again = fresh.database_info()
+        self.assertFalse(again["created"])
+        self.assertGreaterEqual(again["users"], 3)     # دادهٔ قبلی سر جایش است
+        self.assertIn("موجود", again["message"])
+        json.dumps(again, ensure_ascii=False)
+
+    def test_profile_needs_login_and_lists_the_user(self):
+        refused = self.api.log_user_profile("admin")
+        self.assertFalse(refused["ok"])
+        self.login()
+        result = self.api.log_user_profile("admin")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["user"]["username"], "admin")
+        self.assertTrue(result["user"]["exists"])
+        self.assertIn("prints", result)
+        self.assertIn("account", result)
+        json.dumps(result, ensure_ascii=False)
+
+    def test_profile_without_username_is_refused_softly(self):
+        self.login()
+        result = self.api.log_user_profile("")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()

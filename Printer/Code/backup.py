@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پشتیبان‌گیری و بازگردانی دیتابیس (تنظیمات + کاربران + تاریخچه)
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 """پشتیبان‌گیری و بازگردانی کل داده‌های برنامه در یک فایل ``.db``.
 
@@ -66,6 +66,8 @@ def inspect(path):
                 "message": "فایل معتبر است.",
                 "users": _count(conn, "users"),
                 "history": _count(conn, "events"),
+                "logs": _count(conn, "account_events"),
+                "witness": _count(conn, "witness_samples"),
                 "settings": _count(conn, "kv"),
                 "size": os.path.getsize(path),
                 "mtime": datetime.fromtimestamp(os.path.getmtime(path)),
@@ -143,6 +145,7 @@ def create(db_path, dest_path):
         return {"ok": True, "message": "پشتیبان ساخته شد.",
                 "path": dest_path, "size": os.path.getsize(dest_path),
                 "users": report["users"], "history": report["history"],
+                "logs": report.get("logs", 0), "witness": report.get("witness", 0),
                 "settings": report["settings"]}
     except (sqlite3.DatabaseError, OSError) as exc:
         return {"ok": False, "message": f"پشتیبان ساخته نشد: {exc}"}
@@ -181,19 +184,28 @@ def restore(db_path, src_path):
                 "message": "نسخهٔ ایمن از دیتابیس فعلی ساخته نشد؛ بازگردانی انجام نشد."}
 
     try:
-        # بازگردانی اتمیک: کپی در فایل موقت، بعد جایگزینی یک‌مرحله‌ای
+        # ۱.۵۷.۱ (رفع ریشه‌ای بازگردانی در حالت WAL روی ویندوز):
+        # به‌جای os.replace که در ویندوز ممکن است با فایل -wal قدیمی تداخل کند
+        # و رکوردهای تاریخچه/لاگ را از بین ببرد، از API رسمی SQLite (src.backup(dst))
+        # مستقیم روی دیتابیس مقصد استفاده می‌کنیم و سپس WAL را checkpoint می‌کنیم.
         _prepare_for_replace(db_path)
-        tmp_path = db_path + ".restoring"
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        _copy_via_backup(src_path, tmp_path)
-        os.replace(tmp_path, db_path)
+        _copy_via_backup(src_path, db_path)
+        try:
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                conn.execute("PRAGMA journal_mode=DELETE")
+            finally:
+                conn.close()
+        except sqlite3.DatabaseError:
+            pass
         _remove_side_files(db_path)
     except (sqlite3.DatabaseError, OSError) as exc:
         return {"ok": False, "message": f"بازگردانی انجام نشد: {exc}",
                 "safety_path": safety}
 
     after = inspect(db_path)
+    _remove_side_files(db_path)
     if not after.get("ok"):
         return {"ok": False,
                 "message": "فایل روی دیتابیس نوشته شد ولی خواندنش ناموفق بود؛ "
@@ -202,12 +214,87 @@ def restore(db_path, src_path):
 
     return {"ok": True, "message": "بازگردانی انجام شد.",
             "safety_path": safety, "users": after["users"],
-            "history": after["history"], "settings": after["settings"]}
+            "history": after["history"], "logs": after.get("logs", 0),
+            "witness": after.get("witness", 0), "settings": after["settings"]}
 
 
 def describe(report):
     """خلاصهٔ فارسی برای نمایش در پیام/برچسب."""
     if not report.get("ok"):
         return report.get("message", "")
-    return (f"{report['users']} کاربر · {report['history']} رکورد تاریخچه · "
+    logs_part = f" · {report['logs']} لاگ" if "logs" in report else ""
+    wit_part = f" · {report['witness']} شاهد" if "witness" in report else ""
+    return (f"{report['users']} کاربر · {report['history']} رکورد تاریخچه"
+            f"{logs_part}{wit_part} · "
             f"{report['settings']} تنظیم · {report['size'] / 1024:.0f} کیلوبایت")
+
+
+def daily_backup_dir():
+    """پوشهٔ پشتیبان‌های روزانهٔ خودکار در کنار برنامه (`Backups/`)."""
+    import sys
+    try:
+        import config
+        base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else config.BASE_DIR
+    except Exception:
+        base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "Backups")
+
+
+def ensure_daily_backup(db_path, backup_dir=None, keep_days=30, now=None,
+                        enabled=True, interval_hours=24):
+    """۱.۵۲.۰ و ۱.۵۷.۰: پشتیبان‌گیری خودکار زمان‌بندی‌شده در پوشهٔ برنامه (`Backups/`).
+
+    اگر `enabled=False` باشد، هیچ پشتیبانی نمی‌گیرد.
+    `interval_hours`: بازهٔ زمانی به ساعت (۱، ۶، ۱۲، ۲۴=روزانه، ۱۶۸=هفتگی).
+    """
+    if not enabled or not db_path or not os.path.isfile(db_path):
+        return None
+    try:
+        hours = max(1, int(interval_hours or 24))
+    except (TypeError, ValueError):
+        hours = 24
+    target_dir = backup_dir or daily_backup_dir()
+    os.makedirs(target_dir, exist_ok=True)
+    moment = now or datetime.now()
+    if hours == 24:
+        filename = f"ict_printer_daily_{moment:%Y%m%d}.db"
+        target = os.path.join(target_dir, filename)
+        if not os.path.isfile(target):
+            res = create(db_path, target)
+            if not res.get("ok"):
+                return None
+    else:
+        # بررسی آخرین پشتیبان خودکار موجود بر اساس mtime
+        try:
+            existing = [
+                os.path.join(target_dir, f) for f in os.listdir(target_dir)
+                if (f.startswith("ict_printer_daily_") or f.startswith("ict_printer_auto_"))
+                and f.endswith(".db")
+            ]
+            if existing:
+                latest = max(existing, key=os.path.getmtime)
+                age_sec = moment.timestamp() - os.path.getmtime(latest)
+                if age_sec < hours * 3600:
+                    return latest
+        except OSError:
+            pass
+        filename = f"ict_printer_auto_{moment:%Y%m%d_%H%M}.db"
+        target = os.path.join(target_dir, filename)
+        res = create(db_path, target)
+        if not res.get("ok"):
+            return None
+    # پاک‌سازی فایل‌های قدیمی‌تر از keep_days
+    try:
+        files = sorted(
+            f for f in os.listdir(target_dir)
+            if (f.startswith("ict_printer_daily_") or f.startswith("ict_printer_auto_"))
+            and f.endswith(".db"))
+        if keep_days and len(files) > keep_days:
+            for old in files[:-keep_days]:
+                try:
+                    os.remove(os.path.join(target_dir, old))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return target

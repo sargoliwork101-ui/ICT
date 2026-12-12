@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: صفحهٔ ورود (لاگین) — یک پنجرهٔ تمیز قبل از صفحهٔ اصلی
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 import tkinter as tk
@@ -38,6 +38,7 @@ def run_login(db_path):
     win = tk.Tk()
     win.title(theme.rtl("ICT Printer — ورود"))
     theme.init_window(win, _P)
+    theme.apply_app_icon(win)               # ۱.۴۸.۰: آیکون برنامه روی پنجرهٔ ورود
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
 
@@ -55,10 +56,11 @@ def run_login(db_path):
              font=("Vazirmatn", 20, "bold")).pack(pady=(14, 0))
     tk.Label(banner, text="چاپ خودکار نتیجهٔ تست ICT", bg=_BANNER, fg=_P["BANNER_SUB"],
              font=("Vazirmatn", 9)).pack()
-    tk.Frame(win, bg=_P["ACCENT"], height=3).pack(fill="x")
+    # نوار نئونی زیر بنر — امضای ظاهری ICT Analyzer (از تابع مشترک theme)
+    theme.neon_strip(win, _P)
 
-    card = tk.Frame(win, bg=_CARD)
-    card.pack(fill="both", expand=True, padx=28, pady=18)
+    card = tk.Frame(win, bg=_CARD, highlightthickness=1, highlightbackground=_P["BORDER"])
+    card.pack(fill="both", expand=True, padx=24, pady=18)
     inner = tk.Frame(card, bg=_CARD)
     inner.place(relx=0.5, rely=0.5, anchor="center")
 
@@ -72,7 +74,7 @@ def run_login(db_path):
     var_user = tk.StringVar(value=last_user)
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
                         width=30, justify="right", **theme.entry_widget_kwargs(_P))
-    ent_user.pack(ipady=4, pady=(2, 10))
+    ent_user.pack(ipady=5, pady=(2, 10))
 
     tk.Label(inner, text="رمز عبور", bg=_CARD, fg=_MUTED,
              font=("Vazirmatn", 9)).pack(anchor="e")
@@ -80,7 +82,7 @@ def run_login(db_path):
     ent_pass = tk.Entry(inner, textvariable=var_pass, font=("Vazirmatn", 11),
                         width=30, show="●", justify="right",
                         **theme.entry_widget_kwargs(_P))
-    ent_pass.pack(ipady=4, pady=(2, 4))
+    ent_pass.pack(ipady=5, pady=(2, 4))
 
     var_show = tk.BooleanVar(value=False)
 
@@ -118,31 +120,13 @@ def run_login(db_path):
     btn = tk.Button(inner, text="ورود", command=submit, bg=bg, fg=fg,
                     font=("Vazirmatn", 11, "bold"), relief="flat", cursor="hand2",
                     activebackground=hover, activeforeground=fg, width=28)
-    btn.pack(ipady=6, pady=(4, 2))
+    btn.pack(ipady=8, pady=(6, 2))
 
     def show_recovery():
-        import shutil
         from tkinter import messagebox
-        msg = theme.ui("اگر رمز ادمین را فراموش کرده‌اید:\n\n"
-                       "یک «پشتیبان خودکار» از دیتابیس گرفته می‌شود و سپس حساب‌ها به حالت اولیه"
-                       " بازنشانی می‌شوند (admin/admin و operator/operator).\n"
-                       "تاریخچهٔ چاپ و تنظیمات پروژه حذف نمی‌شوند — فقط رمزها.\n\n"
-                       f"مسیر دیتابیس این برنامه:\n{db_path}\n\n"
-                       "بازنشانی انجام شود؟")
-        if not messagebox.askyesno("بازیابی دسترسی", msg, parent=win):
-            return
-        try:
-            backup = f"{db_path}.bak-reset-{__import__('datetime').datetime.now():%Y%m%d-%H%M%S}"
-            shutil.copy2(db_path, backup)
-            users.reset_default_users()
-            auth.log_login_startup(db_path)
-            messagebox.showinfo("بازیابی دسترسی",
-                                theme.ui(f"انجام شد ✅\n\nپشتیبان: {backup}\n\n"
-                                         "حالا با admin / admin وارد شوید."),
-                                parent=win)
-        except Exception as exc:
-            messagebox.showerror("بازیابی دسترسی",
-                                 theme.ui(f"بازنشانی انجام نشد:\n{exc}"), parent=win)
+        messagebox.showinfo("فراموشی رمز عبور",
+                            theme.ui("برای بازیابی رمز عبور با مدیر سیستم (ادمین) تماس بگیرید."),
+                            parent=win)
 
     tk.Button(inner, text="فراموشی رمز؟", command=show_recovery, relief="flat", bd=0,
               bg=_CARD, fg=_MUTED, activebackground=_CARD, activeforeground=_P["ACCENT"],

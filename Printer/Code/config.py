@@ -1,13 +1,21 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer — چاپ خودکار نتیجهٔ تست ICT روی پرینترهای ویندوز
 # Module: تنظیمات سراسری و مسیرهای برنامه
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 import os
 
 APP_NAME = "ICT Printer"
-APP_VERSION = "1.36.0"
+APP_VERSION = "1.57.2"
+
+# ۱.۴۸.۰: ریشهٔ پرونده‌های همراه برنامه — در اجرای معمولی «پوشهٔ Printer»، در
+# نسخهٔ exe همان پوشه‌ای که PyInstaller باز می‌کند (`sys._MEIPASS`).
+import sys as _sys
+
+BUNDLE_DIR = getattr(_sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# آیکون برنامه (همان .ico که exe با آن ساخته می‌شود — پنجره‌های Tk هم همین را می‌گیرند)
+ICON_PATH = os.path.join(BUNDLE_DIR, "Assets", "ICTPrinter.ico")
 
 # پوشهٔ دادهٔ کاربر (ویندوز: %APPDATA%\ICTPrinter) — دیتابیس تاریخچه و تنظیمات
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ICTPrinter")
@@ -15,6 +23,7 @@ DB_PATH = os.path.join(APP_DATA_DIR, "ict_printer.db")
 
 DEFAULT_PASS_TEMPLATE = "QC PASSED\nDate: {date}\nTime: {time}"
 DEFAULT_FAIL_TEMPLATE = "QC FAILED\nDate: {date}\nTime: {time}"
+DEFAULT_TEST_TEXT = "ICT Printer\nچاپ آزمایشی موفق بود"
 
 # صفحهٔ ورود/کاربران: از نسخه ۱.۲۸.۰ روشن است تا «کدِ کاربرِ لاگین‌شده» با
 # متغیر {user} روی لیبل چاپ شود. برای خاموش‌کردن موقت: LOGIN_REQUIRED = False.

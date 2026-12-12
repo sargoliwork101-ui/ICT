@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.36.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -16,6 +16,8 @@ import os
 import subprocess
 import sys
 import traceback
+
+import text_style          # ۱.۴۵.۰: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده)
 
 try:
     import fonts as _fonts_mod
@@ -175,11 +177,22 @@ def get_default_printer():
         return ""
 
 
+# ارقام فارسی/عربی → لاتین (۱.۴۲.۱): کاربر با کیبورد فارسی «۴۸» می‌نویسد و قبلاً
+# همان مقدار بی‌صدا نامعتبر می‌شد و فونت به پیش‌فرض برمی‌گشت («فونت ذخیره نمی‌شود»).
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def normalize_digits(text):
+    """ارقام فارسی/عربی و ممیز «٫» را به شکل لاتین برمی‌گرداند (بدون تغییر بقیهٔ متن)."""
+    raw = str(text if text is not None else "").strip()
+    return raw.translate(_DIGITS).replace("٫", ".")
+
+
 def parse_font_px(text):
     """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
     try:
-        value = int(float(raw.replace("٬", "").replace(",", ".")))
+        value = int(float(normalize_digits(raw).replace("٬", "").replace(",", ".")))
     except (TypeError, ValueError):
         raise ValueError(f"اندازهٔ فونت «{text}» عدد معتبری نیست (پیکسل)")
     if not (6 <= value <= 120):
@@ -207,7 +220,7 @@ def parse_offset(text):
     if not raw:
         return 0.0
     try:
-        value = float(raw.replace("٬", "").replace(",", "."))
+        value = float(normalize_digits(raw).replace("٬", "").replace(",", "."))
     except ValueError:
         raise ValueError(f"مقدار «{text}» یک عدد معتبر نیست (میلی‌متر وارد کنید)")
     if abs(value) > 100:
@@ -293,17 +306,14 @@ def offset_room_for_text(label_w_mm, label_h_mm, canvas_w_mm, canvas_h_mm,
     #   - قرارداد آفست: Y مثبت = بالا، پس آفست مثبت `ty` را کم می‌کند.
     # بالای متن روی لبهٔ بالا: ty - o = top ⇒ o = ty - top
     # پایین متن روی لبهٔ پایین: ty + th - o = bottom ⇒ o = ty + th - bottom
-    min_x = left - tx
-    max_x = right - tx - tw
-    min_y = ty + th - bottom
-    max_y = ty - top
-
-    if min_x > max_x:               # متن از صفحه پهن‌تر است
-        mid = (min_x + max_x) / 2.0
-        min_x = max_x = mid
-    if min_y > max_y:
-        mid = (min_y + max_y) / 2.0
-        min_y = max_y = mid
+    # ۱.۵۲.۲ (درخواست صاحب پروژه): برای متن‌های بزرگ (یا وقتی کاربر می‌خواهد
+    # متن را تا لبه ببرد و تهش بیرون بیفتد)، نباید بازه به یک نقطه قفل شود.
+    # شروع متن (tx, ty) همیشه می‌تواند در کل عرض/ارتفاع صفحهٔ سفید حرکت کند و
+    # اگر متن از صفحه بزرگ‌تر بود، انتهای آن هم می‌تواند به داخل صفحه کشیده شود.
+    min_x = min(left - tx, right - tx - tw)
+    max_x = right - tx
+    min_y = ty - bottom
+    max_y = max(ty - top, ty + th - top)
 
     return round(min_x, 2), round(max_x, 2), round(min_y, 2), round(max_y, 2)
 
@@ -395,10 +405,11 @@ def _layout_core(text, box, page_width_px, page_height_px,
     """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
-    blocks = n + (1 if box else 0)
-    # تطبیق فونت/حاشیه با صفحهٔ واقعی: روی صفحهٔ کوچک (مثل برچسب 238x107px) هم چیزی روی برچسب می‌نشیند
-    max_font = max(9, (page_height_px - 12) // (blocks + 1))
-    font_height = min(font_height, max_font)
+    # ۱.۴۹.۲ (رفع باگ اندازهٔ فونت در برگهٔ شاهد و متن‌های چندخطی):
+    # قبلاً `font_height = min(font_height, (page_height_px - 12) // (blocks + 1))`
+    # فونت انتخابی کاربر را روی لیبل‌های کوچک (مثل ۵ خط برگهٔ شاهد) به ۱۱–۱۶px قفل
+    # می‌کرد و بزرگ‌کردن فونت هیچ اثری نداشت! حالا اندازهٔ فونت کاربر عیناً اعمال می‌شود.
+    font_height = max(9, int(font_height))
     eff_spacing = max(2, int(spacing * font_height / FONT_HEIGHT_PX))
     line_step = font_height + eff_spacing
     eff_margin = int(min(margin, max(2, page_width_px * 0.08), max(2, page_height_px * 0.08)))
@@ -438,10 +449,19 @@ def _layout_core(text, box, page_width_px, page_height_px,
         max_dx = right - eff_margin - widest
         min_dy = top - content_top
         max_dy = bottom - content_top - block_h
-        # اگر باز هم جا نمی‌شود (متن پهن‌تر از صفحه)، همان مبدأ می‌ماند؛
-        # measure_layout بیرون‌زدگی را گزارش می‌کند تا فونت کوچک شود.
-        dx = min_dx if max_dx < min_dx else max(min_dx, min(dx, max_dx))
-        dy = min_dy if max_dy < min_dy else max(min_dy, min(dy, max_dy))
+        # ۱.۴۹.۱ (رفع باگ متن زیاد): وقتی متن پهن‌تر یا بلندتر از صفحه باشد،
+        # max_dx < min_dx یا max_dy < min_dy می‌شود. قبلاً dx روی min_dx (گوشهٔ چپ/بالا)
+        # قفل می‌شد و جایگاه کاربر کاملاً نادیده گرفته می‌شد! حالا در آن حالت، جایگاه
+        # کاربر همچنان اعمال می‌شود (فقط در بازه‌ای محدود می‌شود که متن کامل از صفحه
+        # گم نشود: [max_dx, right - eff_margin] و [max_dy, bottom - content_top]).
+        if max_dx < min_dx:
+            dx = max(max_dx, min(dx, right - eff_margin))
+        else:
+            dx = max(min_dx, min(dx, max_dx))
+        if max_dy < min_dy:
+            dy = max(max_dy, min(dy, bottom - content_top))
+        else:
+            dy = max(min_dy, min(dy, max_dy))
 
     lines = [(eff_margin + dx, content_top + dy + i * line_step, t)
              for i, t in enumerate(lines_text)]
@@ -959,20 +979,46 @@ def format_physical_caps(caps):
             f"آفست فیزیکی ({ox},{oy})px | {dpi_x}dpi")
 
 
+def create_label_font(win32ui_module, name, height_px, style=None):
+    """ساخت فونتِ لیبل با تلاش‌های سازگار (۱.۴۸.۰) — خروجی: (font, خطاها).
+
+    هر نسخهٔ `text_style.font_specs` جدا امتحان می‌شود تا یک نامِ ناسازگارِ کلید
+    باعث نشود کلِ اندازهٔ فونت نادیده گرفته شود. خطاها برای `print_debug.log`
+    برگردانده می‌شوند (کاربر باید بتواند ببیند چرا فونت اعمال نشد).
+    """
+    errors = []
+    if win32ui_module is None:
+        return None, ["win32ui در دسترس نیست"]
+    for index, spec in enumerate(text_style.font_specs(name, height_px, style)):
+        try:
+            font = win32ui_module.CreateFont(spec)
+        except Exception as exc:      # noqa: BLE001 — هر خطای pywin32 یکسان رفتار می‌کند
+            errors.append(f"نسخهٔ {index + 1}: {exc}")
+            continue
+        if len(errors):
+            debug_log("ساخت فونت با نسخهٔ جایگزین موفق شد — "
+                      f"اندازه={height_px}px | خطاهای قبلی: " + " | ".join(errors))
+        return font, errors
+    debug_log("⚠ ساخت فونت ناموفق بود — اندازهٔ فونت اعمال نمی‌شود: " + " | ".join(errors))
+    return None, errors
+
+
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                paper_width_mm=None, paper_height_mm=None):
+                paper_width_mm=None, paper_height_mm=None, style=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
     font_height_px: اندازهٔ فونت چاپ (پیش‌فرض FONT_HEIGHT_PX).
+    style: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده) — `text_style.normalize` آن را می‌فهمد:
+           ``"bold,italic"`` یا دیکشنری ``{"bold": True, …}``. خالی = متن ساده.
     paper_width_mm / paper_height_mm: اگر داده شود، job با DEVMODE صریح (روش Word/Chromium) ارسال می‌شود.
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
                                  offset_x_mm, offset_y_mm, font_height_px,
-                                 paper_width_mm, paper_height_mm)
+                                 paper_width_mm, paper_height_mm, style)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
@@ -980,14 +1026,15 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
 
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                      paper_width_mm=None, paper_height_mm=None):
+                      paper_width_mm=None, paper_height_mm=None, style=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
     if font_height_px is None:
         font_height_px = FONT_HEIGHT_PX
     else:
         font_height_px = parse_font_px(font_height_px)
-    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px job={job_name!r}")
+    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px "
+              f"سبک={text_style.to_string(style) or 'ساده'} job={job_name!r}")
     try:
         win32print, win32ui, win32con = _load_win32()
 
@@ -1059,22 +1106,28 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                               f"درایور {got_mm[0]:.2f}×{got_mm[1]:.2f}mm")
             except Exception:
                 pass
-        font = None
-        try:
-            font = win32ui.CreateFont({"name": PRINT_FONT, "height": -int(font_height_px),
-                                       "weight": 700, "quality": 1})
-            hDC.SelectObject(font)
-        except Exception:
-            font = None
+        # ۱.۴۸.۰ (باگ «اندازهٔ فونت کار نمی‌کند»): pywin32 فیلدِ خط‌خورده را با
+        # نامِ «strikeOut» می‌شناسد، نه «strikeout»؛ استثنا یعنی font=None و چاپ با
+        # فونتِ پیش‌فرضِ DC — یعنی اندازهٔ فونتِ کاربر بی‌اثر. حالا نسخه‌های سازگار
+        # یکی‌یکی امتحان می‌شوند و اندازهٔ فونت هرگز از دست نمی‌رود.
+        font, _font_errors = create_label_font(win32ui, PRINT_FONT, font_height_px, style)
         mf = None
         if font is not None:
             try:
+                hDC.SelectObject(font)
                 mf = lambda t: int(hDC.GetTextExtent(t)[0])
             except Exception:
                 mf = None
+        # ۱.۵۳.۱ (رفع ریشه‌ای قفل شدن جایگاه در چاپ واقعی):
+        # قبلاً clamp=True در layout_lines وقتی عرض متن نزدیک به عرض لیبل بود
+        # (max_dx ≈ 0)، آفست کاربر (مثلاً X=+8mm) را می‌برید و متن را همیشه در
+        # یک جایگاه ثابت چاپ می‌کرد! حالا مختصات دقیقاً عین پیش‌نمایش (clamp=False)
+        # محاسبه می‌شود و برای جلوگیری از شیفت کاغذ در درایور، خروجی روی DC با
+        # IntersectClipRect(0, 0, page_w, page_h) در مرز لیبل بریده می‌شود.
         lay = layout_lines(text, box, page_w, page_h,
                            font_height=font_height_px,
-                           offset_x_px=off_x_px, offset_y_px=off_y_px)
+                           offset_x_px=off_x_px, offset_y_px=off_y_px,
+                           clamp=False)
         try:
             meas = measure_layout(text, box, page_w, page_h,
                                   font_height=font_height_px,
@@ -1098,6 +1151,14 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         debug_log("StartPage موفق")
         pen = None
         try:
+            # ۱.۵۳.۱: بریدن خروجی در مرز فیزیکی صفحهٔ لیبل تا انتهای متنِ بیرون‌زده
+            # باعث شیفت کاغذ («صفحهٔ بعد») در درایور لیبل‌پرینتر نشود.
+            try:
+                hDC.IntersectClipRect((0, 0, page_w, page_h))
+            except Exception:
+                pass
+            if font is not None:
+                hDC.SelectObject(font)
             if lay["box"]:
                 # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
                 try:

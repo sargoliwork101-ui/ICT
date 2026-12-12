@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پیش‌نمایش مرورگری — سرور محلی (فقط برای دیدن/آزمودن، بخشی از برنامه نیست)
-# Version: 1.36.0
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """پیش‌نمایش «ICT Printer» در مرورگر، بدون نیاز به ویندوز یا tkinter.
 
@@ -39,6 +39,7 @@ import jalali            # noqa: E402
 import backup            # noqa: E402
 import dedup  # noqa: E402
 import users_search  # noqa: E402
+import users_view  # noqa: E402
 import permissions as perms  # noqa: E402
 import storage           # noqa: E402
 import templates_text    # noqa: E402
@@ -97,30 +98,13 @@ def render_label(template, username, status="PASS"):
 
 
 def users_payload(message="", ok=True):
+    """ساختار مشترک با رابط دسکتاپ تازه (`Code/users_view.py`) — یک منبع، دو مصرف‌کننده."""
     with USERS_LOCK:
-        rows = USERS.list_users_detailed()
-        admins = USERS.count_admins()
-    for row in rows:       # نمایش شمسی (منطق مشترک با برنامهٔ ویندوزی)
-        row["created_at_text"] = jalali.format_date(row.get("created_at"))
-        row["last_login_text"] = (jalali.format_datetime(row["last_login"])
-                                  if row.get("last_login") else "—")
-        row["dedup_parts"] = list(row.get("dedup_parts") or [])
-        row["dedup_text"] = dedup.summary(row["dedup_parts"])
-    return {"ok": ok, "message": message, "users": rows, "admins": admins,
-            "roles": list(perms.ROLES),
-            "role_labels": dict(perms.ROLE_LABELS),
-            "defaults_by_role": {role: list(perms.defaults_for(role))
-                                 for role in perms.ROLES},
-            "permissions_catalog": [{"key": key, "label": label}
-                                    for key, label in perms.CATALOG],
-            "dedup_catalog": [{"key": key, "label": label}
-                              for key, label in dedup.CATALOG],
-            "dedup_default": list(dedup.DEFAULT),
-            "default_operator_permissions": list(perms.DEFAULT_OPERATOR)}
+        return users_view.payload(USERS, message, ok)
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
-    server_version = "ICTPrinterPreview/1.36.0"
+    server_version = "ICTPrinterPreview/1.44.0"
 
     # ------------------------------------------------------------ کمکی‌ها
     def _send_json(self, payload, status=200):
@@ -165,7 +149,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json({"ok": True, "version": "1.36.0", "db": DB_PATH})
+            self._send_json({"ok": True, "version": "1.44.0", "db": DB_PATH})
             return
 
         if path == "/api/users":
