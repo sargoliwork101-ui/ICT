@@ -306,17 +306,14 @@ def offset_room_for_text(label_w_mm, label_h_mm, canvas_w_mm, canvas_h_mm,
     #   - قرارداد آفست: Y مثبت = بالا، پس آفست مثبت `ty` را کم می‌کند.
     # بالای متن روی لبهٔ بالا: ty - o = top ⇒ o = ty - top
     # پایین متن روی لبهٔ پایین: ty + th - o = bottom ⇒ o = ty + th - bottom
-    min_x = left - tx
-    max_x = right - tx - tw
-    min_y = ty + th - bottom
-    max_y = ty - top
-
-    if min_x > max_x:               # متن از صفحه پهن‌تر است
-        mid = (min_x + max_x) / 2.0
-        min_x = max_x = mid
-    if min_y > max_y:
-        mid = (min_y + max_y) / 2.0
-        min_y = max_y = mid
+    # ۱.۵۲.۲ (درخواست صاحب پروژه): برای متن‌های بزرگ (یا وقتی کاربر می‌خواهد
+    # متن را تا لبه ببرد و تهش بیرون بیفتد)، نباید بازه به یک نقطه قفل شود.
+    # شروع متن (tx, ty) همیشه می‌تواند در کل عرض/ارتفاع صفحهٔ سفید حرکت کند و
+    # اگر متن از صفحه بزرگ‌تر بود، انتهای آن هم می‌تواند به داخل صفحه کشیده شود.
+    min_x = min(left - tx, right - tx - tw)
+    max_x = right - tx
+    min_y = ty - bottom
+    max_y = max(ty - top, ty + th - top)
 
     return round(min_x, 2), round(max_x, 2), round(min_y, 2), round(max_y, 2)
 
