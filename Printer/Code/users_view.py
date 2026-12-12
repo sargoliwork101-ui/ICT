@@ -27,21 +27,47 @@ def decorate(rows):
     return rows
 
 
+def actor_context(store, current=None):
+    """نقش و مجوزهای کاربرِ جاری را برای اعمال محدودیت‌های مدیریت کاربران برمی‌گرداند.
+
+    اگر ``current`` خالی باشد (حالت تست/پیش‌نمایش بدون کاربر جاری)، رفتار ادمین دارد.
+    """
+    name = (current or "").strip()
+    if not name:
+        return True, perms.ALL, True
+    user = store.get_user(name) if hasattr(store, "get_user") else None
+    if not user:
+        return False, frozenset(), False
+    role = user.get("role") or ""
+    is_admin = role == "admin"
+    eff = perms.effective(role, user.get("permissions"))
+    can_dedup = is_admin or ("manage_users_dedup" in eff)
+    return is_admin, eff, can_dedup
+
+
 def payload(store, message="", ok=True, current=None):
     """وضعیت کامل پنجرهٔ کاربران: کاربران + فهرست‌های نقش/مجوز/تکرار."""
+    is_admin, actor_perms, can_dedup = actor_context(store, current)
     rows = decorate(store.list_users_detailed())
+    if not is_admin:
+        # ۱.۵۹.۰: حساب ادمین به هیچ کاربری جز خود ادمین نشان داده نمی‌شود
+        rows = [row for row in rows if row.get("role") != "admin"]
+    allowed_roles = list(perms.ROLES) if is_admin else [r for r in perms.ROLES if r != "admin"]
     data = {
         "ok": ok,
         "message": message,
         "users": rows,
-        "admins": store.count_admins(),
-        "roles": list(perms.ROLES),
+        "admins": store.count_admins() if is_admin else 0,
+        "roles": allowed_roles,
         "role_labels": dict(perms.ROLE_LABELS),
-        "defaults_by_role": {role: list(perms.defaults_for(role)) for role in perms.ROLES},
+        "defaults_by_role": {role: list(perms.defaults_for(role)) for role in allowed_roles},
         "permissions_catalog": [{"key": key, "label": label} for key, label in perms.CATALOG],
         "dedup_catalog": [{"key": key, "label": label} for key, label in dedup.CATALOG],
         "dedup_default": list(dedup.DEFAULT),
         "default_operator_permissions": list(perms.DEFAULT_OPERATOR),
+        "actor_is_admin": is_admin,
+        "actor_permissions": list(perms.normalize(actor_perms)),
+        "can_change_dedup": can_dedup,
     }
     if current is not None:
         data["current"] = current

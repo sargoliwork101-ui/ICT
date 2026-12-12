@@ -504,6 +504,10 @@ class DesktopApi:
     @_requires("manage_users")
     def log_user_profile(self, username="", days=None):
         """۱.۴۷.۰ و ۱.۵۳.۰: پروندهٔ کامل یک کاربر با پشتیبانی فیلتر زمانی (days)."""
+        if self._user and self._user.get("role") != "admin":
+            target = self._store.get_user(username) if username else None
+            if target and target.get("role") == "admin":
+                return {"ok": False, "message": "دسترسی به حساب ادمین مجاز نیست."}
         return self._logs.user_profile(username, days=days)
 
     @_requires("manage_users")

@@ -24,6 +24,7 @@ CATALOG = (
     ("history", "تاریخچهٔ چاپ"),
     ("export_csv", "خروجی CSV تاریخچه"),
     ("manage_users", "مدیریت کاربران"),
+    ("manage_users_dedup", "تغییر تشخیص تکرار کاربران"),
     ("view_codes", "دیدن کد کاربران"),
 )
 

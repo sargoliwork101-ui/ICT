@@ -2083,11 +2083,15 @@ function applyPayload(data, keepMessage) {
   STATE.dedupCatalog = data.dedup_catalog || STATE.dedupCatalog;
   STATE.dedupDefault = data.dedup_default || STATE.dedupDefault;
   STATE.current = data.current || STATE.current;
+  STATE.actorIsAdmin = data.actor_is_admin !== false;
+  STATE.actorPerms = Array.isArray(data.actor_permissions) ? data.actor_permissions : null;
+  STATE.canChangeDedup = data.can_change_dedup !== false;
   STATE.visible = Array.isArray(data.visible) ? data.visible : null;
   STATE.query = typeof data.query === 'string' ? data.query : STATE.query;
 
-  // فهرست‌های ثابت (نقش/مجوز/تکرار) یک‌بار ساخته می‌شوند؛ گزینهٔ انتخاب‌شده نباید با هر تازه‌سازی بپرد
+  // فهرست‌های ثابت (نقش/مجوز/تکرار): اگر نقش‌های مجاز عوض شده باشد (ادمین/غیر ادمین)، بازسازی می‌شود
   if (STATE.roles.length && !$('f-role').options.length) buildRoleOptions();
+  else if (STATE.roles.length && [...$('f-role').options].map((o) => o.value).join(',') !== STATE.roles.join(',')) buildRoleOptions();
   if (STATE.permCatalog.length && !$('perms').children.length) buildCheckboxes();
 
   if (data.session && data.session.authenticated) {
@@ -2113,7 +2117,9 @@ async function load(query) {
 /* ------------------------------------------------------------ رندر */
 function renderCounts() {
   const admins = STATE.users.filter((u) => u.role === 'admin').length;
-  $('count').textContent = `${STATE.users.length} کاربر · ${admins} ادمین`;
+  $('count').textContent = STATE.actorIsAdmin === false
+    ? `${STATE.users.length} کاربر`
+    : `${STATE.users.length} کاربر · ${admins} ادمین`;
 
   const shown = STATE.visible ? STATE.visible.length : STATE.users.length;
   const filtered = STATE.visible && STATE.visible.length !== STATE.users.length;
@@ -2196,22 +2202,39 @@ function setPillsDisabled(container, disabled) {
   [...container.querySelectorAll('input')].forEach((box) => { box.disabled = disabled; });
 }
 
+function applyActorLimits(isAdminRole, isSelf) {
+  const selfLocked = Boolean(isSelf && STATE.actorIsAdmin === false);
+  const allowed = STATE.actorPerms ? new Set(STATE.actorPerms) : null;
+  [...$('perms').querySelectorAll('input')].forEach((box) => {
+    const beyond = STATE.actorIsAdmin === false && allowed && !allowed.has(box.value);
+    box.disabled = Boolean(isAdminRole || selfLocked || beyond);
+  });
+  setPillsDisabled($('dedup'), Boolean(selfLocked || STATE.canChangeDedup === false));
+  if ($('f-role')) $('f-role').disabled = selfLocked;
+  if ($('f-code')) $('f-code').disabled = selfLocked;
+  if ($('btn-save')) $('btn-save').disabled = selfLocked;
+  if ($('btn-delete')) $('btn-delete').disabled = selfLocked;
+}
+
 /* ------------------------------------------------------------ انتخاب */
 function selectUser(username) {
   const user = STATE.users.find((u) => u.username === username);
   if (!user) return;
+  const isSelf = Boolean(STATE.current
+    && String(user.username || '').toLowerCase() === String(STATE.current).toLowerCase());
   STATE.selected = username;
   renderRows();
   $('form-title').textContent = 'ویرایش: ' + username;
   $('f-username').value = user.username;
-  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin';
+  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin'
+    || (isSelf && STATE.actorIsAdmin === false);
   $('f-role').value = user.role;
   $('f-code').value = user.code || '';
   $('f-password').value = '';
   $('f-confirm').value = '';
   setPillsOnline($('perms'), user.role === 'admin' ? STATE.permCatalog.map((p) => p.key) : user.permissions);
-  setPillsDisabled($('perms'), user.role === 'admin');
   setPillsOnline($('dedup'), user.dedup_parts);
+  applyActorLimits(user.role === 'admin', isSelf);
   say('کاربر «' + username + '» انتخاب شد.');
 }
 
@@ -2222,9 +2245,12 @@ function clearForm() {
   $('form').reset();
   $('f-username').disabled = false;
   $('f-role').value = STATE.roles[0] || 'operator';
-  setPillsOnline($('perms'), STATE.defaults);
-  setPillsDisabled($('perms'), $('f-role').value === 'admin');
+  const defPerms = (STATE.actorIsAdmin === false && STATE.actorPerms)
+    ? STATE.defaults.filter((k) => STATE.actorPerms.includes(k))
+    : STATE.defaults;
+  setPillsOnline($('perms'), defPerms);
   setPillsOnline($('dedup'), STATE.dedupDefault);
+  applyActorLimits($('f-role').value === 'admin', false);
   say('فرم برای کاربر تازه آماده است.');
 }
 
