@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
 
@@ -277,6 +277,81 @@ class TestIdentityByCode(StoreBase):
         self.assertTrue(store.save(dict(sample(code="123111", title="نو"), sample_code="123111"))["ok"])
         self.assertEqual(store.count(), 1)
         self.assertEqual(store.by_code("123111")["title"], "نو")
+
+
+class TestCopyAndOffsets(StoreBase):
+    """۱.۴۳.۰ — «کپی هر نمونهٔ شاهد» و «ثبت جایگاه همان کد»."""
+
+    def test_copy_clones_every_field_with_a_free_code(self):
+        source = self.store.save(sample(code="123111", title="مرجع", template="متن {code}",
+                                        font_px="40", offset_x_mm="2", offset_y_mm="-3"))["sample"]
+        result = self.store.copy(source["id"])
+        self.assertTrue(result["ok"], result.get("message"))
+        clone = result["sample"]
+        self.assertEqual(clone["code"], "123111-2")
+        self.assertEqual(clone["title"], "مرجع")
+        self.assertEqual(clone["template"], "متن {code}")
+        self.assertEqual(clone["font_px"], "40")
+        self.assertEqual((clone["offset_x_mm"], clone["offset_y_mm"]), ("2", "-3"))
+        self.assertNotEqual(clone["id"], source["id"])
+
+    def test_copy_keeps_the_source_untouched(self):
+        source = self.store.save(sample(code="A", title="مبدأ"))["sample"]
+        self.store.copy(source["id"])
+        self.assertEqual(self.store.count(), 2)
+        row = self.store.get(source["id"])
+        self.assertEqual((row["code"], row["title"]), ("A", "مبدأ"))
+
+    def test_copy_of_a_copy_gets_the_next_free_suffix(self):
+        source = self.store.save(sample(code="W"))["sample"]
+        first = self.store.copy(source["id"])["sample"]
+        second = self.store.copy(first["id"])["sample"]
+        codes = sorted(row["code"] for row in self.store.list())
+        self.assertEqual(codes, ["W", "W-2", "W-3"])
+        self.assertEqual(second["code"], "W-3")
+
+    def test_copy_of_a_dashed_code_appends_a_new_suffix(self):
+        """«W-100» یک کد کامل است (نه «W» با شمارهٔ ۱۰۰) — کپی‌اش «W-100-2» می‌شود."""
+        source = self.store.save(sample(code="W-100"))["sample"]
+        first = self.store.copy(source["id"])["sample"]
+        self.assertEqual(first["code"], "W-100-2")
+        self.assertEqual(self.store.copy(first["id"])["sample"]["code"], "W-100-3")
+
+    def test_copy_by_code_without_id(self):
+        self.store.save(sample(code="123222"))
+        result = self.store.copy(None, "123222")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.by_code("123222-2")["code"], "123222-2")
+
+    def test_copy_of_unknown_code_fails(self):
+        self.assertFalse(self.store.copy(999)["ok"])
+        self.assertFalse(self.store.copy(None, "nope")["ok"])
+
+    def test_update_offsets_touches_only_that_row(self):
+        first = self.store.save(sample(code="A", offset_x_mm="0", offset_y_mm="0"))["sample"]
+        self.store.save(sample(code="B", offset_x_mm="5", offset_y_mm="6"))
+        result = self.store.update_offsets(first["id"], "", "1.5", "-2.5")
+        self.assertTrue(result["ok"], result.get("message"))
+        row = self.store.get(first["id"])
+        self.assertEqual((row["offset_x_mm"], row["offset_y_mm"]), ("1.5", "-2.5"))
+        other = self.store.by_code("B")
+        self.assertEqual((other["offset_x_mm"], other["offset_y_mm"]), ("5", "6"))
+        self.assertEqual(result["sample"]["code"], "A")
+
+    def test_update_offsets_accepts_persian_digits_and_code(self):
+        self.store.save(sample(code="۱۲۳"))
+        result = self.store.update_offsets(None, "۱۲۳", "۲", "۳")
+        self.assertTrue(result["ok"], result.get("message"))
+        row = self.store.by_code("۱۲۳")
+        self.assertEqual((row["offset_x_mm"], row["offset_y_mm"]), ("2", "3"))
+
+    def test_update_offsets_unknown_or_invalid(self):
+        self.assertFalse(self.store.update_offsets(999, "", 1, 1)["ok"])
+        sample_id = self.store.save(sample(code="A"))["sample"]["id"]
+        result = self.store.update_offsets(sample_id, "", "abc", "1")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["message"])
+        self.assertEqual(self.store.get(sample_id)["offset_x_mm"], "0")
 
 
 class TestSearch(StoreBase):

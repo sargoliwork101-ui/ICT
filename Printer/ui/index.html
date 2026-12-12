@@ -43,6 +43,7 @@
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
 </svg>
 
 <!-- ================= صفحهٔ ورود (قبل از هر چیز) ================= -->
@@ -97,9 +98,6 @@
     <nav class="nav" id="tabs">
       <button class="tab active" data-view="print" type="button">
         <svg class="ico"><use href="#i-printer"/></svg><span>چاپ</span>
-      </button>
-      <button class="tab" data-view="position" data-perm="print" type="button">
-        <svg class="ico"><use href="#i-target"/></svg><span>پیش‌نمایش جایگاه</span>
       </button>
       <button class="tab" data-view="history" data-perm="history" type="button">
         <svg class="ico"><use href="#i-history"/></svg><span>تاریخچه</span>
@@ -229,6 +227,10 @@
           <textarea id="tpl-pass" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
+            <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
+                    title="پیش‌نمایش و جایگاه کادر PASS" aria-label="پیش‌نمایش و جایگاه کادر PASS">
+              <svg class="ico"><use href="#i-target"/></svg>
+            </button>
             <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
                     title="چاپ تست PASS با متن و فونت روی صفحه" aria-label="چاپ تست PASS">
               <svg class="ico"><use href="#i-printer"/></svg>
@@ -245,6 +247,10 @@
           <textarea id="tpl-fail" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
+            <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
+                    title="پیش‌نمایش و جایگاه کادر FAIL" aria-label="پیش‌نمایش و جایگاه کادر FAIL">
+              <svg class="ico"><use href="#i-target"/></svg>
+            </button>
             <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
                     title="چاپ تست FAIL با متن و فونت روی صفحه" aria-label="چاپ تست FAIL">
               <svg class="ico"><use href="#i-printer"/></svg>
@@ -315,53 +321,6 @@
             <div class="empty-icon"><svg class="ico"><use href="#i-inbox"/></svg></div>
             <p>رویدادی با این جستجو پیدا نشد.</p>
           </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- ================= نمای پیش‌نمایش جایگاه ================= -->
-    <main class="content view" id="view-position" hidden>
-      <header class="page-head">
-        <div class="page-title">
-          <h1>پیش‌نمایش جایگاه چاپ</h1>
-          <p>صفحهٔ سفید = ناحیهٔ چاپی چاپگر؛ جایگاه هر کادر جدا ذخیره می‌شود</p>
-        </div>
-        <div class="page-actions">
-          <button class="btn btn-ghost" id="btn-pos-close" type="button">
-            <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
-          </button>
-          <button class="btn btn-primary" id="btn-pos-save" data-need="print" type="button">
-            <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
-          </button>
-          <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
-            <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین (PASS)</span>
-          </button>
-          <button class="btn btn-ghost" id="btn-pos-zero" data-need="print" type="button">صفر کردن</button>
-        </div>
-      </header>
-
-      <section class="card">
-        <div class="card-head">
-          <h2><svg class="ico"><use href="#i-target"/></svg><span>صفحهٔ سفید</span></h2>
-          <div class="seg" id="pos-kinds">
-            <label class="seg-item"><input type="radio" name="pos-kind" id="pos-kind-pass" value="pass" checked><span>کادر PASS</span></label>
-            <label class="seg-item"><input type="radio" name="pos-kind" id="pos-kind-fail" value="fail"><span>کادر FAIL</span></label>
-          </div>
-        </div>
-        <div class="card-body pos-body">
-          <p class="muted">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز لیبل؛ متن قرمز یعنی روی کاغذ بریده می‌شود.</p>
-          <div class="pos-canvas" id="pos-canvas">
-            <div class="pos-stage" id="pos-stage" tabindex="0">
-              <div class="pos-label" id="pos-label"></div>
-              <div class="pos-physical" id="pos-physical" hidden></div>
-              <div class="pos-lines" id="pos-lines"></div>
-            </div>
-          </div>
-          <div class="pos-foot">
-            <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
-            <span class="muted" id="pos-room"></span>
-          </div>
-          <p class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</p>
         </div>
       </section>
     </main>
@@ -452,19 +411,26 @@
             </div>
           </div>
 
-          <h3 class="group-title">
+          <h3 class="group-title wit-sheet-title">
             <svg class="ico"><use href="#i-file-text"/></svg><span>متن برگهٔ همین کد</span>
             <small>متغیرها هنگام چاپ جایگزین می‌شوند</small>
+            <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
+                    title="پیش‌نمایش و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
+              <svg class="ico"><use href="#i-target"/></svg>
+            </button>
           </h3>
           <textarea id="wit-template" class="wit-template" spellcheck="false"></textarea>
           <div class="chips" id="wit-vars"></div>
 
-          <div class="form-actions">
+          <div class="form-actions wit-actions">
             <button type="submit" class="btn btn-primary" id="btn-wit-save">
               <svg class="ico"><use href="#i-save"/></svg><span>ذخیره</span>
             </button>
             <button type="button" class="btn btn-ghost" id="btn-wit-print" data-need="print">
               <svg class="ico"><use href="#i-printer"/></svg><span>چاپ برگه</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="btn-wit-copy">
+              <svg class="ico"><use href="#i-copy"/></svg><span>کپی</span>
             </button>
             <button type="button" class="btn btn-danger" id="btn-wit-delete">
               <svg class="ico"><use href="#i-trash"/></svg><span>حذف</span>
@@ -797,6 +763,45 @@
       <div class="status-main"><span class="status-dot" id="status-dot"></span><span id="status">آماده</span></div>
       <div class="status-side"><span class="muted" id="stats"></span></div>
     </footer>
+  </div>
+</div>
+
+<div class="modal" id="modal-position" hidden>
+  <div class="card modal-card pos-modal" role="dialog" aria-modal="true" aria-labelledby="pos-title">
+    <div class="card-head">
+      <h2 id="pos-title"><svg class="ico"><use href="#i-target"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
+      <span class="pos-target" id="pos-target">—</span>
+      <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="card-body pos-body">
+      <p class="muted">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز لیبل؛ متن قرمز یعنی روی کاغذ بریده می‌شود.</p>
+      <div class="pos-canvas" id="pos-canvas">
+        <div class="pos-stage" id="pos-stage" tabindex="0">
+          <div class="pos-label" id="pos-label"></div>
+          <div class="pos-physical" id="pos-physical" hidden></div>
+          <div class="pos-lines" id="pos-lines"></div>
+        </div>
+      </div>
+      <div class="pos-foot">
+        <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
+        <span class="muted" id="pos-room"></span>
+      </div>
+      <p class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</p>
+    </div>
+    <div class="pos-actions">
+      <button class="btn btn-primary" id="btn-pos-save" data-need="print" type="button">
+        <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
+      </button>
+      <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
+        <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین</span>
+      </button>
+      <button class="btn btn-ghost" id="btn-pos-zero" type="button">صفر کردن</button>
+      <button class="btn btn-ghost" id="btn-pos-close" type="button">
+        <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
+      </button>
+    </div>
   </div>
 </div>
 

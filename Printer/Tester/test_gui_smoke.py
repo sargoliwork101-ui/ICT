@@ -808,5 +808,45 @@ class TestHelperArgumentCollisions(unittest.TestCase):
                          + "\n".join(bad))
 
 
+
+class TestWitnessPreviewAndCopy(unittest.TestCase):
+    """۱.۴۳.۰ — پیش‌نمایش/جایگاه هر کادر کنار خودش و «کپی» هر نمونهٔ شاهد (Tk)."""
+
+    def _source(self):
+        # بدون import کردن tkinter (روی لینوکس نیست) — فقط متن منبع خوانده می‌شود
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_no_global_preview_button_in_the_printer_row(self):
+        """«صفحهٔ پیش‌نمایش از نوار بالا/منو برداشته شود» — فقط کنار هر کادر."""
+        src = self._source()
+        self.assertNotIn("self.btn_preview", src)
+        self.assertIn('setattr(self, f"btn_pos_{kind}", btn_pos)', src)
+        self.assertIn('btn_pos.pack(side="left", padx=(0, 4))', src)
+
+    def test_preview_accepts_a_target_and_saves_its_own_offsets(self):
+        """پنجرهٔ پیش‌نمایش باید target (کادر یا کد شاهد) و callback ذخیره بگیرد."""
+        src = self._source()
+        self.assertIn('def open_position_preview(self, kind="pass", sample=None, '
+                      'template=None, on_saved=None):', src)
+        self.assertIn("update_offsets(", src)
+        self.assertIn('if on_saved:', src)
+
+    def test_witness_window_has_preview_and_copy(self):
+        """🎯 پیش‌نمایش برگهٔ همین کد و «📑 کپی» در پنجرهٔ نمونه‌های شاهد."""
+        src = self._source()
+        self.assertIn("def preview_code():", src)
+        self.assertIn("def copy_code():", src)
+        self.assertIn("store.copy(state[\"id\"])", src)
+        self.assertIn('"🎯 پیش‌نمایش و جایگاه"', src)
+        self.assertIn('"📑 کپی"', src)
+
+    def test_witness_sheet_text_comes_from_the_bridge(self):
+        """متن/فونت برگهٔ شاهد از witness_bridge می‌آید، نه منطق تکراری در Tk."""
+        src = self._source()
+        self.assertIn("witness_bridge.render_sheet(witness, context)", src)
+        self.assertIn("witness.get(\"font_px\")", src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

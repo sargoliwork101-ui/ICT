@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 
 import os
@@ -132,9 +132,6 @@ class PrinterApp:
         self.btn_test.pack(side="right", padx=(4, 0))
         self.btn_driver = self._flat_button(frm_printer, "تنظیمات درایور…", self.show_driver_settings)
         self.btn_driver.pack(side="right", padx=(4, 0))
-        self.btn_preview = self._flat_button(frm_printer, "🎯 پیش‌نمایش", self.open_position_preview,
-                                             kind="accent")
-        self.btn_preview.pack(side="right", padx=(4, 0))
 
         frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.can("folder") else _LOCK_NOTE),
                                    side="right", padx=(0, 8))
@@ -340,6 +337,13 @@ class PrinterApp:
                                 font=("Vazirmatn", 8, "bold"))
         btn.pack(side="left")
         setattr(self, f"btn_test_{kind}", btn)
+        # ۱.۴۳.۰ (درخواست صاحب پروژه): «یک آیکون کنار هر کادر باشه … این پنجره
+        # پیش‌نمایش باز بشه» — پیش‌نمایش و جایگاهِ همین کادر، بدون تب جدا.
+        btn_pos = self._flat_button(foot, "🎯 پیش‌نمایش",
+                                    lambda k=kind: self.open_position_preview(k),
+                                    font=("Vazirmatn", 8, "bold"), width=13)
+        btn_pos.pack(side="left", padx=(0, 4))
+        setattr(self, f"btn_pos_{kind}", btn_pos)
         return txt
 
     # ------------------------------------------------ قفل نقش -----------
@@ -362,9 +366,11 @@ class PrinterApp:
             else "disabled")
         if not self.can("print"):
             self.btn_test.config(state="disabled")
-            self.btn_preview.config(state="disabled")
             self.btn_test_pass.config(state="disabled")
             self.btn_test_fail.config(state="disabled")
+            # ۱.۴۳.۰: 🎯 کنار هر کادر (PASS/FAIL) هم مثل خودِ چاپ نیاز به مجوز چاپ دارد
+            self.btn_pos_pass.config(state="disabled")
+            self.btn_pos_fail.config(state="disabled")
         if not self.can("templates"):
             self.txt_pass.config(state="disabled")
             self.txt_fail.config(state="disabled")
@@ -1015,11 +1021,33 @@ class PrinterApp:
         self._center_on_root(win)
 
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
-    def open_position_preview(self):
-        """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند (ادمین)."""
+    def open_position_preview(self, kind="pass", sample=None, template=None, on_saved=None):
+        """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند.
+
+        ۱.۴۳.۰ (درخواست صاحب پروژه): «صفحهٔ پیش‌نمایش رو کلا جدا کن و از منوی سمت
+        راست بردار و یک آیکون کنار هر کادر باشه … برای هر کادر جداگونه پیش‌نمایش و
+        لوکیشن داد که آفست‌هاش ذخیره بشه برای همون کادر.» پس این پنجره برای
+        PASS، FAIL یا برگهٔ یک «کد شاهد» (با متن/فونت/جایگاه خودش) باز می‌شود.
+        """
         if not self.can("print"):
             return self._admin_only("پیش‌نمایش جایگاه")
-        off_x, off_y = self._offsets["pass"]
+        is_witness = sample is not None
+        witness = dict(sample or {})
+        if is_witness and template is not None:
+            witness["template"] = template
+        if is_witness:
+            real_kind = "witness"
+            try:
+                off_x = printing.parse_offset(witness.get("offset_x_mm"))
+                off_y = printing.parse_offset(witness.get("offset_y_mm"))
+            except Exception:
+                off_x = off_y = 0.0
+        else:
+            real_kind = kind if kind in ("pass", "fail") else "pass"
+            witness = {}
+            off_x, off_y = self._offsets[real_kind]
+        target_label = (f"کد شاهد {witness.get('code', '')}".strip() if is_witness
+                        else f"کادر {real_kind.upper()}")
 
         try:
             paper_w = float(str(self.history.get_kv("paper_w_mm", "")).replace("٫", ".").replace(",", "."))
@@ -1048,7 +1076,7 @@ class PrinterApp:
 
 
         win = tk.Toplevel(self.root)
-        win.title(theme.rtl("🎯 پیش‌نمایش جایگاه چاپ"))
+        win.title(theme.rtl(f"🎯 پیش‌نمایش و جایگاه — {target_label}"))
         win.configure(bg=_CARD)
         win.transient(self.root)
         theme.darken_window_frame(win)
@@ -1059,11 +1087,13 @@ class PrinterApp:
         # (۳۶px اختلاف). حالا ستون مرکزی یک عرض مشخص دارد و همه چیز تراز است.
         header = tk.Frame(win, bg=_CARD)
         header.pack(padx=18, pady=(12, 4))
-        tk.Label(header, text="صفحهٔ سفید = ناحیهٔ چاپی چاپگر. محتوا را با ماوس بکشید؛ جایگاه هر کادر جدا ذخیره می‌شود (PASS / FAIL).",
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right").pack(anchor="e")
+        tk.Label(header, text=f"{target_label} — صفحهٔ سفید = ناحیهٔ چاپی چاپگر؛ "
+                              "محتوا را با ماوس بکشید. جایگاه فقط برای همین کادر ذخیره می‌شود.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=520).pack(anchor="e")
         kind_row = tk.Frame(header, bg=_CARD)
         kind_row.pack(anchor="e", pady=(4, 0))
-        var_kind = tk.StringVar(value="pass")
+        var_kind = tk.StringVar(value="pass" if is_witness else real_kind)
         from tkinter import font as _tkfont
 
         # --- ابعاد پیش‌نمایش = ناحیهٔ چاپی واقعی چاپگر (اگر درایور بدهد؛ وگرنه تنظیمات) ---
@@ -1187,6 +1217,11 @@ class PrinterApp:
             redraw()
 
         def sample_text(kind):
+            if is_witness:      # متنِ برگهٔ همین کد (چاپ = آنچه می‌بینی)
+                context = witness_bridge.sheet_context(
+                    witness.get("code", ""), witness.get("title", ""),
+                    user_code=self.user_code, username=self.username)
+                return witness_bridge.render_sheet(witness, context)
             tmpl = (self.txt_pass if kind == "pass" else self.txt_fail).get("1.0", "end-1c")
             now = datetime.now()
             status = "PASS" if kind == "pass" else "FAIL"
@@ -1203,6 +1238,15 @@ class PrinterApp:
         # دقیقاً همین بود: فرمول قدیمی (canvas-label)/2 آفست را محدود می‌کرد و
         # متن هرگز به لبهٔ صفحهٔ سفید نمی‌رسید (۵.۵mm همیشه حاشیهٔ مرده می‌ماند).
         # حالا بازه را از اندازهٔ جعبهٔ متن و موقعیت طبیعی‌اش حساب می‌کنیم.
+        def panel_font(kind):
+            """فونتِ همان کادر؛ کد شاهد فونت خودش را دارد و کادر هم همیشه جعبه‌دار است."""
+            if is_witness:
+                return witness.get("font_px") or ""
+            return (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+
+        def is_boxed(kind):
+            return True if is_witness else (kind == "pass")
+
         # مقادیر: (min_x, max_x, min_y, max_y) — تا اولین اندازه‌گیری احتیاطی
         room = {"box": (-OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK,
                         -OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK)}
@@ -1210,10 +1254,9 @@ class PrinterApp:
         def compute_room(kind):
             """بازهٔ مجاز آفست را برای متنِ همین کادر حساب می‌کند."""
             text = sample_text(kind)
-            panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
-            eff = printing.resolve_font_px(panel_font, self._font_px)
+            eff = printing.resolve_font_px(panel_font(kind), self._font_px)
             dev_per_mm = dev_w / page_w_mm
-            meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+            meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                            font_height=eff, clamp=False)
             lines = meas.get("lines") or []
             if lines:
@@ -1240,7 +1283,7 @@ class PrinterApp:
 
         off_x, off_y = limit_offset(off_x, off_y)
 
-        refresh_room("pass")
+        refresh_room(real_kind)
         def redraw():
             canvas.delete("content")
             # هندسه را هر بار تثبیت می‌کنیم؛ اگر Tk در اثر محتوا اندازه را عوض کند،
@@ -1250,8 +1293,7 @@ class PrinterApp:
             keep_window_size()
             kind = var_kind.get()
             text = sample_text(kind)
-            panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
-            eff = printing.resolve_font_px(panel_font, self._font_px)
+            eff = printing.resolve_font_px(panel_font(kind), self._font_px)
             dev_per_mm = dev_w / page_w_mm
             off_x_px = int(round(state["x"] * dev_per_mm))
             off_y_px = -int(round(state["y"] * dev_per_mm))   # +Y = بالا
@@ -1278,7 +1320,7 @@ class PrinterApp:
             # «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه.» قبلاً clamp
             # داخلی متن را داخل لیبل حبس می‌کرد و از ~۵mm به بالا متوقف می‌شد.
             # محدودیت واقعی همان است که در limit_offset اعمال می‌شود (صفحهٔ سفید).
-            raw_meas = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+            raw_meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                                font_height=eff,
                                                offset_x_px=off_x_px, offset_y_px=off_y_px,
                                                measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
@@ -1287,7 +1329,7 @@ class PrinterApp:
             state["meas"] = meas
 
             # آیا متن از کادر/صفحه بیرون زده؟ (همان معیاری که چاپ را محدود می‌کند)
-            printed = printing.measure_layout(text, kind == "pass", dev_w, dev_h,
+            printed = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                               font_height=eff,
                                               offset_x_px=off_x_px, offset_y_px=off_y_px,
                                               measure_fn=lambda t: max(1, int(text_w_disp(t) / k)),
@@ -1323,7 +1365,7 @@ class PrinterApp:
             # پایین رو به غیر از X و Y بردار، نیازی نیست باشن.»
             readout.config(text=f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm",
                            fg=_P["DANGER_BTN"] if off_page else _P["OK"])
-            btn_print.config(text=f"🖨 چاپ همین ({kind.upper()})")
+            btn_print.config(text=f"🖨 چاپ همین ({witness.get('code', '') if is_witness else kind.upper()})")
 
         drag = {"start_xy": None, "start_off": None}
 
@@ -1348,6 +1390,19 @@ class PrinterApp:
                 redraw()
 
         def commit():
+            if is_witness:
+                result = witness_store.WitnessStore(self.history.db_path).update_offsets(
+                    witness.get("id"), witness.get("code", ""), state["x"], state["y"])
+                self._set_status(result.get("message", ""), ok=bool(result.get("ok")))
+                if result.get("ok"):
+                    witness["offset_x_mm"] = f"{state['x']:g}"
+                    witness["offset_y_mm"] = f"{state['y']:g}"
+                    if on_saved:
+                        try:
+                            on_saved(state["x"], state["y"])
+                        except Exception:
+                            pass
+                return
             kind = var_kind.get()
             self._offsets[kind] = (state["x"], state["y"])
             self.history.set_kv(f"offset_{kind}_x_mm", f"{state['x']:g}")
@@ -1368,10 +1423,16 @@ class PrinterApp:
         canvas.bind("<B1-Motion>", on_motion)
         canvas.bind("<ButtonRelease-1>", on_release)
 
-        for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
-            ttk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
-                            command=lambda v=value: switch_kind(v),
-                            style="Dark.TRadiobutton").pack(side="left", padx=6)
+        if is_witness:
+            tk.Label(kind_row, text=f"برگهٔ چاپ همین کد: {witness.get('code', '')} — "
+                                    "متن و فونت زیر هم مالِ همین کد است.",
+                     bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"),
+                     justify="right").pack(side="left", padx=6)
+        else:
+            for label, value in (("کادر PASS", "pass"), ("کادر FAIL", "fail")):
+                ttk.Radiobutton(kind_row, text=label, variable=var_kind, value=value,
+                                command=lambda v=value: switch_kind(v),
+                                style="Dark.TRadiobutton").pack(side="left", padx=6)
 
         readout = tk.Label(win, text="", bg=_CARD, fg=_TEXT, font=("Consolas", 11, "bold"))
         readout.pack(anchor="e", padx=18)
@@ -1388,9 +1449,30 @@ class PrinterApp:
                           kind="save", font=("Vazirmatn", 9, "bold")).pack(side="left")
         # ۱.۴۲.۰ (درخواست صاحب پروژه): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
         # هیچیو ذخیره نکنه» — چاپ با جایگاهِ روی صفحه، بدون commit و بدون بستن پنجره.
-        btn_print = self._flat_button(bar, "🖨 چاپ همین (PASS)",
-                                      lambda: self.test_template_print(
-                                          var_kind.get(), (state["x"], state["y"])),
+        def print_current():
+            """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و هیچ چیز ذخیره نمی‌شود."""
+            if not is_witness:
+                return self.test_template_print(var_kind.get(), (state["x"], state["y"]))
+            sheet = dict(witness)
+            sheet["offset_x_mm"] = f"{state['x']:g}"
+            sheet["offset_y_mm"] = f"{state['y']:g}"
+            printer_name = self.var_printer.get().strip()
+            try:
+                data = witness_bridge.print_sheet(
+                    printer_name, sheet,
+                    witness_bridge.sheet_context(
+                        sheet.get("code", ""), sheet.get("title", ""),
+                        user_code=self.user_code, username=self.username),
+                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+            except Exception as exc:
+                self._set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
+                return
+            self._set_status(
+                f"برگهٔ شاهد «{sheet.get('code', '')}» با جایگاه X={state['x']:g} Y={state['y']:g} "
+                f"ارسال شد — چیزی ذخیره نشد (فونت {data['font_px']}px)", ok=True)
+
+        btn_print = self._flat_button(bar, "🖨 چاپ همین",
+                                      print_current,
                                       kind="accent", font=("Vazirmatn", 9, "bold"))
         btn_print.pack(side="left", padx=6)
         self._flat_button(bar, "صفر کردن", zero).pack(side="left", padx=6)
@@ -1509,8 +1591,14 @@ class PrinterApp:
         _field(row, "X (mm):", var_x, 5)
         _field(row, "Y (mm):", var_y, 5)
 
-        tk.Label(form, text="متن برگهٔ همین کد (متغیرهای {code} و {title} هم جایگزین می‌شوند):",
-                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(anchor="e", pady=(8, 4))
+        sheet_head = tk.Frame(form, bg=_CARD)
+        sheet_head.pack(fill="x", pady=(8, 4))
+        tk.Label(sheet_head, text="متن برگهٔ همین کد (متغیرهای {code} و {title} هم جایگزین می‌شوند):",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(side="right")
+        btn_preview_code = self._flat_button(sheet_head, "🎯 پیش‌نمایش و جایگاه",
+                                             lambda: preview_code(), kind="accent",
+                                             font=("Vazirmatn", 8, "bold"))
+        btn_preview_code.pack(side="left")
         txt = tk.Text(form, height=7, font=("Vazirmatn", 10), wrap="word",
                       **theme.entry_widget_kwargs(_P))
         theme.rtl_text(txt, "left")          # متن برگه لاتین/کد است ← چپ‌چین
@@ -1648,12 +1736,57 @@ class PrinterApp:
             set_status(message, ok=True)
             self._set_status(message, ok=True)
 
+        def current_sheet():
+            """نمونهٔ همین کد با متنِ روی صفحه (چاپ = آنچه می‌بینی)."""
+            row_data = store.get(state["id"]) if state["id"] else None
+            row_data = dict(row_data or {"code": var_code.get().strip(),
+                                         "title": var_title.get()})
+            row_data["template"] = txt.get("1.0", "end-1c")
+            row_data["font_px"] = var_font.get()
+            row_data["offset_x_mm"] = var_x.get()
+            row_data["offset_y_mm"] = var_y.get()
+            row_data["id"] = state["id"]
+            return row_data
+
+        def apply_offsets(x, y):
+            """جایگاه ثبت‌شده در پنجرهٔ پیش‌نمایش فوراً در فرم دیده شود."""
+            var_x.set(f"{x:g}")
+            var_y.set(f"{y:g}")
+            set_status(f"جایگاه همین کد ثبت شد: X={x:g}mm Y={y:g}mm", ok=True)
+            refresh(select=state["id"])
+
+        def preview_code():
+            if not state["id"]:
+                return set_status("اول کد را ذخیره و از فهرست انتخاب کنید.", ok=False)
+            self.open_position_preview("witness", sample=current_sheet(),
+                                       on_saved=apply_offsets)
+
+        def copy_code():
+            """۱.۴۳.۰: یک نمونه را تنظیم کنید و بقیه را از رویش بسازید (مبدأ دست نمی‌خورد)."""
+            if not state["id"]:
+                return set_status("اول کد را ذخیره و از فهرست انتخاب کنید.", ok=False)
+            result = store.copy(state["id"])
+            set_status(result.get("message", ""), ok=result.get("ok"))
+            if not result.get("ok"):
+                return
+            clone = result.get("sample") or {}
+            state["id"] = clone.get("id")
+            var_code.set(clone.get("code", ""))
+            var_title.set(clone.get("title", ""))
+            var_font.set(clone.get("font_px", ""))
+            var_x.set(clone.get("offset_x_mm", "0"))
+            var_y.set(clone.get("offset_y_mm", "0"))
+            txt.delete("1.0", "end")
+            txt.insert("1.0", clone.get("template", ""))
+            refresh(select=state["id"])
+
         tree.bind("<<TreeviewSelect>>", on_select)
         self._flat_button(bar, "💾 ذخیره", save, kind="save",
                           font=("Vazirmatn", 9, "bold")).pack(side="left", padx=4)
         btn_print = self._flat_button(bar, "🖨 چاپ برگه", print_sheet, kind="accent",
                                       font=("Vazirmatn", 9, "bold"))
         btn_print.pack(side="left", padx=4)
+        self._flat_button(bar, "📑 کپی", copy_code).pack(side="left", padx=4)
         self._flat_button(bar, "➕ کد تازه", new_code).pack(side="left", padx=4)
         self._flat_button(bar, "🗑 حذف", delete).pack(side="left", padx=4)
         self._flat_button(bar, "بستن", win.destroy).pack(side="right", padx=4)

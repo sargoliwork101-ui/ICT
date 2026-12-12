@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -154,6 +154,43 @@ class WitnessBridge:
         return data
 
     # ------------------------------------------------------------ نوشتن
+    # ------------------------------------------------------------ جایگاه و کپی (۱.۴۳.۰)
+    def find_sample(self, sample_id=None, code=""):
+        """ردیف شاهد با شناسه یا کد (برای پیش‌نمایش/جایگاه همان کد)."""
+        try:
+            return self.store.find(sample_id, code)
+        except Exception:
+            return None
+
+    def sheet_text(self, sample, template=None):
+        """متن نهایی برگهٔ همان کد؛ اگر متنی از فرم آمده باشد، همان (چاپ = آنچه می‌بینی)."""
+        source = dict(sample or {})
+        if template is not None and str(template).strip():
+            source["template"] = template
+        return render_sheet(source, self._context(source))
+
+    def sheet_font(self, sample=None):
+        """فونت مؤثر همان برگه (خالی = فونت عمومی برنامه)."""
+        return printing.resolve_font_px((sample or {}).get("font_px"),
+                                        self.main._default_font_px())
+
+    def set_offsets(self, sample_id=None, code="", x=None, y=None):
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        return self.store.update_offsets(sample_id, code, x, y)
+
+    def copy(self, sample_id=None, code=""):
+        """کپی یک کد شاهد با متن/فونت/جایگاه خودش؛ مبدأ دست نمی‌خورد."""
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        result = self.store.copy(sample_id, code)
+        if not result.get("ok"):
+            return {"ok": False, "message": result.get("message", "کپی انجام نشد."),
+                    "sample": None}
+        return {"ok": True, "message": result["message"], "sample": result.get("sample")}
+
     def save(self, data=None):
         off = self._off_or_none()
         if off is not None:
@@ -173,16 +210,32 @@ class WitnessBridge:
         return {"ok": True, "message": result["message"]}
 
     # ------------------------------------------------------------ چاپ
-    def print_sheet(self, sample_id=None, code=""):
+    def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None):
+        """چاپ برگهٔ همان کد.
+
+        `template` / `offset` / `font_px` اختیاری‌اند و «چاپ همین» در پنجرهٔ پیش‌نمایش از
+        آن‌ها استفاده می‌کند: دقیقاً همان چیزی که روی صفحه دیده می‌شود، بدون ذخیره.
+        """
         off = self._off_or_none()
         if off is not None:
             return off
         sample = self.store.find(sample_id, code)
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        sheet = dict(sample)
+        if template is not None and str(template).strip():
+            sheet["template"] = template
+        if offset is not None:
+            try:
+                sheet["offset_x_mm"] = str(float(offset[0]))
+                sheet["offset_y_mm"] = str(float(offset[1]))
+            except (TypeError, ValueError, IndexError):
+                pass
+        if font_px is not None and str(font_px).strip():
+            sheet["font_px"] = font_px
         printer = (self.main.printer or "").strip()
         try:
-            data = print_sheet(printer, sample, self._context(sample),
+            data = print_sheet(printer, sheet, self._context(sheet),
                                paper=self.main._paper_kwargs(printer),
                                default_font_px=self.main._default_font_px(),
                                printer_module=self.printer_module)

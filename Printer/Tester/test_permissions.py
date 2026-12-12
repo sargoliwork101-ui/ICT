@@ -173,7 +173,10 @@ class TestAppWiring(unittest.TestCase):
         }
         for method, permission in expected.items():
             start = self.src.index(f"def {method}(")
-            block = self.src[start:start + 500]
+            # کل تابع (تا «def» بعدی) بررسی می‌شود؛ محدود کردن به چند کاراکتر
+            # با بلندشدن docstring/test های بعدی بی‌دلیل می‌شکست (۱.۴۳.۰).
+            end = self.src.find("\n    def ", start + 5)
+            block = self.src[start:end if end > 0 else len(self.src)]
             self.assertIn(f'self.can("{permission}")', block,
                           f"{method} به مجوز {permission} وصل نیست")
 

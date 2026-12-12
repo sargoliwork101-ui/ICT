@@ -9,8 +9,7 @@ const $ = (id) => document.getElementById(id);
 let DEMO = null;                                   // پل نمایشی (فقط وقتی pywebview نیست)
 const API = () => (window.pywebview && window.pywebview.api) || DEMO;
 
-const VIEWS = ['print', 'history', 'position', 'witness', 'driver', 'settings',
-                'logs', 'users'];
+const VIEWS = ['print', 'history', 'witness', 'driver', 'settings', 'logs', 'users'];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
 let SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
@@ -29,8 +28,12 @@ let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail
 const WATCH_LIMIT_DEFAULT = 15;
 const WATCH_EVENTS_MAX = 500;      // همان سقف بافر سمت سرور — کش محلی برای تغییر سقف نمایش
 let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
+/* ۱.۴۳.۰: پیش‌نمایش از منوی کنار برداشته شد و مودالِ هر کادر شد؛ target می‌گوید
+   این پنجره برای کدام کادر/کد شاهد باز شده است. */
 let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1,
-            busy: false, pending: null, drag: null };
+            busy: false, pending: null, drag: null,
+            target: { kind: 'pass', key: '', code: '', sampleId: null, template: null },
+            savedNow: false };
 let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 enabled: true, query: '' };
 let LOGS = { filters: [] };
@@ -250,10 +253,6 @@ function showView(name) {
   if (!VIEWS.includes(name)) name = 'print';
   const tab = document.querySelector(`#tabs .tab[data-view="${name}"]`);
   if (!tab || tab.hidden) name = 'print';
-  if (currentView === 'position' && name !== 'position' && positionDirty()) {
-    // ۱.۴۲.۰: «بستن بدون ذخیره» باید واقعاً ببندد — پرسشی در کار نیست
-    toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
-  }
   switchView(name);
 }
 
@@ -266,7 +265,6 @@ function switchView(name) {
   $('toolbar-users').hidden = name !== 'users';
   $('count').hidden = name !== 'users';
   if (name === 'history') loadHistory();
-  else if (name === 'position') loadPosition();
   else if (name === 'witness') loadWitness();
   else if (name === 'driver') loadDriver();
   else if (name === 'settings') loadSettings();
@@ -536,15 +534,13 @@ async function exportHistory() {
   say(data.message, data.ok ? 'ok' : 'err');
 }
 
-/* ============================================================ پیش‌نمایش جایگاه */
-function positionKind() {
-  return $('pos-kind-fail').checked ? 'fail' : 'pass';
-}
-
-function templateOverride(kind) {
-  const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
-  const text = box ? box.value : '';
-  return text.trim() ? text : null;
+/* ============================================================ پیش‌نمایش و جایگاه */
+/* ۱.۴۳.۰: هر کادر (PASS / FAIL / هر کد شاهد) آیکون خودش را دارد و همین مودال را
+   برای همان کادر باز می‌کند؛ جایگاه هم برای همان کادر ذخیره می‌شود. */
+function positionTemplate(target) {
+  if (target.kind === 'witness') return $('wit-template').value;
+  const box = target.kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
+  return box ? box.value : null;
 }
 
 function positionDirty() {
@@ -552,13 +548,38 @@ function positionDirty() {
   return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
 }
 
-async function loadPosition() {
-  const kind = positionKind();
-  const data = await call('position_preview', kind, null, null, templateOverride(kind));
-  if (!data || !data.ok) return;
+async function openPosition(kind) {
+  const target = { kind: kind, key: '', code: '', sampleId: null, template: null };
+  if (kind === 'witness') {
+    const row = witnessRowByKey(WITNESS.selected);
+    if (!row) {
+      toast('اول یک کد شاهد را از فهرست انتخاب کنید.', 'err');
+      say('اول یک کد شاهد را انتخاب کنید تا پیش‌نمایش برگهٔ همان کد باز شود.', 'err');
+      return;
+    }
+    target.key = WITNESS.selected;
+    target.code = row.code || '';
+    target.sampleId = witnessIdOf(row);
+  }
+  target.template = positionTemplate(target);
+  POS.target = target;
+  POS.savedNow = false;
+  const data = await call('position_preview', kind, null, null, target.template,
+                          target.sampleId, target.code);
+  if (!data) return;
+  if (!data.ok) {
+    toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
+    say(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
+    return;
+  }
   POS.kind = kind;
   POS.saved = data.offset.slice();
+  $('modal-position').hidden = false;
+  $('pos-target').textContent = kind === 'witness'
+    ? (data.label || 'کد شاهد')
+    : 'کادر ' + (data.label || kind.toUpperCase());
   renderPosition(data);
+  try { $('pos-stage').focus({ preventScroll: true }); } catch (err) { /* بی‌اهمیت */ }
 }
 
 function updateReadout() {
@@ -613,7 +634,10 @@ function renderPosition(data) {
   });
 
   updateReadout();
-  $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + data.kind.toUpperCase() + ')';
+  const printed = data.kind === 'witness'
+    ? (data.sample_code || 'کد شاهد')
+    : data.kind.toUpperCase();
+  $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + printed + ')';
   const room = data.room;
   $('pos-room').textContent = `بازهٔ مجاز: X از ${signed(room[0])} تا ${signed(room[1])}`
     + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
@@ -633,9 +657,10 @@ function queuePreview(x, y) {
       while (POS.pending) {
         const pending = POS.pending;
         POS.pending = null;
-        const kind = POS.kind;
-        const data = await call('position_preview', kind, pending[0], pending[1], templateOverride(kind));
-        if (data && data.ok && kind === POS.kind) renderPosition(data);
+        const target = POS.target;
+        const data = await call('position_preview', target.kind, pending[0], pending[1],
+                                target.template, target.sampleId, target.code);
+        if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
       }
     } finally {
       POS.busy = false;
@@ -644,9 +669,18 @@ function queuePreview(x, y) {
 }
 
 async function commitPosition() {
-  const data = await call('position_commit', POS.kind, POS.x, POS.y);
-  if (!data || !data.ok) return false;
+  const target = POS.target;
+  const data = await call('position_commit', target.kind, POS.x, POS.y,
+                          target.sampleId, target.code);
+  if (!data) return false;
+  if (!data.ok) {
+    toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
+    say(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
+    return false;
+  }
   POS.saved = data.offset.slice();
+  POS.savedNow = true;
+  if (target.kind === 'witness') applyWitnessOffsets(data.offset);
   renderPosition(data);
   await loadPrint();
   toast(data.message, 'ok');
@@ -654,15 +688,31 @@ async function commitPosition() {
   return true;
 }
 
-function leavePosition() {
-  // «بستن»: برگشت به صفحهٔ چاپ، بدون ذخیره — و بدون هیچ پرسشی (درخواست ۱.۴۲.۰)
-  if (positionDirty()) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
-  switchView('print');
+/* جایگاه تازهٔ کد شاهد: فیلدهای فرم و ستون جدول همان لحظه به‌روز می‌شوند */
+function applyWitnessOffsets(offset) {
+  $('wit-x').value = String(offset[0]);
+  $('wit-y').value = String(offset[1]);
+  const row = witnessRowByKey(WITNESS.selected);
+  if (row) {
+    row.offset_x_mm = String(offset[0]);
+    row.offset_y_mm = String(offset[1]);
+    row.offset_text = `X=${offset[0]} · Y=${offset[1]}`;
+    renderWitness();
+  }
+}
+
+function closePosition() {
+  $('modal-position').hidden = true;
+  POS.data = null;
+  POS.pending = null;
+  if (positionDirty() && !POS.savedNow) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
 }
 
 async function printPositionCurrent() {
-  // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و در همین صفحه می‌مانید؛ هیچ ذخیره‌ای نیست
-  const data = await call('position_print', POS.kind, POS.x, POS.y, templateOverride(POS.kind));
+  // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
+  const target = POS.target;
+  const data = await call('position_print', target.kind, POS.x, POS.y,
+                          positionTemplate(target), target.sampleId, target.code);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -786,7 +836,16 @@ function renderWitness() {
       event.stopPropagation();
       printWitness(key);
     });
+    /* ۱.۴۳.۰: «کپی» — یک نمونه را تنظیم می‌کنید و بقیه را از رویش می‌سازید. */
+    const copy = el('button', 'btn btn-ghost btn-sm', 'کپی');
+    copy.type = 'button';
+    copy.title = 'ساخت یک کد شاهد تازه با همین تنظیمات';
+    copy.addEventListener('click', (event) => {
+      event.stopPropagation();
+      copyWitness(key);
+    });
     action.appendChild(edit);
+    action.appendChild(copy);
     action.appendChild(print);
     tr.appendChild(action);
     tr.title = `برای ویرایش: ${row.code || ''}`;
@@ -911,6 +970,28 @@ async function deleteWitness() {
   if (!data.ok) return;
   clearWitnessForm();
   await loadWitness();
+}
+
+async function copyWitness(target) {
+  /* ۱.۴۳.۰: کپی کردن یک نمونهٔ تنظیم‌شده (کد تازه، عنوان/متن/فونت/جایگاه یکسان)
+     و بعد همان کپی برای ویرایش انتخاب می‌شود؛ نمونهٔ اصلی دست‌نخورده می‌ماند. */
+  const wanted = (target === undefined || target === null) ? WITNESS.selected : String(target);
+  let row = witnessRowByKey(wanted);
+  if (!row) row = witnessRowByKey(witnessKey({ code: wanted }));
+  if (!row) row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
+    toast('اول یک کد شاهد را انتخاب کنید.', 'err');
+    say('اول یک کد شاهد را انتخاب کنید تا از رویش کپی ساخته شود.', 'err');
+    return;
+  }
+  const data = await call('witness_copy', witnessIdOf(row), row.code || '');
+  if (!data) return;
+  toast(data.message, data.ok ? 'ok' : 'err');
+  say(data.message, data.ok ? 'ok' : 'err');
+  if (!data.ok) return;
+  const newKey = witnessKey(data.sample || { code: data.code });
+  await loadWitness();
+  if (newKey) selectWitness(newKey);
 }
 
 /* ============================================================ تنظیمات درایور */
@@ -1430,19 +1511,20 @@ $('btn-hist-show').addEventListener('click', loadHistory);
 $('btn-hist-refresh').addEventListener('click', loadHistory);
 $('btn-hist-export').addEventListener('click', exportHistory);
 
-$('pos-kind-pass').addEventListener('change', onKindChange);
-$('pos-kind-fail').addEventListener('change', onKindChange);
-function onKindChange() {
-  document.querySelectorAll('#pos-kinds .seg-item').forEach((item) => {
-    item.classList.toggle('on', item.querySelector('input').checked);
-  });
-  loadPosition();
-}
+/* ---------- سه آیکون هدف: هر کادر پیش‌نمایش و جایگاه خودش را دارد (۱.۴۳.۰) ---------- */
+$('btn-pos-pass').addEventListener('click', () => openPosition('pass'));
+$('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
+$('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
+
 $('btn-pos-save').addEventListener('click', async () => {
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰)
-  if (await commitPosition()) leavePosition();
+  if (await commitPosition()) closePosition();
 });
-$('btn-pos-close').addEventListener('click', leavePosition);
+$('btn-pos-close').addEventListener('click', closePosition);
+$('btn-pos-x').addEventListener('click', closePosition);
+$('modal-position').addEventListener('click', (event) => {
+  if (event.target === $('modal-position')) closePosition();
+});
 $('btn-pos-zero').addEventListener('click', () => {
   POS.x = 0;
   POS.y = 0;
@@ -1474,15 +1556,18 @@ $('pos-stage').addEventListener('pointercancel', endDrag);
 document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
+  if (event.key === 'Escape' && !$('modal-position').hidden) { closePosition(); return; }
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
-  if (currentView !== 'position' || !POS.data || !$('modal-password').hidden) return;
+  if ($('modal-position').hidden || !POS.data || !$('modal-password').hidden) return;
   const tag = (event.target && event.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];
   if (!direction) return;
   event.preventDefault();
-  const data = await call('position_nudge', POS.kind, direction, event.ctrlKey, POS.x, POS.y);
+  const target = POS.target;
+  const data = await call('position_nudge', target.kind, direction, event.ctrlKey, POS.x, POS.y,
+                          target.sampleId, target.code);
   if (data && data.ok) renderPosition(data);
 });
 
@@ -1500,6 +1585,7 @@ $('btn-wit-refresh').addEventListener('click', loadWitness);
 $('wit-form').addEventListener('submit', saveWitness);
 $('btn-wit-print').addEventListener('click', () => printWitness());
 $('btn-wit-delete').addEventListener('click', deleteWitness);
+$('btn-wit-copy').addEventListener('click', () => copyWitness());
 $('set-witness').addEventListener('change', () => { saveSettings(); });
 
 $('btn-drv-refresh').addEventListener('click', loadDriver);
@@ -1553,7 +1639,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.42.5', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.43.0', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1599,20 +1685,24 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.42.5', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.43.0', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
     backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
-  const position = (kind, x, y) => {
+  const position = (kind, x, y, code) => {
     const ox = x === null || x === undefined ? 0 : x;
     const oy = y === null || y === undefined ? 0 : y;
-    return { ok: true, kind, offset: [ox, oy], room: [-10, 10, -10, 10], paper_w_mm: 40, paper_h_mm: 30,
+    const sheet = kind === 'witness'
+      ? { label: 'کد شاهد ' + (code || 'W-001'), sample_code: code || 'W-001', sample_id: 1 }
+      : { label: kind === 'fail' ? 'کادر FAIL' : 'کادر PASS' };
+    return Object.assign(sheet, { ok: true, kind, offset: [ox, oy], room: [-10, 10, -10, 10], paper_w_mm: 40, paper_h_mm: 30,
       canvas_w_mm: 60, canvas_h_mm: 50, page_w_mm: 40, page_h_mm: 30, dev_w: 320, dev_h: 240,
       using_driver_area: false, physical: null, off_page: false, font_mm: 3.2, line_step_mm: 4,
-      lines: [{ x_mm: 4 + ox, y_mm: 8 - oy, w_mm: 24, text: kind === 'pass' ? 'QC PASSED' : 'QC FAILED', ok: true },
+      lines: [{ x_mm: 4 + ox, y_mm: 8 - oy, w_mm: 24,
+                text: kind === 'fail' ? 'QC FAILED' : (kind === 'witness' ? 'نمونهٔ شاهد ICT' : 'QC PASSED'), ok: true },
               { x_mm: 4 + ox, y_mm: 14 - oy, w_mm: 20, text: 'Date: 01/05/26', ok: true },
-              { x_mm: 4 + ox, y_mm: 20 - oy, w_mm: 18, text: 'User: 00', ok: true }] };
+              { x_mm: 4 + ox, y_mm: 20 - oy, w_mm: 18, text: 'User: 00', ok: true }] });
   };
   const witnessRows = [
     { id: 1, code: 'W-001', title: 'نمونهٔ مرجع خط ۲', font_px: '26',
@@ -1668,10 +1758,12 @@ function demoApi() {
       summary: '3 کاربر · 137 رکورد تاریخچه · 12 تنظیم · 96 کیلوبایت' }),
     backup_restore: () => { state.authenticated = false; state.user = null; state.can = {};
       return { ok: true, message: 'بازگردانی انجام شد.', state: Object.assign({}, state) }; },
-    position_preview: (kind, x, y) => position(kind, x, y),
-    position_commit: (kind, x, y) => Object.assign(position(kind, x, y), { message: 'جایگاه ثبت شد.' }),
-    position_print: (kind, x, y) => ({ ok: true, kind,
-      message: `چاپ ${String(kind).toUpperCase()} با جایگاه فعلی ارسال شد — چیزی ذخیره نشد.` }),
+    position_preview: (kind, x, y, template, sampleId, code) => position(kind, x, y, code),
+    position_commit: (kind, x, y, sampleId, code) =>
+      Object.assign(position(kind, x, y, code), { message: 'جایگاه ثبت شد.' }),
+    position_print: (kind, x, y, template, sampleId, code) => ({ ok: true, kind,
+      message: `چاپ ${kind === 'witness' ? ('برگهٔ ' + (code || 'کد شاهد')) : String(kind).toUpperCase()}`
+        + ' با جایگاه فعلی ارسال شد — چیزی ذخیره نشد.' }),
     witness_list: (query) => Object.assign(witnessPayload(), {
       query: query || '',
       rows: witnessRows.filter((row) => !query
@@ -1679,11 +1771,12 @@ function demoApi() {
     witness_save: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کدی ذخیره نمی‌شود.' }),
     witness_delete: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کدی حذف نمی‌شود.' }),
     witness_print: () => done('برگهٔ شاهد به پرینتر ارسال شد (نمایش طراحی).'),
-    position_nudge: (kind, direction, fine) => {
+    witness_copy: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ نسخه‌ای کپی نمی‌شود.' }),
+    position_nudge: (kind, direction, fine, x, y, sampleId, code) => {
       const step = fine ? 0.25 : 0.5;
       const map = { left: [-step, 0], right: [step, 0], up: [0, step], down: [0, -step] };
       const delta = map[direction] || [0, 0];
-      return position(kind, delta[0], delta[1]);
+      return position(kind, (x || 0) + delta[0], (y || 0) + delta[1], code);
     },
     driver_summary: () => ({ ok: true, printer: print.printer,
       rows: [{ label: 'فرم پیش‌فرض', value: 'User (40×30 میلی‌متر)' }, { label: 'کیفیت چاپ', value: '300 dpi' }],

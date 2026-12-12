@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: انبار «نمونه‌های شاهد» — کد، عنوان، متن/فونت/جایگاه برگهٔ هر کد (SQLite محلی)
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """منبع واحد دادهٔ «نمونه‌های شاهد» (قانون ۴ — ماژولار و لایه‌بندی‌شده).
 
@@ -15,6 +15,7 @@
 پیام‌های فارسی و بازه‌ها یک‌جا و یک‌دست بمانند. تغییر ساختار دیتابیس با
 `CREATE TABLE IF NOT EXISTS` انجام می‌شود — هیچ داده‌ای پاک نمی‌شود (قانون ۵).
 """
+import re
 import sqlite3
 from datetime import datetime
 
@@ -262,6 +263,77 @@ class WitnessStore:
         action = "ساخته" if created else "به‌روز"
         return {"ok": True, "created": created, "sample": self.get(sample_id),
                 "message": f"برگهٔ شاهد «{row['code']}» {action} شد."}
+
+    def update_offsets(self, sample_id=None, code="", x=None, y=None):
+        """۱.۴۳.۰: فقط جایگاه (X/Y) همان ردیف را عوض می‌کند — بقیهٔ برگه دست نمی‌خورد."""
+        sample = self.find(sample_id, code)
+        if sample is None:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+        try:
+            offset_x = f"{_number(x, printing.parse_offset):g}"
+            offset_y = f"{_number(y, printing.parse_offset):g}"
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
+        now = datetime.now().isoformat(timespec="seconds")
+        try:
+            with _connect(self.db_path) as conn:
+                conn.execute("UPDATE witness_samples SET offset_x_mm=?, offset_y_mm=?, "
+                             "updated_at=? WHERE id=?",
+                             (offset_x, offset_y, now, int(sample["id"])))
+        except sqlite3.Error as exc:
+            return {"ok": False, "message": f"ثبت جایگاه ممکن نشد: {exc}", "sample": None}
+        row = self.get(sample["id"])
+        return {"ok": True, "sample": row,
+                "message": f"جایگاه برگهٔ «{row['code']}» ثبت شد: "
+                           f"X={offset_x}mm Y={offset_y}mm"}
+
+    def next_code(self, code, suffix_start=None):
+        """کد آزادِ بعدی برای کپی: «کد-۲»، «کد-۳»، …
+
+        اگر خودِ مبدأ از قبل پسوندِ کپی دارد (`W-2` آنجا که `W` هم هست)، شماره ادامه
+        پیدا می‌کند (`W-3`) تا کپیِ کپی هم خوانا بماند. ولی `W-100` یک کدِ کامل است
+        (نه `W` با شمارهٔ ۱۰۰) و کپی‌اش `W-100-2` می‌شود — همان قاعدهٔ درخواست صاحب
+        پروژه (`123222` → `123222-2`). یکتایی دیتابیس همیشه حفظ می‌شود.
+        """
+        text = str(code or "").strip() or "کپی"
+        match = re.search(r"-(\d+)$", text)
+        base_part = text[:match.start()] if match else text
+        # پسوند عددی فقط وقتی «پسوند کپی» است که خودِ پایه هم کد شناخته‌شده‌ای باشد
+        continues = bool(match) and base_part and self.by_code(base_part) is not None
+        if continues:
+            base, number = base_part, int(match.group(1)) + 1
+        else:
+            base, number = text, 2
+        if suffix_start is not None:
+            number = max(number, int(suffix_start))
+        while number < 1000:
+            candidate = f"{base}-{number}"
+            if self.by_code(candidate) is None:
+                return candidate[:CODE_MAX_LEN]
+            number += 1
+        raise ValueError("کد آزادی برای کپی پیدا نشد — چند کد را پاک کنید.")
+
+    def copy(self, sample_id=None, code="", new_code=None):
+        """۱.۴۳.۰: یک کد شاهد را با همهٔ جزئیاتش کپی می‌کند (مبدأ دست نمی‌خورد)."""
+        source = self.find(sample_id, code)
+        if source is None:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+        try:
+            target = (str(new_code or "").strip() or self.next_code(source["code"]))
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
+        result = self.save({"code": target,
+                            "title": source.get("title") or "",
+                            "template": source.get("template") or "",
+                            "font_px": source.get("font_px") or "",
+                            "offset_x_mm": source.get("offset_x_mm") or "0",
+                            "offset_y_mm": source.get("offset_y_mm") or "0"})
+        if not result.get("ok"):
+            return result
+        row = result.get("sample") or {}
+        return {"ok": True, "created": True, "source": source, "sample": row,
+                "message": f"از «{source['code']}» کپی ساخته شد — کد تازه: «{row.get('code', target)}» "
+                           f"(قابل ویرایش)"}
 
     def delete(self, sample_id=None, code=""):
         """حذف یک کد شاهد (بازگشت‌ناپذیر — فقط خودِ همان ردیف)."""

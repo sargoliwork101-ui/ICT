@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پیش‌نمایش جایگاه چاپ — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `position_bridge.py` نوشته شدند.
 
@@ -26,6 +26,8 @@ import main_bridge      # noqa: E402
 import position_bridge  # noqa: E402
 import printing         # noqa: E402
 import storage          # noqa: E402
+import witness_bridge   # noqa: E402
+import witness_store    # noqa: E402
 
 
 class PositionBase(unittest.TestCase):
@@ -45,7 +47,9 @@ class PositionBase(unittest.TestCase):
             self.history, username="admin", role="admin", code="A-1",
             permissions=["print", "printer", "folder", "templates", "settings", "history"])
         self.main.printer = "POSTEK"
-        self.bridge = position_bridge.PositionBridge(self.main)
+        self.witness = witness_bridge.WitnessBridge(
+            witness_store.WitnessStore(self.db), self.main)
+        self.bridge = position_bridge.PositionBridge(self.main, witness_bridge=self.witness)
 
     def tearDown(self):
         for p in self.patches:
@@ -302,3 +306,84 @@ class TestPure(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWitnessSheet(PositionBase):
+    """۱.۴۳.۰ — پیش‌نمایش/جایگاه برگهٔ «کد شاهد» از همین هندسه (بدون منطق تکراری)."""
+
+    def setUp(self):
+        super().setUp()
+        self.sample = self.witness.save({"code": "123111", "title": "مرجع خط ۲",
+                                         "template": "123111\n{title}\nتاریخ {date}",
+                                         "offset_x_mm": "0", "offset_y_mm": "0"})["sample"]
+        self.other = self.witness.save({"code": "123222", "title": "دیگری",
+                                        "template": "123222",
+                                        "offset_x_mm": "3", "offset_y_mm": "-2"})["sample"]
+
+    def test_preview_uses_the_codes_own_text_font_and_offset(self):
+        data = self.bridge.preview("witness", sample_id=self.sample["id"])
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertEqual(data["kind"], "witness")
+        self.assertEqual(data["label"], "کد شاهد 123111")
+        self.assertEqual([line["text"] for line in data["lines"]][0].strip(), "123111")
+        self.assertTrue(any("{title}" not in line["text"] for line in data["lines"]))
+        self.assertEqual(data["offset"], [0.0, 0.0])
+        self.assertEqual(data["sample_id"], self.sample["id"])
+
+    def test_preview_uses_the_unsaved_text_from_the_form(self):
+        data = self.bridge.preview("witness", sample_id=self.sample["id"],
+                                   template="متن روی صفحه {code}")
+        self.assertTrue(any("متن روی صفحه" in line["text"] for line in data["lines"]))
+        self.assertEqual(self.witness.find_sample(self.sample["id"])["template"],
+                         self.sample["template"])       # ذخیره‌شده دست نخورد
+
+    def test_commit_saves_only_that_code(self):
+        data = self.bridge.commit("witness", 2.5, -1.5, sample_id=self.sample["id"])
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertTrue(data["saved"])
+        row = self.witness.find_sample(self.sample["id"])
+        self.assertEqual(float(row["offset_x_mm"]), 2.5)
+        self.assertEqual(float(row["offset_y_mm"]), -1.5)
+        other = self.witness.find_sample(self.other["id"])
+        self.assertEqual((other["offset_x_mm"], other["offset_y_mm"]), ("3", "-2"))
+
+    def test_commit_by_code_without_id(self):
+        data = self.bridge.commit("witness", 1, 1, code="123222")
+        self.assertTrue(data["ok"], data.get("message"))
+        row = self.witness.find_sample(code="123222")
+        self.assertEqual((float(row["offset_x_mm"]), float(row["offset_y_mm"])), (1.0, 1.0))
+        self.assertEqual(float(self.witness.find_sample(self.sample["id"])["offset_x_mm"]), 0.0)
+
+    def test_nudge_starts_from_the_codes_saved_offset(self):
+        data = self.bridge.nudge("witness", "right", sample_id=self.other["id"])
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertAlmostEqual(data["offset"][0], 3.5, places=3)
+        self.assertAlmostEqual(data["offset"][1], -2.0, places=3)
+        self.assertEqual(float(self.witness.find_sample(self.other["id"])["offset_x_mm"]), 3.0)
+
+    def test_print_uses_the_on_screen_offset_and_saves_nothing(self):
+        printer = mock.Mock()
+        self.bridge.printer_module = printer
+        self.witness.printer_module = printer
+        data = self.bridge.print_current("witness", 4, 5, template="چاپ همین {code}",
+                                         sample_id=self.sample["id"])
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertEqual(printer.print_label.call_args.kwargs["offset_x_mm"], 4)
+        self.assertEqual(printer.print_label.call_args.kwargs["offset_y_mm"], 5)
+        self.assertIn("چاپ همین 123111", printer.print_label.call_args.args[1])
+        row = self.witness.find_sample(self.sample["id"])
+        self.assertEqual((float(row["offset_x_mm"]), float(row["offset_y_mm"])), (0.0, 0.0))
+
+    def test_unknown_code_fails_cleanly(self):
+        for call in (self.bridge.preview("witness", sample_id=999),
+                     self.bridge.commit("witness", 0, 0, sample_id=999),
+                     self.bridge.print_current("witness", 0, 0, sample_id=999)):
+            self.assertFalse(call["ok"])
+            self.assertIn("پیدا نشد", call["message"])
+
+    def test_pass_and_fail_are_untouched(self):
+        data = self.bridge.preview("pass")
+        self.assertEqual(data["kind"], "pass")
+        self.assertNotIn("sample_id", data)
+        self.bridge.commit("fail", 1, 2)
+        self.assertEqual(list(self.main._offsets()["fail"]), [1.0, 2.0])

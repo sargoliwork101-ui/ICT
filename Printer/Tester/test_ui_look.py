@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -157,8 +157,8 @@ class TestModernStructure(unittest.TestCase):
         self.assertRegex(html, r'<nav[^>]*id="tabs"')
         self.assertEqual(
             sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
-            ["driver", "history", "logs", "position", "print", "settings", "users", "witness"],
-            "نوار کناری باید هر هشت نمای برنامه را داشته باشد (۱.۴۲.۰: نمونه‌های شاهد)")
+            ["driver", "history", "logs", "print", "settings", "users", "witness"],
+            "نوار کناری باید هر هفت نمای برنامه را داشته باشد (۱.۴۳.۰: «پیش‌نمایش» تب جدا نیست)")
 
     def test_icons_are_inline_sprite(self):
         html = read("index.html")
@@ -323,10 +323,15 @@ class TestPrintPageFeedback(unittest.TestCase):
         self.assertNotIn("بدون سرور", self.html)
         self.assertNotIn("$('mode')", self.js)
 
-    def test_preview_tab_sits_directly_under_print(self):
+    def test_preview_is_not_a_sidebar_tab_but_an_icon_next_to_each_box(self):
+        """۱.۴۳.۰: «صفحهٔ پیش‌نمایش رو کلا جدا کن و از توی منوی سمت راست بردار و یک
+        آیکون کنار هر کادر باشه» — نه تبی در منو، بلکه 🎯 کنار هر کادر."""
         order = re.findall(r'data-view="([a-z]+)"', self.html)
-        self.assertEqual(order[:3], ["print", "position", "history"],
-                         "«پیش‌نمایش جایگاه» باید بلافاصله زیر «چاپ» باشد")
+        self.assertEqual(order[:2], ["print", "history"])
+        self.assertNotIn("position", order, "تب «پیش‌نمایش» باید از منو برداشته شود")
+        for element in ("btn-pos-pass", "btn-pos-fail", "btn-wit-preview"):
+            self.assertIn(f'id="{element}"', self.html, f"{element} نیست")
+        self.assertRegex(self.html, r'id="modal-position"[^>]*hidden')
 
     def test_save_shows_a_persistent_state_next_to_the_buttons(self):
         self.assertIn('id="tpl-state"', self.html)
@@ -366,18 +371,18 @@ class TestPositionFlow(unittest.TestCase):
         self.html = read("index.html")
 
     def test_save_button_saves_and_closes(self):
-        self.assertIn("if (await commitPosition()) leavePosition();", self.js)
+        self.assertIn("if (await commitPosition()) closePosition();", self.js)
 
     def test_close_button_exists_and_closes_without_a_question(self):
         self.assertIn('id="btn-pos-close"', self.html)
-        self.assertIn("$('btn-pos-close').addEventListener('click', leavePosition);", self.js)
+        self.assertIn("$('btn-pos-close').addEventListener('click', closePosition);", self.js)
         self.assertNotIn("جایگاه هنوز ثبت نشده است. ثبت شود؟", self.js)
         self.assertNotIn("جایگاه هنوز ثبت نشده است؛ بدون ثبت خارج می‌شوید؟", self.js)
 
     def test_print_stays_on_the_page_and_saves_nothing(self):
         self.assertIn("$('btn-pos-print').addEventListener('click', printPositionCurrent);",
                       self.js)
-        self.assertIn("call('position_print', POS.kind, POS.x, POS.y", self.js)
+        self.assertIn("call('position_print', target.kind, POS.x, POS.y", self.js)
         self.assertNotIn("if (await commitPosition()) printTest(POS.kind);", self.js)
 
 

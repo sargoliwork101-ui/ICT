@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل «نمونه‌های شاهد» — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_bridge.py` نوشته شدند.
 
@@ -159,6 +159,56 @@ class TestIdentityFallback(BridgeBase):
         row = self.bridge.list()["rows"][0]
         self.assertIsInstance(row["id"], int)
         self.assertEqual(row["code"], "W-6")
+
+
+class TestCopyAndGeometry(BridgeBase):
+    """۱.۴۳.۰ — کپی کد شاهد و جایگاه/متن همان برگه."""
+
+    def test_copy_creates_a_new_code_with_the_same_sheet(self):
+        created = self.add(code="123111", title="مرجع", font_px="40",
+                           offset_x_mm="2", offset_y_mm="-3")
+        result = self.bridge.copy(created["sample"]["id"])
+        self.assertTrue(result["ok"], result.get("message"))
+        clone = result["sample"]
+        self.assertEqual(clone["code"], "123111-2")
+        self.assertEqual(clone["title"], "مرجع")
+        self.assertEqual(clone["font_px"], "40")
+        self.assertEqual((clone["offset_x_mm"], clone["offset_y_mm"]), ("2", "-3"))
+        self.assertIn("کپی", result["message"])
+        self.assertEqual(self.store.count(), 2)
+
+    def test_copy_by_code_and_unknown_code(self):
+        self.add(code="W-1")
+        self.assertTrue(self.bridge.copy(None, "W-1")["ok"])
+        self.assertFalse(self.bridge.copy(None, "nope")["ok"])
+
+    def test_sheet_text_and_font_come_from_the_same_code(self):
+        sample = self.add(code="123111", title="خط دو", font_px="30")["sample"]
+        text = self.bridge.sheet_text(sample)
+        self.assertIn("123111", text)
+        self.assertIn("خط دو", text)
+        self.assertEqual(self.bridge.sheet_font(sample), 30)
+        override = self.bridge.sheet_text(sample, "روی صفحه {code}")
+        self.assertEqual(override.strip(), "روی صفحه 123111")
+
+    def test_set_offsets_saves_only_that_code(self):
+        first = self.add(code="A")["sample"]
+        self.add(code="B", offset_x_mm="5", offset_y_mm="6")
+        result = self.bridge.set_offsets(first["id"], "", 1.5, -2.5)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertIn("جایگاه", result["message"])
+        row = self.store.get(first["id"])
+        self.assertEqual((row["offset_x_mm"], row["offset_y_mm"]), ("1.5", "-2.5"))
+        other = self.store.by_code("B")
+        self.assertEqual((other["offset_x_mm"], other["offset_y_mm"]), ("5", "6"))
+
+    def test_switch_off_closes_copy_and_offsets_too(self):
+        sample = self.add(code="A")["sample"]
+        witness_bridge.set_enabled(self.history, False)
+        self.assertFalse(self.bridge.copy(sample["id"])["ok"])
+        self.assertFalse(self.bridge.set_offsets(sample["id"], "", 1, 1)["ok"])
+        witness_bridge.set_enabled(self.history, True)
+        self.assertTrue(self.bridge.copy(sample["id"])["ok"])
 
 
 class TestPrintSheet(BridgeBase):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.42.5
+# Version: 1.43.0
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -136,14 +136,16 @@ class DesktopApi:
                 watcher_factory=self._watcher_factory)
             self._history_bridge = history_bridge.HistoryBridge(self._history)
             self._settings = settings_bridge.SettingsBridge(self._history, self._main)
-            self._position = position_bridge.PositionBridge(
-                self._main, printer_module=self._printer_module)
-            self._driver = driver_bridge.DriverBridge(self._main)
-            self._logs = logs_bridge.LogsBridge(self._store, self._history,
-                                                current_user=user["username"])
             self._witness = witness_bridge.WitnessBridge(
                 witness_store.WitnessStore(self.db_path), self._main,
                 printer_module=self._printer_module)
+            # ۱.۴۳.۰: پیش‌نمایش/جایگاه برگهٔ کد شاهد هم از همان هندسه استفاده می‌کند
+            self._position = position_bridge.PositionBridge(
+                self._main, printer_module=self._printer_module,
+                witness_bridge=self._witness)
+            self._driver = driver_bridge.DriverBridge(self._main)
+            self._logs = logs_bridge.LogsBridge(self._store, self._history,
+                                                current_user=user["username"])
             self._watch.start(mark_existing=True)
 
     def _close_session(self, logout=True):
@@ -358,21 +360,24 @@ class DesktopApi:
 
     # ============================================================ جایگاه چاپ
     @_requires("print")
-    def position_preview(self, kind="pass", x=None, y=None, template=None):
-        return self._position.preview(kind, x, y, template)
+    def position_preview(self, kind="pass", x=None, y=None, template=None,
+                         sample_id=None, code=""):
+        return self._position.preview(kind, x, y, template, sample_id, code)
 
     @_requires("print")
-    def position_commit(self, kind="pass", x=None, y=None):
-        return self._position.commit(kind, x, y)
+    def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code=""):
+        return self._position.commit(kind, x, y, sample_id, code)
 
     @_requires("print")
-    def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None):
-        return self._position.nudge(kind, direction, fine, x, y)
+    def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None,
+                       sample_id=None, code=""):
+        return self._position.nudge(kind, direction, fine, x, y, sample_id, code)
 
     @_requires("print")
-    def position_print(self, kind="pass", x=None, y=None, template=None):
+    def position_print(self, kind="pass", x=None, y=None, template=None,
+                       sample_id=None, code=""):
         """چاپ با جایگاه فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (درخواست ۱.۴۲.۰)."""
-        return self._position.print_current(kind, x, y, template)
+        return self._position.print_current(kind, x, y, template, sample_id, code)
 
     # ============================================================ نمونه‌های شاهد
     @_requires("witness")
@@ -382,6 +387,10 @@ class DesktopApi:
     @_requires("witness")
     def witness_save(self, data=None):
         return self._witness.save(data)
+
+    @_requires("witness")
+    def witness_copy(self, sample_id=None, code=""):
+        return self._witness.copy(sample_id, code)
 
     @_requires("witness")
     def witness_delete(self, sample_id=None, code=""):
