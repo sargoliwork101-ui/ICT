@@ -205,15 +205,8 @@
               <svg class="ico"><use href="#i-log"/></svg>
             </button>
           </div>
-          <!-- ۱.۴۶.۰ (درخواست صاحب پروژه): «هر جایی این فایل آمد برو بررسی کن و پرینت بگیر» -->
-          <label class="check check-recursive" for="folder-recursive"
-                 title="با تیک‌خوردن، هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود">
-            <input type="checkbox" id="folder-recursive">
-            <span>زیرپوشه‌های این مسیر هم بررسی شوند</span>
-          </label>
-          <p class="muted note" id="folder-recursive-note">
-            خاموش = فقط خودِ همین پوشه بررسی می‌شود. روشن = هر گزارش تازه در هر زیرپوشه هم چاپ می‌شود.
-          </p>
+          <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «این تیک را بگذار توی همان پنجره که می‌خواهیم
+               آدرس مسیر را انتخاب کنیم تا صفحه شلوغ نشه» — تیک به #modal-folder رفت -->
         </div>
       </section>
 
@@ -1215,6 +1208,42 @@
       <button class="btn btn-ghost" id="btn-pos-close" type="button">
         <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== ۱.۴۸.۰: پنجرهٔ «پوشهٔ گزارش‌ها» (مسیر + تیک زیرپوشه‌ها) ========== -->
+<div class="modal" id="modal-folder" hidden>
+  <div class="card modal-card folder-card" role="dialog" aria-modal="true"
+       aria-labelledby="folder-title">
+    <div class="card-head">
+      <h2 id="folder-title"><svg class="ico"><use href="#i-folder"/></svg><span>پوشهٔ گزارش‌های تست</span></h2>
+      <button class="icon-btn" id="btn-folder-close" type="button" title="بستن" aria-label="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">پوشه‌ای که اپ ICT Analyzer گزارش‌های تست را در آن می‌نویسد.</p>
+      <div class="folder-pick">
+        <input id="folder-path" readonly placeholder="هنوز پوشه‌ای انتخاب نشده">
+        <button class="btn btn-primary" id="btn-folder-browse" data-need="folder" type="button">
+          <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه…</span>
+        </button>
+      </div>
+      <label class="check check-recursive" id="folder-recursive-row" for="folder-recursive"
+             title="با تیک‌خوردن، هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود">
+        <input type="checkbox" id="folder-recursive">
+        <span>زیرپوشه‌های این مسیر هم بررسی شوند</span>
+      </label>
+      <p class="muted note" id="folder-recursive-note">
+        خاموش = فقط خودِ همین پوشه بررسی می‌شود. روشن = هر گزارش تازه در هر زیرپوشه هم چاپ می‌شود.
+      </p>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="btn-folder-save" type="button">
+          <svg class="ico"><use href="#i-save"/></svg><span>ذخیره و بستن</span>
+        </button>
+        <button class="btn btn-ghost" id="btn-folder-cancel" type="button">انصراف</button>
+      </div>
     </div>
   </div>
 </div>

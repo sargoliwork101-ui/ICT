@@ -692,29 +692,54 @@ function updateRecursiveNote() {
   note.classList.toggle('is-on', box.checked);
 }
 
-async function toggleRecursive() {
+/* ---------- ۱.۴۸.۰: پنجرهٔ «پوشهٔ گزارش‌ها» ----------
+   صاحب پروژه: «این تیک را بگذار توی همان پنجره که می‌خواهیم آدرس مسیر را انتخاب
+   کنیم تا صفحه شلوغ نشه.» پس مسیر + انتخاب پوشه + تیک زیرپوشه‌ها یک‌جا هستند. */
+function openFolderModal() {
+  if (!SESSION || !SESSION.authenticated) return;
+  const modal = $('modal-folder');
+  if (!modal) return;
+  $('folder-path').value = PRINT.folder || '';
   const box = $('folder-recursive');
-  if (!box) return;
-  const wanted = Boolean(box.checked);
+  if (box) box.checked = Boolean(PRINT.recursive);
   updateRecursiveNote();
-  const data = await call('watch_set_recursive', wanted);
-  if (!data) { box.checked = !wanted; updateRecursiveNote(); return; }
-  if (data.ok === false) {
-    box.checked = !wanted;
-    updateRecursiveNote();
-    toast(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
-    say(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
-    return;
-  }
-  PRINT.recursive = Boolean(data.recursive);
-  box.checked = PRINT.recursive;
-  updateRecursiveNote();
-  toast(data.message, 'ok');
-  say(data.message, 'ok');
-  await refreshWatch();
+  modal.hidden = false;
+  try { $('btn-folder-browse').focus(); } catch (err) { /* بی‌اهمیت */ }
 }
 
-$('folder-recursive').addEventListener('change', toggleRecursive);
+function closeFolderModal() {
+  const modal = $('modal-folder');
+  if (modal) modal.hidden = true;
+}
+
+async function browseFolder() {
+  const data = await call('pick_folder');
+  if (!data) return;
+  applyPrint(data);
+  $('folder-path').value = PRINT.folder || '';
+  refreshWatch();
+}
+
+async function saveFolderModal() {
+  const box = $('folder-recursive');
+  const wanted = Boolean(box && box.checked);
+  if (wanted !== Boolean(PRINT.recursive)) {
+    const data = await call('watch_set_recursive', wanted);
+    if (!data) return;
+    if (data.ok === false) {
+      if (box) box.checked = !wanted;
+      updateRecursiveNote();
+      toast(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
+      return;
+    }
+    PRINT.recursive = Boolean(data.recursive);
+    toast(data.message, 'ok');
+    say(data.message, 'ok');
+    await refreshWatch();
+  }
+  closeFolderModal();
+  await loadPrint();
+}
 
 /* ------------------------------------------------------------ پایش خودکار */
 function applyWatch(data) {
@@ -2126,9 +2151,14 @@ $('printer').addEventListener('change', async (event) => {
   const data = await call('choose_printer', event.target.value);
   if (data) { applyPrint(data); refreshWatch(); }
 });
-$('btn-folder').addEventListener('click', async () => {
-  const data = await call('pick_folder');
-  if (data) { applyPrint(data); refreshWatch(); }
+$('btn-folder').addEventListener('click', openFolderModal);
+$('btn-folder-browse').addEventListener('click', browseFolder);
+$('btn-folder-save').addEventListener('click', saveFolderModal);
+$('btn-folder-cancel').addEventListener('click', closeFolderModal);
+$('btn-folder-close').addEventListener('click', closeFolderModal);
+$('folder-recursive').addEventListener('change', updateRecursiveNote);
+$('modal-folder').addEventListener('click', (event) => {
+  if (event.target === $('modal-folder')) closeFolderModal();
 });
 $('btn-open-folder').addEventListener('click', async () => {
   const data = await call('open_folder');
@@ -2255,6 +2285,7 @@ $('pos-stage').addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
+  if (event.key === 'Escape' && !$('modal-folder').hidden) { closeFolderModal(); return; }
   if (event.key === 'Escape' && !$('modal-unsaved').hidden) { closeUnsaved('stay'); return; }
   if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }

@@ -151,7 +151,8 @@ class PrinterApp:
                                    font=("Vazirmatn", 10),
                                    **theme.entry_widget_kwargs(_P))
         self.ent_folder.pack(side="right", fill="x", expand=True, ipady=3, padx=(0, 6))
-        self.btn_folder = self._flat_button(frm_folder, "انتخاب پوشه…", self.choose_folder)
+        self.btn_folder = self._flat_button(frm_folder, "انتخاب پوشه…",
+                                            self._open_folder_window)
         self.btn_folder.pack(side="right")
         # «OPEN»: همان پوشهٔ انتخاب‌شده را در Explorer باز می‌کند (بدون گشتن دستی مسیر)
         self.btn_open_folder = self._flat_button(frm_folder, "📂 باز کردن", self.open_report_folder,
@@ -160,18 +161,10 @@ class PrinterApp:
         # «مشاهدهٔ لاگ»: print_debug.log را مستقیم باز می‌کند (عیب‌یابی چاپ)
         self.btn_view_log = self._flat_button(frm_folder, "📄 مشاهدهٔ لاگ", self.open_print_log)
         self.btn_view_log.pack(side="right", padx=(0, 4))
-        # تیک «زیرپوشه‌ها هم بررسی شوند» + یک خط توضیح (کاربر باید بداند چه می‌شود)
-        frm_recursive = tk.Frame(frm_folder, bg=_CARD)
-        frm_recursive.pack(fill="x", pady=(6, 0))
-        # همان تیک‌باکس تیرهٔ بقیهٔ برنامه (ttk) تا تیک سفیدِ بومی ویندوز نماند
-        self.chk_recursive = ttk.Checkbutton(
-            frm_recursive, text="زیرپوشه‌های این مسیر هم بررسی شوند",
-            variable=self.var_recursive, command=self._restart_watch,
-            style="Dark.TCheckbutton")
-        self.chk_recursive.pack(side="right")
-        tk.Label(frm_recursive,
-                 text="با تیک‌خوردن، هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود",
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(side="right", padx=8)
+        # ۱.۴۸.۰ (درخواست صاحب پروژه): تیک «زیرپوشه‌ها» از خودِ صفحه برداشته شد و
+        # داخل پنجرهٔ «پوشهٔ گزارش‌ها» رفت تا این صفحه شلوغ نباشد (چک‌باکس در
+        # `_open_folder_window` ساخته می‌شود).
+        self.chk_recursive = None
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -2366,6 +2359,78 @@ class PrinterApp:
     # ------------------------------------------------ جایگاه لیبل ---------
 
     # ------------------------------------------------ پوشه و پایش -------
+    # ---------------------------------------------------- پنجرهٔ پوشهٔ گزارش‌ها
+    def _open_folder_window(self):
+        """پنجرهٔ «پوشهٔ گزارش‌های تست» — مسیر + انتخاب + تیک زیرپوشه‌ها (۱.۴۸.۰).
+
+        صاحب پروژه: «این تیک را بگذار توی همان پنجره که می‌خواهیم آدرس مسیر را
+        انتخاب کنیم تا صفحه شلوغ نشه.» پس تیک از خودِ صفحه برداشته شد و این‌جاست.
+        """
+        if not self.can("folder"):
+            self._set_status("انتخاب پوشه فقط با مجوز «پوشه» ممکن است", ok=False)
+            return
+        win = tk.Toplevel(self)
+        win.title(theme.rtl("پوشهٔ گزارش‌های تست"))
+        win.configure(bg=_BG)
+        win.transient(self)
+        win.resizable(False, False)
+        theme.neon_strip(win)
+        body = tk.Frame(win, bg=_BG, padx=16, pady=12)
+        body.pack(fill="both", expand=True)
+        tk.Label(body, text=theme.rtl("پوشه‌ای که اپ ICT Analyzer گزارش‌ها را در آن می‌نویسد:"),
+                 bg=_BG, fg=_MUTED, font=("Vazirmatn", 9)).pack(anchor="e")
+
+        var_path = tk.StringVar(value=self.var_folder.get())
+        row = tk.Frame(body, bg=_BG)
+        row.pack(fill="x", pady=(6, 0))
+        ent = tk.Entry(row, textvariable=var_path, font=("Vazirmatn", 10),
+                       **theme.entry_widget_kwargs(_P))
+        ent.pack(side="right", fill="x", expand=True, ipady=4, padx=(0, 6))
+
+        def pick():
+            chosen = filedialog.askdirectory(parent=win, title="پوشهٔ گزارش‌های تست")
+            if chosen:
+                var_path.set(os.path.normpath(chosen))
+
+        self._flat_button(row, "انتخاب…", pick, kind="accent").pack(side="right")
+
+        # همان تیک‌باکس تیرهٔ بقیهٔ برنامه (ttk) — تا تیک سفیدِ بومی ویندوز نماند
+        self.var_recursive.set(watch_bridge.watch_recursive(self.history))
+        self.chk_recursive = ttk.Checkbutton(
+            body, text="زیرپوشه‌های این مسیر هم بررسی شوند",
+            variable=self.var_recursive, style="Dark.TCheckbutton")
+        self.chk_recursive.pack(anchor="e", pady=(10, 0))
+        tk.Label(body,
+                 text=theme.rtl("روشن: هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود"),
+                 bg=_BG, fg=_MUTED, font=("Vazirmatn", 8),
+                 justify="right").pack(anchor="e", pady=(2, 0))
+
+        actions = tk.Frame(body, bg=_BG)
+        actions.pack(fill="x", pady=(12, 0))
+
+        def save():
+            path = var_path.get().strip()
+            close_after = True
+            if path and os.path.normpath(path) != os.path.normpath(self.var_folder.get() or ""):
+                close_after = self._apply_folder(path)
+            watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())
+            if close_after:
+                try:
+                    win.destroy()
+                except tk.TclError:
+                    pass
+
+        self._flat_button(actions, "ذخیره و بستن", save, kind="accent").pack(side="left")
+        self._flat_button(actions, "انصراف", win.destroy).pack(side="left", padx=(6, 0))
+        tk.Button(actions, text="✕", command=win.destroy, relief="flat", bd=0,
+                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 10, "bold"),
+                  padx=10, pady=4).pack(side="right")
+        try:
+            win.grab_set()
+        except tk.TclError:
+            pass
+        return win
+
     def choose_folder(self):
         if not self.can("folder"):
             return self._admin_only("پوشهٔ گزارش‌ها")
@@ -2373,6 +2438,26 @@ class PrinterApp:
         if path:
             self.var_folder.set(path)
             self._save_settings()
+
+    def _apply_folder(self, path):
+        """ذخیرهٔ مسیر تازه در kv + راه‌اندازی دوبارهٔ پایش (۱.۴۸.۰).
+
+        خروجی True یعنی مسیر پذیرفته شد. مسیر ناموجود = پیام فارسی و False
+        (کاربر در همان پنجرهٔ پوشه می‌ماند تا مسیر را درست کند).
+        """
+        clean = str(path or "").strip()
+        if not clean:
+            self._set_status("اول یک پوشه انتخاب کنید", ok=False)
+            return False
+        if not os.path.isdir(clean):
+            self._set_status(f"پوشه پیدا نشد: {clean}", ok=False)
+            return False
+        self.var_folder.set(clean)
+        self._save_settings()
+        self._set_status(f"پوشهٔ گزارش‌ها ثبت شد: {clean}"
+                         + (" (زیرپوشه‌ها هم بررسی می‌شوند)"
+                            if self.var_recursive.get() else ""), ok=True)
+        return True
 
     def open_report_folder(self):
         """«📂 باز کردن» — پوشهٔ گزارش‌های تست را همین‌جا در Explorer باز می‌کند."""

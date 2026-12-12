@@ -960,16 +960,21 @@ class TestRecursiveFolderCheckbox146(unittest.TestCase):
         with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
             return fh.read()
 
-    def test_checkbox_exists_beside_the_folder_picker(self):
+    def test_checkbox_exists_inside_the_folder_window(self):
+        """۱.۴۸.۰: «این تیک را بگذار توی همان پنجره که آدرس مسیر را انتخاب می‌کنیم»."""
         src = self._source()
         self.assertIn('self.var_recursive = tk.BooleanVar(value=False)', src)
         self.assertIn("زیرپوشه‌های این مسیر هم بررسی شوند", src)
         self.assertIn("self.chk_recursive.pack", src)
-        # داخل همان کادرِ پوشه ساخته می‌شود، نه جای دیگر
-        at_folder = src.index('self.ent_folder = tk.Entry(frm_folder')
+        # داخل تابع پنجرهٔ پوشه ساخته می‌شود، نه در خودِ صفحهٔ اصلی
+        at_dialog = src.index("def _open_folder_window(self):")
         at_box = src.index("self.chk_recursive = ttk.Checkbutton(")
-        self.assertGreater(at_box, at_folder)
-        self.assertLess(at_box - at_folder, 2000)
+        self.assertGreater(at_box, at_dialog)
+        self.assertLess(at_box - at_dialog, 2500)
+        # و از چیدمان صفحهٔ اصلی بیرون رفته است (بین پوشه و متن‌ها)
+        at_folder = src.index('self.ent_folder = tk.Entry(frm_folder')
+        at_texts = src.index('frm_texts = tk.Frame(body, bg=_BG)')
+        self.assertNotIn("ttk.Checkbutton(", src[at_folder:at_texts])
 
     def test_checkbox_uses_the_dark_ttk_style(self):
         """قانون ظاهر: هیچ Checkbutton بومی tk نماند (تیک سفید ویندوز)."""
@@ -990,11 +995,55 @@ class TestRecursiveFolderCheckbox146(unittest.TestCase):
         # پیام وضعیت باید بگوید زیرپوشه‌ها هم پایش می‌شوند
         self.assertIn('where = " و زیرپوشه‌های آن" if recursive else ""', src)
 
-    def test_toggling_restarts_the_watch_immediately(self):
-        self.assertIn("variable=self.var_recursive, command=self._restart_watch",
-                      self._source())
-        self.assertIn("import watch_bridge", self._source())
+    def test_saving_the_window_applies_the_tick(self):
+        """تیک با «ذخیره و بستن» همان پنجره ثبت می‌شود (نه با هر کلیک)."""
+        src = self._source()
+        self.assertIn("watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())", src)
+        at_dialog = src.index("def _open_folder_window(self):")
+        at_save = src.index("def save():", at_dialog)
+        snippet = src[at_save:at_save + 700]
+        self.assertIn("set_watch_recursive", snippet)
+        self.assertIn("import watch_bridge", src)
 
+
+
+class TestFolderWindowTk148(unittest.TestCase):
+    """۱.۴۸.۰ — همان پنجرهٔ پوشه در Tk: مسیر + انتخاب + تیک + ذخیره/انصراف."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def _dialog(self):
+        src = self._source()
+        at = src.index("def _open_folder_window(self):")
+        return src[at:src.index("def _apply_folder(self, path):", at)]
+
+    def test_button_opens_the_window(self):
+        src = self._source()
+        self.assertIn("self.btn_folder = self._flat_button(frm_folder, \"انتخاب پوشه…\",\n"
+                      "                                            self._open_folder_window)", src)
+        self.assertIn('win.title(theme.rtl("پوشهٔ گزارش‌های تست"))', self._dialog())
+
+    def test_window_has_path_pick_tick_and_buttons(self):
+        body = self._dialog()
+        self.assertIn("var_path = tk.StringVar(value=self.var_folder.get())", body)
+        self.assertIn("filedialog.askdirectory(parent=win", body)
+        self.assertIn("self.chk_recursive = ttk.Checkbutton(", body)
+        self.assertIn('"ذخیره و بستن"', body)
+        self.assertIn('"انصراف"', body)
+
+    def test_saving_validates_and_reports_persian(self):
+        src = self._source()
+        at = src.index("def _apply_folder(self, path):")
+        body = src[at:at + 900]
+        self.assertIn("if not os.path.isdir(clean):", body)
+        self.assertIn("پوشه پیدا نشد:", body)
+        self.assertIn("self._save_settings()", body)
+        self.assertIn("زیرپوشه‌ها هم بررسی می‌شوند", body)
+
+    def test_permission_is_checked_before_opening(self):
+        self.assertIn('if not self.can("folder"):', self._dialog())
 
 
 class TestUnsavedWarningTk146(unittest.TestCase):

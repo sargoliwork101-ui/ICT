@@ -753,12 +753,16 @@ class TestRecursiveFolder145(unittest.TestCase):
         self.html = read("index.html")
         self.css = read("style.css")
 
-    def test_checkbox_sits_inside_the_folder_card_right_after_the_pickers(self):
-        at_folder = self.html.index('id="folder"')
+    def test_checkbox_sits_inside_the_folder_window(self):
+        # ۱.۴۸.۰: «این تیک را بگذار توی همان پنجره که آدرس مسیر را انتخاب می‌کنیم»
         at_box = self.html.index('id="folder-recursive"')
-        at_card_end = self.html.index('class="card watch-card"')
-        self.assertGreater(at_box, at_folder)
-        self.assertLess(at_box, at_card_end)      # همان کارتِ پوشه، نه کارت پایش
+        at_modal = self.html.index('id="modal-folder"')
+        at_modal_end = self.html.index('id="modal-profile"')
+        self.assertGreater(at_box, at_modal)
+        self.assertLess(at_box, at_modal_end)     # داخل همان پنجرهٔ پوشه
+        # و از خودِ کارت پوشه در صفحهٔ چاپ برداشته شده است
+        cards = self.html[self.html.index('id="view-print"'):self.html.index('id="view-history"')]
+        self.assertNotIn('id="folder-recursive"', cards)
         self.assertIn("زیرپوشه‌های این مسیر هم بررسی شوند", self.html)
 
     def test_checkbox_is_a_real_checkbox_with_persian_hint(self):
@@ -772,14 +776,15 @@ class TestRecursiveFolder145(unittest.TestCase):
         self.assertIn("زیرپوشه", self.html)
 
     def test_tick_is_sent_to_the_backend_and_state_is_rendered(self):
-        self.assertIn("async function toggleRecursive()", self.js)
+        self.assertIn("async function saveFolderModal()", self.js)
         self.assertIn("call('watch_set_recursive', wanted)", self.js)
         self.assertIn("recursive: data.recursive === undefined ? PRINT.recursive", self.js)
         self.assertIn("if (recursive) recursive.checked = Boolean(PRINT.recursive);", self.js)
-        self.assertIn("$('folder-recursive').addEventListener('change', toggleRecursive);", self.js)
+        self.assertIn("$('btn-folder-save').addEventListener('click', saveFolderModal);", self.js)
+        self.assertIn("$('folder-recursive').addEventListener('change', updateRecursiveNote);",
+                      self.js)
         # خطای بک‌اند باید تیک را به حالت قبلی برگرداند (نه اینکه دروغ بگوید)
-        self.assertIn("if (!data) { box.checked = !wanted; updateRecursiveNote(); return; }", self.js)
-        self.assertIn("box.checked = !wanted;", self.js)
+        self.assertIn("if (box) box.checked = !wanted;", self.js)
 
     def test_hint_text_switches_with_the_tick(self):
         self.assertIn("function updateRecursiveNote()", self.js)
@@ -792,6 +797,50 @@ class TestRecursiveFolder145(unittest.TestCase):
         self.assertIn(".check-recursive", self.css)
         self.assertIn("#folder-recursive-note.is-on", self.css)
 
+
+
+class TestFolderWindow148(unittest.TestCase):
+    """۱.۴۸.۰ — «تیک زیرپوشه‌ها را بگذار توی پنجرهٔ انتخاب مسیر تا صفحه شلوغ نشه»."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_the_window_exists_with_path_picker_and_tick(self):
+        at = self.html.index('id="modal-folder"')
+        block = self.html[at:self.html.index('id="modal-profile"')]
+        for needed in ('id="folder-path"', 'id="btn-folder-browse"', 'id="folder-recursive"',
+                       'id="folder-recursive-note"', 'id="btn-folder-save"',
+                       'id="btn-folder-cancel"', 'id="btn-folder-close"'):
+            self.assertIn(needed, block)
+        self.assertIn("پوشهٔ گزارش‌های تست", block)
+
+    def test_the_page_button_opens_the_window_instead_of_picking_at_once(self):
+        self.assertIn("$('btn-folder').addEventListener('click', openFolderModal);", self.js)
+        self.assertIn("function openFolderModal()", self.js)
+        self.assertIn("function closeFolderModal()", self.js)
+        self.assertIn("$('folder-path').value = PRINT.folder || '';", self.js)
+
+    def test_save_persists_the_tick_and_closes(self):
+        at = self.js.index("async function saveFolderModal()")
+        body = self.js[at:at + 900]
+        self.assertIn("call('watch_set_recursive', wanted)", body)
+        self.assertIn("closeFolderModal();", body)
+        self.assertIn("await loadPrint();", body)
+
+    def test_escape_and_backdrop_close_only_this_window(self):
+        self.assertIn("if (event.key === 'Escape' && !$('modal-folder').hidden) { closeFolderModal(); return; }",
+                      self.js)
+        self.assertIn("if (event.target === $('modal-folder')) closeFolderModal();", self.js)
+        # ترتیب Esc: پروندهٔ کاربر اول، بعد پوشه
+        profile = self.js.index("!$('modal-profile').hidden")
+        folder = self.js.index("!$('modal-folder').hidden")
+        self.assertLess(profile, folder)
+
+    def test_styles_for_the_window(self):
+        for rule in (".folder-card", ".folder-pick", "#folder-recursive-row", "#modal-folder .note"):
+            self.assertIn(rule, self.css)
 
 
 class TestUnsavedChangesWarning146(unittest.TestCase):
