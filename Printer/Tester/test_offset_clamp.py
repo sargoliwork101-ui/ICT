@@ -1301,5 +1301,21 @@ class TestOperatorsPanelSearch(unittest.TestCase):
         self.assertIn("apply_filter", src)
 
 
+class TestLongTextRespectsUserOffset(unittest.TestCase):
+    """۱.۴۹.۱: وقتی متن خیلی طولانی/زیاد باشد، جایگاه کاربر نباید نادیده گرفته شود."""
+
+    def test_wide_text_moves_with_user_x_offset(self):
+        long_line = "SERIAL-1234567890-ABCDEFGHIJKLMNOPQRSTUVWXYZ-EXTRA"
+        base = printing.layout_lines(long_line, False, 189, 118, offset_x_px=0, clamp=True)
+        shifted = printing.layout_lines(long_line, False, 189, 118, offset_x_px=35, clamp=True)
+        self.assertGreater(shifted["lines"][0][0], base["lines"][0][0])
+
+    def test_tall_text_moves_with_user_y_offset(self):
+        many_lines = "\n".join(f"Line {i}" for i in range(12))
+        base = printing.layout_lines(many_lines, False, 189, 118, offset_y_px=0, clamp=True)
+        shifted = printing.layout_lines(many_lines, False, 189, 118, offset_y_px=25, clamp=True)
+        self.assertGreater(shifted["lines"][0][1], base["lines"][0][1])
+
+
 if __name__ == "__main__":
     unittest.main()

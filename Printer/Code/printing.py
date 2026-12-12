@@ -451,10 +451,19 @@ def _layout_core(text, box, page_width_px, page_height_px,
         max_dx = right - eff_margin - widest
         min_dy = top - content_top
         max_dy = bottom - content_top - block_h
-        # اگر باز هم جا نمی‌شود (متن پهن‌تر از صفحه)، همان مبدأ می‌ماند؛
-        # measure_layout بیرون‌زدگی را گزارش می‌کند تا فونت کوچک شود.
-        dx = min_dx if max_dx < min_dx else max(min_dx, min(dx, max_dx))
-        dy = min_dy if max_dy < min_dy else max(min_dy, min(dy, max_dy))
+        # ۱.۴۹.۱ (رفع باگ متن زیاد): وقتی متن پهن‌تر یا بلندتر از صفحه باشد،
+        # max_dx < min_dx یا max_dy < min_dy می‌شود. قبلاً dx روی min_dx (گوشهٔ چپ/بالا)
+        # قفل می‌شد و جایگاه کاربر کاملاً نادیده گرفته می‌شد! حالا در آن حالت، جایگاه
+        # کاربر همچنان اعمال می‌شود (فقط در بازه‌ای محدود می‌شود که متن کامل از صفحه
+        # گم نشود: [max_dx, right - eff_margin] و [max_dy, bottom - content_top]).
+        if max_dx < min_dx:
+            dx = max(max_dx, min(dx, right - eff_margin))
+        else:
+            dx = max(min_dx, min(dx, max_dx))
+        if max_dy < min_dy:
+            dy = max(max_dy, min(dy, bottom - content_top))
+        else:
+            dy = max(min_dy, min(dy, max_dy))
 
     lines = [(eff_margin + dx, content_top + dy + i * line_step, t)
              for i, t in enumerate(lines_text)]

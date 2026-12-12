@@ -21,26 +21,39 @@ echo --- نسخهٔ برنامه ---
 python "Code\printer_app.py" --version
 echo.
 
-REM ---------- ۲) PyInstaller هست؟ اگر نه نصب کن ----------
+REM ---------- ۲) حالت آفلاین (اگر پوشهٔ offline_wheels پر باشد) ----------
+set "PIP_EXTRA="
+if exist "Packaging\offline_wheels\*.whl" (
+  echo [اطلاع] پیش‌نیازهای آفلاین در Packaging\offline_wheels پیدا شد - نصب بدون اینترنت...
+  set "PIP_EXTRA=--no-index --find-links=Packaging\offline_wheels"
+)
+
+REM ---------- ۳) PyInstaller هست؟ اگر نه نصب کن ----------
 python -c "import PyInstaller" >nul 2>nul
 if errorlevel 1 (
   echo [اطلاع] PyInstaller نصب نیست - همین حالا نصب می‌شود...
-  python -m pip install --upgrade pip >nul
-  python -m pip install pyinstaller
+  if "%PIP_EXTRA%"=="" python -m pip install --upgrade pip >nul
+  python -m pip install pyinstaller %PIP_EXTRA%
   if errorlevel 1 (
     echo.
-    echo [خطا] نصب PyInstaller انجام نشد. اینترنت/پروکسی را بررسی کنید.
+    echo [خطا] نصب PyInstaller انجام نشد.
+    echo برای ساخت کاملاً آفلاین، یک‌بار Packaging\Download-Offline-Deps.bat را روی سیستم دارای اینترنت اجرا کنید.
     pause
     exit /b 1
   )
 )
 
-REM ---------- ۳) وابستگی‌های رابط تازه ----------
+REM ---------- ۴) وابستگی‌های رابط تازه و چاپ ویندوز ----------
 echo --- بررسی pywebview (رابط تازهٔ WebView2) ---
 python -c "import webview" >nul 2>nul
 if errorlevel 1 (
   echo [اطلاع] pywebview نصب نیست - نصب می‌شود...
-  python -m pip install -r "requirements-ui.txt"
+  python -m pip install %PIP_EXTRA% -r "requirements-ui.txt"
+)
+python -c "import win32print" >nul 2>nul
+if errorlevel 1 (
+  echo [اطلاع] pywin32 نصب نیست - نصب می‌شود...
+  python -m pip install %PIP_EXTRA% pywin32
 )
 
 REM ---------- ۴) آیکون ----------
