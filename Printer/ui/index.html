@@ -541,19 +541,15 @@
             <small>متغیرها هنگام چاپ جایگزین می‌شوند</small>
           </h3>
           <textarea id="wit-template" class="wit-template" spellcheck="false"></textarea>
-          <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «نظم این قسمت را بهتر کن و دسته‌بندی کن —
-               دوجا X و Y را می‌نویسی، یکی‌اش کن» و «فونت و سبک در این صفحه فقط نمایش
-               باشد، تغییرشان در صفحهٔ پیش‌نمایش کافی است» -->
-          <div class="sheet-meta" id="wit-meta">
-            <span class="meta-item" title="اندازهٔ فونت این برگه — از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود">
-              <svg class="ico"><use href="#i-ruler"/></svg>
-              <span class="meta-label">فونت</span>
-              <input id="wit-font" class="meta-input" inputmode="numeric" readonly
-                     placeholder="خودکار" aria-label="اندازهٔ فونت برگهٔ همین کد (فقط نمایش)">
-            </span>
-            <span class="meta-item meta-item--style" title="سبک متن این برگه — از پنجرهٔ «پیش‌نمایش و جایگاه»">
-              <svg class="ico"><use href="#i-bold"/></svg>
-              <span class="meta-label">سبک</span>
+          <!-- ۱.۵۵.۵: هم‌شکل با نوار پایین کادرهای PASS/FAIL در تب چاپ -->
+          <div class="panel-foot" id="wit-meta">
+            <div class="foot-left">
+              <div class="panel-font" title="اندازهٔ فونت این برگه — از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود">
+                <svg class="ico"><use href="#i-ruler"/></svg>
+                <input id="wit-font" class="num" inputmode="numeric" readonly
+                       placeholder="خودکار" aria-label="اندازهٔ فونت برگهٔ همین کد (فقط نمایش)">
+                <span class="unit">px</span>
+              </div>
               <div class="style-group style-group--readonly" id="style-witness" role="group"
                    aria-label="سبک متن برگهٔ همین کد" aria-disabled="true">
                 <button class="style-btn" type="button" data-style="bold" data-target="witness"
@@ -569,20 +565,17 @@
                         title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
                   <svg class="ico"><use href="#i-strike"/></svg></button>
               </div>
-            </span>
-          </div>
-          <p class="muted sheet-hint" id="wit-font-hint">
-            فونت، سبک و جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شوند.
-          </p>
-          <div class="sheet-actions">
-            <button class="btn btn-ghost" id="btn-wit-preview" data-need="print" type="button"
-                    title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد">
-              <svg class="ico"><use href="#i-eye"/></svg><span>پیش‌نمایش و جایگاه</span>
-            </button>
-            <button class="btn btn-primary" id="btn-wit-print" data-need="print" type="button"
-                    title="چاپ برگهٔ همین کد">
-              <svg class="ico"><use href="#i-printer"/></svg><span>چاپ برگه</span>
-            </button>
+            </div>
+            <div class="foot-actions">
+              <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
+                      title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
+                <svg class="ico"><use href="#i-eye"/></svg>
+              </button>
+              <button class="btn btn-primary btn-icon" id="btn-wit-print" data-need="print" type="button"
+                      title="چاپ برگهٔ همین کد" aria-label="چاپ برگهٔ همین کد">
+                <svg class="ico"><use href="#i-printer"/></svg>
+              </button>
+            </div>
           </div>
           <p class="muted note" id="wit-slice-note">
             کد دستوری برش بارکد: <code dir="ltr">{barcode,2,10}</code> = از کاراکتر ۲ تا ۱۰ بارکد قطعه

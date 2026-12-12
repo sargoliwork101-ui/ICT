@@ -295,7 +295,7 @@ class TestWitnessLayout145(unittest.TestCase):
         self.assertNotIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="wit-slice-note"', start)]
-        self.assertIn('class="meta-item"', block)
+        self.assertIn('class="foot-left"', block)
         self.assertIn('id="wit-font"', block)
         self.assertIn('id="btn-wit-preview"', block)
         self.assertIn(".sheet-meta{", self.css)
@@ -1135,29 +1135,25 @@ class TestSheetFooterTidy148(unittest.TestCase):
         self.assertIn("فونت:", self.js)        # خطِ خلاصه فقط فونت/سبک
         self.assertIn("· سبک:", self.js)
 
-    # ---------------------------------------------- ۲) دسته‌بندی پاورقی
+    # ---------------------------------------------- ۲) دسته‌بندی پاورقی (۱.۵۵.۵: هم‌شکل با تب چاپ)
     def test_footer_is_grouped_in_three_named_parts(self):
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
-        self.assertIn(">فونت</span>", block)
-        self.assertIn(">سبک</span>", block)
+        self.assertIn('id="wit-font"', block)
+        self.assertIn('id="style-witness"', block)
         self.assertNotIn('id="off-wit"', block)
-        self.assertLess(block.index(">فونت</span>"), block.index(">سبک</span>"))
+        self.assertLess(block.index('id="wit-font"'), block.index('id="style-witness"'))
 
     def test_actions_sit_in_their_own_row_with_labels(self):
-        start = self.html.index('class="sheet-actions"')
-        block = self.html[start:self.html.index("</div>", start)]
+        start = self.html.index('id="wit-meta"')
+        block = self.html[start:self.html.index('id="wit-slice-note"', start)]
+        self.assertIn('class="foot-actions"', block)
         self.assertIn('id="btn-wit-preview"', block)
         self.assertIn('id="btn-wit-print"', block)
-        self.assertIn("پیش‌نمایش و جایگاه", block)      # دکمه‌ها دیگر فقط آیکون نیستند
-        self.assertIn("چاپ برگه", block)
-        self.assertIn(".sheet-actions{", self.css)
 
     def test_meta_row_has_its_own_style(self):
-        for selector in (".sheet-meta{", ".meta-item{", ".meta-label{", ".meta-input{",
-                         ".meta-item--pos{"):
+        for selector in (".panel-foot{", ".foot-left{", ".foot-actions{"):
             self.assertIn(selector, self.css, selector)
-        self.assertIn("white-space:nowrap", self.css)
 
     # ---------------------------------------------- ۳) فونت/سبک فقط نمایش
     def test_witness_font_field_is_read_only(self):
@@ -1165,7 +1161,6 @@ class TestSheetFooterTidy148(unittest.TestCase):
         opening = self.html.rindex("<input", 0, start)
         tag = self.html[opening:self.html.index(">", opening)]
         self.assertIn("readonly", tag, "فونت این صفحه باید فقط نمایش باشد")
-        self.assertIn('class="meta-input"', tag)
 
     def test_witness_style_buttons_are_display_only(self):
         start = self.html.index('id="style-witness"')
@@ -1179,8 +1174,7 @@ class TestSheetFooterTidy148(unittest.TestCase):
         self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", self.js)
 
     def test_hint_says_where_the_change_happens(self):
-        self.assertIn('id="wit-font-hint"', self.html)
-        self.assertIn("فونت، سبک و جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه»", self.html)
+        self.assertIn("از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود", self.html)
 
     def test_print_boxes_still_let_you_type_the_font(self):
         # فقط برگهٔ شاهد نمایشی شد؛ کادرهای PASS/FAIL همان ورودیِ قابل‌ویرایش را دارند
