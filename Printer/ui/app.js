@@ -513,12 +513,12 @@ function paintStyleButtons(prefix) {
   });
 }
 
-function summaryText(offsets, font, style) {
-  const x = mmText(Array.isArray(offsets) ? offsets[0] : 0);
-  const y = mmText(Array.isArray(offsets) ? offsets[1] : 0);
+/* ۱.۴۸.۰: «دوجا X و Y را می‌نویسی، یکی‌اش کن» — جایگاه فقط در خطِ «جایگاه: …»
+   (کنار فونت) نوشته می‌شود و این خط فقط فونت و سبک را می‌گوید. */
+function summaryText(font, style) {
   const size = String(font === undefined || font === null ? '' : font).trim();
   const fontText = size ? `${latinDigits(size)}px` : 'خودکار';
-  return `آفست: X=${x} · Y=${y} · فونت: ${fontText} · سبک: ${styleLabel(style)}`;
+  return `فونت: ${fontText} · سبک: ${styleLabel(style)}`;
 }
 
 /* زیر هر کادر PASS/FAIL: آفست ثبت‌شده + فونتِ همین لحظهٔ همان کادر */
@@ -527,9 +527,8 @@ function updatePanelSummaries() {
     .forEach(([kind, sumId, fontId]) => {
       const node = $(sumId);
       if (!node) return;
-      const offsets = (PRINT.offsets && PRINT.offsets[kind]) || [0, 0];
       const fontInput = $(fontId);
-      node.textContent = summaryText(offsets, fontInput ? fontInput.value : '', styleGet(kind));
+      node.textContent = summaryText(fontInput ? fontInput.value : '', styleGet(kind));
     });
 }
 
@@ -1169,12 +1168,12 @@ function renderWitnessOffsetReadout() {
   node.textContent = `جایگاه: X=${Number(x) || 0}mm Y=${Number(y) || 0}mm`;
 }
 
-/* خطِ «آفست/فونت» زیر برگهٔ همین کد شاهد */
+/* ۱.۴۸.۰: جایگاه یک‌جا (#off-wit) و فونت/سبک فقط نمایش — بدون خط تکراری */
 function updateWitnessSummary() {
   renderWitnessOffsetReadout();
-  const node = $('wit-sum');
-  if (!node) return;
-  node.textContent = summaryText(WITNESS.offset, $('wit-font').value, WITNESS.style);
+  const hint = $('wit-font-hint');
+  if (hint) hint.hidden = false;
+  paintStyleButtons('witness');
 }
 
 function setWitnessOffset(x, y) {
@@ -2175,6 +2174,14 @@ $('btn-hist-export').addEventListener('click', exportHistory);
 document.querySelectorAll('.style-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const prefix = btn.dataset.target;
+    /* ۱.۴۸.۰ (درخواست صاحب پروژه): سبکِ برگهٔ شاهد در خودِ صفحه فقط «نمایش» است؛
+       تغییرش در پنجرهٔ «پیش‌نمایش و جایگاه» انجام می‌شود. */
+    if (prefix === 'witness') {
+      if ($('modal-position').hidden) {
+        toast('سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.', 'ok');
+        return;
+      }
+    }
     const flags = styleFlags(styleGet(prefix));
     flags[btn.dataset.style] = !flags[btn.dataset.style];
     styleSet(prefix, flags);
@@ -2375,7 +2382,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.47.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.48.0', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -2433,7 +2440,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.47.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,

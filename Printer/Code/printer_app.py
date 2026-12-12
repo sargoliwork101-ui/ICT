@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.47.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 
 import os
@@ -394,7 +394,7 @@ class PrinterApp:
     STYLE_BUTTONS = (("bold", "B", "ضخیم"), ("italic", "I", "مورب"),
                      ("underline", "U", "زیرخط"), ("strike", "S", "خط‌خورده"))
 
-    def _style_buttons(self, parent, var_style, on_change=None):
+    def _style_buttons(self, parent, var_style, on_change=None, readonly=False):
         """دکمه‌های کوچکِ ضخیم/مورب/زیرخط/خط‌خورده برای همان کادر یا کد شاهد.
 
         روشن/خاموش کردن هر دکمه همان لحظه در `var_style` می‌نشیند (رشتهٔ «bold,italic»)
@@ -415,6 +415,9 @@ class PrinterApp:
                     pass
 
         def toggle(flag):
+            if readonly:            # ۱.۴۸.۰: فقط نمایش — تغییر در پنجرهٔ پیش‌نمایش
+                self._set_status("سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.")
+                return
             flags = text_style.normalize(var_style.get())
             flags[flag] = not flags[flag]
             var_style.set(text_style.to_string(flags))
@@ -430,7 +433,8 @@ class PrinterApp:
                             relief="flat", bd=0, width=2, padx=1, pady=0,
                             bg=_CARD, fg=_MUTED, activebackground=_BORDER,
                             activeforeground=_TEXT,
-                            font=("Vazirmatn", 8, "bold"), cursor="hand2")
+                            font=("Vazirmatn", 8, "bold"),
+                            cursor="arrow" if readonly else "hand2")
             btn.pack(side="right", padx=1)
             try:
                 btn.bind("<Enter>", lambda e, h=hint: self._set_status(h))
@@ -441,7 +445,11 @@ class PrinterApp:
         return buttons
 
     def _refresh_panel_summary(self, kind=None):
-        """خطِ زیر هر کادر: «آفست: X=… Y=… · فونت: …px» — همیشه با مقدار واقعی روز."""
+        """خطِ زیر هر کادر: «فونت: …px · سبک: …» — ۱.۴۸.۰.
+
+        جایگاه فقط یک‌بار (در خطِ «جایگاه: X=… Y=…» کنار خودِ کادر) نوشته می‌شود؛
+        قبلاً همین آفست دو جا تکرار می‌شد (درخواست صاحب پروژه: «یکیش کن»).
+        """
         for name in (("pass", "fail") if kind is None else (kind,)):
             label = getattr(self, f"lbl_sum_{name}", None)
             if label is None:
@@ -452,15 +460,14 @@ class PrinterApp:
                 effective = printing.resolve_font_px(font, self._font_px)
             except Exception:
                 effective = self._font_px
-            x, y = self._offsets.get(name, (0.0, 0.0))
             style_var = getattr(self, f"var_style_{name}", None)
             style = (style_var.get() if style_var is not None
                      else getattr(self, f"_style_{name}", ""))
-            note = f" · فونت: {effective}px" + (" (خودکار)" if not font else "")
+            note = f"فونت: {effective}px" + (" (خودکار)" if not font else "")
             note += f" · سبک: {text_style.label(style)}"
             try:
-                label.config(text=theme.rtl(f"آفست: X={float(x):+.2f}mm  Y={float(y):+.2f}mm{note}"))
-            except (TypeError, ValueError, tk.TclError):
+                label.config(text=theme.rtl(note))
+            except tk.TclError:
                 pass
 
     # ------------------------------------------------ قفل نقش -----------
@@ -1950,16 +1957,32 @@ class PrinterApp:
         sheet_head.pack(fill="x", pady=(8, 4))
         tk.Label(sheet_head, text="متن برگهٔ همین کد (متغیرهای {code} و {title} هم جایگزین می‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(side="right")
-        # ۱.۴۳.۱: فونت کنار خودِ متن برگه (هم‌جا با پیش‌نمایش)، نه لای X/Y
-        _field(sheet_head, "فونت (px):", var_font, 6)
-        style_bar = tk.Frame(sheet_head, bg=_CARD)
-        style_bar.pack(side="right", padx=(4, 4))
+        # ۱.۴۸.۰ (درخواست صاحب پروژه): «فونت و سبک در این صفحه فقط نمایش باشد،
+        # تغییراتش در صفحهٔ پیش‌نمایش کافی است» + یک‌جا نوشتن جایگاه (نه دو جا).
+        meta_bar = tk.Frame(form, bg=_CARD)
+        meta_bar.pack(fill="x", pady=(0, 4))
+        tk.Label(meta_bar, text="فونت (px):", bg=_CARD, fg=_MUTED,
+                 font=("Vazirmatn", 8)).pack(side="right", padx=(8, 3))
+        ent_font_ro = tk.Entry(meta_bar, textvariable=var_font, width=5, justify="center",
+                               state="readonly", readonlybackground=_P["FIELD"],
+                               bg=_P["FIELD"], fg=_TEXT, font=("Vazirmatn", 9),
+                               relief="flat", bd=0)
+        ent_font_ro.pack(side="right", ipady=3)
+        tk.Label(meta_bar, text="سبک:", bg=_CARD, fg=_MUTED,
+                 font=("Vazirmatn", 8)).pack(side="right", padx=(10, 3))
+        style_bar = tk.Frame(meta_bar, bg=_CARD)
+        style_bar.pack(side="right", padx=(0, 4))
         self._style_buttons(style_bar, var_style,
-                            on_change=lambda: refresh_sheet_summary())
-        lbl_sheet_off = tk.Label(sheet_head, text="", bg=_CARD, fg=_MUTED,
+                            on_change=lambda: refresh_sheet_summary(),
+                            readonly=True)
+        lbl_sheet_off = tk.Label(meta_bar, text="", bg=_CARD, fg=_TEXT,
                                  font=("Vazirmatn", 9))
-        lbl_sheet_off.pack(side="right", padx=(10, 6))
-        btn_preview_code = self._flat_button(sheet_head, "پیش‌نمایش و جایگاه",
+        lbl_sheet_off.pack(side="left", padx=(10, 8))
+        hint_row = tk.Frame(form, bg=_CARD)
+        hint_row.pack(fill="x", pady=(0, 6))
+        tk.Label(hint_row, text="فونت، سبک و جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شوند.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(side="right")
+        btn_preview_code = self._flat_button(hint_row, "👁 پیش‌نمایش و جایگاه",
                                              lambda: preview_code(), kind="accent",
                                              font=("Vazirmatn", 8, "bold"))
         btn_preview_code.pack(side="left")
@@ -1981,8 +2004,7 @@ class PrinterApp:
             except Exception:
                 eff = self._font_px
             lbl_sheet_sum.config(text=theme.rtl(
-                f"آفست: X={var_x.get()}mm  Y={var_y.get()}mm · فونت: {eff}px"
-                + (" (خودکار)" if not font else "")
+                f"فونت: {eff}px" + (" (خودکار)" if not font else "")
                 + f" · سبک: {text_style.label(var_style.get())}"))
 
         for _var in (var_x, var_y, var_font, var_style):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.47.0
+# Version: 1.48.0
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -875,8 +875,10 @@ class TestOffsetFontUnderBoxAndBarcode(unittest.TestCase):
         src = self._source()
         self.assertIn('setattr(self, f"lbl_sum_{kind}", lbl_sum)', src)
         self.assertIn("def _refresh_panel_summary(self, kind=None)", src)
-        self.assertIn("آفست: X=", src)
-        self.assertIn("· فونت:", src)
+        # ۱.۴۸.۰: خطِ خلاصه دیگر آفست را تکرار نمی‌کند (جایگاه یک‌جا نوشته می‌شود)
+        self.assertIn('note = f"فونت: {effective}px"', src)
+        self.assertIn("· سبک:", src)
+        self.assertNotIn('f"آفست: X={float(x):+.2f}mm', src)
         # بعد از ثبت جایگاه و در بارگذاری اولیه تازه می‌شود
         self.assertIn("self._refresh_panel_summary(kind)", src)
         self.assertIn("self._offsets = self._load_offsets()\n        self._refresh_panel_summary()", src)
@@ -1034,6 +1036,44 @@ class TestUnsavedWarningTk146(unittest.TestCase):
         # هر دو مسیر «ذخیره» و «بارگذاری» امضا را تازه می‌کنند
         self.assertIn("def mark_saved():", src)
         self.assertGreaterEqual(src.count("mark_saved()"), 5)
+
+
+class TestSheetFooterTidy148(unittest.TestCase):
+    """۱.۴۸.۰ — «نظم این قسمت را بهتر کن» و «فونت/سبک فقط نمایش باشد» در Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_offset_is_not_repeated_in_the_sheet_summary(self):
+        src = self._source()
+        self.assertIn('f"فونت: {eff}px"', src)
+        self.assertNotIn('f"آفست: X={float(x):+.2f}mm', src)
+        # جایگاه فقط یک‌جا (همان خطِ «جایگاه: X=… Y=…»)
+        self.assertIn('f"جایگاه: X={var_x.get()}mm  Y={var_y.get()}mm"', src)
+
+    def test_sheet_font_field_is_read_only(self):
+        src = self._source()
+        self.assertIn('state="readonly"', src)
+        self.assertIn('readonlybackground=_P["FIELD"]', src)
+
+    def test_style_buttons_on_the_sheet_are_display_only(self):
+        src = self._source()
+        self.assertIn("readonly=True", src)
+        self.assertIn("def _style_buttons(self, parent, var_style, on_change=None, readonly=False):",
+                      src)
+        self.assertIn("if readonly:", src)
+        self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", src)
+
+    def test_footer_is_grouped_in_a_meta_bar(self):
+        src = self._source()
+        for needle in ('meta_bar = tk.Frame(form, bg=_CARD)',
+                       'tk.Label(meta_bar, text="فونت (px):"',
+                       'tk.Label(meta_bar, text="سبک:"',
+                       'lbl_sheet_off.pack(side="left"',
+                       'hint_row = tk.Frame(form, bg=_CARD)',
+                       "فونت، سبک و جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شوند."):
+            self.assertIn(needle, src, needle)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
