@@ -36,7 +36,7 @@ python -m nuitka ^
   --windows-icon-from-ico="Assets\ICTPrinter.ico" ^
   --include-data-dir="ui=ui" ^
   --include-data-dir="Assets=Assets" ^
-  --include-package=webview ^
+  --include-module=webview.platforms.winforms ^
   --include-module=win32print ^
   --include-module=win32ui ^
   --include-module=win32con ^
