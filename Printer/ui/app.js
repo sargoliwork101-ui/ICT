@@ -896,17 +896,24 @@ function stopWatchPolling() {
 }
 
 /* ============================================================ تاریخچه */
+let HIST_DATA = null;
+
 async function loadHistory() {
-  const daysEl = $('hist-days-filter');
-  const days = daysEl ? Number(daysEl.value || 0) : 0;
-  const data = await call('history_list', $('hist-search').value.trim(), days);
-  if (data) renderHistory(data);
+  const data = await call('history_list', $('hist-search').value.trim(), 0);
+  if (data) {
+    HIST_DATA = data;
+    renderHistory(data);
+  }
 }
 
 function renderHistory(data) {
+  if (!data) return;
   const body = $('hist-rows');
   body.textContent = '';
-  const rows = data.rows || [];
+  const fromKey = normalizeJalaliKey($('hist-from') ? $('hist-from').value : '', false);
+  const toKey = normalizeJalaliKey($('hist-to') ? $('hist-to').value : '', true);
+  const rows = (data.rows || []).filter((row) =>
+    inProfileTimeRange(row.created_at_text || row.created_at, fromKey, toKey));
   $('hist-empty').hidden = rows.length > 0;
   const frag = document.createDocumentFragment();
   rows.forEach((row) => {
@@ -2346,7 +2353,8 @@ document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
   tab.addEventListener('click', () => showGuide(tab.dataset.guide));
 });
 
-$('hist-days-filter').addEventListener('change', loadHistory);
+$('hist-from').addEventListener('input', () => renderHistory(HIST_DATA));
+$('hist-to').addEventListener('input', () => renderHistory(HIST_DATA));
 $('hist-search').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, 200);

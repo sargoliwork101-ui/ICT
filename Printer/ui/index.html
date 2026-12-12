@@ -368,13 +368,16 @@
           <span class="search-hint" id="hist-count"></span>
         </div>
         <div class="toolbar-actions">
-          <select id="hist-days-filter" title="فیلتر بازهٔ زمانی تاریخچه">
-            <option value="0">همهٔ زمان‌ها</option>
-            <option value="1">امروز (۱ روز)</option>
-            <option value="7">۷ روز اخیر</option>
-            <option value="30">۳۰ روز اخیر</option>
-            <option value="90">۹۰ روز اخیر</option>
-          </select>
+          <label class="prof-dt-field">
+            <span>از</span>
+            <input id="hist-from" type="text" inputmode="numeric" dir="ltr"
+                   placeholder="1405/09/21 00:00" title="از تاریخ و ساعت شمسی (مثال: 1405/09/21 08:30)">
+          </label>
+          <label class="prof-dt-field">
+            <span>تا</span>
+            <input id="hist-to" type="text" inputmode="numeric" dir="ltr"
+                   placeholder="1405/09/21 23:59" title="تا تاریخ و ساعت شمسی (مثال: 1405/09/21 16:00)">
+          </label>
           <button class="btn btn-ghost" id="btn-hist-show" type="button">نمایش</button>
         </div>
       </div>
