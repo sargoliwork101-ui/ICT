@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پایش خودکار پوشهٔ گزارش‌ها برای رابط HTML — بدون ترد اجباری، بدون پرینتر واقعی
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """همان کاری که `printer_app.start_watch` و `_on_new_file` می‌کنند، برای رابط تازه.
 
@@ -18,9 +18,11 @@ import config
 import jalali
 import printing
 import watcher
+import witness_bridge
 
 RESULT_LABELS = {
     app_core.RESULT_PRINTED: "چاپ‌شده",
+    app_core.RESULT_WITNESS: "چاپ شاهد",
     app_core.RESULT_DUPLICATE: "تکراری",
     app_core.RESULT_FAILED: "ناموفق",
     app_core.RESULT_ERROR: "خطا",
@@ -74,11 +76,14 @@ def _default_factory(folder, on_ready=None, **_kwargs):
 class WatchBridge:
     """چرخهٔ عمر پایش + صف رویدادهای قابل‌خواندن از رابط (تازه‌ترین‌ها)."""
 
-    def __init__(self, main_bridge, store, printer_module=None, watcher_factory=None):
+    def __init__(self, main_bridge, store, printer_module=None, watcher_factory=None,
+                 witness_bridge=None):
         self._main = main_bridge
         self._store = store
         self._printer = printer_module or printing
         self._factory = watcher_factory or _default_factory
+        # ۱.۴۴.۰: تطبیق «بارکد روی برد» با بارکد قطعهٔ نمونه‌های شاهد
+        self.witness_bridge = witness_bridge
         self._watcher = None
         self._watching = False
         self._message = "پایش خودکار هنوز شروع نشده است."
@@ -175,6 +180,18 @@ class WatchBridge:
                 parts = None
         return username, code, parts
 
+    def _witness_store(self):
+        """انبار نمونه‌های شاهد — فقط اگر صفحه روشن باشد (وگرنه تطبیقی انجام نمی‌شود)."""
+        bridge = self.witness_bridge
+        if bridge is None:
+            return None
+        try:
+            if not witness_bridge.is_enabled(self._main.history):
+                return None
+            return bridge.store
+        except Exception:
+            return None
+
     def _on_new_file(self, path):
         main = self._main
         printer = (main.printer or "").strip()
@@ -191,6 +208,8 @@ class WatchBridge:
                     pass_offset_x_mm=offsets["pass"][0], pass_offset_y_mm=offsets["pass"][1],
                     fail_offset_x_mm=offsets["fail"][0], fail_offset_y_mm=offsets["fail"][1],
                     user=code, username=username, dedup_parts=parts,
+                    witness_store=self._witness_store(),
+                    witness_default_font_px=main._default_font_px(),
                     **main._paper_kwargs(printer))
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {
@@ -199,7 +218,11 @@ class WatchBridge:
 
     def _push(self, result, parsed, path=""):
         filename = parsed.get("filename") or os.path.basename(str(path))
-        if result == app_core.RESULT_PRINTED:
+        if result == app_core.RESULT_WITNESS:
+            # ۱.۴۴.۰: «این برد نمونهٔ شاهد است» — از بارکد روی برد شناخته شد
+            witness_code = parsed.get("witness_code", "")
+            message, ok = f"برگهٔ شاهد «{witness_code}» چاپ شد: {filename}", True
+        elif result == app_core.RESULT_PRINTED:
             message, ok = f"چاپ شد: {filename}", True
         elif result == app_core.RESULT_DUPLICATE:
             message, ok = f"تکراری — چاپ نشد: {filename}", None
@@ -218,6 +241,7 @@ class WatchBridge:
                 "filename": filename,
                 "status": parsed.get("status", "") or "",
                 "unique_id": parsed.get("unique_id", "") or "",
+                "witness_code": parsed.get("witness_code", "") or "",
                 "message": message,
                 "ok": ok,
                 "at_text": jalali.now_text(),

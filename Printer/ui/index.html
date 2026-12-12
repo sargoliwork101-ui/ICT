@@ -33,7 +33,6 @@
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
-  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
   <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></symbol>
   <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
@@ -45,6 +44,7 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7C3.5 7.9 7.3 5 12 5s8.5 2.9 9.94 6.65a1 1 0 0 1 0 .7C20.5 16.1 16.7 19 12 19s-8.5-2.9-9.94-6.65Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-barcode" viewBox="0 0 24 24"><path d="M4 4v16"/><path d="M8 4v16"/><path d="M12 4v10"/><path d="M16 4v16"/><path d="M20 4v16"/></symbol>
 </svg>
 
 <!-- ================= صفحهٔ ورود (قبل از هر چیز) ================= -->
@@ -241,6 +241,7 @@
               </button>
             </div>
           </div>
+          <p class="panel-summary" id="sum-pass">آفست: — · فونت: —</p>
         </section>
 
         <section class="card panel panel--fail">
@@ -265,6 +266,7 @@
               </button>
             </div>
           </div>
+          <p class="panel-summary" id="sum-fail">آفست: — · فونت: —</p>
         </section>
       </div>
 
@@ -339,7 +341,7 @@
       <header class="page-head">
         <div class="page-title">
           <h1>نمونه‌های شاهد</h1>
-          <p>هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد — متن، فونت و جایگاه جدا؛ برای ویرایش، روی ردیف کلیک کنید یا «ویرایش» را بزنید</p>
+          <p>هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد — متن، فونت و جایگاه جدا؛ برای ویرایش، روی ردیف کلیک کنید یا «ویرایش» را بزنید. «بارکد قطعه» همان بارکد روی برد است: هر بار بردی با این بارکد در گزارش بیاید، برگهٔ همین کد خودکار چاپ می‌شود</p>
         </div>
         <div class="page-actions">
           <span class="muted" id="wit-count">—</span>
@@ -350,7 +352,7 @@
         <div class="search">
           <svg class="ico"><use href="#i-search"/></svg>
           <input id="wit-search" type="search" autocomplete="off"
-                 placeholder="جستجو در کد شاهد، عنوان و متن برگه…">
+                 placeholder="جستجو در کد شاهد، بارکد قطعه، عنوان و متن برگه…">
           <span class="search-hint" id="wit-note"></span>
         </div>
         <div class="toolbar-actions">
@@ -372,7 +374,7 @@
           <table>
             <thead>
               <tr>
-                <th>کد شاهد</th><th>عنوان</th><th>فونت</th><th>جایگاه چاپ</th>
+                <th>کد شاهد</th><th>بارکد قطعه</th><th>عنوان</th><th>فونت</th><th>جایگاه چاپ</th>
                 <th>آخرین ویرایش</th><th>چاپ برگه</th>
               </tr>
             </thead>
@@ -405,6 +407,25 @@
             </div>
           </div>
 
+          <div class="field barcode-field">
+            <label for="wit-barcode">
+              <svg class="ico"><use href="#i-barcode"/></svg>
+              <span>بارکد قطعه <em>(بارکد روی برد — جدا از کد شاهد)</em></span>
+            </label>
+            <div class="barcode-row">
+              <input id="wit-barcode" dir="ltr" autocomplete="off" spellcheck="false"
+                     placeholder="بارکد را با بارکدخوان بخوانید یا همین‌جا بچسبانید">
+              <button class="btn btn-ghost btn-icon" id="btn-wit-scan" type="button"
+                      title="آمادهٔ خواندن بارکد: این فیلد پاک و فوکوس می‌شود؛ Enter = پیدا کردن کد شاهد">
+                <svg class="ico"><use href="#i-barcode"/></svg>
+              </button>
+            </div>
+            <p class="muted barcode-hint" id="wit-barcode-hint">
+              با بارکدخوان (که مثل کیبورد تایپ می‌کند) یا با Ctrl+V کار می‌کند؛
+              Enter همان کد شاهد را باز می‌کند.
+            </p>
+          </div>
+
           <div class="grid2">
             <div class="field">
               <label for="wit-x">جایگاه X (mm)</label>
@@ -427,6 +448,7 @@
             </button>
           </h3>
           <textarea id="wit-template" class="wit-template" spellcheck="false"></textarea>
+          <p class="panel-summary" id="wit-sum">آفست: — · فونت: —</p>
           <div class="chips" id="wit-vars"></div>
 
           <div class="form-actions wit-actions">

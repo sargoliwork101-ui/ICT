@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
 
@@ -396,6 +396,94 @@ class TestSearch(StoreBase):
 
     def test_empty_search_returns_everything(self):
         self.assertEqual(len(self.store.list("")), 2)
+
+
+class TestPartBarcode(StoreBase):
+    """۱.۴۴.۰: «بارکد قطعه» — جدا از کد شاهد، برای شناختن برد در چاپ خودکار."""
+
+    def test_barcode_is_saved_and_trimmed(self):
+        result = self.store.save(sample(code="W-1", part_barcode="  SN-2601-0042 \r\n"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["sample"]["part_barcode"], "SN-2601-0042")
+
+    def test_barcode_is_separate_from_the_code(self):
+        self.store.save(sample(code="W-1", part_barcode="SN-2601-0042"))
+        row = self.store.by_code("W-1")
+        self.assertEqual(row["code"], "W-1")
+        self.assertEqual(row["part_barcode"], "SN-2601-0042")
+
+    def test_two_samples_can_share_a_barcode(self):
+        """بارکد تکراری برای نمونه‌های شاهد مهم نیست (خواست صاحب پروژه)."""
+        self.assertTrue(self.store.save(sample(code="W-1", part_barcode="SN-1"))["ok"])
+        self.assertTrue(self.store.save(sample(code="W-2", part_barcode="SN-1"))["ok"])
+        self.assertEqual(self.store.by_barcode("SN-1")["id"], self.store.by_code("W-1")["id"])
+
+    def test_by_barcode_is_case_and_space_insensitive(self):
+        self.store.save(sample(code="W-1", part_barcode="SN-2601-0042"))
+        self.assertEqual(self.store.by_barcode(" sn-2601-0042 ")["code"], "W-1")
+        self.assertIsNone(self.store.by_barcode("SN-OTHER"))
+        self.assertIsNone(self.store.by_barcode(""))
+
+    def test_update_barcode_touches_only_that_row(self):
+        self.store.save(sample(code="W-1", part_barcode="A-1"))
+        self.store.save(sample(code="W-2", part_barcode="B-1"))
+        result = self.store.update_barcode(code="W-1", barcode="C-9")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.by_code("W-1")["part_barcode"], "C-9")
+        self.assertEqual(self.store.by_code("W-2")["part_barcode"], "B-1")
+        cleared = self.store.update_barcode(code="W-1", barcode="")
+        self.assertTrue(cleared["ok"])
+        self.assertEqual(self.store.by_code("W-1")["part_barcode"], "")
+
+    def test_barcode_owner_ignores_the_same_row(self):
+        row = self.store.save(sample(code="W-1", part_barcode="A-1"))["sample"]
+        self.assertIsNone(self.store.barcode_owner("A-1", row["id"]))
+        self.store.save(sample(code="W-2", part_barcode="A-1"))
+        self.assertEqual(self.store.barcode_owner("A-1", row["id"])["code"], "W-2")
+
+    def test_long_barcode_is_rejected(self):
+        result = self.store.save(sample(part_barcode="X" * 200))
+        self.assertFalse(result["ok"])
+        self.assertIn("بارکد", result["message"])
+
+    def test_search_finds_the_barcode(self):
+        self.store.save(sample(code="W-1", part_barcode="SN-2601-0042"))
+        self.store.save(sample(code="W-2", part_barcode="OTHER-77"))
+        self.assertEqual([row["code"] for row in self.store.list("2601")], ["W-1"])
+
+    def test_copy_does_not_clone_the_barcode(self):
+        self.store.save(sample(code="W-1", part_barcode="SN-2601-0042"))
+        result = self.store.copy(code="W-1")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["sample"]["part_barcode"], "")
+        self.assertIn("بارکد قطعه کپی نشد", result["message"])
+
+    def test_old_database_gets_the_column_without_losing_rows(self):
+        import sqlite3
+        old_db = os.path.join(self.tmp.name, "old.db")
+        conn = sqlite3.connect(old_db)
+        conn.execute("""CREATE TABLE witness_samples(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            title TEXT NOT NULL DEFAULT '',
+            template TEXT NOT NULL,
+            font_px TEXT NOT NULL DEFAULT '',
+            offset_x_mm TEXT NOT NULL DEFAULT '0',
+            offset_y_mm TEXT NOT NULL DEFAULT '0',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL)""")
+        conn.execute("INSERT INTO witness_samples(code, title, template, created_at, updated_at) "
+                     "VALUES('OLD-1', 'قدیمی', 'متن', '2025-01-01T00:00:00', "
+                     "'2025-01-01T00:00:00')")
+        conn.commit()
+        conn.close()
+        store = witness_store.WitnessStore(old_db)
+        row = store.by_code("OLD-1")
+        self.assertIsNotNone(row)
+        self.assertEqual(row["part_barcode"], "")
+        self.assertTrue(store.save(sample(id=row["id"], code="OLD-1",
+                                          part_barcode="NEW-1"))["ok"])
+        self.assertEqual(store.by_barcode("NEW-1")["code"], "OLD-1")
 
 
 class TestDefaults(unittest.TestCase):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پایش خودکار پوشه — بدون ترد واقعی، بدون پرینتر واقعی
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `watch_bridge.py` نوشته شدند.
 
@@ -97,7 +97,8 @@ class WatchBase(unittest.TestCase):
         self.main.folder = self.folder
         self.bridge = watch_bridge.WatchBridge(
             self.main, self.store, printer_module=self.printer,
-            watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready))
+            watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready),
+            witness_bridge=getattr(self, "witness_bridge", None))
 
     def tearDown(self):
         for p in self.patches:
@@ -307,6 +308,56 @@ class TestPure(unittest.TestCase):
         self.assertIn("EventFolderWatcher", src)
         self.assertIn("WATCH_INTERVAL_SEC", src)
         self.assertIn("STABLE_POLLS_BEFORE_READY", src)
+
+
+class TestWitnessAutoPrint(WatchBase):
+    """۱.۴۴.۰: «این برد نمونهٔ شاهد است» — پایش خودکار از بارکد روی برد می‌فهمد."""
+
+    def setUp(self):
+        super().setUp()
+        import witness_bridge as wb
+        import witness_store as ws
+        self.witness_store = ws.WitnessStore(self.db)
+        self.witness_store.save({"code": "W-100", "title": "نمونهٔ مرجع",
+                                 "template": "شاهد {code}", "part_barcode": "SN-2601-0042"})
+        self.witness_bridge = wb.WitnessBridge(self.witness_store, self.main,
+                                               printer_module=self.printer)
+        self.bridge = watch_bridge.WatchBridge(
+            self.main, self.store, printer_module=self.printer,
+            watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready),
+            witness_bridge=self.witness_bridge)
+
+    def deliver(self, src="witness_sample.txt"):
+        path = self.report(name=src, src=src)
+        self.bridge._on_new_file(path)
+        return self.bridge.events(0)["events"]
+
+    def test_board_barcode_prints_the_witness_sheet_and_says_so(self):
+        events = self.deliver()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["result"], "witness")
+        self.assertEqual(events[0]["result_label"], "چاپ شاهد")
+        self.assertEqual(events[0]["witness_code"], "W-100")
+        self.assertIn("W-100", events[0]["message"])
+        self.assertIn("برگهٔ شاهد", events[0]["message"])
+        self.assertEqual(self.printer.calls[0]["text"], "شاهد W-100")
+
+    def test_same_board_twice_prints_twice(self):
+        self.deliver()
+        self.deliver("witness_sample.txt")
+        self.assertEqual(len(self.printer.calls), 2)
+
+    def test_witness_switch_off_means_no_matching(self):
+        import witness_bridge as wb
+        wb.set_enabled(self.history, False)
+        events = self.deliver()
+        self.assertEqual(events[0]["result"], "printed")      # مسیر عادی PASS
+        self.assertEqual(len(self.printer.calls), 1)
+
+    def test_without_a_witness_bridge_the_normal_path_still_works(self):
+        self.bridge.witness_bridge = None
+        events = self.deliver()
+        self.assertEqual(events[0]["result"], "printed")
 
 
 if __name__ == "__main__":

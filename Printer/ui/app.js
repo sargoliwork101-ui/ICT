@@ -298,6 +298,39 @@ function applyPrint(data, quiet) {
   if (data.message && !quiet) toast(data.message, data.ok ? 'ok' : 'err');
 }
 
+/* ---------- «مقدار آفست و سایز فونت هر کادر هم زیرش نوشته شود» (۱.۴۴.۰) ---------- */
+function mmNumber(value) {
+  const raw = latinDigits(value);
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function mmText(value) {
+  const num = mmNumber(value);
+  const sign = num > 0 ? '+' : (num < 0 ? '−' : '');
+  return `${sign}${Math.abs(num).toFixed(2)}mm`;
+}
+
+function summaryText(offsets, font) {
+  const x = mmText(Array.isArray(offsets) ? offsets[0] : 0);
+  const y = mmText(Array.isArray(offsets) ? offsets[1] : 0);
+  const size = String(font === undefined || font === null ? '' : font).trim();
+  const fontText = size ? `${latinDigits(size)}px` : 'خودکار';
+  return `آفست: X=${x} · Y=${y} · فونت: ${fontText}`;
+}
+
+/* زیر هر کادر PASS/FAIL: آفست ثبت‌شده + فونتِ همین لحظهٔ همان کادر */
+function updatePanelSummaries() {
+  [['pass', 'sum-pass', 'font-pass'], ['fail', 'sum-fail', 'font-fail']]
+    .forEach(([kind, sumId, fontId]) => {
+      const node = $(sumId);
+      if (!node) return;
+      const offsets = (PRINT.offsets && PRINT.offsets[kind]) || [0, 0];
+      const fontInput = $(fontId);
+      node.textContent = summaryText(offsets, fontInput ? fontInput.value : '');
+    });
+}
+
 function renderPrint() {
   const select = $('printer');
   select.textContent = '';
@@ -321,6 +354,7 @@ function renderPrint() {
   const fail = PRINT.offsets.fail || [0, 0];
   $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
   $('off-fail').textContent = `جایگاه: X=${fail[0]}mm Y=${fail[1]}mm`;
+  updatePanelSummaries();
 
   const vars = $('vars');
   vars.textContent = '';
@@ -427,6 +461,12 @@ function queueTemplateSave() {
 ['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
   const node = $(id);
   if (node) node.addEventListener('input', queueTemplateSave);
+});
+
+/* فونت هر کادر: خطِ آفست/فونت زیر همان کادر با هر کلید تازه می‌شود */
+['font-pass', 'font-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', updatePanelSummaries);
 });
 
 /* ------------------------------------------------------------ پایش خودکار */
@@ -713,6 +753,7 @@ async function commitPosition() {
 function applyFontToBox(target, font) {
   if (target.kind === 'witness') {
     $('wit-font').value = font;
+    updateWitnessSummary();
     const row = witnessRowByKey(WITNESS.selected);
     if (row) {
       row.font_px = font;
@@ -724,6 +765,7 @@ function applyFontToBox(target, font) {
   const box = target.kind === 'pass' ? $('font-pass') : $('font-fail');
   if (box && box.value !== font) box.value = font;
   if (PRINT.fonts) PRINT.fonts[target.kind] = font;
+  updatePanelSummaries();
   queueTemplateSave();
 }
 
@@ -731,6 +773,7 @@ function applyFontToBox(target, font) {
 function applyWitnessOffsets(offset) {
   $('wit-x').value = String(offset[0]);
   $('wit-y').value = String(offset[1]);
+  updateWitnessSummary();
   const row = witnessRowByKey(WITNESS.selected);
   if (row) {
     row.offset_x_mm = String(offset[0]);
@@ -782,6 +825,67 @@ function endDrag(event) {
 }
 
 /* ============================================================ نمونه‌های شاهد */
+/* ---------- «بارکد قطعه» — همان قاعدهٔ `witness_store.normalize_barcode` در پایتون ---------- */
+function cleanBarcode(value) {
+  return String(value === undefined || value === null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeBarcode(value) {
+  return cleanBarcode(value).split(' ').join('').toUpperCase();
+}
+
+/* خطِ «آفست/فونت» زیر برگهٔ همین کد شاهد */
+function updateWitnessSummary() {
+  const node = $('wit-sum');
+  if (!node) return;
+  node.textContent = summaryText([$('wit-x').value, $('wit-y').value], $('wit-font').value);
+}
+
+/* Enter در فیلد بارکد (یا دکمهٔ بارکدخوان): همان کد شاهد باز می‌شود.
+   هم چسباندن (Ctrl+V) و هم بارکدخوانِ کیبوردی همین مسیر را می‌روند. */
+async function lookupBarcode() {
+  const input = $('wit-barcode');
+  if (!input) return;
+  const barcode = cleanBarcode(input.value);
+  input.value = barcode;
+  if (!barcode) {
+    toast('بارکد خالی است — بارکد لیبل را بخوانید یا بچسبانید.', 'err');
+    return;
+  }
+  const wanted = normalizeBarcode(barcode);
+  const local = WITNESS.rows.find((row) => normalizeBarcode(row.part_barcode) === wanted);
+  if (local) {
+    selectWitness(witnessKey(local));
+    say(`کد «${local.code}» با بارکد «${local.part_barcode || barcode}» پیدا شد.`, 'ok');
+    return;
+  }
+  const data = await call('witness_by_barcode', barcode);
+  if (!data) return;
+  if (data.ok && data.sample) {
+    await loadWitness();
+    selectWitness(witnessKey(data.sample));
+    toast(data.message, 'ok');
+    say(data.message, 'ok');
+    return;
+  }
+  const hint = $('wit-barcode-hint');
+  if (hint) {
+    hint.textContent = `${data.message} — این بارکد با «ذخیره» برای همین کد ثبت می‌شود.`;
+  }
+  toast(data.message, 'err');
+  say(data.message, 'err');
+}
+
+function resetBarcodeHint() {
+  const hint = $('wit-barcode-hint');
+  if (!hint) return;
+  hint.textContent = 'با بارکدخوان (که مثل کیبورد تایپ می‌کند) یا با Ctrl+V کار می‌کند؛ '
+    + 'Enter همان کد شاهد را باز می‌کند.';
+}
+
 function renderWitnessVars(variables) {
   const box = $('wit-vars');
   if (!box || !variables || !variables.length || box.children.length) return;
@@ -870,6 +974,10 @@ function renderWitness() {
     const code = document.createElement('td');
     code.appendChild(el('span', 'code-tag', row.code || '—'));
     tr.appendChild(code);
+    const barcodeCell = el('td', row.part_barcode ? 'barcode-cell' : 'muted',
+      row.part_barcode || '—');
+    if (row.part_barcode) barcodeCell.title = `بارکد قطعه: ${row.part_barcode}`;
+    tr.appendChild(barcodeCell);
     tr.appendChild(el('td', '', row.title || '—'));
     tr.appendChild(el('td', 'muted', row.font_text || '—'));
     tr.appendChild(el('td', 'muted', row.offset_text || '—'));
@@ -951,6 +1059,9 @@ function selectWitness(target) {
   $('wit-font').value = row.font_px || '';
   $('wit-x').value = row.offset_x_mm || '0';
   $('wit-y').value = row.offset_y_mm || '0';
+  $('wit-barcode').value = row.part_barcode || '';
+  resetBarcodeHint();
+  updateWitnessSummary();
   /* متن برگه هرگز نباید با مقدار نامعلوم پاک شود (وگرنه ذخیرهٔ بعدی برگه را خالی می‌کرد) */
   if (row.template !== undefined && row.template !== null) {
     $('wit-template').value = row.template;
@@ -969,7 +1080,10 @@ function clearWitnessForm() {
   $('wit-font').value = '';
   $('wit-x').value = '0';
   $('wit-y').value = '0';
+  $('wit-barcode').value = '';
+  resetBarcodeHint();
   $('wit-template').value = WITNESS.defaultTemplate || '';
+  updateWitnessSummary();
   renderWitness();
 }
 
@@ -984,6 +1098,7 @@ async function saveWitness(event) {
     font_px: $('wit-font').value.trim(),
     offset_x_mm: $('wit-x').value.trim(),
     offset_y_mm: $('wit-y').value.trim(),
+    part_barcode: cleanBarcode($('wit-barcode').value),
     template: $('wit-template').value,
   });
   if (!data) return;
@@ -1660,6 +1775,36 @@ $('wit-form').addEventListener('submit', saveWitness);
 $('btn-wit-print').addEventListener('click', () => printWitness());
 $('btn-wit-delete').addEventListener('click', deleteWitness);
 $('btn-wit-copy').addEventListener('click', () => copyWitness());
+
+/* ---------- «بارکد قطعه»: بارکدخوان یا چسباندن (۱.۴۴.۰) ---------- */
+$('wit-barcode').addEventListener('input', (event) => {
+  /* بارکدخوان/چسباندن ممکن است Enter یا Tab ته مقدار بگذارد — همان لحظه پاک می‌شود */
+  const node = event.target;
+  const cleaned = node.value.replace(/[\r\n\t]/g, '');
+  if (cleaned !== node.value) node.value = cleaned;
+});
+$('wit-barcode').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    lookupBarcode();
+  }
+  if (event.key === 'Escape') {
+    event.target.value = '';
+    resetBarcodeHint();
+  }
+});
+$('btn-wit-scan').addEventListener('click', () => {
+  const input = $('wit-barcode');
+  input.value = '';
+  try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+  const hint = $('wit-barcode-hint');
+  if (hint) hint.textContent = 'آمادهٔ خواندن بارکد — بارکدخوان را شلیک کنید یا بارکد را بچسبانید.';
+  say('آمادهٔ خواندن بارکد لیبل — Enter همان کد شاهد را باز می‌کند.', 'ok');
+});
+['wit-x', 'wit-y', 'wit-font'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('input', updateWitnessSummary);
+});
 $('set-witness').addEventListener('change', () => { saveSettings(); });
 
 $('btn-drv-refresh').addEventListener('click', loadDriver);
@@ -1713,7 +1858,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.43.1', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.44.0', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1759,7 +1904,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.43.1', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.44.0', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,

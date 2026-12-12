@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل «نمونه‌های شاهد» — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_bridge.py` نوشته شدند.
 
@@ -327,6 +327,70 @@ class TestPrintSheet(BridgeBase):
         self.assertFalse(result["ok"])
         self.assertIn("پیدا نشد", result["message"])
         self.assertEqual(self.printer.calls, [])
+
+
+class TestPartBarcode(BridgeBase):
+    """۱.۴۴.۰: «بارکد قطعه» در پل — ذخیره، پیدا کردن با بارکدخوان، و {barcode} در برگه."""
+
+    def test_list_exposes_the_barcode_for_the_table(self):
+        self.add(code="W-1", part_barcode="SN-2601-0042")
+        row = self.bridge.list("")["rows"][0]
+        self.assertEqual(row["barcode"], "SN-2601-0042")
+        self.assertEqual(row["barcode_text"], "SN-2601-0042")
+
+    def test_empty_barcode_shows_a_dash(self):
+        self.add(code="W-1")
+        self.assertEqual(self.bridge.list("")["rows"][0]["barcode_text"], "—")
+
+    def test_by_barcode_finds_the_sample(self):
+        self.add(code="W-1", part_barcode="SN-2601-0042")
+        data = self.bridge.by_barcode(" sn-2601-0042\r\n")
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertEqual(data["sample"]["code"], "W-1")
+
+    def test_by_barcode_reports_unknown_values(self):
+        data = self.bridge.by_barcode("NOPE-1")
+        self.assertFalse(data["ok"])
+        self.assertIn("پیدا نشد", data["message"])
+        self.assertFalse(self.bridge.by_barcode("")["ok"])
+
+    def test_set_barcode_touches_only_that_row(self):
+        self.add(code="W-1")
+        self.add(code="W-2")
+        result = self.bridge.set_barcode(code="W-1", barcode="A-7")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["sample"]["part_barcode"], "A-7")
+        self.assertEqual(self.store.by_code("W-2")["part_barcode"], "")
+
+    def test_set_barcode_warns_about_another_owner(self):
+        self.add(code="W-1", part_barcode="A-7")
+        self.add(code="W-2")
+        result = self.bridge.set_barcode(code="W-2", barcode="A-7")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["conflict"], "W-1")
+        self.assertIn("W-1", result["message"])
+
+    def test_save_warns_when_the_barcode_is_already_used(self):
+        self.add(code="W-1", part_barcode="A-7")
+        result = self.bridge.save({"code": "W-2", "template": "x", "part_barcode": "A-7"})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertIn("W-1", result["message"])
+
+    def test_sheet_can_render_the_barcode(self):
+        self.add(code="W-1", part_barcode="SN-2601-0042", template="B={barcode}")
+        sample = self.store.by_code("W-1")
+        self.assertEqual(self.bridge.sheet_text(sample), "B=SN-2601-0042")
+
+    def test_barcode_is_a_known_sheet_variable(self):
+        self.assertIn("{barcode}", witness_bridge.SHEET_VARIABLES)
+
+    def test_barcode_methods_respect_the_global_switch(self):
+        self.add(code="W-1", part_barcode="A-7")
+        witness_bridge.set_enabled(self.history, False)
+        for result in (self.bridge.by_barcode("A-7"), self.bridge.set_barcode(code="W-1",
+                                                                             barcode="B-8")):
+            self.assertFalse(result["ok"])
+            self.assertTrue(result.get("disabled"))
 
 
 class TestGlobalSwitch(BridgeBase):

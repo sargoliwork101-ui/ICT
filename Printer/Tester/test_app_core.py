@@ -55,6 +55,100 @@ class TestBuildContext(unittest.TestCase):
         self.assertEqual(out, "U=OP-7 N=ali")
 
 
+class TestWitnessAutoPrint(unittest.TestCase):
+    """۱.۴۴.۰: «این برد نمونهٔ شاهد است» — از بارکد روی برد شناخته می‌شود.
+
+    صاحب پروژه: «اگر این برد با این بارکد اومد بیاد و متن مربوط به اونو پرینت بگیره
+    و تکراری بودن بارکد برای نمونه‌های شاهد مهم نیست. هر بار بیاد پرینت می‌گیره.»
+    """
+
+    def setUp(self):
+        from witness_store import WitnessStore
+        self.tmp = tempfile.mkdtemp(prefix="ict_core_witness_")
+        self.history = PrintHistory(os.path.join(self.tmp, "test.db"))
+        self.store = WitnessStore(os.path.join(self.tmp, "witness.db"))
+        self.store.save({"code": "W-100", "title": "نمونهٔ مرجع",
+                         "template": "شاهد {code} از {title}", "font_px": "22",
+                         "part_barcode": "SN-2601-0042"})
+        self.log = os.path.join(self.tmp, "witness_log.txt")
+        shutil.copyfile(helpers.sample_path("witness_sample.txt"), self.log)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_once(self, fake, **kwargs):
+        return process_report(self.log, self.history, "PRN", "PASS-TEXT", "FAIL-TEXT",
+                              printer_module=fake, witness_store=self.store,
+                              witness_default_font_px=34, **kwargs)
+
+    def test_board_with_matching_barcode_prints_its_own_sheet(self):
+        fake = FakePrinterModule()
+        result, parsed = self.run_once(fake)
+        self.assertEqual(result, "witness")
+        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual(fake.calls[0]["text"], "شاهد W-100 از نمونهٔ مرجع")
+        self.assertEqual(fake.calls[0]["font_height_px"], 22)     # فونت خودِ همان کد
+        self.assertFalse(fake.calls[0]["box"])                    # بدون کادر، مثل FAIL
+        self.assertEqual(parsed["witness_code"], "W-100")
+        self.assertEqual(parsed["unique_id"], "SN-2601-0042")
+
+    def test_duplicate_barcode_prints_every_time(self):
+        fake = FakePrinterModule()
+        first, _ = self.run_once(fake)
+        second, _ = self.run_once(fake)
+        self.assertEqual((first, second), ("witness", "witness"))
+        self.assertEqual(len(fake.calls), 2)
+        self.assertFalse(self.history.is_printed("W-100"))       # ضدتکرار ثبت نمی‌شود
+
+    def test_history_gets_a_witness_event_with_the_barcode(self):
+        self.run_once(FakePrinterModule())
+        rows = self.history.history(limit=10)
+        self.assertEqual(rows[0]["result"], "witness")
+        self.assertEqual(rows[0]["status"], "WITNESS")
+        self.assertIn("SN-2601-0042", rows[0]["detail"])
+
+    def test_witness_runs_before_dedup_and_before_status_checks(self):
+        """فایل با وضعیت خراب هم اگر بارکدش بخواند، برگهٔ شاهد چاپ می‌شود."""
+        broken = os.path.join(self.tmp, "broken.txt")
+        with open(broken, "w", encoding="utf-8") as fh:
+            fh.write("Serial Number: SN-2601-0042\r\nStatus: ???\r\n")
+        fake = FakePrinterModule()
+        result, _ = process_report(broken, self.history, "PRN", "P", "F",
+                                   printer_module=fake, witness_store=self.store)
+        self.assertEqual(result, "witness")
+        self.assertEqual(len(fake.calls), 1)
+
+    def test_unknown_barcode_falls_back_to_normal_printing(self):
+        fake = FakePrinterModule()
+        result, parsed = process_report(self.log, self.history, "PRN", "PASS-TEXT", "FAIL-TEXT",
+                                        printer_module=fake, witness_store=None)
+        self.assertEqual(result, "printed")
+        self.assertEqual(fake.calls[0]["text"], "PASS-TEXT")
+        self.assertEqual(parsed["status"], "PASS")
+
+    def test_printer_failure_is_reported_as_failed(self):
+        fake = FakePrinterModule(fail_with="کاغذ تمام شد")
+        result, _ = self.run_once(fake)
+        self.assertEqual(result, "failed")
+        rows = self.history.history(limit=10)
+        self.assertEqual(rows[0]["result"], "failed")
+
+    def test_witness_sheet_can_print_the_barcode_variable(self):
+        self.store.save({"id": 1, "code": "W-100", "title": "نمونهٔ مرجع",
+                         "template": "B={barcode}", "part_barcode": "SN-2601-0042"})
+        fake = FakePrinterModule()
+        self.run_once(fake)
+        self.assertEqual(fake.calls[0]["text"], "B=SN-2601-0042")
+
+    def test_unreadable_file_is_still_an_error(self):
+        fake = FakePrinterModule()
+        result, _ = process_report(os.path.join(self.tmp, "missing.txt"), self.history,
+                                   "PRN", "P", "F", printer_module=fake,
+                                   witness_store=self.store)
+        self.assertEqual(result, "error")
+        self.assertEqual(fake.calls, [])
+
+
 class TestProcessReport(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="ict_core_")

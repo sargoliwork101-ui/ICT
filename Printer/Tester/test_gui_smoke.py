@@ -863,5 +863,57 @@ class TestWitnessPreviewAndCopy(unittest.TestCase):
         self.assertIn("witness.get(\"font_px\")", src)
 
 
+class TestOffsetFontUnderBoxAndBarcode(unittest.TestCase):
+    """۱.۴۴.۰ — «آفست و فونت هر کادر زیرش» و «بارکد قطعه» در رابط Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_each_box_has_a_summary_line_under_it(self):
+        src = self._source()
+        self.assertIn('setattr(self, f"lbl_sum_{kind}", lbl_sum)', src)
+        self.assertIn("def _refresh_panel_summary(self, kind=None)", src)
+        self.assertIn("آفست: X=", src)
+        self.assertIn("· فونت:", src)
+        # بعد از ثبت جایگاه و در بارگذاری اولیه تازه می‌شود
+        self.assertIn("self._refresh_panel_summary(kind)", src)
+        self.assertIn("self._offsets = self._load_offsets()\n        self._refresh_panel_summary()", src)
+
+    def test_font_changes_refresh_the_summary(self):
+        src = self._source()
+        self.assertIn('var_font.trace_add("write"', src)
+
+    def test_witness_sheet_has_a_summary_too(self):
+        src = self._source()
+        self.assertIn("lbl_sheet_sum", src)
+        self.assertIn("def refresh_sheet_summary(*_args):", src)
+
+    def test_witness_form_has_a_part_barcode_field(self):
+        src = self._source()
+        self.assertIn('var_barcode = tk.StringVar()', src)
+        self.assertIn("بارکد قطعه (بارکد روی برد):", src)
+        self.assertIn('"part_barcode": var_barcode.get()', src)
+        self.assertIn('var_barcode.set(row_data.get("part_barcode") or "")', src)
+
+    def test_tree_shows_the_barcode_column(self):
+        src = self._source()
+        self.assertIn('("barcode", "بارکد قطعه"', src)
+        self.assertIn('item.get("part_barcode") or "—"', src)
+
+    def test_scanning_enter_opens_the_same_sample(self):
+        src = self._source()
+        self.assertIn("def lookup_barcode(event=None):", src)
+        self.assertIn('entry_barcode.bind("<Return>", lookup_barcode)', src)
+        self.assertIn("store.by_barcode(barcode)", src)
+
+    def test_auto_print_uses_the_witness_store(self):
+        src = self._source()
+        self.assertIn("witness_store=w_store", src)
+        self.assertIn("witness_bridge.is_enabled(self.history) else None", src)
+        self.assertIn("app_core.RESULT_WITNESS", src)
+        self.assertIn("برگهٔ شاهد", src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

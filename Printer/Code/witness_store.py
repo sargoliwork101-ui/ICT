@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: انبار «نمونه‌های شاهد» — کد، عنوان، متن/فونت/جایگاه برگهٔ هر کد (SQLite محلی)
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """منبع واحد دادهٔ «نمونه‌های شاهد» (قانون ۴ — ماژولار و لایه‌بندی‌شده).
 
@@ -25,6 +25,8 @@ import printing
 CODE_MAX_LEN = 32
 TITLE_MAX_LEN = 120
 TEMPLATE_MAX_LEN = 4000
+# ۱.۴۴.۰: «بارکد قطعه» — بارکدی که روی خودِ برد است و ICT در گزارش می‌نویسد.
+BARCODE_MAX_LEN = 64
 
 # متن پیش‌فرض برگه — متغیرها با templates_text.render_template جایگزین می‌شوند
 _DEFAULT_TEMPLATE = (
@@ -49,6 +51,26 @@ def _connect(db_path):
 
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def normalize_barcode(value):
+    """بارکد → شکل مقایسه: بدون خط جدید/تب/فاصله، حروف بزرگ.
+
+    بارکدخوان‌ها معمولاً ته مقدار یک Enter یا Tab می‌گذارند و کاربر هم ممکن است
+    بارکد را با فاصله یا حروف کوچک بچسباند؛ مقایسه باید همهٔ این‌ها را یکی ببیند.
+    """
+    text = str(value if value is not None else "")
+    text = "".join(" " if ord(ch) < 32 else ch for ch in text)
+    return "".join(text.split()).upper()
+
+
+def _barcode(value):
+    """«بارکد قطعه» → رشتهٔ تمیز (خط جدید/تب حذف، فاصله‌های تکراری یکی)."""
+    raw = "".join(" " if ord(ch) < 32 else ch for ch in str(value if value is not None else ""))
+    raw = " ".join(raw.split())
+    if len(raw) > BARCODE_MAX_LEN:
+        raise ValueError(f"بارکد قطعه حداکثر {jalali.fa_digits(BARCODE_MAX_LEN)} کاراکتر است.")
+    return raw
 
 
 def _number(value, parser):
@@ -100,6 +122,7 @@ def _ensure_id_column(conn):
         font_px TEXT NOT NULL DEFAULT '',
         offset_x_mm TEXT NOT NULL DEFAULT '0',
         offset_y_mm TEXT NOT NULL DEFAULT '0',
+        part_barcode TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL)""")
     defaults = {"title": "", "font_px": "", "offset_x_mm": "0", "offset_y_mm": "0",
@@ -118,6 +141,14 @@ def _ensure_id_column(conn):
              str(row.get("template") or ""), values["font_px"], values["offset_x_mm"],
              values["offset_y_mm"], values["created_at"], values["updated_at"]))
     conn.execute("DROP TABLE witness_samples_old")
+
+
+def _ensure_barcode_column(conn):
+    """۱.۴۴.۰: ستون «بارکد قطعه» را به جدول‌های قدیمی هم اضافه می‌کند (بدون از دست‌دادن داده)."""
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    if columns and "part_barcode" not in columns:
+        conn.execute("ALTER TABLE witness_samples "
+                     "ADD COLUMN part_barcode TEXT NOT NULL DEFAULT ''")
 
 
 def clean(data):
@@ -141,6 +172,7 @@ def clean(data):
         "font_px": font_px,
         "offset_x_mm": f"{_number(data.get('offset_x_mm'), printing.parse_offset):g}",
         "offset_y_mm": f"{_number(data.get('offset_y_mm'), printing.parse_offset):g}",
+        "part_barcode": _barcode(data.get("part_barcode")),
     }
 
 
@@ -162,9 +194,11 @@ class WitnessStore:
                 font_px TEXT NOT NULL DEFAULT '',
                 offset_x_mm TEXT NOT NULL DEFAULT '0',
                 offset_y_mm TEXT NOT NULL DEFAULT '0',
+                part_barcode TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL)""")
             _ensure_id_column(conn)
+            _ensure_barcode_column(conn)
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -178,8 +212,8 @@ class WitnessStore:
         sql = "SELECT * FROM witness_samples"
         params = []
         if query:
-            sql += " WHERE code LIKE ? OR title LIKE ? OR template LIKE ?"
-            params = [f"%{query}%"] * 3
+            sql += " WHERE code LIKE ? OR title LIKE ? OR template LIKE ? OR part_barcode LIKE ?"
+            params = [f"%{query}%"] * 4
         sql += " ORDER BY code COLLATE NOCASE"
         with _connect(self.db_path) as conn:
             return [dict(row) for row in conn.execute(sql, params).fetchall()]
@@ -218,6 +252,47 @@ class WitnessStore:
                                (text,)).fetchone()
         return dict(row) if row else None
 
+    def by_barcode(self, barcode):
+        """۱.۴۴.۰: اولین نمونه‌ای که «بارکد قطعهٔ» آن با این بارکد بخواند.
+
+        مقایسه بدون حساسیت به فاصله/بزرگی حروف است (`normalize_barcode`)؛ اگر چند
+        نمونه همان بارکد را داشته باشند، قدیمی‌ترین (کوچک‌ترین شناسه) برگردانده می‌شود
+        — بارکد تکراری برای نمونه‌های شاهد مجاز است (خواست صاحب پروژه).
+        """
+        wanted = normalize_barcode(barcode)
+        if not wanted:
+            return None
+        with _connect(self.db_path) as conn:
+            rows = conn.execute("SELECT * FROM witness_samples "
+                                "WHERE TRIM(part_barcode) <> '' ORDER BY id").fetchall()
+        for row in rows:
+            if normalize_barcode(row["part_barcode"]) == wanted:
+                return dict(row)
+        return None
+
+    def barcode_owner(self, barcode, sample_id=None):
+        """اگر این بارکد مال **نمونهٔ دیگری** است، همان ردیف را برمی‌گرداند (هشدار در فرم).
+
+        `sample_id` = ردیفی که همین حالا ویرایش می‌شود؛ خودش «مالک» حساب نمی‌شود.
+        """
+        wanted = normalize_barcode(barcode)
+        if not wanted:
+            return None
+        with _connect(self.db_path) as conn:
+            rows = conn.execute("SELECT * FROM witness_samples "
+                                "WHERE TRIM(part_barcode) <> '' ORDER BY id").fetchall()
+        for row in rows:
+            if normalize_barcode(row["part_barcode"]) != wanted:
+                continue
+            if sample_id not in (None, ""):
+                try:
+                    if int(row["id"]) == int(sample_id):
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            return dict(row)
+        return None
+
     # ------------------------------------------------------------ نوشتن
     def save(self, data):
         """ساخت یا به‌روزرسانی یک کد شاهد؛ خروجی: ok/message/created/sample."""
@@ -241,18 +316,19 @@ class WitnessStore:
                         return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
                     conn.execute(
                         "UPDATE witness_samples SET code=?, title=?, template=?, font_px=?, "
-                        "offset_x_mm=?, offset_y_mm=?, updated_at=? WHERE id=?",
+                        "offset_x_mm=?, offset_y_mm=?, part_barcode=?, updated_at=? WHERE id=?",
                         (row["code"], row["title"], row["template"], row["font_px"],
-                         row["offset_x_mm"], row["offset_y_mm"], now, row["id"]))
+                         row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
+                         now, row["id"]))
                     sample_id = row["id"]
                     created = False
                 else:
                     cursor = conn.execute(
                         "INSERT INTO witness_samples(code, title, template, font_px, "
-                        "offset_x_mm, offset_y_mm, created_at, updated_at) "
-                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                        "offset_x_mm, offset_y_mm, part_barcode, created_at, updated_at) "
+                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (row["code"], row["title"], row["template"], row["font_px"],
-                         row["offset_x_mm"], row["offset_y_mm"], now, now))
+                         row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
         except sqlite3.IntegrityError:
@@ -314,6 +390,27 @@ class WitnessStore:
                 "message": (f"فونت برگهٔ «{row['code']}» ثبت شد: {raw}px" if raw
                             else f"فونت برگهٔ «{row['code']}» روی «خودکار» گذاشته شد.")}
 
+    def update_barcode(self, sample_id=None, code="", barcode=None):
+        """۱.۴۴.۰: فقط «بارکد قطعهٔ» همان ردیف را عوض می‌کند (خالی = حذف بارکد)."""
+        sample = self.find(sample_id, code)
+        if sample is None:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+        try:
+            value = _barcode(barcode)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
+        now = datetime.now().isoformat(timespec="seconds")
+        try:
+            with _connect(self.db_path) as conn:
+                conn.execute("UPDATE witness_samples SET part_barcode=?, updated_at=? WHERE id=?",
+                             (value, now, int(sample["id"])))
+        except sqlite3.Error as exc:
+            return {"ok": False, "message": f"ثبت بارکد ممکن نشد: {exc}", "sample": None}
+        row = self.get(sample["id"])
+        return {"ok": True, "sample": row,
+                "message": (f"بارکد قطعهٔ «{row['code']}» ثبت شد: {value}" if value
+                            else f"بارکد قطعهٔ «{row['code']}» پاک شد.")}
+
     def next_code(self, code, suffix_start=None):
         """کد آزادِ بعدی برای کپی: «کد-۲»، «کد-۳»، …
 
@@ -349,18 +446,23 @@ class WitnessStore:
             target = (str(new_code or "").strip() or self.next_code(source["code"]))
         except ValueError as exc:
             return {"ok": False, "message": str(exc), "sample": None}
+        # «بارکد قطعه» کپی نمی‌شود: بارکد شناسهٔ همان قطعه است و دو نمونهٔ هم‌بارکد
+        # فقط چاپِ خودکارِ مبهم می‌سازند؛ متن/فونت/جایگاه کپی می‌شوند.
         result = self.save({"code": target,
                             "title": source.get("title") or "",
                             "template": source.get("template") or "",
                             "font_px": source.get("font_px") or "",
                             "offset_x_mm": source.get("offset_x_mm") or "0",
-                            "offset_y_mm": source.get("offset_y_mm") or "0"})
+                            "offset_y_mm": source.get("offset_y_mm") or "0",
+                            "part_barcode": ""})
         if not result.get("ok"):
             return result
         row = result.get("sample") or {}
+        extra = (" — بارکد قطعه کپی نشد؛ اگر همین قطعه است، بارکدش را جدا وارد کنید."
+                 if str(source.get("part_barcode") or "").strip() else "")
         return {"ok": True, "created": True, "source": source, "sample": row,
                 "message": f"از «{source['code']}» کپی ساخته شد — کد تازه: «{row.get('code', target)}» "
-                           f"(قابل ویرایش)"}
+                           f"(قابل ویرایش){extra}"}
 
     def delete(self, sample_id=None, code=""):
         """حذف یک کد شاهد (بازگشت‌ناپذیر — فقط خودِ همان ردیف)."""

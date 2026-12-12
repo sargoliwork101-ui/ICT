@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -532,6 +532,39 @@ class TestWitness(ApiBase):
         deleted = self.api.witness_delete(sample_id)
         self.assertTrue(deleted["ok"], deleted.get("message"))
         self.assertEqual(self.api.witness_list()["count"], 0)
+
+    def test_barcode_is_saved_and_can_be_scanned_back(self):
+        """۱.۴۴.۰: «بارکد قطعه» ذخیره می‌شود و با بارکدخوان پیدا می‌شود."""
+        self.login()
+        saved = self.api.witness_save(self.sheet(part_barcode="SN-2601-0042"))
+        self.assertTrue(saved["ok"], saved.get("message"))
+        self.assertEqual(saved["sample"]["part_barcode"], "SN-2601-0042")
+        row = self.api.witness_list()["rows"][0]
+        self.assertEqual(row["barcode"], "SN-2601-0042")
+        found = self.api.witness_by_barcode(" sn-2601-0042\r\n")
+        self.assertTrue(found["ok"], found.get("message"))
+        self.assertEqual(found["sample"]["code"], "W-1")
+        self.assertEqual(self.api.witness_by_barcode("NOPE")["ok"], False)
+
+    def test_set_barcode_endpoint(self):
+        self.login()
+        self.api.witness_save(self.sheet())
+        result = self.api.witness_set_barcode(code="W-1", barcode="A-7")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["sample"]["part_barcode"], "A-7")
+
+    def test_barcode_endpoints_need_the_permission(self):
+        self.store.create_user("sara", "pass1234", "operator", permissions=["print", "witness"])
+        self.login("sara", "pass1234")
+        self.api.witness_save(self.sheet(part_barcode="X-1"))
+        self.assertTrue(self.api.witness_by_barcode("X-1")["ok"])
+        self.store.update_user("sara", permissions=["print"])
+        self.login("sara", "pass1234")
+        for call in (lambda: self.api.witness_by_barcode("X-1"),
+                     lambda: self.api.witness_set_barcode(code="W-1", barcode="Z-1")):
+            result = call()
+            self.assertFalse(result["ok"])
+            self.assertTrue(result.get("denied"))
 
     def test_app_state_reports_the_switch(self):
         self.login()

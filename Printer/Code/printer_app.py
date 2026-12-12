@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 
 import os
@@ -344,7 +344,35 @@ class PrinterApp:
                                     font=("Vazirmatn", 8, "bold"), width=17)
         btn_pos.pack(side="left", padx=(0, 4))
         setattr(self, f"btn_pos_{kind}", btn_pos)
+        # ۱.۴۴.۰ (درخواست صاحب پروژه): «مقدار آفست و سایز فونت هر کادر هم زیرش بنویس»
+        lbl_sum = tk.Label(frame, text="", bg=_CARD, fg=_MUTED, anchor="e",
+                           font=("Vazirmatn", 8))
+        lbl_sum.pack(fill="x", pady=(4, 0))
+        setattr(self, f"lbl_sum_{kind}", lbl_sum)
+        try:
+            var_font.trace_add("write", lambda *_a, k=kind: self._refresh_panel_summary(k))
+        except Exception:
+            pass
         return txt
+
+    def _refresh_panel_summary(self, kind=None):
+        """خطِ زیر هر کادر: «آفست: X=… Y=… · فونت: …px» — همیشه با مقدار واقعی روز."""
+        for name in (("pass", "fail") if kind is None else (kind,)):
+            label = getattr(self, f"lbl_sum_{name}", None)
+            if label is None:
+                continue
+            var = getattr(self, f"var_font_{name}", None)
+            font = (var.get() if var is not None else "").strip()
+            try:
+                effective = printing.resolve_font_px(font, self._font_px)
+            except Exception:
+                effective = self._font_px
+            x, y = self._offsets.get(name, (0.0, 0.0))
+            note = f" · فونت: {effective}px" + (" (خودکار)" if not font else "")
+            try:
+                label.config(text=theme.rtl(f"آفست: X={float(x):+.2f}mm  Y={float(y):+.2f}mm{note}"))
+            except (TypeError, ValueError, tk.TclError):
+                pass
 
     # ------------------------------------------------ قفل نقش -----------
     def _apply_role(self):
@@ -454,6 +482,7 @@ class PrinterApp:
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
         self.txt_fail.insert("1.0", self.history.get_kv("fail_template", config.DEFAULT_FAIL_TEMPLATE))
         self._offsets = self._load_offsets()
+        self._refresh_panel_summary()
         try:
             self._font_px = printing.parse_font_px(self.history.get_kv("print_font_px", "34"))
         except ValueError:
@@ -1436,6 +1465,7 @@ class PrinterApp:
             self.history.set_kv(f"offset_{kind}_x_mm", f"{state['x']:g}")
             self.history.set_kv(f"offset_{kind}_y_mm", f"{state['y']:g}")
             self.history.set_kv(f"{kind}_font_px", font_value)      # ۱.۴۳.۱
+            self._refresh_panel_summary(kind)
             (self.var_font_pass if kind == "pass" else self.var_font_fail).set(font_value)
             self._sync_state_from_widgets()
             font_note = f" · فونت {font_value or 'خودکار'}px"
@@ -1595,11 +1625,13 @@ class PrinterApp:
 
         list_frame = tk.Frame(body, bg=_CARD)
         list_frame.pack(fill="both", expand=True)
-        tree = ttk.Treeview(list_frame, columns=("code", "title", "font", "offset", "updated"),
+        # ۱.۴۴.۰: ستون «بارکد قطعه» (بارکد روی برد) کنار کد شاهد
+        tree = ttk.Treeview(list_frame,
+                            columns=("code", "barcode", "title", "font", "offset", "updated"),
                             show="headings", height=6)
-        for key, title, width in (("code", "کد شاهد", 110), ("title", "عنوان", 260),
-                                  ("font", "فونت", 80), ("offset", "جایگاه", 130),
-                                  ("updated", "آخرین ویرایش", 160)):
+        for key, title, width in (("code", "کد شاهد", 100), ("barcode", "بارکد قطعه", 150),
+                                  ("title", "عنوان", 200), ("font", "فونت", 70),
+                                  ("offset", "جایگاه", 120), ("updated", "آخرین ویرایش", 145)):
             tree.heading(key, text=theme.rtl(title))
             tree.column(key, width=width, anchor="e")
         scroll = ttk.Scrollbar(list_frame, orient="vertical", command=tree.yview)
@@ -1613,6 +1645,7 @@ class PrinterApp:
         form = tk.Frame(body, bg=_CARD)
         form.pack(fill="x", pady=(8, 0))
         var_code, var_title = tk.StringVar(), tk.StringVar()
+        var_barcode = tk.StringVar()          # ۱.۴۴.۰: «بارکد قطعه» — جدا از کد شاهد
         var_font = tk.StringVar()
         var_x = tk.StringVar(value="0")
         var_y = tk.StringVar(value="0")
@@ -1628,9 +1661,17 @@ class PrinterApp:
         row = tk.Frame(form, bg=_CARD)
         row.pack(fill="x")
         entry_code = _field(row, "کد شاهد:", var_code, 14)
-        _field(row, "عنوان:", var_title, 24)
+        _field(row, "عنوان:", var_title, 18)
         _field(row, "X (mm):", var_x, 5)
         _field(row, "Y (mm):", var_y, 5)
+
+        # ۱.۴۴.۰: «بارکد قطعه» — با بارکدخوان یا چسباندن؛ Enter = پیدا کردن همان کد
+        row_b = tk.Frame(form, bg=_CARD)
+        row_b.pack(fill="x", pady=(6, 0))
+        entry_barcode = _field(row_b, "بارکد قطعه (بارکد روی برد):", var_barcode, 24)
+        tk.Label(row_b,
+                 text="با بارکدخوان بخوانید یا بچسبانید؛ Enter = پیدا کردن همان کد شاهد",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(side="right", padx=(8, 10))
 
         sheet_head = tk.Frame(form, bg=_CARD)
         sheet_head.pack(fill="x", pady=(8, 4))
@@ -1646,6 +1687,27 @@ class PrinterApp:
                       **theme.entry_widget_kwargs(_P))
         theme.rtl_text(txt, "left")          # متن برگه لاتین/کد است ← چپ‌چین
         txt.pack(fill="x")
+        # ۱.۴۴.۰: «آفست و سایز فونت این کادر هم زیرش نوشته شود»
+        lbl_sheet_sum = tk.Label(form, text="", bg=_CARD, fg=_MUTED, anchor="e",
+                                 font=("Vazirmatn", 8))
+        lbl_sheet_sum.pack(fill="x", pady=(4, 0))
+
+        def refresh_sheet_summary(*_args):
+            font = var_font.get().strip()
+            try:
+                eff = printing.resolve_font_px(font, self._font_px)
+            except Exception:
+                eff = self._font_px
+            lbl_sheet_sum.config(text=theme.rtl(
+                f"آفست: X={var_x.get()}mm  Y={var_y.get()}mm · فونت: {eff}px"
+                + (" (خودکار)" if not font else "")))
+
+        for _var in (var_x, var_y, var_font):
+            try:
+                _var.trace_add("write", refresh_sheet_summary)
+            except Exception:
+                pass
+        refresh_sheet_summary()
 
         bar = tk.Frame(form, bg=_CARD)
         bar.pack(fill="x", pady=(10, 12))
@@ -1666,6 +1728,7 @@ class PrinterApp:
             state["id"] = row_data["id"]
             var_code.set(row_data["code"])
             var_title.set(row_data["title"] or "")
+            var_barcode.set(row_data.get("part_barcode") or "")
             var_font.set(row_data["font_px"] or "")
             var_x.set(row_data["offset_x_mm"] or "0")
             var_y.set(row_data["offset_y_mm"] or "0")
@@ -1678,7 +1741,7 @@ class PrinterApp:
             rows = store.list("")
             for item in rows:
                 tree.insert("", "end", iid=str(item["id"]), values=(
-                    item["code"], item["title"] or "—",
+                    item["code"], item.get("part_barcode") or "—", item["title"] or "—",
                     f"{item['font_px']}px" if item["font_px"] else "خودکار",
                     f"X={item['offset_x_mm']} Y={item['offset_y_mm']}",
                     jalali.format_datetime(item["updated_at"])))
@@ -1710,6 +1773,7 @@ class PrinterApp:
             state["id"] = None
             var_code.set("")
             var_title.set("")
+            var_barcode.set("")
             var_font.set("")
             var_x.set("0")
             var_y.set("0")
@@ -1717,10 +1781,30 @@ class PrinterApp:
             txt.insert("1.0", witness_store.default_template())
             set_status("کد شاهد تازه — کد و متن برگه را پر کنید.")
 
+        def lookup_barcode(event=None):
+            """۱.۴۴.۰: بارکد لیبل نمونهٔ شاهد را می‌خوانیم/می‌چسبانیم ← همان کد باز می‌شود."""
+            barcode = var_barcode.get().strip()
+            if not barcode:
+                set_status("بارکد خالی است — بارکد لیبل را بخوانید یا بچسبانید.", ok=False)
+                return "break"
+            found = store.by_barcode(barcode)
+            if not found:
+                set_status(f"هیچ نمونهٔ شاهی با بارکد «{barcode}» پیدا نشد — "
+                           "این بارکد با «💾 ذخیره» برای کدِ فرم ثبت می‌شود.", ok=None)
+                return "break"
+            load(found["id"])
+            refresh(select=found["id"])
+            set_status(f"کد «{found['code']}» با بارکد «{found.get('part_barcode')}» پیدا شد.",
+                       ok=True)
+            return "break"
+
+        entry_barcode.bind("<Return>", lookup_barcode)
+
         def save():
             result = store.save({"id": state["id"], "code": var_code.get(),
                                  "title": var_title.get(), "font_px": var_font.get(),
                                  "offset_x_mm": var_x.get(), "offset_y_mm": var_y.get(),
+                                 "part_barcode": var_barcode.get(),
                                  "template": txt.get("1.0", "end-1c")})
             set_status(result.get("message", ""), ok=result.get("ok"))
             if not result.get("ok"):
@@ -1786,6 +1870,7 @@ class PrinterApp:
                                          "title": var_title.get()})
             row_data["template"] = txt.get("1.0", "end-1c")
             row_data["font_px"] = var_font.get()
+            row_data["part_barcode"] = var_barcode.get()
             row_data["offset_x_mm"] = var_x.get()
             row_data["offset_y_mm"] = var_y.get()
             row_data["id"] = state["id"]
@@ -1818,6 +1903,7 @@ class PrinterApp:
             state["id"] = clone.get("id")
             var_code.set(clone.get("code", ""))
             var_title.set(clone.get("title", ""))
+            var_barcode.set(clone.get("part_barcode", ""))
             var_font.set(clone.get("font_px", ""))
             var_x.set(clone.get("offset_x_mm", "0"))
             var_y.set(clone.get("offset_y_mm", "0"))
@@ -2009,17 +2095,25 @@ class PrinterApp:
         pox, poy = self._offsets["pass"]
         fox, foy = self._offsets["fail"]
         with self._print_lock:
+            # ۱.۴۴.۰: اگر بارکد روی برد با «بارکد قطعهٔ» یک نمونهٔ شاهد بخواند،
+            # برگهٔ همان کد چاپ می‌شود (هر بار، بدون ضدتکرار).
+            w_store = (witness_store.WitnessStore(self.history.db_path)
+                       if witness_bridge.is_enabled(self.history) else None)
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 pox, poy, self._font_px,
                 self._font_pass, self._font_fail, **self._paper_kwargs(),
                 fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
-                username=self.username, dedup_parts=self._dedup_parts)
+                username=self.username, dedup_parts=self._dedup_parts,
+                witness_store=w_store, witness_default_font_px=self._font_px)
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
         filename = (parsed or {}).get("filename", "")
-        if result == "printed":
+        if result == app_core.RESULT_WITNESS:
+            code = (parsed or {}).get("witness_code", "")
+            self._set_status(f"برگهٔ شاهد «{code}» چاپ شد: {filename}", ok=True)
+        elif result == "printed":
             self._set_status(f"چاپ شد: {filename}", ok=True)
         elif result == "duplicate":
             self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)

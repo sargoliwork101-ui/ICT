@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -131,14 +131,16 @@ class DesktopApi:
                 permissions=list(user["permissions"]), folder_picker=self._folder_picker,
                 printer_module=self._printer_module)
             self._users = ui_bridge.UsersBridge(self._store, current_user=user["username"])
-            self._watch = watch_bridge.WatchBridge(
-                self._main, self._store, printer_module=self._printer_module,
-                watcher_factory=self._watcher_factory)
-            self._history_bridge = history_bridge.HistoryBridge(self._history)
-            self._settings = settings_bridge.SettingsBridge(self._history, self._main)
+            # ۱.۴۴.۰: انبار شاهد باید پیش از پایش ساخته شود تا چاپ خودکار بتواند
+            # بارکد روی برد را با «بارکد قطعهٔ» نمونه‌ها تطبیق دهد.
             self._witness = witness_bridge.WitnessBridge(
                 witness_store.WitnessStore(self.db_path), self._main,
                 printer_module=self._printer_module)
+            self._watch = watch_bridge.WatchBridge(
+                self._main, self._store, printer_module=self._printer_module,
+                watcher_factory=self._watcher_factory, witness_bridge=self._witness)
+            self._history_bridge = history_bridge.HistoryBridge(self._history)
+            self._settings = settings_bridge.SettingsBridge(self._history, self._main)
             # ۱.۴۳.۰: پیش‌نمایش/جایگاه برگهٔ کد شاهد هم از همان هندسه استفاده می‌کند
             self._position = position_bridge.PositionBridge(
                 self._main, printer_module=self._printer_module,
@@ -412,6 +414,16 @@ class DesktopApi:
     @_requires("witness")
     def witness_print(self, sample_id=None, code="", template=None, font_px=None):
         return self._witness.print_sheet(sample_id, code, template=template, font_px=font_px)
+
+    @_requires("witness")
+    def witness_by_barcode(self, barcode=""):
+        """۱.۴۴.۰: خواندن بارکد لیبل نمونهٔ شاهد → پیدا کردن همان کد (بارکدخوان/چسباندن)."""
+        return self._witness.by_barcode(barcode)
+
+    @_requires("witness")
+    def witness_set_barcode(self, sample_id=None, code="", barcode=None):
+        """۱.۴۴.۰: ثبت کردن «بارکد قطعه» برای همان کد شاهد."""
+        return self._witness.set_barcode(sample_id, code, barcode)
 
     @_requires("witness")
     def witness_set_font(self, sample_id=None, code="", font_px=None):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -20,6 +20,7 @@ from datetime import datetime
 import jalali
 import printing
 import templates_text
+import witness_match
 import witness_store
 
 ENABLED_KEY = "witness_enabled"
@@ -27,8 +28,8 @@ RESULT = "witness"          # نتیجهٔ رویداد در تاریخچه («�
 STATUS = "WITNESS"
 
 # متغیرهایی که فقط در برگهٔ شاهد معنا دارند (به ALLOWED_VARIABLES دست نمی‌زنیم)
-SHEET_KEYS = ("code", "title")
-SHEET_VARIABLES = ("{code}", "{title}", "{date}", "{time}", "{user}", "{username}")
+SHEET_KEYS = ("code", "title", "barcode")
+SHEET_VARIABLES = ("{code}", "{title}", "{barcode}", "{date}", "{time}", "{user}", "{username}")
 
 OFF_MESSAGE = ("«نمونه‌های شاهد» در «تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
                "برای استفاده دوباره روشنش کنید.")
@@ -51,11 +52,15 @@ def set_enabled(history, value):
 
 
 # ---------------------------------------------------------------- متن برگه
-def sheet_context(code, title="", user_code="", username="", now=None):
-    """متغیرهای برگهٔ شاهد — همان شکل و همان نام‌های قالب‌های PASS/FAIL."""
+def sheet_context(code, title="", user_code="", username="", now=None, barcode=""):
+    """متغیرهای برگهٔ شاهد — همان شکل و همان نام‌های قالب‌های PASS/FAIL.
+
+    ۱.۴۴.۰: `{barcode}` هم اضافه شد (بارکد قطعهٔ همان نمونه) تا برگه بتواند آن را
+    هم چاپ کند.
+    """
     now = now or datetime.now()
     return {
-        "code": str(code or ""), "title": str(title or ""),
+        "code": str(code or ""), "title": str(title or ""), "barcode": str(barcode or ""),
         "date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S"),
         "user": str(user_code or username or ""), "username": str(username or ""),
         "user_code": str(user_code or ""),
@@ -125,12 +130,15 @@ class WitnessBridge:
         item["offset_text"] = f"X={row.get('offset_x_mm') or 0} · Y={row.get('offset_y_mm') or 0}"
         item["font_text"] = f"{row['font_px']}px" if str(row.get("font_px") or "").strip() \
             else "خودکار"
+        item["barcode"] = str(row.get("part_barcode") or "").strip()
+        item["barcode_text"] = item["barcode"] or "—"
         return item
 
     def _context(self, sample):
         return sheet_context(sample.get("code", ""), sample.get("title", ""),
                              user_code=getattr(self.main, "code", ""),
-                             username=getattr(self.main, "username", ""))
+                             username=getattr(self.main, "username", ""),
+                             barcode=sample.get("part_barcode", ""))
 
     # ------------------------------------------------------------ خواندن
     def list(self, search=""):
@@ -187,6 +195,43 @@ class WitnessBridge:
             return off
         return self.store.update_font(sample_id, code, font_px)
 
+    def by_barcode(self, barcode):
+        """۱.۴۴.۰: پیدا کردن نمونه از روی «بارکد قطعه» (خواندن با بارکدخوان)."""
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        wanted = str(barcode or "").strip()
+        if not wanted:
+            return {"ok": False, "message": "بارکد خالی است — بارکد لیبل را بخوانید یا بچسبانید.",
+                    "sample": None}
+        sample = self.store.by_barcode(wanted)
+        if sample is None:
+            return {"ok": False, "sample": None,
+                    "message": f"هیچ نمونهٔ شاهی با بارکد «{wanted}» پیدا نشد."}
+        row = self._decorate(sample)
+        return {"ok": True, "sample": row, "how": witness_match.HOW_LABELS.get("serial", ""),
+                "message": f"کد شاهد «{row['code']}» با بارکد «{row['barcode']}» پیدا شد."}
+
+    def set_barcode(self, sample_id=None, code="", barcode=None):
+        """۱.۴۴.۰: ثبت/پاک‌کردن فقط «بارکد قطعه» همان ردیف."""
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        sample = self.store.find(sample_id, code)
+        owner = None
+        if sample is not None and str(barcode or "").strip():
+            owner = self.store.barcode_owner(barcode, sample.get("id"))
+        result = self.store.update_barcode(sample_id, code, barcode)
+        if not result.get("ok"):
+            return {"ok": False, "message": result.get("message", "ثبت بارکد انجام نشد."),
+                    "sample": None}
+        message = result["message"]
+        if owner is not None:
+            message += (f" توجه: بارکد «{owner.get('part_barcode')}» قبلاً برای کد "
+                        f"«{owner.get('code')}» ثبت شده؛ چاپ خودکار همان کدِ قدیمی را انتخاب می‌کند.")
+        return {"ok": True, "message": message, "sample": self._decorate(result["sample"]),
+                "conflict": owner.get("code") if owner else ""}
+
     def copy(self, sample_id=None, code=""):
         """کپی یک کد شاهد با متن/فونت/جایگاه خودش؛ مبدأ دست نمی‌خورد."""
         off = self._off_or_none()
@@ -205,7 +250,15 @@ class WitnessBridge:
         result = self.store.save(data)
         if not result.get("ok"):
             return {"ok": False, "message": result.get("message", "ذخیره انجام نشد.")}
-        return {"ok": True, "message": result["message"], "sample": result.get("sample")}
+        message = result["message"]
+        sample = result.get("sample") or {}
+        barcode = str(sample.get("part_barcode") or "").strip()
+        if barcode:      # ۱.۴۴.۰: بارکد تکراری مجاز است، ولی باید دیده شود
+            owner = self.store.barcode_owner(barcode, sample.get("id"))
+            if owner is not None:
+                message += (f" بارکد «{barcode}» برای کد «{owner.get('code')}» هم ثبت است؛ "
+                            "چاپ خودکار کدِ قدیمی‌تر را انتخاب می‌کند.")
+        return {"ok": True, "message": message, "sample": sample}
 
     def delete(self, sample_id=None, code=""):
         off = self._off_or_none()

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.43.1
+# Version: 1.44.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -443,6 +443,69 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
     def test_font_field_does_not_hijack_arrows(self):
         self.assertIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
                       self.js)
+
+
+class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
+    """۱.۴۴.۰ — «آفست و سایز فونت هر کادر زیرش نوشته شود» + «بارکد قطعه» با بارکدخوان."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    # ---------- ۱) خطِ آفست/فونت زیر هر کادر ----------
+    def test_every_box_has_a_summary_line_under_it(self):
+        for element in ("sum-pass", "sum-fail", "wit-sum"):
+            self.assertIn(f'id="{element}"', self.html, element)
+            self.assertIn("class=\"panel-summary\"",
+                          self.html[self.html.index(f'id="{element}"') - 60:
+                                    self.html.index(f'id="{element}"') + 10], element)
+        self.assertIn(".panel-summary", self.css)
+
+    def test_summary_is_built_from_offset_and_font(self):
+        self.assertIn("function summaryText(offsets, font)", self.js)
+        self.assertIn("آفست: X=", self.js)
+        self.assertIn("· فونت:", self.js)
+        self.assertIn("function updatePanelSummaries()", self.js)
+        self.assertIn("function updateWitnessSummary()", self.js)
+        # بعد از هر تغییر فونت، خطِ همان کادر تازه می‌شود
+        self.assertIn("updatePanelSummaries();\n  queueTemplateSave();", self.js)
+        self.assertIn("['font-pass', 'font-fail'].forEach((id) => {", self.js)
+        self.assertIn("['wit-x', 'wit-y', 'wit-font'].forEach((id) => {", self.js)
+
+    def test_summary_says_auto_when_the_font_is_empty(self):
+        self.assertIn(": 'خودکار';", self.js)
+
+    # ---------- ۲) بارکد قطعه ----------
+    def test_barcode_field_exists_next_to_the_sample_code(self):
+        self.assertIn('id="wit-barcode"', self.html)
+        block = self.html[self.html.index('id="wit-barcode"') - 260:
+                          self.html.index('id="wit-barcode"') + 260]
+        self.assertIn('dir="ltr"', block)
+        self.assertIn("بارکد قطعه", block)
+        self.assertIn("بارکدخوان", block)
+
+    def test_table_shows_the_barcode_column(self):
+        head = self.html[self.html.index("کد شاهد</th>"):]
+        self.assertIn("بارکد قطعه</th>", head[:200])
+        self.assertIn("row.part_barcode ? 'barcode-cell' : 'muted'", self.js)
+
+    def test_barcode_is_normalized_like_python(self):
+        self.assertIn("function normalizeBarcode(value)", self.js)
+        self.assertIn("function cleanBarcode(value)", self.js)
+        self.assertIn(".toUpperCase()", self.js)
+
+    def test_scanner_enter_looks_the_sample_up(self):
+        self.assertIn('id="btn-wit-scan"', self.html)
+        self.assertIn("$('wit-barcode').addEventListener('keydown'", self.js)
+        self.assertIn("lookupBarcode()", self.js)
+        self.assertIn("call('witness_by_barcode'", self.js)
+        # Enter/Tab جاافتاده از بارکدخوان همان لحظه پاک می‌شود
+        self.assertIn("replace(/[\\r\\n\\t]/g, '')", self.js)
+
+    def test_barcode_is_saved_with_the_sheet(self):
+        self.assertIn("part_barcode: cleanBarcode($('wit-barcode').value)", self.js)
+        self.assertIn("$('wit-barcode').value = row.part_barcode || ''", self.js)
 
 
 class TestWitnessPage(unittest.TestCase):
