@@ -28,9 +28,9 @@ def parse_ict_text(text):
                 break
             continue
         key, _, value = raw.partition(":")
-        key = key.strip().lower().replace("  ", " ")
+        key = " ".join(key.strip().lower().split())
         value = value.strip()
-        if key in ("serial number", "serial number "):
+        if key in ("serial number", "serial"):
             header["serial"] = value
         elif key == "date":
             header["date"] = value

@@ -27,7 +27,7 @@ CODE_MAX_LEN = 32
 TITLE_MAX_LEN = 120
 TEMPLATE_MAX_LEN = 4000
 # ۱.۴۴.۰: «بارکد قطعه» — بارکدی که روی خودِ برد است و ICT در گزارش می‌نویسد.
-BARCODE_MAX_LEN = 64
+BARCODE_MAX_LEN = 256
 
 # متن پیش‌فرض برگه — متغیرها با templates_text.render_template جایگزین می‌شوند
 _DEFAULT_TEMPLATE = (
