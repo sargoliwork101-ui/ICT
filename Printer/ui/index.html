@@ -755,6 +755,23 @@
               <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل…</span>
             </button>
           </div>
+          <div class="auto-backup-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
+            <label class="check" for="set-auto-backup" style="margin-bottom:10px">
+              <input type="checkbox" id="set-auto-backup" checked>
+              <span>پشتیبان‌گیری خودکار فعال باشد</span>
+            </label>
+            <div class="row-inline" style="align-items:center;gap:10px">
+              <label for="set-auto-backup-interval" class="muted">زمان‌بندی پشتیبان خودکار:</label>
+              <select id="set-auto-backup-interval" title="بازهٔ زمانی پشتیبان‌گیری خودکار">
+                <option value="1">هر ۱ ساعت</option>
+                <option value="6">هر ۶ ساعت</option>
+                <option value="12">هر ۱۲ ساعت</option>
+                <option value="24" selected>روزانه (هر ۲۴ ساعت)</option>
+                <option value="168">هفتگی (هر ۷ روز)</option>
+              </select>
+            </div>
+            <p class="muted" style="margin-top:8px">فایل‌های پشتیبان خودکار در پوشهٔ <code>Backups/</code> کنار برنامه ذخیره می‌شوند (تا ۳۰ نسخهٔ آخر).</p>
+          </div>
         </div>
       </section>
     </main>

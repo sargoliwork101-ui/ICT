@@ -97,7 +97,9 @@ class DesktopApi:
         self._history = storage.PrintHistory(self.db_path)
         try:
             import backup as _backup_mod
-            _backup_mod.ensure_daily_backup(self.db_path)
+            _ab_on = self._history.get_kv("auto_backup_enabled", "1") != "0"
+            _ab_hrs = int(self._history.get_kv("auto_backup_interval_hours", "24") or 24)
+            _backup_mod.ensure_daily_backup(self.db_path, enabled=_ab_on, interval_hours=_ab_hrs)
         except Exception:
             pass
         self._store = auth.UserStore(self.db_path)

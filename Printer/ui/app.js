@@ -1651,6 +1651,11 @@ function applySettings(data) {
   if (periodSelect) periodSelect.value = String(data.stats_period == null ? 1 : data.stats_period);
   if (data.watch_limit) WATCH.limit = data.watch_limit;
   SESSION.witness_enabled = true;
+  if ($('set-auto-backup')) {
+    $('set-auto-backup').checked = data.auto_backup_enabled !== false;
+    $('set-auto-backup-interval').value = String(data.auto_backup_interval_hours || 24);
+    $('set-auto-backup-interval').disabled = !$('set-auto-backup').checked;
+  }
   applyPermissions();
   renderThemes(data.themes || [], data.theme);
   refreshCanvasHint();
@@ -1720,6 +1725,8 @@ async function saveSettings(options) {
     stats_period: $('set-stats-period').value,
     theme: SETTINGS ? SETTINGS.theme : null,
     witness_enabled: true,
+    auto_backup_enabled: $('set-auto-backup') ? $('set-auto-backup').checked : true,
+    auto_backup_interval_hours: $('set-auto-backup-interval') ? Number($('set-auto-backup-interval').value || 24) : 24,
   });
   if (!data) return false;
   toast(data.message, data.ok ? 'ok' : 'err');
@@ -2524,6 +2531,11 @@ $('btn-wit-scan').addEventListener('click', () => {
 });
 updateWitnessSummary();
 /* ۱.۵۳.۰: تیک غیرفعال‌سازی تب نمونه‌های شاهد حذف شد؛ کنترل دسترسی از نقش کاربر است */
+$('set-auto-backup').addEventListener('change', () => {
+  $('set-auto-backup-interval').disabled = !$('set-auto-backup').checked;
+  saveSettings();
+});
+$('set-auto-backup-interval').addEventListener('change', () => { saveSettings(); });
 
 $('btn-drv-refresh').addEventListener('click', loadDriver);
 $('btn-drv-prefs').addEventListener('click', () => driverAction('preferences'));

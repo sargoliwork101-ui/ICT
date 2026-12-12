@@ -195,6 +195,8 @@ class SettingsBridge:
                         "swatches": theme_swatches(name), "css": theme_css(name)}
                        for name in theme.theme_names()],
             "witness_enabled": witness_bridge.is_enabled(history),
+            "auto_backup_enabled": history.get_kv("auto_backup_enabled", "1") != "0",
+            "auto_backup_interval_hours": int(history.get_kv("auto_backup_interval_hours", "24") or 24),
             # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
             "watch_limit": watch_bridge.watch_limit(history),
             # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
@@ -309,6 +311,14 @@ class SettingsBridge:
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
         if "witness_enabled" in payload:
             witness_bridge.set_enabled(history, payload.get("witness_enabled"))
+        if "auto_backup_enabled" in payload:
+            history.set_kv("auto_backup_enabled", "1" if payload.get("auto_backup_enabled") else "0")
+        if "auto_backup_interval_hours" in payload:
+            try:
+                hrs = max(1, int(payload.get("auto_backup_interval_hours") or 24))
+            except (TypeError, ValueError):
+                hrs = 24
+            history.set_kv("auto_backup_interval_hours", str(hrs))
 
         printer = (self.main.printer or "").strip()
         if printer:

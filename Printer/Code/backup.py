@@ -226,28 +226,55 @@ def daily_backup_dir():
     return os.path.join(base, "Backups")
 
 
-def ensure_daily_backup(db_path, backup_dir=None, keep_days=30, now=None):
-    """۱.۵۲.۰: هر روز خودکار یک پشتیبان کامل از کل دیتابیس در پوشهٔ برنامه می‌سازد.
+def ensure_daily_backup(db_path, backup_dir=None, keep_days=30, now=None,
+                        enabled=True, interval_hours=24):
+    """۱.۵۲.۰ و ۱.۵۷.۰: پشتیبان‌گیری خودکار زمان‌بندی‌شده در پوشهٔ برنامه (`Backups/`).
 
-    اگر پشتیبان امروز (`ict_printer_daily_YYYYMMDD.db`) از قبل وجود داشته باشد،
-    دوباره نمی‌سازد. حداکثر `keep_days` فایل روزانهٔ آخر نگه‌داری می‌شود.
+    اگر `enabled=False` باشد، هیچ پشتیبانی نمی‌گیرد.
+    `interval_hours`: بازهٔ زمانی به ساعت (۱، ۶، ۱۲، ۲۴=روزانه، ۱۶۸=هفتگی).
     """
-    if not db_path or not os.path.isfile(db_path):
+    if not enabled or not db_path or not os.path.isfile(db_path):
         return None
+    try:
+        hours = max(1, int(interval_hours or 24))
+    except (TypeError, ValueError):
+        hours = 24
     target_dir = backup_dir or daily_backup_dir()
     os.makedirs(target_dir, exist_ok=True)
     moment = now or datetime.now()
-    filename = f"ict_printer_daily_{moment:%Y%m%d}.db"
-    target = os.path.join(target_dir, filename)
-    if not os.path.isfile(target):
+    if hours == 24:
+        filename = f"ict_printer_daily_{moment:%Y%m%d}.db"
+        target = os.path.join(target_dir, filename)
+        if not os.path.isfile(target):
+            res = create_backup(db_path, target)
+            if not res.get("ok"):
+                return None
+    else:
+        # بررسی آخرین پشتیبان خودکار موجود بر اساس mtime
+        try:
+            existing = [
+                os.path.join(target_dir, f) for f in os.listdir(target_dir)
+                if (f.startswith("ict_printer_daily_") or f.startswith("ict_printer_auto_"))
+                and f.endswith(".db")
+            ]
+            if existing:
+                latest = max(existing, key=os.path.getmtime)
+                age_sec = moment.timestamp() - os.path.getmtime(latest)
+                if age_sec < hours * 3600:
+                    return latest
+        except OSError:
+            pass
+        filename = f"ict_printer_auto_{moment:%Y%m%d_%H%M}.db"
+        target = os.path.join(target_dir, filename)
         res = create_backup(db_path, target)
         if not res.get("ok"):
             return None
-    # پاک‌سازی فایل‌های روزانهٔ قدیمی‌تر از keep_days
+    # پاک‌سازی فایل‌های قدیمی‌تر از keep_days
     try:
         files = sorted(
             f for f in os.listdir(target_dir)
-            if f.startswith("ict_printer_daily_") and f.endswith(".db"))
+            if (f.startswith("ict_printer_daily_") or f.startswith("ict_printer_auto_"))
+            and f.endswith(".db"))
         if keep_days and len(files) > keep_days:
             for old in files[:-keep_days]:
                 try:
