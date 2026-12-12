@@ -57,8 +57,9 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
+    a.binaries,
+    a.datas,
     [],
-    exclude_binaries=True,
     name="ICTPrinter",
     debug=False,
     bootloader_ignore_signals=False,
@@ -67,13 +68,4 @@ exe = EXE(
     console=False,          # بدون پنجرهٔ سیاه خط فرمان
     disable_windowed_traceback=False,
     icon=ICON if os.path.isfile(ICON) else None,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name="ICTPrinter",
 )

@@ -74,12 +74,12 @@ if errorlevel 1 (
 
 echo.
 echo ============================================================
-echo  آماده شد:  dist\ICTPrinter\ICTPrinter.exe
-echo  برای انتقال، کل پوشهٔ dist\ICTPrinter را کپی کنید (نه فقط exe را).
+echo  آماده شد (تک‌فایل باینری):  dist\ICTPrinter.exe
+echo  هیچ فایل سورس یا HTML/JS کنار exe وجود ندارد.
 echo ============================================================
 echo.
 REM ---------- ۶) باز کردن پوشهٔ خروجی ----------
-if exist "dist\ICTPrinter" start "" "dist\ICTPrinter"
+if exist "dist" start "" "dist"
 pause
 endlocal
 exit /b 0

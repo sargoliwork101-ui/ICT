@@ -9,10 +9,10 @@ echo ============================================================
 echo.
 
 REM ---------- ۱) اگر exe هنوز ساخته نشده، اول Build-Exe را اجرا کن ----------
-if not exist "dist\ICTPrinter\ICTPrinter.exe" (
-  echo [اطلاع] فایل dist\ICTPrinter\ICTPrinter.exe پیدا نشد — اول exe ساخته می‌شود...
+if not exist "dist\ICTPrinter.exe" (
+  echo [اطلاع] فایل dist\ICTPrinter.exe پیدا نشد — اول exe ساخته می‌شود...
   call "Build-Exe.bat"
-  if not exist "dist\ICTPrinter\ICTPrinter.exe" (
+  if not exist "dist\ICTPrinter.exe" (
     echo [خطا] ساخت exe انجام نشد؛ ساخت اینستالر متوقف شد.
     pause
     exit /b 1
