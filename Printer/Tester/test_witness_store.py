@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
 
@@ -151,7 +151,9 @@ class TestUniqueness(StoreBase):
         import storage
         history = storage.PrintHistory(self.db)
         self.store.save(sample())
-        self.assertEqual(history.stats(), {"printed": 0, "failed": 0, "duplicates": 0})
+        stats = history.stats()
+        self.assertEqual((stats["printed"], stats["failed"], stats["duplicates"]), (0, 0, 0))
+        self.assertEqual(stats["witness"], 0)      # ۱.۴۷.۰: کلید تازه، همچنان صفر
         self.assertEqual(history.history(), [])
 
 

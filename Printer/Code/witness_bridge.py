@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -330,7 +330,8 @@ class WitnessBridge:
         try:
             self.main.history.record_event(unique_id=sample["code"], filename="",
                                            status=STATUS, result=RESULT,
-                                           printer=printer, detail=detail)
+                                           printer=printer, detail=detail,
+                                           user=getattr(self.main, "username", ""))
         except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
             pass
         return {"ok": True, "font_px": data["font_px"], "style": data.get("style", ""),

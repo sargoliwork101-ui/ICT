@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل تاریخچهٔ چاپ (جستجو، آمار، خروجی CSV) — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `history_bridge.py` نوشته شدند.
 
@@ -91,8 +91,14 @@ class TestList(HistoryBase):
         self.assertEqual(len(self.bridge.list(limit=10 ** 9)["rows"]), 3)
 
     def test_stats_come_with_the_list(self):
-        stats = self.bridge.list()["stats"]
-        self.assertEqual(stats, {"printed": 1, "failed": 1, "duplicates": 1})
+        """۱.۴۷.۰: همان شمارش، ولی با تفکیک PASS/FAIL/شاهد و بازهٔ زمانی."""
+        data = self.bridge.list()
+        stats = data["stats"]
+        self.assertEqual(stats["printed"], 1)
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["duplicates"], 1)
+        self.assertEqual(stats["pass_printed"] + stats["fail_printed"], stats["printed"])
+        self.assertEqual(data["stats_period"]["days"], 1)
 
     def test_payload_is_json_safe(self):
         json.dumps(self.bridge.list(), ensure_ascii=False)

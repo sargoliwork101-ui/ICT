@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تاریخچهٔ چاپ (جستجو، آمار، خروجی CSV) برای رابط HTML — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """همان `storage.PrintHistory`؛ پل فقط تاریخ شمسی و برچسب فارسی نتیجه را اضافه می‌کند.
 
@@ -13,6 +13,7 @@ from datetime import datetime
 
 import jalali
 import result_labels
+import storage
 
 # ۱.۴۵.۰: برچسب‌ها یک منبع واحد دارند (`result_labels`) — «چاپ PASS» در برابر
 # «چاپ برگهٔ شاهد» تا دیگر دو واژهٔ گنگ نباشد. برای سازگاری، همین دیکشنری هم
@@ -60,11 +61,21 @@ class HistoryBridge:
             "legend": result_labels.legend(),
             "count": len(out),
             "query": query,
-            "stats": self.history.stats(),
+            "stats": self.history.stats(days=self.history.period_days()),
+            "stats_period": self._period(),
         }
 
+    def _period(self):
+        """۱.۴۷.۰: بازهٔ شمارش کارت‌ها (پیش‌فرض: از نیمه‌شب امروز)."""
+        days = self.history.period_days()
+        return {"days": days, "label": storage.period_label(days),
+                "choices": [{"value": value, "label": label}
+                            for value, label in storage.PERIOD_CHOICES]}
+
     def stats(self):
-        return {"ok": True, "message": "", "stats": self.history.stats()}
+        return {"ok": True, "message": "",
+                "stats": self.history.stats(days=self.history.period_days()),
+                "stats_period": self._period()}
 
     # ------------------------------------------------------------ خروجی
     def export_csv(self, path):

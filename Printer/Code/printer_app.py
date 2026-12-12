@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 
 import os
@@ -25,6 +25,7 @@ import jalali
 import templates_text
 import guide_content
 import result_labels
+import storage
 import watch_bridge
 import text_style
 import theme
@@ -1130,6 +1131,23 @@ class PrinterApp:
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(2, 0))
 
+        # --- ۱.۴۷.۰: بازهٔ شمارش کارت آمار («روزبه‌روز از صفر»؛ دیفالت ۱ روز) ---
+        tk.Label(tab_print, text="بازهٔ شمارش کارت آمار (PASS / FAIL / شاهد):",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"), justify="right",
+                 ).pack(anchor="e", padx=20, pady=(14, 4))
+        period_map = {label: value for value, label in storage.PERIOD_CHOICES}
+        var_period = tk.StringVar(value=storage.period_label(self.history.period_days()))
+        period_row = tk.Frame(tab_print, bg=_CARD)
+        period_row.pack(anchor="e", padx=20)
+        cmb_period = ttk.Combobox(period_row, textvariable=var_period, state="readonly",
+                                  values=list(period_map), width=30,
+                                  font=("Vazirmatn", 9))
+        cmb_period.pack(side="right")
+        tk.Label(tab_print,
+                 text="پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(2, 0))
+
         # --- درایور پرینتر (۱.۴۵.۰): همان پنجرهٔ DEVMODE، این‌جا داخل تنظیمات ---
         tk.Label(tab_driver, text="درایور پرینتر انتخاب‌شده:",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 2))
@@ -1216,6 +1234,10 @@ class PrinterApp:
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             witness_bridge.set_enabled(self.history, var_witness.get())
+            # ۱.۴۷.۰: بازهٔ شمارش کارت آمار
+            period_days = period_map.get(var_period.get())
+            if period_days is not None:
+                self.history.set_period_days(period_days)
             self._apply_role()      # دکمهٔ «نمونه‌های شاهد» فوراً پنهان/غیرفعال شود
             printer_name = self.var_printer.get().strip()
             if printer_name:
@@ -1230,6 +1252,7 @@ class PrinterApp:
                          if theme_changed else "")
             self._set_status(f"تنظیمات ذخیره شد — ابعاد لیبل {w:g}×{h:g}mm{driver_msg}{theme_msg}",
                              ok=True)
+            self._refresh_stats()      # ۱.۴۷.۰: بازهٔ تازه همان لحظه روی شمارنده‌ها
             win.destroy()
 
         # ۱.۴۶.۰: «اگر ذخیره نشده بود، موقع بیرون رفتن بگو» — امضای فرم
@@ -1869,12 +1892,13 @@ class PrinterApp:
         list_frame = tk.Frame(body, bg=_CARD)
         list_frame.pack(fill="both", expand=True)
         # ۱.۴۴.۰: ستون «بارکد قطعه» (بارکد روی برد) کنار کد شاهد
+        # ۱.۴۷.۰ (درخواست صاحب پروژه): ستون «جایگاه» در فهرست نوشته نمی‌شود
         tree = ttk.Treeview(list_frame,
-                            columns=("code", "barcode", "title", "font", "offset", "updated"),
+                            columns=("code", "barcode", "title", "font", "updated"),
                             show="headings", height=6)
-        for key, title, width in (("code", "کد شاهد", 100), ("barcode", "بارکد قطعه", 150),
-                                  ("title", "عنوان", 200), ("font", "فونت", 70),
-                                  ("offset", "جایگاه", 120), ("updated", "آخرین ویرایش", 145)):
+        for key, title, width in (("code", "کد شاهد", 110), ("barcode", "بارکد قطعه", 170),
+                                  ("title", "عنوان", 240), ("font", "فونت", 80),
+                                  ("updated", "آخرین ویرایش", 160)):
             tree.heading(key, text=theme.rtl(title))
             tree.column(key, width=width, anchor="e")
         scroll = ttk.Scrollbar(list_frame, orient="vertical", command=tree.yview)
@@ -2004,7 +2028,6 @@ class PrinterApp:
                 tree.insert("", "end", iid=str(item["id"]), values=(
                     item["code"], item.get("part_barcode") or "—", item["title"] or "—",
                     f"{item['font_px']}px" if item["font_px"] else "خودکار",
-                    f"X={item['offset_x_mm']} Y={item['offset_y_mm']}",
                     jalali.format_datetime(item["updated_at"])))
             lbl_count.config(text=theme.rtl(f"{len(rows)} کد شاهد ثبت شده است"))
             if select:
@@ -2120,7 +2143,8 @@ class PrinterApp:
             try:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
                 self.history.record_event(
                     unique_id=row_data["code"], filename="", status=witness_bridge.STATUS,
-                    result=witness_bridge.RESULT, printer=printer_name, detail=detail)
+                    result=witness_bridge.RESULT, printer=printer_name, detail=detail,
+                    user=self.username)
             except Exception:
                 pass
             message = (f"برگهٔ شاهد «{row_data['code']}» به پرینتر «{printer_name}» "
@@ -2432,11 +2456,17 @@ class PrinterApp:
 
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):
-        s = self.history.stats()
+        # ۱.۴۷.۰ (درخواست صاحب پروژه): PASS و FAIL و برگهٔ شاهد جدا، در «بازهٔ کارت
+        # آمار» (پیش‌فرض: از نیمه‌شب امروز ← روزبه‌روز از صفر)
+        days = self.history.period_days()
+        s = self.history.stats(days=days)
         # ۱.۴۵.۰ (مورد ۳): «ناموفق» گنگ بود — همان‌جا گفته می‌شود یعنی چه
-        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   •   "
-                           f"ناموفق (خطای پرینتر، قابل تلاش دوباره): {s['failed']}   •   "
-                           f"تکراری ردشده: {s['duplicates']}")
+        self.var_stats.set(f"PASS: {s.get('pass_printed', 0)}   •   "
+                           f"FAIL: {s.get('fail_printed', 0)}   •   "
+                           f"شاهد: {s.get('witness', 0)}   •   "
+                           f"ناموفق (خطای پرینتر، قابل تلاش دوباره): {s.get('failed', 0)}   •   "
+                           f"تکراری ردشده: {s.get('duplicates', 0)}   •   "
+                           f"({storage.period_label(days)})")
 
     def _set_status(self, text, ok=None):
         # قاعدهٔ واحد RTL: همهٔ متن‌های نوار وضعیت از theme.ui رد می‌شوند

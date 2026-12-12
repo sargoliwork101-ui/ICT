@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -24,6 +24,7 @@ import threading
 import auth
 import backup
 import config
+import db_setup
 import driver_bridge
 import history_bridge
 import logs_bridge
@@ -91,6 +92,8 @@ class DesktopApi:
     def __init__(self, db_path, folder_picker=None, save_picker=None, open_picker=None,
                  printer_module=None, watcher_factory=None, login_required=None):
         self.db_path = str(db_path)
+        # ۱.۴۷.۰: اولین اجرا ← دیتابیس خودش ساخته می‌شود؛ اجرای بعدی ← همان استفاده می‌شود
+        self.database = db_setup.ensure_database(self.db_path)
         self._history = storage.PrintHistory(self.db_path)
         self._store = auth.UserStore(self.db_path)
         self._login_required = bool(config.LOGIN_REQUIRED if login_required is None
@@ -480,6 +483,16 @@ class DesktopApi:
     @_requires("manage_users")
     def login_log(self, search="", action="", only_me=False):
         return self._logs.login_events(search, action, only_me)
+
+    @_requires("manage_users")
+    def log_user_profile(self, username=""):
+        """۱.۴۷.۰: «روی یک کلیک روی لاگ، همهٔ اطلاعات همان کاربر از سرور خوانده شود.»"""
+        return self._logs.user_profile(username)
+
+    @_requires("manage_users")
+    def database_info(self):
+        """۱.۴۷.۰: وضعیت دیتابیس — اولین بار ساخته شد یا از موجود استفاده می‌شود."""
+        return self.database
 
     # ============================================================ کاربران
     @_requires("manage_users")

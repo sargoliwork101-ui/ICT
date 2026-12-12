@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -659,6 +659,53 @@ class TestStaticContract(unittest.TestCase):
     def test_passwords_are_never_logged(self):
         src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
         self.assertNotIn("log_login_failure(self.db_path, username, password)", src)
+
+
+
+class TestDatabaseAndProfile147(ApiBase):
+    """۱.۴۷.۰ — «اولین بار دیتابیس می‌سازد؟» و «پروندهٔ کامل کاربر»."""
+
+    def test_first_run_creates_the_database_then_reuses_it(self):
+        refused = self.api.database_info()
+        self.assertFalse(refused["ok"])
+        self.login()
+        info = self.api.database_info()
+        self.assertTrue(info["ok"])
+        self.assertTrue(info["created"])
+        self.assertEqual(info["path"], self.db)
+        self.assertEqual(info["users"], 2)
+        for table in ("events", "printed_ids", "kv", "users", "account_events"):
+            self.assertIn(table, info["tables"])
+        self.assertEqual(info["period_days"], 1)
+        self.assertIn("تازه", info["message"])
+
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                        permissions=["print"])
+        fresh = self.make_api()
+        self.assertTrue(fresh.login("admin", "admin")["ok"])
+        again = fresh.database_info()
+        self.assertFalse(again["created"])
+        self.assertGreaterEqual(again["users"], 3)     # دادهٔ قبلی سر جایش است
+        self.assertIn("موجود", again["message"])
+        json.dumps(again, ensure_ascii=False)
+
+    def test_profile_needs_login_and_lists_the_user(self):
+        refused = self.api.log_user_profile("admin")
+        self.assertFalse(refused["ok"])
+        self.login()
+        result = self.api.log_user_profile("admin")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["user"]["username"], "admin")
+        self.assertTrue(result["user"]["exists"])
+        self.assertIn("prints", result)
+        self.assertIn("account", result)
+        json.dumps(result, ensure_ascii=False)
+
+    def test_profile_without_username_is_refused_softly(self):
+        self.login()
+        result = self.api.log_user_profile("")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["message"])
 
 
 if __name__ == "__main__":

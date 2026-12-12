@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پایش خودکار پوشه — بدون ترد واقعی، بدون پرینتر واقعی
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `watch_bridge.py` نوشته شدند.
 
@@ -391,8 +391,8 @@ class TestPure(unittest.TestCase):
         self.assertIn("STABLE_POLLS_BEFORE_READY", src)
 
 
-class TestWitnessAutoPrint(WatchBase):
-    """۱.۴۴.۰: «این برد نمونهٔ شاهد است» — پایش خودکار از بارکد روی برد می‌فهمد."""
+class WitnessBase(WatchBase):
+    """پایهٔ مشترک تست‌های شاهد: یک برد شاهد با بارکد قطعه ذخیره و پل آماده می‌شود."""
 
     def setUp(self):
         super().setUp()
@@ -412,6 +412,9 @@ class TestWitnessAutoPrint(WatchBase):
         path = self.report(name=src, src=src)
         self.bridge._on_new_file(path)
         return self.bridge.events(0)["events"]
+
+class TestWitnessAutoPrint(WitnessBase):
+    """۱.۴۴.۰: «این برد نمونهٔ شاهد است» — پایش خودکار از بارکد روی برد می‌فهمد."""
 
     def test_board_barcode_prints_the_witness_sheet_and_says_so(self):
         events = self.deliver()
@@ -441,6 +444,71 @@ class TestWitnessAutoPrint(WatchBase):
         self.bridge.witness_bridge = None
         events = self.deliver()
         self.assertEqual(events[0]["result"], "printed")
+
+
+
+class TestStatSplit147(WatchBase):
+    """۱.۴۷.۰ — «چند تاش PASS، چند تاش FAIL، چند تاش شاهد» در کارت آمار پایش."""
+
+    def stats(self):
+        return self.bridge.status()["stats"]
+
+    def test_status_carries_the_period_block(self):
+        period = self.bridge.status()["stats_period"]
+        self.assertEqual(period["days"], 1)
+        self.assertTrue(period["label"])
+        self.assertEqual([item["value"] for item in period["choices"]], [1, 7, 30, 0])
+
+    def test_period_combo_changes_the_card(self):
+        self.history.set_period_days(30)
+        period = self.bridge.status()["stats_period"]
+        self.assertEqual(period["days"], 30)
+        self.assertIn("۳۰", period["label"])
+
+    def test_pass_and_fail_are_counted_separately(self):
+        self.bridge.start()
+        FakeWatcher.instances[0].deliver(self.report("pass_sample.txt", "pass_sample.txt"))
+        FakeWatcher.instances[0].deliver(self.report("fail_sample.txt", "fail_sample.txt"))
+        stats = self.stats()
+        self.assertEqual(stats["pass_printed"], 1)
+        self.assertEqual(stats["fail_printed"], 1)
+        self.assertEqual(stats["printed"], 2)
+        self.assertEqual(stats["witness"], 0)
+
+    def test_duplicate_pass_is_only_a_duplicate(self):
+        self.bridge.start()
+        path = self.report()
+        FakeWatcher.instances[0].deliver(path)
+        FakeWatcher.instances[0].deliver(path)
+        stats = self.stats()
+        self.assertEqual(stats["pass_printed"], 1)
+        self.assertEqual(stats["duplicates"], 1)
+        self.assertEqual(stats["printed"], 1)
+
+    def test_stats_info_explains_the_new_split(self):
+        info = self.bridge.status()["stats_info"]
+        self.assertTrue(info)
+        joined = json.dumps(info, ensure_ascii=False)
+        self.assertIn("PASS", joined)
+        self.assertIn("FAIL", joined)
+
+
+class TestWitnessStat147(WitnessBase):
+    """۱.۴۷.۰ — برگهٔ شاهد باید جدا از PASS شمرده شود (نه در سبد PASS)."""
+
+    def test_witness_print_lands_in_the_witness_card(self):
+        self.deliver()
+        stats = self.bridge.status()["stats"]
+        self.assertEqual(stats["witness"], 1)
+        self.assertEqual(stats["pass_printed"], 0)
+        self.assertEqual(stats["printed"], 0)
+
+    def test_witness_is_not_a_duplicate_of_pass(self):
+        self.deliver()
+        self.deliver("witness_sample.txt")
+        stats = self.bridge.status()["stats"]
+        self.assertEqual(stats["witness"], 2)
+        self.assertEqual(stats["duplicates"], 0)
 
 
 if __name__ == "__main__":

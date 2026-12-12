@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل لاگ ورود و آمار — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `logs_bridge.py` نوشته شدند.
 
@@ -101,7 +101,12 @@ class TestStats(LogsBase):
     def test_stats_come_from_print_history(self):
         data = self.bridge.stats()
         self.assertTrue(data["ok"])
-        self.assertEqual(data["stats"], {"printed": 1, "failed": 1, "duplicates": 0})
+        stats = data["stats"]
+        self.assertEqual(stats["printed"], 1)
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(stats["duplicates"], 0)
+        self.assertIn("pass_printed", stats)      # ۱.۴۷.۰
+        self.assertEqual(data["stats_period"]["days"], 1)
 
 
 class TestPure(unittest.TestCase):
@@ -109,6 +114,47 @@ class TestPure(unittest.TestCase):
         src = open(os.path.join(CODE_DIR, "logs_bridge.py"), encoding="utf-8").read()
         for banned in ("import tkinter", "import webview", "http.server"):
             self.assertNotIn(banned, src, f"{banned} نباید در پل لاگ باشد")
+
+
+
+class TestUserProfile147(LogsBase):
+    """۱.۴۷.۰ — «می‌خوام بتونم کاربر رو کامل ترک کنم»: پروندهٔ کاربر از پل لاگ."""
+
+    def test_empty_username_is_rejected_softly(self):
+        result = self.bridge.user_profile("")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["message"])
+
+    def test_profile_of_admin_has_identity_prints_and_account(self):
+        self.history.record_printed("U-3", "a.txt", "PASS", "POSTEK", user="admin")
+        result = self.bridge.user_profile("admin")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["user"]["username"], "admin")
+        self.assertTrue(result["user"]["exists"])
+        self.assertEqual(result["account"]["logins"], 1)
+        self.assertEqual(result["account"]["logouts"], 1)
+        self.assertEqual(result["account"]["password_changes"], 1)
+        self.assertEqual(result["prints"]["pass_printed"], 1)
+        self.assertEqual(result["period"]["days"], 1)
+        self.assertEqual(result["period"]["label"], storage.period_label(1))
+        self.assertEqual(len(result["period"]), 2)
+
+    def test_profile_labels_are_persian_and_serializable(self):
+        self.store.log_event("ghost", "login_fail")
+        result = self.bridge.user_profile("ghost")
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["user"]["exists"])
+        self.assertEqual(result["user"]["last_login_text"], "—")
+        for row in result["account"]["recent"]:
+            self.assertTrue(row["action_label"])
+            self.assertTrue(row["created_at_text"])
+        json.dumps(result, ensure_ascii=False)
+
+    def test_profile_respects_the_period(self):
+        self.history.set_period_days(7)
+        result = self.bridge.user_profile("admin")
+        self.assertEqual(result["period"]["days"], 7)
+        self.assertEqual(result["user"]["username"], "admin")
 
 
 if __name__ == "__main__":

@@ -156,6 +156,7 @@ function settingsSignature() {
     $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
     $('set-watch-limit').value.trim(), $('set-witness').checked,
+    $('set-stats-period').value,
     SETTINGS ? SETTINGS.theme : '',
   ]);
 }
@@ -743,14 +744,29 @@ function renderWatch(data) {
   pill.textContent = data.watching ? 'در حال پایش' : 'متوقف';
   pill.className = 'watch-pill ' + (data.watching ? 'on' : 'off');
   $('watch-message').textContent = data.message || '';
-  const stats = data.stats || { printed: 0, failed: 0, duplicates: 0 };
-  $('stat-printed').textContent = fa(stats.printed);
-  $('stat-failed').textContent = fa(stats.failed);
-  $('stat-duplicates').textContent = fa(stats.duplicates);
+  const stats = data.stats || {};
+  /* ۱.۴۷.۰: PASS و FAIL و برگهٔ شاهد جدا شمرده می‌شوند و همه در «بازهٔ کارت آمار»
+     هستند (پیش‌فرض: از نیمه‌شب امروز ← روزبه‌روز از صفر). */
+  const pass = Number(stats.pass_printed || 0);
+  const fail = Number(stats.fail_printed || 0);
+  const witness = Number(stats.witness || 0);
+  $('stat-pass').textContent = fa(pass);
+  $('stat-fail').textContent = fa(fail);
+  $('stat-witness').textContent = fa(witness);
+  $('stat-failed').textContent = fa(stats.failed || 0);
+  $('stat-duplicates').textContent = fa(stats.duplicates || 0);
+  const period = data.stats_period || { days: 1, label: '۱ روز — از نیمه‌شب امروز' };
+  const periodNote = $('stats-period');
+  if (periodNote) {
+    periodNote.textContent = `شمارش: ${period.label} — برای عوض کردن بازه: ⚙ تنظیمات ← چاپ و ابعاد`;
+  }
   /* ۱.۴۵.۰ (مورد ۳): «ناموفق» فقط یک عدد نباشد — یعنی «خطای پرینتر» */
-  $('stats').textContent = `چاپ‌شده تاکنون: ${fa(stats.printed)}`
-    + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed)}`
-    + `   •   تکراری ردشده: ${fa(stats.duplicates)}`;
+  $('stats').textContent = `PASS: ${fa(pass)}`
+    + `   •   FAIL: ${fa(fail)}`
+    + `   •   شاهد: ${fa(witness)}`
+    + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed || 0)}`
+    + `   •   تکراری ردشده: ${fa(stats.duplicates || 0)}`
+    + `   •   (${period.label})`;
 
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
   const shown = WATCH.events.slice(0, limit);
@@ -823,9 +839,15 @@ function renderHistory(data) {
   });
   $('hist-count').textContent = `${fa(rows.length)} رویداد`;
   const stats = data.stats || {};
-  $('hist-printed').textContent = fa(stats.printed || 0);
+  $('hist-pass').textContent = fa(stats.pass_printed || 0);
+  $('hist-fail').textContent = fa(stats.fail_printed || 0);
+  $('hist-witness').textContent = fa(stats.witness || 0);
   $('hist-failed').textContent = fa(stats.failed || 0);
   $('hist-duplicates').textContent = fa(stats.duplicates || 0);
+  const histPeriod = data.stats_period || (data.stats ? {} : null);
+  if (histPeriod && histPeriod.label && $('hist-period')) {
+    $('hist-period').textContent = `بازهٔ شمارش: ${histPeriod.label}`;
+  }
   $('hist-note').textContent = data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر';
 }
 
@@ -1296,7 +1318,8 @@ function renderWitness() {
     tr.appendChild(barcodeCell);
     tr.appendChild(el('td', '', row.title || '—'));
     tr.appendChild(el('td', 'muted', row.font_text || '—'));
-    tr.appendChild(el('td', 'muted', row.offset_text || '—'));
+    /* ۱.۴۷.۰ (درخواست صاحب پروژه): ستون «جایگاه چاپ» در فهرست نوشته نمی‌شود؛
+       جایگاه همچنان در فرم همان کد و پنجرهٔ «پیش‌نمایش و جایگاه» است. */
     tr.appendChild(el('td', 'muted', row.updated_text || '—'));
     const action = document.createElement('td');
     action.className = 'row-actions row-actions--icons';
@@ -1539,6 +1562,18 @@ function applySettings(data) {
   $('set-canvas-h').value = data.canvas.h;
   $('backup-db').textContent = data.db_path || '';
   $('set-watch-limit').value = data.watch_limit || '';
+  /* ۱.۴۷.۰: گزینه‌های بازهٔ شمارش از خودِ سرور می‌آید (بدون تکرار در JS) */
+  const periodSelect = $('set-stats-period');
+  if (periodSelect && Array.isArray(data.stats_periods)) {
+    periodSelect.textContent = '';
+    data.stats_periods.forEach((option) => {
+      const node = document.createElement('option');
+      node.value = String(option.value);
+      node.textContent = option.label;
+      periodSelect.appendChild(node);
+    });
+  }
+  if (periodSelect) periodSelect.value = String(data.stats_period == null ? 1 : data.stats_period);
   if (data.watch_limit) WATCH.limit = data.watch_limit;
   $('set-witness').checked = data.witness_enabled !== false;
   SESSION.witness_enabled = data.witness_enabled !== false;
@@ -1607,6 +1642,8 @@ async function saveSettings(options) {
     canvas_w_mm: $('set-canvas-w').value.trim(),
     canvas_h_mm: $('set-canvas-h').value.trim(),
     watch_limit: $('set-watch-limit').value.trim(),
+    /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
+    stats_period: $('set-stats-period').value,
     theme: SETTINGS ? SETTINGS.theme : null,
     witness_enabled: $('set-witness').checked,
   });
@@ -1684,18 +1721,128 @@ function renderLogs(data) {
   $('log-empty').hidden = rows.length > 0;
   rows.forEach((row) => {
     const tr = document.createElement('tr');
-    tr.className = 'static';
+    tr.className = 'static profile-row';
+    /* ۱.۴۷.۰: «روی یک کلیک روی لاگ، همهٔ اطلاعات همان کاربر از سرور خوانده شود» */
+    tr.dataset.user = row.username || '';
+    tr.title = `پروندهٔ کامل «${row.username || ''}» را ببین`;
     tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
-    tr.appendChild(el('td', '', row.username || '—'));
+    const who = el('td');
+    who.appendChild(el('span', 'user-link', row.username || '—'));
+    tr.appendChild(who);
     const action = el('td');
     action.appendChild(el('span', 'role-tag', row.action_label || row.action));
     tr.appendChild(action);
     tr.appendChild(el('td', 'muted', row.actor || '—'));
     tr.appendChild(el('td', 'muted', row.detail || '—'));
+    tr.addEventListener('click', () => { openUserProfile(tr.dataset.user); });
     body.appendChild(tr);
   });
   $('log-count').textContent = `${fa(rows.length)} رویداد`;
 }
+
+/* ================================================ ۱.۴۷.۰: پروندهٔ کاربر */
+/* «می‌خوام بتونم کاربر رو کامل ترک کنم» — همهٔ عددها از سرور می‌آید
+   (`log_user_profile`) و این‌جا فقط نمایش داده می‌شود. */
+async function openUserProfile(username) {
+  const name = String(username || '').trim();
+  if (!name) return;
+  const data = await call('log_user_profile', name);
+  if (!data) return;
+  if (!data.ok) {
+    toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
+    return;
+  }
+  renderUserProfile(data);
+  $('modal-profile').hidden = false;
+}
+
+function profileStat(label, value, tone) {
+  const box = el('div', 'prof-stat' + (tone ? ' stat--' + tone : ''));
+  box.appendChild(el('span', 'prof-stat-label', label));
+  box.appendChild(el('strong', '', fa(value)));
+  return box;
+}
+
+function renderUserProfile(data) {
+  const user = data.user || {};
+  const prints = data.prints || {};
+  const account = data.account || {};
+  $('prof-title-text').textContent = `پروندهٔ ${user.username || ''}`;
+  $('prof-identity').textContent =
+    `${user.role_label || '—'} · کد کاربر: ${user.code || '—'}`
+    + ` · مجوزها: ${(user.permissions || []).length}`
+    + ` · آخرین ورود: ${user.last_login_text || '—'}`
+    + ` · عضو از: ${user.created_at_text || '—'}`;
+  const stats = $('prof-stats');
+  stats.textContent = '';
+  const tests = Number(prints.tests || 0);
+  const pass = Number(prints.pass_printed || 0);
+  const fail = Number(prints.fail_printed || 0);
+  const okRate = tests ? Math.round((pass / tests) * 100) : 0;
+  [
+    ['تست‌ها (PASS+FAIL)', tests, ''],
+    ['PASS', pass, 'pass'],
+    ['FAIL', fail, 'fail'],
+    ['برگهٔ شاهد', Number(prints.witness || 0), 'witness'],
+    ['ناموفق (خطای پرینتر)', Number(prints.failed || 0), 'warn'],
+    ['تکراری ردشده', Number(prints.duplicates || 0), 'muted'],
+    ['نرخ موفقیت PASS', okRate + '٪', ''],
+    ['شناسهٔ یکتا', Number(prints.unique_ids || 0), ''],
+  ].forEach(([label, value, tone]) => stats.appendChild(profileStat(label, value, tone)));
+  $('prof-account').textContent =
+    `ورود موفق: ${fa(account.logins || 0)}`
+    + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
+    + ` · خروج: ${fa(account.logouts || 0)}`
+    + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
+    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`
+    + ` · بازهٔ شمارش: ${(data.period || {}).label || '—'}`;
+  const days = $('prof-days');
+  days.textContent = '';
+  (prints.recent_days || []).forEach((item) => {
+    const chip = el('span', 'prof-day');
+    chip.appendChild(el('span', 'prof-day-count', fa(item.count || 0)));
+    chip.appendChild(el('span', 'prof-day-date', (item.date || '').slice(5)));
+    days.appendChild(chip);
+  });
+  const printsBody = $('prof-prints');
+  printsBody.textContent = '';
+  const recentPrints = data.prints_recent || [];
+  $('prof-prints-empty').hidden = recentPrints.length > 0;
+  recentPrints.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const result = el('td');
+    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
+    tr.appendChild(result);
+    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
+    tr.appendChild(el('td', 'muted', row.filename || '—'));
+    tr.appendChild(el('td', 'muted', row.printer || '—'));
+    printsBody.appendChild(tr);
+  });
+  const accountBody = $('prof-account-rows');
+  accountBody.textContent = '';
+  (account.recent || []).forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const action = el('td');
+    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
+    tr.appendChild(action);
+    tr.appendChild(el('td', 'muted', row.actor || '—'));
+    tr.appendChild(el('td', 'muted', row.detail || '—'));
+    accountBody.appendChild(tr);
+  });
+}
+
+function closeUserProfile() {
+  $('modal-profile').hidden = true;
+}
+
+$('btn-prof-close').addEventListener('click', closeUserProfile);
+$('modal-profile').addEventListener('click', (event) => {
+  if (event.target === $('modal-profile')) closeUserProfile();
+});
 
 /* ============================================================ کاربران */
 function permissionSummary(user) {
@@ -2100,6 +2247,7 @@ $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', async (event) => {
+  if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
   if (event.key === 'Escape' && !$('modal-unsaved').hidden) { closeUnsaved('stay'); return; }
   if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
@@ -2227,7 +2375,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.46.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.47.0', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -2250,7 +2398,9 @@ function demoApi() {
       filename: 'Board 1_260105_072843.txt',
       message: 'تکراری — چاپ نشد: Board 1_260105_072843.txt', ok: null, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴' },
   ];
-  const stats = { printed: 128, failed: 2, duplicates: 7 };
+  const stats = { printed: 128, pass_printed: 105, fail_printed: 23, witness: 6,
+                  failed: 2, duplicates: 7, total: 143,
+                  days: 1, period_label: '۱ روز — از نیمه‌شب امروز' };
   const history = [
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
@@ -2283,7 +2433,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.46.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.47.0', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -2394,6 +2544,27 @@ function demoApi() {
       rows_error: '', forms: ['User — 40×30 میلی‌متر', 'A4 — 210×297 میلی‌متر'], forms_error: '',
       empty_hint: '', note: 'ابعاد لیبل (Paper size) از «تنظیمات ← چاپ و ابعاد» تنظیم می‌شود.' }),
     driver_action: () => done('پنجرهٔ ویندوز باز شد.'),
+    log_user_profile: (name) => ({
+      ok: true, message: '',
+      user: { username: name || 'admin', role: 'admin', role_label: 'ادمین',
+              code: 'A-1', permissions: ['print', 'history', 'settings'],
+              created_at_text: '۱۴۰۴/۰۱/۰۲ ۰۸:۱۰', last_login_text: '۱۴۰۵/۰۹/۱۸ ۰۸:۱۲',
+              exists: true },
+      prints: { user: name || 'admin', tests: 128, pass_printed: 105, fail_printed: 23,
+                witness: 6, failed: 2, duplicates: 7, errors: 0, skipped_empty: 0,
+                printed: 128, total_events: 143, unique_ids: 120,
+                first_at: '2026-11-01T08:00:00', last_at: '2026-12-09T09:00:00',
+                printers: [{ printer: 'POSTEK', count: 90 }],
+                recent_days: [{ date: '2026-12-03', count: 12 }, { date: '2026-12-04', count: 9 },
+                              { date: '2026-12-05', count: 0 }, { date: '2026-12-06', count: 15 },
+                              { date: '2026-12-07', count: 8 }, { date: '2026-12-08', count: 11 },
+                              { date: '2026-12-09', count: 4 }],
+                recent: [] },
+      account: { actions: { login_ok: 12, login_fail: 1, logout: 8, password_change: 1 },
+                 logins: 12, failed_logins: 1, logouts: 8, password_changes: 1, total: 22,
+                 recent: [] },
+      prints_recent: [], period: { days: 1, label: '۱ روز — از نیمه‌شب امروز' },
+    }),
     login_log: (search, action) => ({ ok: true, query: search, action, only_me: false,
       filters: [{ label: 'همهٔ رویدادها', value: '' }, { label: 'ورود موفق', value: 'login_ok' },
                 { label: 'ورود ناموفق', value: 'login_fail' }, { label: 'خروج', value: 'logout' }],

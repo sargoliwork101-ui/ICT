@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) برای رابط HTML — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """همان چیزهایی که `printer_app.open_settings` ذخیره می‌کرد، با همان اعتبارسنجی‌ها.
 
@@ -20,6 +20,7 @@ import backup
 import config
 import jalali
 import printing
+import storage
 import theme
 import watch_bridge
 import witness_bridge
@@ -198,6 +199,10 @@ class SettingsBridge:
             "watch_limit": watch_bridge.watch_limit(history),
             # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
             "watch_recursive": watch_bridge.watch_recursive(history),
+            # ۱.۴۷.۰: بازهٔ شمارش کارت آمار («روزبه‌روز از صفر»؛ دیفالت ۱ روز)
+            "stats_period": history.period_days(),
+            "stats_periods": [{"value": value, "label": label}
+                              for value, label in storage.PERIOD_CHOICES],
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
@@ -258,6 +263,13 @@ class SettingsBridge:
             new_recursive = watch_bridge.parse_recursive(payload.get("watch_recursive"))
             recursive_changed = new_recursive != watch_bridge.watch_recursive(history)
 
+        # ۱.۴۷.۰: بازهٔ شمارش کارت آمار — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
+        new_period = None
+        period_changed = False
+        if "stats_period" in payload:
+            new_period = storage.normalize_period(payload.get("stats_period"))
+            period_changed = new_period != history.period_days()
+
         # ۱.۴۲.۴: «تعداد رویدادهای نمایش» — اگر فرستاده نشده باشد، مقدار فعلی دست نمی‌خورد
         new_watch_limit = None
         if "watch_limit" in payload:
@@ -292,6 +304,8 @@ class SettingsBridge:
             history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
         if new_recursive is not None:
             watch_bridge.set_watch_recursive(history, new_recursive)
+        if new_period is not None:
+            history.set_period_days(new_period)
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
         if "witness_enabled" in payload:
             witness_bridge.set_enabled(history, payload.get("witness_enabled"))
@@ -312,6 +326,9 @@ class SettingsBridge:
             note = (" — پایش خودکار دوباره راه افتاد و از حالا زیرپوشه‌ها هم بررسی می‌شوند"
                     if new_recursive else
                     " — پایش خودکار دوباره راه افتاد و دیگر زیرپوشه‌ها بررسی نمی‌شوند")
+        if period_changed:
+            note += f" — کارت آمار از حالا «{storage.period_label(new_period)}» را می‌شمارد"
+        data["stats_period"] = history.period_days()
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
                            + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
                            + note)

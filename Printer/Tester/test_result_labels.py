@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست برچسب/توضیح نتیجه‌های چاپ — تاریخچه، پایش و کارت‌های آماری
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول) — درخواست صاحب پروژه (۱.۴۵.۰، مورد ۲ و ۳):
 
@@ -104,23 +104,26 @@ class TestCatalog(unittest.TestCase):
 class TestStats(unittest.TestCase):
     """مورد ۳: «ناموفق» چه چیزی را می‌شمارد؟"""
 
-    def test_stats_info_has_the_three_cards(self):
-        info = result_labels.stats_info({"printed": 5, "failed": 2, "duplicates": 1})
+    def test_stats_info_splits_pass_fail_and_witness(self):
+        """۱.۴۷.۰: «چند تاش PASS، چند تاش FAIL، چند تاش شاهد» — سه کارت جدا."""
+        info = result_labels.stats_info({"pass_printed": 5, "fail_printed": 2,
+                                         "witness": 3, "failed": 1, "duplicates": 4})
         self.assertEqual([card["key"] for card in info],
-                         ["printed", "failed", "duplicates"])
-        self.assertEqual([card["value"] for card in info], [5, 2, 1])
+                         ["pass_printed", "fail_printed", "witness", "failed", "duplicates"])
+        self.assertEqual([card["value"] for card in info], [5, 2, 3, 1, 4])
 
     def test_failed_card_explains_printer_error_and_retry(self):
         card = [c for c in result_labels.stats_info({}) if c["key"] == "failed"][0]
-        self.assertEqual(card["label"], "ناموفق")
+        self.assertIn("ناموفق", card["label"])
         self.assertIn("پرینتر", card["hint"])
         self.assertIn("تلاش دوباره", card["hint"])
 
     def test_missing_or_broken_stats_are_zero(self):
         info = result_labels.stats_info(None)
-        self.assertEqual([card["value"] for card in info], [0, 0, 0])
-        info = result_labels.stats_info({"printed": "x", "failed": None, "duplicates": "3"})
-        self.assertEqual([card["value"] for card in info], [0, 0, 3])
+        self.assertEqual([card["value"] for card in info], [0, 0, 0, 0, 0])
+        info = result_labels.stats_info({"pass_printed": "x", "failed": None,
+                                         "duplicates": "3"})
+        self.assertEqual([card["value"] for card in info], [0, 0, 0, 0, 3])
 
 
 class TestBridgesUseTheSameWords(unittest.TestCase):
@@ -169,8 +172,10 @@ class TestPageExplainsTheLabels(unittest.TestCase):
                     r'class="result-tag [a-z_ ]*">چاپ شاهد<']
         for pattern in patterns:
             self.assertIsNone(re.search(pattern, self.html), pattern)
-        # کارت آمار همچنان «چاپ‌شده» می‌گوید — با توضیح کامل
-        self.assertIn('>چاپ‌شده</span>', self.html)
+        # ۱.۴۷.۰: کارت‌های آمار حالا «چاپ PASS / چاپ FAIL / برگهٔ شاهد» هستند
+        self.assertIn('>چاپ PASS</span>', self.html)
+        self.assertIn('>چاپ FAIL</span>', self.html)
+        self.assertIn('>برگهٔ شاهد</span>', self.html)
 
 
 class TestCss(unittest.TestCase):

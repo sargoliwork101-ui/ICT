@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -853,6 +853,152 @@ class TestUnsavedChangesWarning146(unittest.TestCase):
                       "{ closeUnsaved('stay'); return; }", self.js)
         self.assertIn(".check{", self.css)      # استایل پایه دست‌نخورده
         self.assertIn("#modal-unsaved .modal-card{max-width:520px}", self.css)
+
+class TestStatsAndProfile147(unittest.TestCase):
+    """۱.۴۷.۰ (پنج مورد درخواست صاحب پروژه):
+
+      ۱) کارت آمار: «چند تاش PASS، چند تاش FAIL، چند تاش شاهد» — سه عدد جدا.
+      ۲) بازهٔ شمارش در تنظیمات، پیش‌فرض ۱ روز، روزبه‌روز از نیمه‌شب صفر می‌شود.
+      ۳) ستون «جایگاه چاپ» از جدول شاهدها برداشته شود (آب رفته بود).
+      ۴) یک کلیک روی لاگ یک کاربر ← پروندهٔ کاملش.
+      ۵) دیتابیس در اولین اجرا خودش ساخته می‌شود (تست جدا: test_db_setup.py).
+    """
+
+    def setUp(self):
+        self.html = read("index.html")
+        self.js = read("app.js")
+        self.css = read("style.css")
+
+    # ---------------------------------------------------------- ۱) سه عدد جدا
+    def test_three_split_stat_cards_exist(self):
+        for element_id in ("stat-pass", "stat-fail", "stat-witness"):
+            self.assertIn(f'id="{element_id}"', self.html, f"کارت {element_id} نیست")
+        self.assertIn('>چاپ PASS</span>', self.html)
+        self.assertIn('>چاپ FAIL</span>', self.html)
+        self.assertIn('>برگهٔ شاهد</span>', self.html)
+
+    def test_split_cards_come_before_the_old_ones(self):
+        order = [self.html.index(f'id="{name}"')
+                 for name in ("stat-pass", "stat-fail", "stat-witness",
+                              "stat-failed", "stat-duplicates")]
+        self.assertEqual(order, sorted(order), "ترتیب کارت‌ها به‌هم خورده")
+        self.assertEqual(len({self.html[name - 40:name] for name in []}), 0)
+
+    def test_split_cards_have_their_own_tone(self):
+        for tone in (".stat--pass", ".stat--fail", ".stat--witness"):
+            self.assertIn(tone + " strong{color:", self.css)
+        self.assertIn(".stat--pass strong{color:var(--success)}", self.css)
+        self.assertIn(".stat--fail strong{color:var(--danger)}", self.css)
+
+    def test_each_card_has_a_persian_tooltip(self):
+        for element_id in ("stat-pass", "stat-fail", "stat-witness"):
+            head = self.html[:self.html.index(f'id="{element_id}"')]
+            block = head[head.rindex('<div class="stat'):]
+            self.assertIn("title=", block, f"کارت {element_id} راهنما ندارد")
+            self.assertNotIn("→", block)
+
+    def test_js_paints_the_three_numbers_from_the_server(self):
+        self.assertIn("$('stat-pass').textContent", self.js)
+        self.assertIn("$('stat-fail').textContent", self.js)
+        self.assertIn("$('stat-witness').textContent", self.js)
+        for key in ("pass_printed", "fail_printed", "witness"):
+            self.assertIn(key, self.js)
+        self.assertNotIn("innerHTML", self.js)
+
+    # ---------------------------------------------------------- ۲) بازه در تنظیمات
+    def test_period_select_lives_in_settings(self):
+        self.assertIn('id="stats-period-row"', self.html)
+        self.assertIn('<select id="set-stats-period"></select>', self.html)
+        self.assertIn('class="select-wrap"', self.html)
+        self.assertIn("پیش‌فرض «۱ روز»", self.html)
+
+    def test_period_select_is_themed_and_not_a_raw_control(self):
+        self.assertIn(".select-wrap select{", self.css)
+        self.assertIn("-webkit-appearance:none", self.css)
+        self.assertIn(".select-wrap select:focus{", self.css)
+        self.assertIn("height:40px", self.css)
+        self.assertIn(".select-wrap .chevron", self.css)
+
+    def test_period_is_sent_with_the_settings_save(self):
+        self.assertIn("stats_period: $('set-stats-period').value", self.js)
+        self.assertIn("data.stats_periods.forEach", self.js)
+        # انتخاب بازه هم بخشی از «تغییرات ذخیره‌نشده» است
+        self.assertIn("$('set-stats-period').value,", self.js)
+
+    def test_period_note_is_shown_on_the_stat_card(self):
+        self.assertIn('id="stats-period"', self.html)
+        self.assertIn(".stats-period{", self.css)
+        self.assertIn("$('stats-period')", self.js)
+        self.assertIn("periodNote.textContent", self.js)
+
+    def test_history_has_the_same_period_note(self):
+        self.assertIn('id="hist-period"', self.html)
+        self.assertIn("$('hist-period').textContent", self.js)
+
+    # ---------------------------------------------------------- ۳) ستون حذف‌شده
+    def test_witness_table_has_no_print_position_column(self):
+        start = self.html.index('<tbody id="wit-rows">')
+        begin = self.html.rindex("<thead>", 0, start)
+        head = self.html[begin:self.html.index("</thead>", begin)]
+        head = re.sub(r"<!--.*?-->", "", head, flags=re.S)   # توضیح‌های ۱.۴۷.۰ در ستون حساب نمی‌شوند
+        cells = [text.strip() for _attr, text in
+                 re.findall(r"<th(\s[^>]*)?>(.*?)</th>", head, re.S)]
+        self.assertEqual(cells, ["کد شاهد", "بارکد قطعه", "عنوان", "فونت",
+                                 "آخرین ویرایش", "عملیات"],
+                         "ستون‌های جدول نمونه‌های شاهد عوض شده")
+        self.assertNotIn("جایگاه چاپ", "".join(cells))
+        self.assertIn("بارکد", head)
+        for name in ("جایگاه", "آفست", "offset"):
+            self.assertNotIn(name, "".join(cells))
+
+    def test_witness_rows_no_longer_render_the_offset(self):
+        self.assertNotIn("witness_position", self.js)
+        self.assertNotIn("چاپ در جای", self.js)
+
+    # ---------------------------------------------------------- ۴) پروندهٔ کاربر
+    def test_profile_modal_exists_and_is_hidden_by_default(self):
+        self.assertIn('id="modal-profile" hidden', self.html)
+        self.assertIn('id="prof-title"', self.html)
+
+    def test_profile_modal_has_identity_stats_days_and_two_tables(self):
+        for element_id in ("prof-identity", "prof-stats", "prof-account",
+                           "prof-days", "prof-prints", "prof-account-rows"):
+            self.assertIn(f'id="{element_id}"', self.html, f"{element_id} نیست")
+        self.assertIn("آخرین چاپ‌های این کاربر", self.html)
+        self.assertIn("هنوز چاپی برای این کاربر ثبت نشده است.", self.html)
+
+    def test_profile_rows_are_clickable_and_call_the_server(self):
+        self.assertIn("profile-row", self.js)
+        self.assertIn("'log_user_profile'", self.js)
+        self.assertIn("openUserProfile(", self.js)
+        self.assertIn("tbody tr.profile-row{cursor:pointer}", self.css)
+
+    def test_profile_cards_and_tables_are_styled(self):
+        for selector in (".profile-card", ".prof-stats", ".prof-stat-label",
+                         ".prof-days", ".prof-day-count", ".prof-table", ".user-link"):
+            self.assertIn(selector, self.css, f"{selector} استایل ندارد")
+
+    def test_escape_closes_the_profile_first(self):
+        self.assertIn("closeUserProfile()", self.js)
+        self.assertIn("!$('modal-profile').hidden", self.js)
+        marker = "document.addEventListener('keydown', async (event) => {"
+        block = self.js[self.js.index(marker):]
+        block = block[:block.index("});")]
+        escape_lines = [line.strip() for line in block.splitlines()
+                        if "event.key === 'Escape'" in line]
+        profile_first = [i for i, line in enumerate(escape_lines)
+                         if "modal-profile" in line]
+        self.assertEqual(profile_first, [0], "پروندهٔ کاربر باید اولین بستهٔ Esc باشد")
+        self.assertGreater(len(escape_lines), 1)
+
+    def test_profile_cards_reuse_the_stat_colours(self):
+        self.assertIn(".prof-stat.stat--pass strong", self.css)
+        self.assertIn(".prof-stat.stat--fail strong", self.css)
+        self.assertIn(".prof-stat.stat--witness strong", self.css)
+
+    def test_demo_backend_also_has_the_profile(self):
+        self.assertIn("log_user_profile:", self.js)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پایش خودکار پوشهٔ گزارش‌ها برای رابط HTML — بدون ترد اجباری، بدون پرینتر واقعی
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """همان کاری که `printer_app.start_watch` و `_on_new_file` می‌کنند، برای رابط تازه.
 
@@ -18,6 +18,7 @@ import config
 import jalali
 import printing
 import result_labels
+import storage
 import watcher
 import witness_bridge
 
@@ -125,7 +126,9 @@ class WatchBridge:
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
-        return self._main.history.stats()
+        # ۱.۴۷.۰: شمارش در «بازهٔ کارت آمار» (پیش‌فرض: از نیمه‌شب امروز)
+        history = self._main.history
+        return history.stats(days=history.period_days())
 
     def _base(self):
         return {
@@ -139,9 +142,18 @@ class WatchBridge:
             "stats_info": result_labels.stats_info(self._stats()),
             # ۱.۴۶.۰: آیا زیرپوشه‌ها هم پایش می‌شوند؟ (کارت پایش و تنظیمات)
             "recursive": watch_recursive(self._main.history),
+            # ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه)
+            "stats_period": self._stats_period(),
             "seq": self._seq,
             "limit": watch_limit(self._main.history),
         }
+
+    def _stats_period(self):
+        history = self._main.history
+        days = history.period_days()
+        return {"days": days, "label": storage.period_label(days),
+                "choices": [{"value": value, "label": label}
+                            for value, label in storage.PERIOD_CHOICES]}
 
     def status(self):
         return self._base()

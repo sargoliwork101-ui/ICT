@@ -1,13 +1,62 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تاریخچهٔ چاپ و تنظیمات (SQLite محلی — نگهداری تا ابد)
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 
 import csv
 import os
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime, timedelta
+
+# ۱.۴۷.۰ (درخواست صاحب پروژه): «این تعداد روزبه‌روز از صفر شروع بشه و در
+# تنظیمات قابل تنظیم باشه (۷ روزه، یک ماهه…) — دیفالتش ۱ روز.»
+PERIOD_KEY = "stats_period_days"
+DEFAULT_PERIOD = 1
+# (روز, برچسب فارسی) — ۰ یعنی «همهٔ تاریخچه» (بی‌نهایت)
+PERIOD_CHOICES = (
+    (1, "۱ روز — از نیمه‌شب امروز"),
+    (7, "۷ روز اخیر"),
+    (30, "۳۰ روز اخیر (یک ماه)"),
+    (0, "همهٔ تاریخچه (بدون صفر شدن)"),
+)
+PERIOD_VALUES = tuple(value for value, _label in PERIOD_CHOICES)
+
+
+def normalize_period(value):
+    """هر ورودی → یکی از مقدارهای مجاز؛ نامعتبر = پیش‌فرض (۱ روز)."""
+    try:
+        number = int(str(value).strip() or DEFAULT_PERIOD)
+    except (TypeError, ValueError):
+        return DEFAULT_PERIOD
+    return number if number in PERIOD_VALUES else DEFAULT_PERIOD
+
+
+def period_label(value):
+    days = normalize_period(value)
+    for number, label in PERIOD_CHOICES:
+        if number == days:
+            return label
+    return PERIOD_CHOICES[0][1]
+
+
+def period_since(value, now=None):
+    """شروع بازه به‌صورت رشتهٔ ISO (همان قالب `created_at`) — ۰ = None (همه).
+
+    قاعده: هر بازه از **نیمه‌شب** شروع می‌شود، پس با عوض شدن روز شمارنده واقعاً
+    صفر می‌شود (نه «۲۴ ساعت شناور»).
+    """
+    days = normalize_period(value)
+    if days == 0:
+        return None
+    today = (now or datetime.now()).date()
+    start = today - timedelta(days=days - 1)
+    return datetime.combine(start, datetime.min.time()).isoformat(timespec="seconds")
+
+
+def _clean_user(user):
+    """نام کاربری برای ستون `user` (خالی هم مجاز است: رویدادهای سیستم/بی‌کاربر)."""
+    return str(user or "").strip()
 
 
 def _connect(db_path):
@@ -42,6 +91,13 @@ class PrintHistory:
             conn.execute("""CREATE TABLE IF NOT EXISTS kv(
                 key TEXT PRIMARY KEY,
                 value TEXT)""")
+            # ۱.۴۷.۰: «هر کاربر چند تست گرفته؟» — نام کاربریِ همان نشست روی هر
+            # رویداد ثبت می‌شود تا پروندهٔ کاربر از تاریخچه ساخته شود.
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(events)")}
+            if "user" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
+                         "ON events(user, created_at)")
 
     # ---- تنظیمات کاربر (کلید/مقدار) ----
     def get_kv(self, key, default=""):
@@ -64,22 +120,23 @@ class PrintHistory:
                                (unique_id,)).fetchone()
         return row is not None
 
-    def record_printed(self, unique_id, filename, status, printer):
+    def record_printed(self, unique_id, filename, status, printer, user=""):
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT OR IGNORE INTO printed_ids(unique_id, printed_at, printer, status, filename) "
                          "VALUES(?, ?, ?, ?, ?)",
                          (unique_id, now, printer, status, filename))
-            conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, created_at) "
-                         "VALUES(?, ?, ?, 'printed', ?, '', ?)",
-                         (unique_id, filename, status, printer, now))
+            conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
+                         "created_at, user) VALUES(?, ?, ?, 'printed', ?, '', ?, ?)",
+                         (unique_id, filename, status, printer, now, _clean_user(user)))
 
-    def record_event(self, unique_id, filename, status, result, printer="", detail=""):
+    def record_event(self, unique_id, filename, status, result, printer="", detail="", user=""):
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
-            conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, created_at) "
-                         "VALUES(?, ?, ?, ?, ?, ?, ?)",
-                         (unique_id, filename, status, result, printer, str(detail), now))
+            conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
+                         "created_at, user) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                         (unique_id, filename, status, result, printer, str(detail), now,
+                          _clean_user(user)))
 
     # ---- تاریخچه ----
     def history(self, limit=500, search=""):
@@ -95,18 +152,138 @@ class PrintHistory:
         with _connect(self.db_path) as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
-    def stats(self):
+    # ---- بازهٔ شمارش (۱.۴۷.۰) ----
+    def period_days(self):
+        return normalize_period(self.get_kv(PERIOD_KEY, str(DEFAULT_PERIOD)))
+
+    def set_period_days(self, value):
+        days = normalize_period(value)
+        self.set_kv(PERIOD_KEY, str(days))
+        return days
+
+    def stats(self, since=None, days=None):
+        """شمارش نتیجه‌ها — با بازه (پیشانه از نیمه‌شب؛ None = همه).
+
+        ``printed`` همان معنای قبلی را دارد (همهٔ لیبل‌های چاپ‌شده) و برای
+        تفکیک، ``pass_printed``/``fail_printed``/``witness`` هم برمی‌گردد.
+        """
+        if since is None and days is not None:
+            since = period_since(days)
+        where, params = (" WHERE created_at >= ?", [since]) if since else ("", [])
         with _connect(self.db_path) as conn:
-            printed = conn.execute("SELECT COUNT(*) c FROM events WHERE result='printed'").fetchone()["c"]
-            failed = conn.execute("SELECT COUNT(*) c FROM events WHERE result='failed'").fetchone()["c"]
-            dup = conn.execute("SELECT COUNT(*) c FROM events WHERE result='duplicate'").fetchone()["c"]
-        return {"printed": printed, "failed": failed, "duplicates": dup}
+            rows = conn.execute(
+                "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
+                + where + " GROUP BY result, status", params).fetchall()
+        counts = {"printed": 0, "pass_printed": 0, "fail_printed": 0, "witness": 0,
+                  "failed": 0, "duplicates": 0, "errors": 0, "skipped_empty": 0, "total": 0}
+        for row in rows:
+            result = str(row["result"] or "")
+            number = int(row["c"] or 0)
+            counts["total"] += number
+            if result == "printed":
+                counts["printed"] += number
+                if str(row["status"]).strip().upper() == "FAIL":
+                    counts["fail_printed"] += number
+                else:
+                    counts["pass_printed"] += number
+            elif result == "witness":
+                counts["witness"] += number
+            elif result == "failed":
+                counts["failed"] += number
+            elif result == "duplicate":
+                counts["duplicates"] += number
+            elif result == "error":
+                counts["errors"] += number
+            elif result == "skipped_empty":
+                counts["skipped_empty"] += number
+        counts["days"] = self.period_days() if days is None else normalize_period(days)
+        counts["period_label"] = period_label(counts["days"])
+        counts["since"] = since or ""
+        return counts
+
+    # ---- پروندهٔ یک کاربر (۱.۴۷.۰) ----
+    def user_profile(self, username, since=None, recent_days=7):
+        """همه‌چیزِ یک کاربر از تاریخچهٔ چاپ: چند تست، چند OK/FAIL/شاهد، آخرین کارها."""
+        name = _clean_user(username)
+        where = " WHERE user = ?"
+        params = [name]
+        if since:
+            where += " AND created_at >= ?"
+            params.append(since)
+        with _connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
+                + where + " GROUP BY result, status", params).fetchall()
+            totals = conn.execute(
+                "SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN unique_id <> '' THEN 1 ELSE 0 END), 0) u"
+                " FROM events" + where, params).fetchone()
+            first_last = conn.execute(
+                "SELECT MIN(created_at) a, MAX(created_at) b FROM events" + where,
+                params).fetchone()
+            printers = conn.execute(
+                "SELECT printer, COUNT(*) c FROM events" + where +
+                " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
+                params).fetchall()
+            recent = conn.execute(
+                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT 12", params).fetchall()
+        counts = {"pass_printed": 0, "fail_printed": 0, "witness": 0, "failed": 0,
+                  "duplicates": 0, "errors": 0, "skipped_empty": 0, "printed": 0}
+        for row in rows:
+            result, number = str(row["result"] or ""), int(row["c"] or 0)
+            if result == "printed":
+                counts["printed"] += number
+                key = "fail_printed" if str(row["status"]).strip().upper() == "FAIL" else "pass_printed"
+            elif result == "witness":
+                key = "witness"
+            elif result == "failed":
+                key = "failed"
+            elif result == "duplicate":
+                key = "duplicates"
+            elif result == "error":
+                key = "errors"
+            elif result == "skipped_empty":
+                key = "skipped_empty"
+            else:
+                continue
+            counts[key] += number
+        counts.update({
+            "user": name,
+            "tests": counts["pass_printed"] + counts["fail_printed"],
+            "total_events": int(totals["c"] or 0),
+            "unique_ids": int(totals["u"] or 0),
+            "first_at": (first_last["a"] if first_last else "") or "",
+            "last_at": (first_last["b"] if first_last else "") or "",
+            "printers": [{"printer": r["printer"], "count": int(r["c"])} for r in printers],
+            "recent": [dict(r) for r in recent],
+            "recent_days": self._daily_counts(name, recent_days),
+        })
+        return counts
+
+    def _daily_counts(self, username, days=7):
+        """تعداد چاپ‌های هر روز همین کاربر (برای نمودار کوچک پرونده)."""
+        days = max(1, min(int(days or 7), 60))
+        today = date.today()
+        start = today - timedelta(days=days - 1)
+        since = datetime.combine(start, datetime.min.time()).isoformat(timespec="seconds")
+        with _connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM events"
+                " WHERE user = ? AND created_at >= ? AND result IN ('printed', 'witness')"
+                " GROUP BY d", (username, since)).fetchall()
+        found = {str(r["d"]): int(r["c"]) for r in rows}
+        out = []
+        for index in range(days):
+            day = start + timedelta(days=index)
+            key = day.isoformat()
+            out.append({"date": key, "count": found.get(key, 0)})
+        return out
 
     def export_csv(self, path):
         rows = self.history(limit=10**9)
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             writer = csv.DictWriter(fh, fieldnames=["id", "created_at", "result", "status",
-                                                    "unique_id", "filename", "printer", "detail"])
+                                                    "unique_id", "filename", "printer", "detail",
+                                                    "user"])
             writer.writeheader()
             for r in rows:
                 writer.writerow(r)

@@ -224,15 +224,22 @@
         </div>
         <div class="card-body">
           <p class="watch-message" id="watch-message">—</p>
+          <!-- ۱.۴۷.۰ (درخواست صاحب پروژه): «چند تاش PASS، چند تاش FAIL، چند تاش شاهد» —
+               و شمارش روزبه‌روز از صفر (بازه در تنظیمات، پیش‌فرض ۱ روز) -->
           <div class="stat-row">
-            <div class="stat" title="تعداد لیبل‌های PASS که با موفقیت چاپ شدند (برگهٔ شاهد جدا شمرده می‌شود).">
-              <span class="stat-label">چاپ‌شده تاکنون</span><strong id="stat-printed">۰</strong></div>
+            <div class="stat stat--pass" title="تعداد لیبل‌های PASS که در همین بازه چاپ شدند.">
+              <span class="stat-label">چاپ PASS</span><strong id="stat-pass">۰</strong></div>
+            <div class="stat stat--fail" title="تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL همیشه قابل چاپ دوباره است).">
+              <span class="stat-label">چاپ FAIL</span><strong id="stat-fail">۰</strong></div>
+            <div class="stat stat--witness" title="تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL).">
+              <span class="stat-label">برگهٔ شاهد</span><strong id="stat-witness">۰</strong></div>
             <!-- ۱.۴۵.۰ (مورد ۳): «ناموفق» گنگ بود — یعنی چاپ انجام نشد چون پرینتر خطا داد -->
             <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
               <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="stat-failed">۰</strong></div>
             <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
               <span class="stat-label">تکراری ردشده</span><strong id="stat-duplicates">۰</strong></div>
           </div>
+          <p class="muted stats-period" id="stats-period">شمارش: از نیمه‌شب امروز — بازه‌اش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید</p>
           <ul class="events" id="watch-events"></ul>
           <p class="muted" id="watch-note">۱۵ رویداد آخر همین نشست — تعدادش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید</p>
         </div>
@@ -357,14 +364,20 @@
         </div>
       </div>
 
+      <!-- ۱.۴۷.۰: همان تفکیک PASS/FAIL/شاهد، با همان بازهٔ کارت صفحهٔ چاپ -->
       <div class="stat-row">
-        <div class="stat" title="تعداد لیبل‌های PASS که با موفقیت چاپ شدند (برگهٔ شاهد جدا شمرده می‌شود).">
-          <span class="stat-label">چاپ‌شده</span><strong id="hist-printed">۰</strong></div>
+        <div class="stat stat--pass" title="تعداد لیبل‌های PASS که در همین بازه چاپ شدند.">
+          <span class="stat-label">چاپ PASS</span><strong id="hist-pass">۰</strong></div>
+        <div class="stat stat--fail" title="تعداد لیبل‌های FAIL که در همین بازه چاپ شدند.">
+          <span class="stat-label">چاپ FAIL</span><strong id="hist-fail">۰</strong></div>
+        <div class="stat stat--witness" title="تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند.">
+          <span class="stat-label">برگهٔ شاهد</span><strong id="hist-witness">۰</strong></div>
         <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
           <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="hist-failed">۰</strong></div>
         <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
           <span class="stat-label">تکراری ردشده</span><strong id="hist-duplicates">۰</strong></div>
       </div>
+      <p class="muted stats-period" id="hist-period">—</p>
 
       <section class="card table-card">
         <div class="card-head">
@@ -455,7 +468,8 @@
           <table>
             <thead>
               <tr>
-                <th>کد شاهد</th><th>بارکد قطعه</th><th>عنوان</th><th>فونت</th><th>جایگاه چاپ</th>
+                <!-- ۱.۴۷.۰ (درخواست صاحب پروژه): ستون «جایگاه چاپ» از فهرست برداشته شد -->
+                <th>کد شاهد</th><th>بارکد قطعه</th><th>عنوان</th><th>فونت</th>
                 <th>آخرین ویرایش</th><th class="th-actions">عملیات</th>
               </tr>
             </thead>
@@ -637,6 +651,17 @@
             <span class="dim-title">تعداد رویدادهای کارت «پایش خودکار» (۵ تا ۱۰۰):</span>
             <input id="set-watch-limit" class="num" inputmode="numeric" placeholder="۱۵">
           </div>
+          <!-- ۱.۴۷.۰: «این تعداد روزبه‌روز از صفر شروع بشه… دیفالت ۱ روز» -->
+          <div class="font-row" id="stats-period-row">
+            <span class="dim-title">بازهٔ شمارش کارت آمار (PASS/FAIL/شاهد):</span>
+            <div class="select-wrap">
+              <select id="set-stats-period"></select>
+              <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+            </div>
+          </div>
+          <p class="muted" id="stats-period-hint">
+            پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.
+          </p>
           <div class="font-row">
             <span class="dim-title">اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):</span>
             <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
@@ -757,7 +782,8 @@
       <section class="card table-card">
         <div class="card-head">
           <h2><svg class="ico"><use href="#i-log"/></svg><span>رویدادهای حساب</span></h2>
-          <span class="muted" id="log-note">۵۰۰ رویداد آخر</span>
+          <!-- ۱.۴۷.۰: با یک کلیک روی هر ردیف، پروندهٔ کامل همان کاربر از سرور خوانده می‌شود -->
+          <span class="muted" id="log-note">۵۰۰ رویداد آخر — برای پروندهٔ هر کاربر روی ردیفش بزنید</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -1001,7 +1027,7 @@
           <li>چاپ نشد — خطای پرینتر — فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.</li>
           <li>چاپ نشد — فایل خوانده نشد — فایل گزارش خوانده یا پردازش نشد (ناقص، قفل‌شده یا فرمت نامعتبر).</li>
           <li>چاپ نشد — متن خالی — مقادیر لازم در گزارش نبود و متن چاپ خالی می‌شد؛ برای همین هیچ چیز چاپ نشد.</li>
-          <li>کارت‌های آماری: چاپ‌شده — تعداد لیبل‌های PASS که با موفقیت چاپ شدند (برگهٔ شاهد جدا شمرده می‌شود). · ناموفق — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید. · تکراری ردشده — شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
+          <li>کارت‌های آماری: چاپ PASS — تعداد لیبل‌های PASS که در همین بازه با موفقیت چاپ شدند. · چاپ FAIL — تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL همیشه قابل چاپ دوباره است). · برگهٔ شاهد — تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL). · ناموفق — خطای پرینتر — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید. · تکراری ردشده — شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
         </ul>
       </section>
 
@@ -1043,6 +1069,7 @@
           <li>«درایور پرینتر»: خلاصهٔ تنظیمات درایور، فهرست فرم‌های کاغذ و دکمه‌های بازکردن پنجره‌های ویندوز (Preferences / Properties / Test Page).</li>
           <li>ابعاد لیبل (Paper size) از خودِ درایور ویندوز می‌آید؛ برنامه همان را می‌خواند.</li>
           <li>اگر چیزی را عوض کنید و «ذخیرهٔ تنظیمات» را نزنید، موقع ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید و سه راه می‌گذارد: ذخیره، رفتن بدون ذخیره، ماندن.</li>
+          <li>«بازهٔ شمارش کارت آمار»: انتخاب ۱ روز (پیش‌فرض، از نیمه‌شب امروز)، ۷ روز، ۳۰ روز یا از ابتدا — عددهای PASS/FAIL/شاهد همان بازه را می‌شمارند.</li>
         </ul>
       </section>
 
@@ -1066,6 +1093,7 @@
           <li>«بازگردانی» قبل از هر کاری از وضعیت فعلی یک نسخهٔ ایمن می‌سازد.</li>
           <li>بعد از بازگردانی، برنامه به صفحهٔ ورود برمی‌گردد؛ دوباره وارد شوید.</li>
           <li>پشتیبان‌گیری و بازگردانی فقط برای ادمین است.</li>
+          <li>دیتابیس در اولین اجرا خودش ساخته می‌شود؛ اگر از قبل باشد همان استفاده می‌شود و هیچ ردیفی پاک نمی‌شود — فایل: %APPDATA%\ICTPrinter\ict_printer.db</li>
         </ul>
       </section>
 
@@ -1076,6 +1104,7 @@
           <li>فیلترها: همهٔ رویدادها، ورود موفق، ورود ناموفق و خروج.</li>
           <li>با «فقط خودم» فقط رویدادهای حساب خودتان دیده می‌شود.</li>
           <li>جستجو در نام کاربری، عامل، نوع رویداد، توضیح و تاریخ کار می‌کند.</li>
+          <li>روی هر ردیف بزنید تا «پروندهٔ کاربر» باز شود: نقش و کد و مجوزها، آخرین ورود، تست‌ها (PASS+FAIL)، PASS، FAIL، شاهد، ناموفق، تکراری، نرخ موفقیت، نمودار روزهای اخیر و جدول آخرین چاپ‌ها و رویدادهای حساب.</li>
         </ul>
       </section>
 
@@ -1173,6 +1202,40 @@
       <button class="btn btn-ghost" id="btn-pos-close" type="button">
         <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== ۱.۴۷.۰: پروندهٔ کامل یک کاربر (یک کلیک روی لاگ) ========== -->
+<div class="modal" id="modal-profile" hidden>
+  <div class="card modal-card profile-card" role="dialog" aria-modal="true"
+       aria-labelledby="prof-title">
+    <div class="card-head">
+      <h2 id="prof-title"><svg class="ico"><use href="#i-users"/></svg><span id="prof-title-text">پروندهٔ کاربر</span></h2>
+      <button class="icon-btn" id="btn-prof-close" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="muted" id="prof-identity">—</p>
+      <div class="prof-stats" id="prof-stats"></div>
+      <p class="muted" id="prof-account">—</p>
+      <div class="prof-days" id="prof-days"></div>
+      <h3 class="prof-heading">آخرین چاپ‌های این کاربر</h3>
+      <div class="table-wrap prof-table">
+        <table>
+          <thead><tr><th>تاریخ و ساعت</th><th>نتیجه</th><th>شناسه</th><th>فایل</th><th>پرینتر</th></tr></thead>
+          <tbody id="prof-prints"></tbody>
+        </table>
+        <p class="muted" id="prof-prints-empty" hidden>هنوز چاپی برای این کاربر ثبت نشده است.</p>
+      </div>
+      <h3 class="prof-heading">آخرین رویدادهای حساب</h3>
+      <div class="table-wrap prof-table">
+        <table>
+          <thead><tr><th>تاریخ و ساعت</th><th>رویداد</th><th>توسط</th><th>توضیح</th></tr></thead>
+          <tbody id="prof-account-rows"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) — بدون tkinter
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `settings_bridge.py` نوشته شدند.
 
@@ -370,6 +370,40 @@ class TestPure(unittest.TestCase):
         src = open(os.path.join(CODE_DIR, "settings_bridge.py"), encoding="utf-8").read()
         for banned in ("import tkinter", "import webview", "http.server"):
             self.assertNotIn(banned, src, f"{banned} نباید در پل تنظیمات باشد")
+
+
+
+class TestStatsPeriodSetting147(SettingsBase):
+    """۱.۴۷.۰ — «بازه‌اش (تعداد روز شمارش کارت آمار) در تنظیمات باشد»."""
+
+    def test_state_exposes_period_and_choices(self):
+        data = self.bridge.state()
+        self.assertEqual(data["stats_period"], 1)
+        values = [item["value"] for item in data["stats_periods"]]
+        self.assertEqual(values, [1, 7, 30, 0])
+        for item in data["stats_periods"]:
+            self.assertTrue(item["label"])
+
+    def test_saving_period_sticks_and_changes_the_note(self):
+        result = self.bridge.save(self.payload(stats_period="7"))
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.history.period_days(), 7)
+        self.assertEqual(self.bridge.state()["stats_period"], 7)
+        self.assertIn(storage.period_label(7), result["message"])
+
+    def test_bad_period_falls_back_to_default(self):
+        # فیلد در صفحه `select` است؛ اگر چیزی جز ۱/۷/۳۰/همیشه فرستاده شود، پیش‌فرض ۱
+        self.history.set_period_days(30)
+        result = self.bridge.save(self.payload(stats_period="خالی"))
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.history.period_days(), 1)
+        self.assertEqual(self.bridge.state()["stats_period"], 1)
+
+    def test_period_is_optional_in_the_payload(self):
+        result = self.bridge.save(self.payload())
+        self.assertTrue(result["ok"])
+        self.assertEqual(self.history.period_days(), 1)
+        self.assertEqual(result["stats_period"], 1)
 
 
 if __name__ == "__main__":

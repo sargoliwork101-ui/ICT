@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید ← پارس ← ضدتکرار ← چاپ ← ثبت»
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -72,7 +72,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     except Exception as exc:
         try:
             history.record_event(code, filename, witness_bridge.STATUS,
-                                 RESULT_FAILED, printer_name, exc)
+                                 RESULT_FAILED, printer_name, exc, user=username)
         except Exception:
             pass
         return RESULT_FAILED, f"چاپ برگهٔ شاهد «{code}» ناموفق بود: {exc}"
@@ -88,7 +88,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     try:
         history.record_event(unique_id=code, filename=filename,
                              status=witness_bridge.STATUS, result=witness_bridge.RESULT,
-                             printer=printer_name, detail=detail)
+                             printer=printer_name, detail=detail, user=username)
     except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
         pass
     sample["font_px_used"] = data.get("font_px")
@@ -121,7 +121,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if text is None:
         parsed = {"ok": False, "error": read_error, "serial": "", "date": "", "time": "",
                   "status": "", "unique_id": None, "filename": filename}
-        history.record_event("", filename, "", RESULT_ERROR, printer_name, read_error)
+        history.record_event("", filename, "", RESULT_ERROR, printer_name, read_error,
+                             user=username)
         return RESULT_ERROR, parsed
 
     # ۱.۴۴.۰: «این برد نمونهٔ شاهد است؟» — از بارکد روی برد
@@ -147,7 +148,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if not parsed.get("ok"):
         history.record_event(parsed.get("unique_id") or "", parsed.get("filename", ""),
                              parsed.get("status") or "", RESULT_ERROR, printer_name,
-                             parsed.get("error", "unknown"))
+                             parsed.get("error", "unknown"), user=username)
         return RESULT_ERROR, parsed
 
     uid = parsed["unique_id"]
@@ -167,14 +168,15 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
     if is_pass and parts and history.is_printed(uid):
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است")
+                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است",
+                             user=username)
         return RESULT_DUPLICATE, parsed
 
     template = pass_template if is_pass else fail_template
     if not template or not str(template).strip():
         history.record_event(uid, parsed["filename"], status, RESULT_SKIPPED_EMPTY,
                              printer_name,
-                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد")
+                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username)
         return RESULT_SKIPPED_EMPTY, parsed
 
     text = templates_text.render_template(
@@ -191,18 +193,21 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                    paper_height_mm=paper_height_mm)
     except Exception as exc:
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_FAILED, printer_name, exc)
+                             RESULT_FAILED, printer_name, exc, user=username)
         return RESULT_FAILED, parsed
 
     if is_pass:
         try:
-            history.record_printed(uid, parsed["filename"], status, printer_name)
+            history.record_printed(uid, parsed["filename"], status, printer_name,
+                                     user=username)
         except Exception:
             # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
             history.record_event(uid, parsed["filename"], status,
-                                 RESULT_PRINTED, printer_name, "ثبت در جدول چاپ‌ها ناموفق بود")
+                                 RESULT_PRINTED, printer_name,
+                                 "ثبت در جدول چاپ‌ها ناموفق بود", user=username)
     else:
         # FAIL چاپ شد ولی «چاپ‌شدهٔ یکتا» ثبت نمی‌شود — FAIL همیشه قابل چاپ دوباره است
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)")
+                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)",
+                             user=username)
     return RESULT_PRINTED, parsed

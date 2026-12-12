@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: مدیریت کاربران (فقط ادمین) — افزودن، ویرایش نقش/کد، تغییر رمز، حذف
-# Version: 1.46.0
+# Version: 1.47.0
 # -------------------------------------------------------------------
 """پنجرهٔ «👥 کاربران» برای ادمین.
 
@@ -313,6 +313,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     status.pack(side="bottom", fill="x", padx=20, pady=(0, 4))
 
     def open_login_log():
+        # ۱.۴۷.۰: «پروندهٔ کاربر» از همان دیتابیس خوانده می‌شود (login_log خودش می‌سازد)
         login_log.open_log_window(win, users, current_username)
 
     rows = {}
