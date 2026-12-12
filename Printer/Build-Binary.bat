@@ -37,7 +37,9 @@ python -m nuitka ^
   --windows-icon-from-ico="Assets\ICTPrinter.ico" ^
   --include-data-dir="ui=ui" ^
   --include-data-dir="Assets=Assets" ^
+  --include-module=clr ^
   --include-module=webview.platforms.winforms ^
+  --include-module=webview.platforms.edgechromium ^
   --include-package=pythonnet ^
   --include-package=clr_loader ^
   --include-package=bottle ^

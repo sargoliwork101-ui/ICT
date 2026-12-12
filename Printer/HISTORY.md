@@ -10,7 +10,7 @@
 
 ## §۱۱۱) تکمیل وابستگی‌های `pywebview` در `Build-Binary.bat` + نمایش و ثبت خطای راه‌اندازی در EXE بدون کنسول — نسخهٔ ۱.۵۵.۴ (۲۰۲۶-۱۲-۰۹)
 
-- در `Build-Binary.bat`، پکیج‌های `pythonnet`، `clr_loader`، `bottle` و `proxy_tools` صریحاً به فرمان Nuitka اضافه شدند تا `pywebview` در حالت `--onefile` بدون خطای لود اجرا شود.
+- در `Build-Binary.bat`، ماژول‌های `clr`، `webview.platforms.winforms`، `webview.platforms.edgechromium` و پکیج‌های `pythonnet`، `clr_loader`، `bottle` و `proxy_tools` صریحاً به فرمان Nuitka اضافه شدند تا `pywebview` در حالت `--onefile` بدون خطای `pythonnet` اجرا شود.
 - در `Code/ui_launcher.py`، تابع `_report_startup_error` اضافه شد تا هر خطای راه‌اندازی در نسخهٔ EXE بدون کنسول هم در `%APPDATA%\ICTPrinter\startup_error.log` ذخیره شود و هم با `MessageBoxW` نمایش داده شود.
 
 ## §۱۱۰) پذیرش آزاد هر مقدار جلوی `Serial Number:` بدون محدودیت شکل بارکد — نسخهٔ ۱.۵۵.۳ (۲۰۲۶-۱۲-۰۹)
