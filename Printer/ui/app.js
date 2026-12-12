@@ -1251,8 +1251,6 @@ function normalizeBarcode(value) {
 
 /* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
 function updateWitnessSummary() {
-  const hint = $('wit-font-hint');
-  if (hint) hint.hidden = false;
   paintStyleButtons('witness');
 }
 
@@ -2159,7 +2157,7 @@ function selectUser(username) {
   renderRows();
   $('form-title').textContent = 'ویرایش: ' + username;
   $('f-username').value = user.username;
-  $('f-username').disabled = true;
+  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin';
   $('f-role').value = user.role;
   $('f-code').value = user.code || '';
   $('f-password').value = '';
@@ -2189,8 +2187,12 @@ function checkedValues(container) {
 
 /* ------------------------------------------------------------ عملیات */
 async function saveUser() {
+  const typedUsername = $('f-username').value.trim();
+  if (!typedUsername) { toast('نام کاربری را بنویسید.', 'err'); return; }
+  const editing = Boolean(STATE.selected);
   const data = {
-    username: $('f-username').value.trim(),
+    username: editing ? STATE.selected : typedUsername,
+    new_username: editing ? typedUsername : undefined,
     password: $('f-password').value,
     confirm: $('f-confirm').value,
     role: $('f-role').value,
@@ -2199,16 +2201,14 @@ async function saveUser() {
     dedup_parts: checkedValues($('dedup')),
     current: STATE.current,
   };
-  if (!data.username) { toast('نام کاربری را بنویسید.', 'err'); return; }
 
-  const editing = STATE.selected === data.username;
   const result = await call(editing ? 'update_user' : 'create_user', data);
   if (!result) return;
   applyPayload(result, true);
   if (result.ok) {
-    STATE.selected = editing ? data.username : null;
+    STATE.selected = editing ? typedUsername : null;
     if (!editing) clearForm();
-    else selectUser(data.username);
+    else selectUser(typedUsername);
   }
 }
 

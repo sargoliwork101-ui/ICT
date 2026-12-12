@@ -500,11 +500,26 @@ class UserStore:
         return True, "کاربر ساخته شد."
 
     def update_user(self, username, role=None, code=None, permissions=None,
-                    dedup_parts=None, current_user=None):
-        """ویرایش نقش و/یا کد. خروجی: (موفق؟, پیام فارسی)."""
+                    dedup_parts=None, current_user=None, new_username=None):
+        """ویرایش نام کاربری، نقش، کد و مجوزها. خروجی: (موفق؟, پیام فارسی)."""
         user = self.get_user(username)
         if user is None:
             return False, "کاربر پیدا نشد."
+
+        target_username = user["username"]
+        if new_username is not None:
+            cleaned = str(new_username).strip()
+            if cleaned and cleaned.lower() != user["username"].lower():
+                if user["username"].lower() == "admin":
+                    return False, "نام کاربری «admin» قابل تغییر نیست."
+                u_err = validate_username(cleaned)
+                if u_err:
+                    return False, u_err
+                if self.get_user(cleaned) is not None:
+                    return False, "این نام کاربری قبلاً ثبت شده است."
+                target_username = cleaned
+            elif cleaned:
+                target_username = cleaned
 
         new_role = user["role"] if role is None else role
         new_code = user["code"] if code is None else normalize_code(code)
@@ -548,14 +563,14 @@ class UserStore:
         with _connect(self.db_path) as conn:
             if new_parts is None:
                 conn.execute(
-                    "UPDATE users SET role=?, code=?, permissions=? "
+                    "UPDATE users SET username=?, role=?, code=?, permissions=? "
                     "WHERE username=? COLLATE NOCASE",
-                    (new_role, new_code, perms.serialize(new_permissions), user["username"]))
+                    (target_username, new_role, new_code, perms.serialize(new_permissions), user["username"]))
             else:
                 conn.execute(
-                    "UPDATE users SET role=?, code=?, permissions=?, dedup_parts=? "
+                    "UPDATE users SET username=?, role=?, code=?, permissions=?, dedup_parts=? "
                     "WHERE username=? COLLATE NOCASE",
-                    (new_role, new_code, perms.serialize(new_permissions), new_parts,
+                    (target_username, new_role, new_code, perms.serialize(new_permissions), new_parts,
                      user["username"]))
         return True, "تغییرات ذخیره شد."
 

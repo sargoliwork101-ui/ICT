@@ -80,15 +80,20 @@ class UsersBridge:
 
     def update_user(self, data=None):
         data = self._clean(data)
+        old_name = data.get("username", "")
+        new_name = data.get("new_username")
         ok, message = self.store.update_user(
-            data.get("username", ""), role=data.get("role"), code=data.get("code"),
+            old_name, role=data.get("role"), code=data.get("code"),
             permissions=data.get("permissions"), dedup_parts=data.get("dedup_parts"),
-            current_user=self.current_user)
+            current_user=self.current_user, new_username=new_name)
         if ok:
-            self._log(data.get("username", ""), "user_update",
-                      detail="نقش: %s · شناسهٔ تکرار: %s" % (
+            shown_name = str(new_name).strip() if new_name and str(new_name).strip() else old_name
+            rename_note = f" · تغییر نام از «{old_name}»" if shown_name != old_name else ""
+            self._log(shown_name, "user_update",
+                      detail="نقش: %s · شناسهٔ تکرار: %s%s" % (
                           auth.role_label(data.get("role", "")),
-                          dedup.summary(data.get("dedup_parts"))))
+                          dedup.summary(data.get("dedup_parts")),
+                          rename_note))
         return self._payload(message, ok)
 
     def change_password(self, data=None):
