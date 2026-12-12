@@ -1392,9 +1392,7 @@ function renderWitness() {
     if (row.part_barcode) barcodeCell.title = `بارکد قطعه: ${row.part_barcode}`;
     tr.appendChild(barcodeCell);
     tr.appendChild(el('td', '', row.title || '—'));
-    tr.appendChild(el('td', 'muted', row.font_text || '—'));
-    /* ۱.۴۷.۰ (درخواست صاحب پروژه): ستون «جایگاه چاپ» در فهرست نوشته نمی‌شود؛
-       جایگاه همچنان در فرم همان کد و پنجرهٔ «پیش‌نمایش و جایگاه» است. */
+    /* ۱.۴۷.۰ و ۱.۵۲.۱: ستون‌های «جایگاه چاپ» و «فونت» در فهرست نوشته نمی‌شوند */
     tr.appendChild(el('td', 'muted', row.updated_text || '—'));
     const action = document.createElement('td');
     action.className = 'row-actions row-actions--icons';

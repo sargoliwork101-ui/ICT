@@ -1050,7 +1050,7 @@ class TestStatsAndProfile147(unittest.TestCase):
         head = re.sub(r"<!--.*?-->", "", head, flags=re.S)   # توضیح‌های ۱.۴۷.۰ در ستون حساب نمی‌شوند
         cells = [text.strip() for _attr, text in
                  re.findall(r"<th(\s[^>]*)?>(.*?)</th>", head, re.S)]
-        self.assertEqual(cells, ["کد شاهد", "بارکد قطعه", "عنوان", "فونت",
+        self.assertEqual(cells, ["کد شاهد", "بارکد قطعه", "عنوان",
                                  "آخرین ویرایش", "عملیات"],
                          "ستون‌های جدول نمونه‌های شاهد عوض شده")
         self.assertNotIn("جایگاه چاپ", "".join(cells))
