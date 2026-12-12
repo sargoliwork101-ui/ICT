@@ -32,6 +32,7 @@ if not exist "dist" mkdir "dist"
 python -m nuitka ^
   --standalone ^
   --onefile ^
+  --onefile-no-compression ^
   --windows-console-mode=disable ^
   --windows-icon-from-ico="Assets\ICTPrinter.ico" ^
   --include-data-dir="ui=ui" ^
