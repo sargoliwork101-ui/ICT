@@ -5,4 +5,5 @@ __pycache__/
 Printer/build/
 Printer/dist/
 Printer/admin_recovery.token
+Printer/Backups/
 *.spec.bak

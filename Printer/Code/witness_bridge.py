@@ -17,6 +17,7 @@
 """
 from datetime import datetime
 
+import datetime_text
 import jalali
 import printing
 import templates_text
@@ -29,8 +30,8 @@ RESULT = "witness"          # نتیجهٔ رویداد در تاریخچه («�
 STATUS = "WITNESS"
 
 # متغیرهایی که فقط در برگهٔ شاهد معنا دارند (به ALLOWED_VARIABLES دست نمی‌زنیم)
-SHEET_KEYS = ("code", "title", "barcode")
-SHEET_VARIABLES = ("{code}", "{title}", "{barcode}", "{date}", "{time}", "{USER}", "{USER-CODE}")
+SHEET_KEYS = ("code", "title", "barcode", "serial")
+SHEET_VARIABLES = ("{code}", "{title}", "{serial}", "{barcode}", "{date}", "{time}", "{USER}", "{USER-CODE}")
 
 OFF_MESSAGE = ("«نمونه‌های شاهد» در «تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
                "برای استفاده دوباره روشنش کنید.")
@@ -53,16 +54,27 @@ def set_enabled(history, value):
 
 
 # ---------------------------------------------------------------- متن برگه
-def sheet_context(code, title="", user_code="", username="", now=None, barcode=""):
+def sheet_context(code, title="", user_code="", username="", now=None, barcode="",
+                  datetime_mode=None):
     """متغیرهای برگهٔ شاهد — همان شکل و همان نام‌های قالب‌های PASS/FAIL.
 
-    ۱.۴۴.۰: `{barcode}` هم اضافه شد (بارکد قطعهٔ همان نمونه) تا برگه بتواند آن را
-    هم چاپ کند.
+    ۱.۵۲.۰:
+      - `{serial}` و `{barcode}` هر دو به بارکد قطعه اشاره می‌کنند و قابلیت برش
+        (`{serial,2,10}` و `{barcode,2,10}`) دارند.
+      - تاریخ و ساعت از `datetime_text.convert` عبور می‌کنند تا در حالت شمسی
+        با ارقام و تاریخ فارسی چاپ شوند.
     """
     now = now or datetime.now()
+    raw_dt = {"date": now.strftime("%m/%d/%y"), "time": now.strftime("%H:%M:%S")}
+    if datetime_text.uses_jalali(datetime_mode):
+        shown = datetime_text.convert(raw_dt, datetime_mode)
+    else:
+        shown = {"date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S")}
+    bc = str(barcode or "")
     return {
-        "code": str(code or ""), "title": str(title or ""), "barcode": str(barcode or ""),
-        "date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S"),
+        "code": str(code or ""), "title": str(title or ""),
+        "barcode": bc, "serial": bc,
+        "date": shown["date"], "time": shown["time"],
         "user": str(username or user_code or ""),
         "user-code": str(user_code or ""),
         "username": str(username or ""),
@@ -147,7 +159,8 @@ class WitnessBridge:
         return sheet_context(sample.get("code", ""), sample.get("title", ""),
                              user_code=getattr(self.main, "code", ""),
                              username=getattr(self.main, "username", ""),
-                             barcode=sample.get("part_barcode", ""))
+                             barcode=sample.get("part_barcode", ""),
+                             datetime_mode=self.main.datetime_mode() if hasattr(self.main, "datetime_mode") else None)
 
     # ------------------------------------------------------------ خواندن
     def list(self, search=""):

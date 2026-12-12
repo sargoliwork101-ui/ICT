@@ -277,9 +277,9 @@ class TestPrintSheet(BridgeBase):
         self.assertEqual(self.printer.calls[0]["font_height_px"], 34)
 
     def test_unknown_variables_are_left_untouched(self):
-        self.add(template="{code} و {serial}")
+        self.add(template="{code} و {unknown_var}")
         self.bridge.print_sheet(self.store.by_code("W-001")["id"])
-        self.assertIn("{serial}", self.printer.calls[0]["text"])
+        self.assertIn("{unknown_var}", self.printer.calls[0]["text"])
 
     def test_default_template_renders_code_and_title(self):
         self.add(template=witness_store.default_template())

@@ -95,6 +95,11 @@ class DesktopApi:
         # ۱.۴۷.۰: اولین اجرا ← دیتابیس خودش ساخته می‌شود؛ اجرای بعدی ← همان استفاده می‌شود
         self.database = db_setup.ensure_database(self.db_path)
         self._history = storage.PrintHistory(self.db_path)
+        try:
+            import backup as _backup_mod
+            _backup_mod.ensure_daily_backup(self.db_path)
+        except Exception:
+            pass
         self._store = auth.UserStore(self.db_path)
         self._login_required = bool(config.LOGIN_REQUIRED if login_required is None
                                     else login_required)

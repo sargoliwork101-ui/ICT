@@ -79,6 +79,10 @@ class PrinterApp:
         theme.apply_app_icon(root)          # ۱.۴۸.۰: آیکون مرتب برنامه (همان .ico)
 
         self.history = PrintHistory(config.DB_PATH)
+        try:
+            backup.ensure_daily_backup(config.DB_PATH)
+        except Exception:
+            pass
         self.users = auth.UserStore(config.DB_PATH)
         # کدِ چاپیِ همین کاربر (برای {user} روی لیبل) — اگر کد نداشته باشد نام کاربری
         self.user_code = (code or "").strip() or self.users.code_for(username) or username

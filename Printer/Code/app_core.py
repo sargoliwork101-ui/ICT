@@ -55,7 +55,7 @@ def _paper_kwargs(paper_width_mm=None, paper_height_mm=None):
 
 def print_witness_report(hit, history, printer_name, filename="", user=None, username=None,
                          printer_module=printing, default_font_px=None,
-                         paper_width_mm=None, paper_height_mm=None):
+                         paper_width_mm=None, paper_height_mm=None, datetime_mode=None):
     """۱.۴۴.۰: برگهٔ کد شاهدِ منطبق با بارکد را چاپ و در تاریخچه ثبت می‌کند.
 
     ضدتکرار اعمال **نمی‌شود**: هر بار برد با همین بارکد بیاید، متن خودش چاپ می‌شود.
@@ -68,7 +68,8 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
             printer_name, sample,
             witness_bridge.sheet_context(code, sample.get("title", ""),
                                          user_code=user, username=username,
-                                         barcode=sample.get("part_barcode", "")),
+                                         barcode=sample.get("part_barcode", ""),
+                                         datetime_mode=datetime_mode),
             paper=_paper_kwargs(paper_width_mm, paper_height_mm),
             default_font_px=default_font_px, printer_module=printer_module)
     except Exception as exc:
@@ -140,7 +141,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
             result, detail = print_witness_report(
                 hit, history, printer_name, filename=filename, user=user, username=username,
                 printer_module=printer_module, default_font_px=witness_default_font_px,
-                paper_width_mm=paper_width_mm, paper_height_mm=paper_height_mm)
+                paper_width_mm=paper_width_mm, paper_height_mm=paper_height_mm,
+                datetime_mode=datetime_mode)
             sample = dict(hit.get("sample") or {})
             probe.update({"ok": result == RESULT_WITNESS, "status": witness_bridge.STATUS,
                           "unique_id": str(sample.get("part_barcode") or ""),
