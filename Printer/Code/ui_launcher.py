@@ -25,9 +25,23 @@ if HERE not in sys.path:
 import config                      # noqa: E402
 from desktop_api import DesktopApi  # noqa: E402,F401  (همان کلاس؛ برای سازگاری دوباره صادر می‌شود)
 
-# ۱.۴۸.۰: در نسخهٔ exe (PyInstaller) پرونده‌ها زیر `sys._MEIPASS` باز می‌شوند، نه
-# کنار `Code`؛ وگرنه فایل index.html پیدا نمی‌شد و پنجره سفید می‌ماند.
-_BUNDLE = getattr(sys, "_MEIPASS", os.path.join(HERE, os.pardir))
+def _find_bundle_dir():
+    """ریشهٔ داده‌ها (`ui/`, `Assets/`) در هر سه حالت: PyInstaller، Nuitka و اجرای مستقیم."""
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(meipass)
+    candidates.append(HERE)                                          # Nuitka standalone / onefile
+    candidates.append(os.path.dirname(os.path.abspath(sys.executable)))
+    candidates.append(os.path.abspath(os.path.join(HERE, os.pardir)))  # اجرای مستقیم از Code/
+    for base in candidates:
+        if base and os.path.isfile(os.path.join(base, "ui", "index.html")):
+            return os.path.abspath(base)
+    return os.path.abspath(os.path.join(HERE, os.pardir))
+
+
+# ۱.۵۵.۲: سازگار با PyInstaller (`_MEIPASS`)، Nuitka (`HERE`) و اجرای مستقیم (`../`)
+_BUNDLE = _find_bundle_dir()
 UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))
 INDEX_PATH = os.path.join(UI_DIR, "index.html")
 WINDOW_TITLE = "ICT Printer — چاپ خودکار نتیجهٔ تست ICT"
