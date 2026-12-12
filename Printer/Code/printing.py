@@ -1117,6 +1117,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         mf = None
         if font is not None:
             try:
+                hDC.SelectObject(font)
                 mf = lambda t: int(hDC.GetTextExtent(t)[0])
             except Exception:
                 mf = None
@@ -1146,6 +1147,8 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         debug_log("StartPage موفق")
         pen = None
         try:
+            if font is not None:
+                hDC.SelectObject(font)
             if lay["box"]:
                 # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
                 try:
