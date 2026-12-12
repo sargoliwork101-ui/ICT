@@ -193,6 +193,8 @@ def main(argv=None):
     if sys.platform != "win32":
         print("این پنجره برای WebView2 ویندوز ساخته شده است؛ روی این سیستم تست نشد.")
     try:
+        if sys.platform == "win32":
+            import clr  # noqa: F401  (اگر pythonnet/clr خطایی داشت، خطای واقعی نمایش داده شود)
         build_window(webview, api=create_api(login_required="--no-login" not in argv))
         # روی ویندوز صریحاً موتور Edge/WebView2 را می‌خواهیم؛ نه MSHTML قدیمی و نه مرورگر.
         kwargs = {"gui": "edgechromium"} if sys.platform == "win32" else {}

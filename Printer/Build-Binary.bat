@@ -42,6 +42,8 @@ python -m nuitka ^
   --include-module=webview.platforms.edgechromium ^
   --include-package=pythonnet ^
   --include-package=clr_loader ^
+  --include-package=cffi ^
+  --include-module=_cffi_backend ^
   --include-package=bottle ^
   --include-package=proxy_tools ^
   --include-module=win32print ^
