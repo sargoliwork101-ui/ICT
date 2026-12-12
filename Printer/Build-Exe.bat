@@ -43,6 +43,19 @@ if errorlevel 1 (
   )
 )
 
+REM ---------- ۴) پیش‌نیاز QR Code (segno) هست؟ اگر نه نصب کن ----------
+python -c "import segno" >nul 2>nul
+if errorlevel 1 (
+  echo [اطلاع] segno نصب نیست - همین حالا نصب می‌شود...
+  python -m pip install segno %PIP_EXTRA%
+  if errorlevel 1 (
+    echo.
+    echo [خطا] نصب segno انجام نشد.
+    pause
+    exit /b 1
+  )
+)
+
 REM ---------- ۴) وابستگی‌های رابط تازه و چاپ ویندوز ----------
 echo --- بررسی pywebview (رابط تازهٔ WebView2) ---
 python -c "import webview" >nul 2>nul

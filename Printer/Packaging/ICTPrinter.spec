@@ -33,6 +33,7 @@ HIDDEN = [
     "webview", "webview.platforms.winforms", "clr",            # پنجرهٔ WebView2
     "win32print", "win32ui", "win32con", "win32api", "pywintypes",
     "PIL", "PIL.Image",                                        # آیکون/تصویر ویندوز
+    "segno",                                                   # تولید QR Code
 ]
 
 # چیزهایی که هیچ‌وقت لازم نمی‌شوند و حجم exe را چند برابر می‌کنند
