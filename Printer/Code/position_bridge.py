@@ -384,11 +384,14 @@ class PositionBridge:
             self.main._fonts()[kind], self.main._default_font_px())
         offset_x, offset_y = data["offset"]
         try:
+            rmode = data.get("render_mode") or "text"
+            extra_kw = {"render_mode": rmode} if rmode != "text" else {}
             self.printer_module.print_label(
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
                 style=data.get("style"),
                 job_name=f"ICT Printer {kind.upper()} PREVIEW",
+                **extra_kw,
                 **self.main._paper_kwargs(printer))
         except Exception as exc:
             return {"ok": False, "kind": kind, "message": f"چاپ با خطا مواجه شد: {exc}"}

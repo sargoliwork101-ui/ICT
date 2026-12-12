@@ -753,7 +753,12 @@ function queueTemplateSave() {
 });
 ['mode-pass', 'mode-fail'].forEach((id) => {
   const node = $(id);
-  if (node) node.addEventListener('change', () => saveTemplates({ quiet: true }));
+  if (node) node.addEventListener('change', () => {
+    const kind = id === 'mode-pass' ? 'pass' : 'fail';
+    if (!PRINT.render_modes) PRINT.render_modes = { pass: 'text', fail: 'text' };
+    PRINT.render_modes[kind] = node.value;
+    saveTemplates({ quiet: true });
+  });
 });
 
 /* فونت هر کادر: خطِ آفست/فونت زیر همان کادر با هر کلید تازه می‌شود */
@@ -1110,6 +1115,9 @@ function renderPosition(data) {
     img.style.pointerEvents = 'none';
     lines.appendChild(img);
   } else {
+    if ((rmode === 'qr' || rmode === 'barcode') && data.code_warn) {
+      toast(data.code_warn, 'err');
+    }
     data.lines.forEach((line) => {
       const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
       node.style.left = (originX + line.x_mm * scale) + 'px';
