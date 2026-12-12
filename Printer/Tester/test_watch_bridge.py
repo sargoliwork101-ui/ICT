@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پایش خودکار پوشه — بدون ترد واقعی، بدون پرینتر واقعی
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `watch_bridge.py` نوشته شدند.
 
@@ -153,6 +153,22 @@ class TestLifecycle(WatchBase):
 
     def test_stop_without_start_is_safe(self):
         self.assertFalse(self.bridge.stop()["watching"])
+
+    def test_status_carries_the_event_limit(self):
+        """۱.۴۲.۴: رابط باید سقف نمایش را از تنظیمات بداند."""
+        self.assertEqual(self.bridge.status()["limit"], 15)
+        self.bridge._main.history.set_kv(watch_bridge.WATCH_LIMIT_KEY, "20")
+        self.assertEqual(self.bridge.status()["limit"], 20)
+        self.bridge._main.history.set_kv(watch_bridge.WATCH_LIMIT_KEY, "بيات")
+        self.assertEqual(self.bridge.status()["limit"], 15)      # نامعتبر = پیش‌فرض
+
+    def test_parse_watch_limit_bounds(self):
+        self.assertEqual(watch_bridge.parse_watch_limit(""), 15)
+        self.assertEqual(watch_bridge.parse_watch_limit("۵"), 5)
+        self.assertEqual(watch_bridge.parse_watch_limit("100"), 100)
+        for bad in ("4", "101", "x"):
+            with self.assertRaises(ValueError):
+                watch_bridge.parse_watch_limit(bad)
 
     def test_status_is_json_safe(self):
         self.bridge.start()

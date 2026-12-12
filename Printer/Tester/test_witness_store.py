@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
 
@@ -206,6 +206,77 @@ class TestUpdateAndDelete(StoreBase):
         self.assertEqual(self.store.by_code("w-4")["id"], sample_id)
         self.assertIsNone(self.store.get(4242))
         self.assertIsNone(self.store.by_code("nope"))
+
+
+class TestIdentityByCode(StoreBase):
+    """۱.۴۲.۵ — «هر دو ردیف انتخاب می‌شد و ویرایش عوض نمی‌شد».
+
+    ریشه: رابط انتخاب را با «شناسهٔ داخلی» مقایسه می‌کرد؛ اگر شناسه به هر دلیلی
+    نیامده/تکراری باشد همهٔ ردیف‌ها با هم می‌خوانند. حالا «کد» (یکتای دیتابیس) مرجع
+    است و پایتون هم اگر شناسه نیامد با همان کد ردیف را پیدا می‌کند.
+    """
+
+    def test_update_without_id_but_with_sample_code_hits_that_row(self):
+        self.store.save(sample(code="W-1", title="یک"))
+        self.store.save(sample(code="W-2", title="دو"))
+        result = self.store.save(dict(sample(code="W-2", title="دو — ویرایش‌شده"),
+                                      id=None, sample_code="W-2"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(result["created"])
+        self.assertEqual(self.store.count(), 2)
+        self.assertEqual(self.store.by_code("W-2")["title"], "دو — ویرایش‌شده")
+        self.assertEqual(self.store.by_code("W-1")["title"], "یک")     # ردیف دیگر دست‌نخورده
+
+    def test_sample_code_is_case_insensitive(self):
+        self.store.save(sample(code="W-7", title="اول"))
+        result = self.store.save(dict(sample(code="W-7", title="دوم"), sample_code="w-7"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.count(), 1)
+        self.assertEqual(self.store.by_code("W-7")["title"], "دوم")
+
+    def test_find_prefers_the_code_when_the_id_points_elsewhere(self):
+        """کدِ عددی با شناسهٔ عددیِ دیگری اشتباه نشود."""
+        self.store.save(sample(code="100"))      # ردیف با id=1
+        self.store.save(sample(code="200"))      # ردیف با id=2
+        found = self.store.find(1, "200")        # شناسهٔ ۱ به کد ۲۰۰ نمی‌خواند
+        self.assertIsNotNone(found)
+        self.assertEqual(found["code"], "200")
+        self.assertEqual(self.store.find(2, "100")["code"], "100")
+        self.assertEqual(self.store.find(1, "100")["code"], "100")     # هم‌خوان → همان ردیف
+
+    def test_delete_accepts_a_code(self):
+        self.store.save(sample(code="W-1"))
+        self.store.save(sample(code="W-2"))
+        result = self.store.delete(None, "W-2")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual([row["code"] for row in self.store.list()], ["W-1"])
+
+    def test_delete_with_a_mismatching_id_and_code_is_safe(self):
+        self.store.save(sample(code="W-1"))
+        self.store.save(sample(code="W-2"))
+        self.assertFalse(self.store.delete(None, "NOPE")["ok"])
+        self.assertEqual(self.store.count(), 2)
+
+    def test_old_table_without_id_is_migrated_without_losing_rows(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = os.path.join(tmp.name, "old.db")
+        import sqlite3
+        with sqlite3.connect(db) as conn:
+            conn.execute("""CREATE TABLE witness_samples(
+                code TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', template TEXT NOT NULL,
+                font_px TEXT NOT NULL DEFAULT '', offset_x_mm TEXT NOT NULL DEFAULT '0',
+                offset_y_mm TEXT NOT NULL DEFAULT '0')""")
+            conn.execute("INSERT INTO witness_samples(code, title, template) VALUES('123111','قدیمی','متن')")
+        store = witness_store.WitnessStore(db)
+        rows = store.list()
+        self.assertEqual(len(rows), 1)
+        self.assertIsInstance(rows[0]["id"], int)          # ستون شناسه اضافه شد
+        self.assertEqual(rows[0]["code"], "123111")
+        self.assertEqual(rows[0]["template"], "متن")
+        self.assertTrue(store.save(dict(sample(code="123111", title="نو"), sample_code="123111"))["ok"])
+        self.assertEqual(store.count(), 1)
+        self.assertEqual(store.by_code("123111")["title"], "نو")
 
 
 class TestSearch(StoreBase):

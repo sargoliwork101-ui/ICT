@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) — بدون tkinter
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `settings_bridge.py` نوشته شدند.
 
@@ -148,6 +148,45 @@ class TestThemeMapping(SettingsBase):
         keys = set(settings_bridge.ANALYZER_CSS)
         for item in self.bridge.state()["themes"]:
             self.assertEqual(set(item["css"]), keys, item["name"])
+
+
+class TestWatchLimit(SettingsBase):
+    """۱.۴۲.۴ — «تعداد اینو بیار توی صفحهٔ تنظیمات»: سقف رویدادهای کارت پایش."""
+
+    def test_state_reports_the_default_fifteen(self):
+        self.assertEqual(self.bridge.state()["watch_limit"], 15)
+
+    def test_save_persists_a_new_limit(self):
+        payload = dict(self.payload(), watch_limit="30")
+        result = self.bridge.save(payload)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.history.get_kv("watch_event_limit"), "30")
+        self.assertEqual(result["watch_limit"], 30)
+        self.assertEqual(self.bridge.state()["watch_limit"], 30)
+
+    def test_persian_digits_are_accepted(self):
+        result = self.bridge.save(dict(self.payload(), watch_limit="۲۵"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["watch_limit"], 25)
+
+    def test_empty_means_default(self):
+        self.bridge.save(dict(self.payload(), watch_limit="40"))
+        result = self.bridge.save(dict(self.payload(), watch_limit=""))
+        self.assertEqual(result["watch_limit"], 15)
+
+    def test_payload_without_the_key_keeps_the_saved_value(self):
+        """اگر رابطی این کلید را نفرستد، عدد ذخیره‌شده نباید به پیش‌فرض برگردد."""
+        self.bridge.save(dict(self.payload(), watch_limit="40"))
+        result = self.bridge.save(self.payload())
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.history.get_kv("watch_event_limit"), "40")
+
+    def test_out_of_range_and_junk_are_refused_with_a_persian_message(self):
+        for bad in ("3", "101", "abc"):
+            result = self.bridge.save(dict(self.payload(), watch_limit=bad))
+            self.assertFalse(result["ok"], bad)
+            self.assertIn("تعداد رویدادهای نمایش", result["message"])
+        self.assertEqual(self.history.get_kv("watch_event_limit", ""), "")
 
 
 class TestSave(SettingsBase):

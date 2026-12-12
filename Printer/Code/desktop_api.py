@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -384,12 +384,12 @@ class DesktopApi:
         return self._witness.save(data)
 
     @_requires("witness")
-    def witness_delete(self, sample_id=None):
-        return self._witness.delete(sample_id)
+    def witness_delete(self, sample_id=None, code=""):
+        return self._witness.delete(sample_id, code)
 
     @_requires("witness")
-    def witness_print(self, sample_id=None):
-        return self._witness.print_sheet(sample_id)
+    def witness_print(self, sample_id=None, code=""):
+        return self._witness.print_sheet(sample_id, code)
 
     # ============================================================ تنظیمات درایور
     @_requires("settings")

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل «نمونه‌های شاهد» — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_bridge.py` نوشته شدند.
 
@@ -129,6 +129,36 @@ class TestSaveAndDelete(BridgeBase):
         deleted = self.bridge.delete(sample_id)
         self.assertTrue(deleted["ok"], deleted.get("message"))
         self.assertEqual(self.store.count(), 0)
+
+
+class TestIdentityFallback(BridgeBase):
+    """۱.۴۲.۵ — ردیفِ هدف حتی اگر «شناسه» نیامده باشد با «کد» پیدا می‌شود."""
+
+    def test_save_without_id_updates_the_named_code(self):
+        self.add(code="123111", title="اول")
+        self.add(code="123222", title="دوم")
+        result = self.bridge.save({"code": "123222", "title": "دوم — ویرایش‌شده",
+                                   "template": "متن تازه", "sample_code": "123222"})
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.count(), 2)
+        self.assertEqual(self.store.by_code("123222")["title"], "دوم — ویرایش‌شده")
+        self.assertEqual(self.store.by_code("123111")["title"], "اول")
+        self.assertEqual(result["sample"]["code"], "123222")
+
+    def test_delete_and_print_accept_a_code(self):
+        self.add(code="W-5")
+        printed = self.bridge.print_sheet(None, "W-5")
+        self.assertTrue(printed["ok"], printed.get("message"))
+        self.assertEqual(len(self.printer.calls), 1)
+        removed = self.bridge.delete(None, "W-5")
+        self.assertTrue(removed["ok"], removed.get("message"))
+        self.assertEqual(self.store.count(), 0)
+
+    def test_rows_carry_a_numeric_id(self):
+        self.add(code="W-6")
+        row = self.bridge.list()["rows"][0]
+        self.assertIsInstance(row["id"], int)
+        self.assertEqual(row["code"], "W-6")
 
 
 class TestPrintSheet(BridgeBase):

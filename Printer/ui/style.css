@@ -276,8 +276,11 @@ thead th{position:sticky;top:0;z-index:2;background:var(--header);color:var(--mu
 tbody td{padding:10px 14px;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.04)}
 tbody tr{transition:background .15s var(--ease);cursor:pointer}
 tbody tr:nth-child(even){background:rgba(255,255,255,.018)}
-tbody tr:hover{background:rgba(var(--accent-rgb),.07)}
-tbody tr.selected{background:rgba(var(--accent-rgb),.12)}
+tbody tr:hover{background:rgba(var(--accent-rgb),.05)}
+/* ۱.۴۲.۵: ردیفِ در حال ویرایش باید از «زیر ماوس بودن» کاملاً جدا دیده شود */
+tbody tr.selected{background:rgba(var(--accent-rgb),.16)}
+tbody tr.selected:hover{background:rgba(var(--accent-rgb),.2)}
+tbody tr.selected td{border-bottom-color:rgba(var(--accent-rgb),.4)}
 td.row-actions{display:flex;gap:6px;align-items:center}
 tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .role-tag{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;

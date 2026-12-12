@@ -24,10 +24,14 @@ let STATE = {
 let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail: '' },
               fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
               variables: [], can: {}, user: {} };
-let WATCH = { seq: 0, events: [], watching: false };
+/* ۱.۴۲.۴: تعداد رویدادهای نمایش از «⚙ تنظیمات» می‌آید (kv: watch_event_limit)؛
+   پیش‌فرض ۱۵ — همان عددی که صاحب پروژه تأیید کرد. */
+const WATCH_LIMIT_DEFAULT = 15;
+const WATCH_EVENTS_MAX = 500;      // همان سقف بافر سمت سرور — کش محلی برای تغییر سقف نمایش
+let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
 let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1,
             busy: false, pending: null, drag: null };
-let WITNESS = { rows: [], selected: null, variables: [], defaultTemplate: '',
+let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 enabled: true, query: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
@@ -427,14 +431,15 @@ function queueTemplateSave() {
 });
 
 /* ------------------------------------------------------------ پایش خودکار */
-/* ۱.۴۲.۳: درخواست صاحب پروژه — «چند رکورد آخر را نشان می‌دهی؟ ۱۵ تا اوکی» */
-const WATCH_LIMIT = 15;
 function applyWatch(data) {
   WATCH.seq = data.seq || WATCH.seq;
+  if (data.limit) WATCH.limit = data.limit;
+  WATCH.last = data;
   WATCH.watching = Boolean(data.watching);
   const fresh = data.events || [];
   if (fresh.length) {
-    WATCH.events = fresh.concat(WATCH.events).slice(0, WATCH_LIMIT);
+    // ۱.۴۲.۴: کش محلی را به سقف نمایش نبُر — وگرنه با بزرگ‌تر کردن عدد، رویدادها برنمی‌گردند
+    WATCH.events = fresh.concat(WATCH.events).slice(0, WATCH_EVENTS_MAX);
     const last = fresh[fresh.length - 1];
     say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
     toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
@@ -454,13 +459,20 @@ function renderWatch(data) {
   $('stats').textContent = `چاپ‌شده تاکنون: ${fa(stats.printed)}   •   ناموفق: ${fa(stats.failed)}`
     + `   •   تکراری ردشده: ${fa(stats.duplicates)}`;
 
+  const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
+  const shown = WATCH.events.slice(0, limit);
+  const note = $('watch-note');
+  if (note) {
+    note.textContent = `${fa(limit)} رویداد آخر همین نشست — تعدادش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید`;
+  }
+
   const list = $('watch-events');
   list.textContent = '';
-  if (!WATCH.events.length) {
+  if (!shown.length) {
     list.appendChild(el('li', 'empty-note', 'هنوز رویدادی در این نشست ثبت نشده است.'));
     return;
   }
-  WATCH.events.forEach((event) => {
+  shown.forEach((event) => {
     const item = document.createElement('li');
     item.appendChild(el('span', 'ev-time', event.at_text || ''));
     item.appendChild(el('span', 'result-tag ' + event.result, event.result_label || event.result));
@@ -689,9 +701,41 @@ async function loadWitness() {
   applyWitness(data);
 }
 
+/* ۱.۴۲.۵: هویت ردیف شاهد = «کد» (یکتای دیتابیس)، نه شناسهٔ داخلی.
+   چرا؟ اگر شناسه به هر دلیلی نیاید یا تکراری باشد، مقایسهٔ `row.id === selected`
+   برای همهٔ ردیف‌ها درست می‌شود: هر دو ردیف «انتخاب‌شده» دیده می‌شوند و کلیک روی
+   ردیف دوم همیشه ردیف اول را باز می‌کند (گزارش صاحب پروژه). با کلید کد این حالت
+   اصلاً ممکن نیست. */
+function witnessKey(row) {
+  const code = String((row && row.code) || '').trim().toLowerCase();
+  if (code) return 'c:' + code;
+  const id = row && row.id;
+  return (id === undefined || id === null || id === '') ? '' : 'i:' + String(id);
+}
+
+function witnessRowByKey(key) {
+  if (!key) return null;
+  return WITNESS.rows.find((row) => witnessKey(row) === key) || null;
+}
+
+/* شناسهٔ عددی برای پایتون: از ردیفِ خودش؛ اگر نبود null (پایتون با کد پیدا می‌کند). */
+function witnessIdOf(row) {
+  const id = row ? row.id : null;
+  if (id === undefined || id === null || id === '') return null;
+  const number = Number(id);
+  return Number.isFinite(number) ? number : null;
+}
+
 function applyWitness(data) {
   WITNESS.enabled = data.enabled !== false;
-  WITNESS.rows = data.rows || [];
+  const seen = new Set();
+  WITNESS.rows = (data.rows || []).filter((row) => {
+    const key = witnessKey(row);
+    if (!key || seen.has(key)) return false;   // ردیف بی‌کد یا تکراری قابل ویرایش نیست
+    seen.add(key);
+    return true;
+  });
+  if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
   if (data.variables && data.variables.length) WITNESS.variables = data.variables;
   if (data.default_template) WITNESS.defaultTemplate = data.default_template;
   renderWitnessVars(WITNESS.variables);
@@ -711,8 +755,12 @@ function renderWitness() {
   const rows = WITNESS.rows;
   $('wit-empty').hidden = rows.length > 0;
   rows.forEach((row) => {
+    const key = witnessKey(row);
+    const isSelected = Boolean(key) && key === WITNESS.selected;
     const tr = document.createElement('tr');
-    if (row.id === WITNESS.selected) tr.className = 'selected';
+    tr.className = isSelected ? 'selected' : '';
+    tr.dataset.witnessKey = key;
+    if (isSelected) tr.setAttribute('aria-selected', 'true');
     const code = document.createElement('td');
     code.appendChild(el('span', 'code-tag', row.code || '—'));
     tr.appendChild(code);
@@ -729,20 +777,20 @@ function renderWitness() {
     edit.title = 'باز کردن این کد برای ویرایش';
     edit.addEventListener('click', (event) => {
       event.stopPropagation();
-      selectWitness(row.id);
+      selectWitness(key);
     });
     const print = el('button', 'btn btn-ghost btn-sm', 'چاپ برگه');
     print.type = 'button';
     print.title = 'چاپ برگهٔ همین کد';
     print.addEventListener('click', (event) => {
       event.stopPropagation();
-      printWitness(row.id);
+      printWitness(key);
     });
     action.appendChild(edit);
     action.appendChild(print);
     tr.appendChild(action);
     tr.title = `برای ویرایش: ${row.code || ''}`;
-    tr.addEventListener('click', () => selectWitness(row.id));
+    tr.addEventListener('click', () => selectWitness(key));
     body.appendChild(tr);
   });
   $('wit-count').textContent = `${fa(rows.length)} کد شاهد`;
@@ -768,10 +816,20 @@ function focusWitnessForm() {
   }
 }
 
-function selectWitness(id) {
-  const row = WITNESS.rows.find((item) => item.id === id);
+function selectWitness(target) {
+  /* target می‌تواند «کلید ردیف» (c:کد)، شناسهٔ عددی، یا خودِ کد باشد — هر سه کار می‌کنند
+     تا هیچ کلیکی بی‌اثر نماند. */
+  const wanted = String(target === undefined || target === null ? '' : target).trim();
+  let row = witnessRowByKey(wanted);
+  if (!row && wanted) {
+    row = WITNESS.rows.find((item) => String(item.id) === wanted) || null;
+  }
+  if (!row && wanted) {
+    const lowered = wanted.toLowerCase();
+    row = WITNESS.rows.find((item) => String(item.code || '').trim().toLowerCase() === lowered) || null;
+  }
   if (!row) return false;
-  WITNESS.selected = row.id;
+  WITNESS.selected = witnessKey(row);
   $('wit-form-title').textContent = `ویرایش برگهٔ چاپ — ${row.code}`;
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
@@ -789,7 +847,7 @@ function selectWitness(id) {
 }
 
 function clearWitnessForm() {
-  WITNESS.selected = null;
+  WITNESS.selected = '';
   $('wit-form-title').textContent = 'برگهٔ چاپ کد شاهد (تازه)';
   $('wit-code').value = '';
   $('wit-title').value = '';
@@ -802,8 +860,10 @@ function clearWitnessForm() {
 
 async function saveWitness(event) {
   if (event) event.preventDefault();
+  const current = witnessRowByKey(WITNESS.selected);
   const data = await call('witness_save', {
-    id: WITNESS.selected,
+    id: witnessIdOf(current),
+    sample_code: current ? (current.code || '') : '',
     code: $('wit-code').value,
     title: $('wit-title').value,
     font_px: $('wit-font').value.trim(),
@@ -815,33 +875,36 @@ async function saveWitness(event) {
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
   if (!data.ok) return;
-  const savedId = data.sample ? data.sample.id : WITNESS.selected;
+  const savedKey = witnessKey(data.sample || current);
   await loadWitness();
-  if (savedId) selectWitness(savedId);
+  if (savedKey) selectWitness(savedKey);
 }
 
-async function printWitness(id) {
-  const target = id === undefined ? WITNESS.selected : id;
-  if (!target) {
+async function printWitness(target) {
+  const wanted = (target === undefined || target === null) ? WITNESS.selected : String(target);
+  let row = witnessRowByKey(wanted);
+  if (!row) row = witnessRowByKey(witnessKey({ code: wanted }));   // اگر «کد خام» داده شده باشد
+  if (!row) row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
     toast('اول یک کد شاهد را انتخاب کنید.', 'err');
     return;
   }
-  const data = await call('witness_print', target);
+  const data = await call('witness_print', witnessIdOf(row), row.code || '');
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
 }
 
 async function deleteWitness() {
-  if (!WITNESS.selected) {
+  const row = witnessRowByKey(WITNESS.selected);
+  if (!row) {
     toast('اول یک کد شاهد را انتخاب کنید.', 'err');
     return;
   }
-  const row = WITNESS.rows.find((item) => item.id === WITNESS.selected);
-  const ok = await askConfirm(`کد شاهد «${row ? row.code : WITNESS.selected}» حذف شود؟`,
+  const ok = await askConfirm(`کد شاهد «${row.code}» حذف شود؟`,
     { title: 'حذف کد شاهد', okLabel: 'حذف کن', danger: true });
   if (!ok) return;
-  const data = await call('witness_delete', WITNESS.selected);
+  const data = await call('witness_delete', witnessIdOf(row), row.code || '');
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -893,6 +956,8 @@ function applySettings(data) {
   $('set-canvas-w').value = data.canvas.w;
   $('set-canvas-h').value = data.canvas.h;
   $('backup-db').textContent = data.db_path || '';
+  $('set-watch-limit').value = data.watch_limit || '';
+  if (data.watch_limit) WATCH.limit = data.watch_limit;
   $('set-witness').checked = data.witness_enabled !== false;
   SESSION.witness_enabled = data.witness_enabled !== false;
   applyPermissions();
@@ -957,6 +1022,7 @@ async function saveSettings() {
     paper_h_mm: $('set-paper-h').value.trim(),
     canvas_w_mm: $('set-canvas-w').value.trim(),
     canvas_h_mm: $('set-canvas-h').value.trim(),
+    watch_limit: $('set-watch-limit').value.trim(),
     theme: SETTINGS ? SETTINGS.theme : null,
     witness_enabled: $('set-witness').checked,
   });
@@ -966,6 +1032,8 @@ async function saveSettings() {
   if (!data.ok) return;
   applySettings(data);
   await loadPrint();
+  await refreshWatch();
+  if (WATCH.last) renderWatch(WATCH.last);   // سقف تازه فوراً روی فهرست اعمال شود
 }
 
 async function createBackup() {
@@ -1485,7 +1553,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.42.3', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.42.5', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1531,10 +1599,10 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.42.3', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.42.5', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
-    theme: 'analyzer', themes, witness_enabled: true,
+    theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
     backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
   const position = (kind, x, y) => {
     const ox = x === null || x === undefined ? 0 : x;

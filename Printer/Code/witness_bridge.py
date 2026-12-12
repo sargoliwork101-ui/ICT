@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -115,6 +115,12 @@ class WitnessBridge:
     @staticmethod
     def _decorate(row):
         item = dict(row)
+        # ۱.۴۲.۵: شناسه همیشه عددی و در دسترس رابط است (حتی اگر دیتابیس قدیمی بوده)
+        if item.get("id") is not None:
+            try:
+                item["id"] = int(item["id"])
+            except (TypeError, ValueError):
+                item["id"] = None
         item["updated_text"] = jalali.format_datetime(row.get("updated_at"))
         item["offset_text"] = f"X={row.get('offset_x_mm') or 0} · Y={row.get('offset_y_mm') or 0}"
         item["font_text"] = f"{row['font_px']}px" if str(row.get("font_px") or "").strip() \
@@ -157,21 +163,21 @@ class WitnessBridge:
             return {"ok": False, "message": result.get("message", "ذخیره انجام نشد.")}
         return {"ok": True, "message": result["message"], "sample": result.get("sample")}
 
-    def delete(self, sample_id=None):
+    def delete(self, sample_id=None, code=""):
         off = self._off_or_none()
         if off is not None:
             return off
-        result = self.store.delete(sample_id)
+        result = self.store.delete(sample_id, code)
         if not result.get("ok"):
             return {"ok": False, "message": result.get("message", "حذف انجام نشد.")}
         return {"ok": True, "message": result["message"]}
 
     # ------------------------------------------------------------ چاپ
-    def print_sheet(self, sample_id=None):
+    def print_sheet(self, sample_id=None, code=""):
         off = self._off_or_none()
         if off is not None:
             return off
-        sample = self.store.get(sample_id)
+        sample = self.store.find(sample_id, code)
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد."}
         printer = (self.main.printer or "").strip()

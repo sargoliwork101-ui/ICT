@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پایش خودکار پوشهٔ گزارش‌ها برای رابط HTML — بدون ترد اجباری، بدون پرینتر واقعی
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """همان کاری که `printer_app.start_watch` و `_on_new_file` می‌کنند، برای رابط تازه.
 
@@ -28,6 +28,39 @@ RESULT_LABELS = {
 }
 
 MAX_EVENTS = 500
+
+# ۱.۴۲.۴: تعداد رویدادهای نمایش‌داده‌شده در کارت «پایش خودکار» از «⚙ تنظیمات» می‌آید
+# (درخواست صاحب پروژه: «تعداد اینو بیار توی صفحهٔ تنظیمات»). پیش‌فرض همان ۱۵.
+WATCH_LIMIT_KEY = "watch_event_limit"
+WATCH_LIMIT_DEFAULT = 15
+WATCH_LIMIT_MIN = 5
+WATCH_LIMIT_MAX = 100
+
+
+def parse_watch_limit(value):
+    """«تعداد رویدادهای نمایش» → عدد معتبر (۵ تا ۱۰۰)؛ ارقام فارسی هم پذیرفته می‌شود.
+
+    خالی = پیش‌فرض (۱۵). در خطا ValueError با پیام فارسی (قاعدهٔ بقیهٔ تنظیمات).
+    """
+    raw = printing.normalize_digits(value)
+    if not raw:
+        return WATCH_LIMIT_DEFAULT
+    try:
+        number = int(float(raw.replace("٬", "").replace(",", ".")))
+    except (TypeError, ValueError):
+        raise ValueError(f"تعداد رویدادهای نمایش «{value}» عدد معتبری نیست")
+    if not (WATCH_LIMIT_MIN <= number <= WATCH_LIMIT_MAX):
+        raise ValueError(f"تعداد رویدادهای نمایش باید بین {jalali.fa_digits(WATCH_LIMIT_MIN)} "
+                         f"تا {jalali.fa_digits(WATCH_LIMIT_MAX)} باشد")
+    return number
+
+
+def watch_limit(history):
+    """تعداد فعلی رویدادهای نمایش (از kv؛ پیش‌فرض ۱۵)."""
+    try:
+        return parse_watch_limit(history.get_kv(WATCH_LIMIT_KEY, ""))
+    except (ValueError, TypeError):
+        return WATCH_LIMIT_DEFAULT
 
 
 def _default_factory(folder, on_ready=None, **_kwargs):
@@ -67,6 +100,7 @@ class WatchBridge:
             "printer": self._main.printer or "",
             "stats": self._stats(),
             "seq": self._seq,
+            "limit": watch_limit(self._main.history),
         }
 
     def status(self):

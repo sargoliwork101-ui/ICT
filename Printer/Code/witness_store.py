@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: انبار «نمونه‌های شاهد» — کد، عنوان، متن/فونت/جایگاه برگهٔ هر کد (SQLite محلی)
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """منبع واحد دادهٔ «نمونه‌های شاهد» (قانون ۴ — ماژولار و لایه‌بندی‌شده).
 
@@ -77,6 +77,48 @@ def _template(value):
     return raw
 
 
+def _ensure_id_column(conn):
+    """۱.۴۲.۵: تضمین ستون «id» — جدولِ ساخته‌شده با ساختار قدیمی/دستی هم درست می‌شود.
+
+    اگر جدولی از قبل بوده و ستون یکتای عددی ندارد، همان داده‌ها (کد، عنوان، متن، فونت،
+    جایگاه، تاریخ‌ها) به جدولِ تازه منتقل می‌شوند؛ هیچ ردیفی دور ریخته نمی‌شود (قانون ۵).
+    """
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    if not columns or "id" in columns:
+        return
+    if "code" not in columns or "template" not in columns:
+        return                      # ساختار ناشناخته — دست نمی‌زنیم
+    old_rows = [dict(row) for row in conn.execute("SELECT * FROM witness_samples").fetchall()]
+    now = datetime.now().isoformat(timespec="seconds")
+    conn.execute("ALTER TABLE witness_samples RENAME TO witness_samples_old")
+    conn.execute("""CREATE TABLE witness_samples(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        title TEXT NOT NULL DEFAULT '',
+        template TEXT NOT NULL,
+        font_px TEXT NOT NULL DEFAULT '',
+        offset_x_mm TEXT NOT NULL DEFAULT '0',
+        offset_y_mm TEXT NOT NULL DEFAULT '0',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL)""")
+    defaults = {"title": "", "font_px": "", "offset_x_mm": "0", "offset_y_mm": "0",
+                "created_at": now, "updated_at": now}
+    for row in old_rows:
+        values = {name: str(row.get(name) if row.get(name) is not None else default).strip()
+                  for name, default in defaults.items()}
+        if not values["created_at"]:
+            values["created_at"] = now
+        if not values["updated_at"]:
+            values["updated_at"] = now
+        conn.execute(
+            "INSERT INTO witness_samples(code, title, template, font_px, offset_x_mm, "
+            "offset_y_mm, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(row.get("code") or "").strip(), values["title"],
+             str(row.get("template") or ""), values["font_px"], values["offset_x_mm"],
+             values["offset_y_mm"], values["created_at"], values["updated_at"]))
+    conn.execute("DROP TABLE witness_samples_old")
+
+
 def clean(data):
     """ورودی فرم → ردیف آمادهٔ ذخیره (بدون side-effect؛ برای تست مستقیم).
 
@@ -121,6 +163,7 @@ class WitnessStore:
                 offset_y_mm TEXT NOT NULL DEFAULT '0',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL)""")
+            _ensure_id_column(conn)
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -149,6 +192,21 @@ class WitnessStore:
             row = conn.execute("SELECT * FROM witness_samples WHERE id=?", (key,)).fetchone()
         return dict(row) if row else None
 
+    def find(self, sample_id=None, code=""):
+        """ردیف هدف با «شناسه» یا «کد» — کد مرجع انسانی و یکتاست.
+
+        اگر شناسه با کد نخواند (مثلاً کدِ عددی با شناسهٔ عددیِ دیگری اشتباه شود)،
+        کد برنده است؛ این‌طور ویرایش هرگز روی ردیف اشتباه نمی‌افتد.
+        """
+        code_text = str(code or "").strip()
+        sample = self.get(sample_id) if sample_id not in (None, "") else None
+        if sample is not None and code_text:
+            if str(sample.get("code") or "").strip().lower() != code_text.lower():
+                sample = None
+        if sample is None and code_text:
+            sample = self.by_code(code_text)
+        return sample
+
     def by_code(self, code):
         """کد یکتاست (بدون حساسیت به بزرگ/کوچک‌نویسی)."""
         text = str(code or "").strip()
@@ -167,6 +225,12 @@ class WitnessStore:
         except ValueError as exc:
             return {"ok": False, "message": str(exc), "sample": None}
         now = datetime.now().isoformat(timespec="seconds")
+        # ۱.۴۲.۵: اگر رابط «شناسه» نداشته باشد، ردیف با «کدِ انتخاب‌شده» پیدا می‌شود
+        # (درخواست صاحب پروژه: ویرایش همیشه کار کند، حتی وقتی شناسه به رابط نرسیده است)
+        reference = data.get("sample_code") if isinstance(data, dict) else ""
+        target = self.find(row["id"], reference)
+        if target is not None:
+            row["id"] = int(target["id"])
         try:
             with _connect(self.db_path) as conn:
                 if row["id"]:
@@ -199,9 +263,9 @@ class WitnessStore:
         return {"ok": True, "created": created, "sample": self.get(sample_id),
                 "message": f"برگهٔ شاهد «{row['code']}» {action} شد."}
 
-    def delete(self, sample_id):
+    def delete(self, sample_id=None, code=""):
         """حذف یک کد شاهد (بازگشت‌ناپذیر — فقط خودِ همان ردیف)."""
-        sample = self.get(sample_id)
+        sample = self.find(sample_id, code)
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
         try:

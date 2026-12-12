@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) برای رابط HTML — بدون tkinter
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """همان چیزهایی که `printer_app.open_settings` ذخیره می‌کرد، با همان اعتبارسنجی‌ها.
 
@@ -21,6 +21,7 @@ import config
 import jalali
 import printing
 import theme
+import watch_bridge
 import witness_bridge
 
 DEFAULT_TEST_TEXT = config.DEFAULT_TEST_TEXT
@@ -193,6 +194,8 @@ class SettingsBridge:
                         "swatches": theme_swatches(name), "css": theme_css(name)}
                        for name in theme.theme_names()],
             "witness_enabled": witness_bridge.is_enabled(history),
+            # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
+            "watch_limit": watch_bridge.watch_limit(history),
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
@@ -246,6 +249,14 @@ class SettingsBridge:
                 return {"ok": False, "message": f"تم «{name}» شناخته‌شده نیست."}
             theme_changed = name != theme.current_name()
 
+        # ۱.۴۲.۴: «تعداد رویدادهای نمایش» — اگر فرستاده نشده باشد، مقدار فعلی دست نمی‌خورد
+        new_watch_limit = None
+        if "watch_limit" in payload:
+            try:
+                new_watch_limit = watch_bridge.parse_watch_limit(payload.get("watch_limit"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"تعداد رویدادهای نمایش: {exc}"}
+
         canvas = ("", "")
         raw_cw = _digits(payload.get("canvas_w_mm"))
         raw_ch = _digits(payload.get("canvas_h_mm"))
@@ -268,6 +279,8 @@ class SettingsBridge:
         history.set_kv("preview_canvas_h_mm", canvas[1])
         history.set_kv("paper_w_mm", f"{width:g}")
         history.set_kv("paper_h_mm", f"{height:g}")
+        if new_watch_limit is not None:
+            history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
         if "witness_enabled" in payload:
             witness_bridge.set_enabled(history, payload.get("witness_enabled"))

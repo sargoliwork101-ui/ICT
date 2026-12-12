@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.42.3
+# Version: 1.42.5
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -188,13 +188,21 @@ class TestPrintPageLayout(unittest.TestCase):
         self.html = read("index.html")
         self.css = read("style.css")
 
-    def test_fifteen_watch_events(self):
-        self.assertIn("const WATCH_LIMIT = 15;", self.js)
-        self.assertIn("slice(0, WATCH_LIMIT)", self.js)
+    def test_watch_limit_defaults_to_fifteen_and_is_configurable(self):
+        """۱.۴۲.۴: پیش‌فرض ۱۵، ولی از «⚙ تنظیمات» قابل تغییر است."""
+        self.assertIn("const WATCH_LIMIT_DEFAULT = 15;", self.js)
+        self.assertIn("const shown = WATCH.events.slice(0, limit);", self.js)
+        self.assertIn("slice(0, WATCH_EVENTS_MAX)", self.js)   # کش محلی به سقف نمایش بریده نشود
+        self.assertIn("if (data.limit) WATCH.limit = data.limit;", self.js)
+        self.assertIn('id="set-watch-limit"', self.html)
+        self.assertIn("watch_limit: $('set-watch-limit').value.trim()", self.js)
+        self.assertIn("$('set-watch-limit').value = data.watch_limit", self.js)
 
-    def test_watch_note_says_fifteen(self):
+    def test_watch_note_shows_the_current_number(self):
         self.assertIn('id="watch-note"', self.html)
-        self.assertIn("۱۵ رویداد آخر", self.html)
+        self.assertIn("۱۵ رویداد آخر", self.html)          # مقدار پیش‌فرض در markup
+        self.assertIn("رویداد آخر همین نشست", self.js)      # متن پویا از همان تنظیم
+        self.assertIn("fa(limit)", self.js)
 
     def test_first_page_buttons_are_icon_only_with_tooltips(self):
         for element in ("btn-test-text", "btn-save-tpl", "btn-folder",
@@ -236,10 +244,10 @@ class TestWitnessEditing(unittest.TestCase):
 
     def test_every_row_has_an_explicit_edit_button(self):
         self.assertIn("el('button', 'btn btn-ghost btn-sm', 'ویرایش')", self.js)
-        self.assertIn("event.stopPropagation();\n      selectWitness(row.id);", self.js)
+        self.assertIn("event.stopPropagation();\n      selectWitness(key);", self.js)
 
     def test_row_click_opens_the_code_for_editing(self):
-        self.assertIn("tr.addEventListener('click', () => selectWitness(row.id));", self.js)
+        self.assertIn("tr.addEventListener('click', () => selectWitness(key));", self.js)
 
     def test_selecting_scrolls_to_the_form_and_focuses_the_code(self):
         self.assertIn("function focusWitnessForm()", self.js)
@@ -256,6 +264,50 @@ class TestWitnessEditing(unittest.TestCase):
 
     def test_page_tells_the_user_how_to_edit(self):
         self.assertIn("روی ردیف کلیک کنید یا «ویرایش»", self.html)
+
+
+class TestWitnessSelectionIdentity(unittest.TestCase):
+    """۱.۴۲.۵ — «هر دو ردیف انتخاب می‌شد و تغییرش نمی‌داد».
+
+    ریشه: انتخاب با «شناسهٔ داخلی» مقایسه می‌شد؛ اگر شناسه به رابط نرسد (یا تکراری
+    باشد) `row.id === selected` برای همهٔ ردیف‌ها درست می‌شود. حالا «کد» یکتا مرجع است.
+    """
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.css = read("style.css")
+
+    def test_identity_is_the_unique_code(self):
+        self.assertIn("function witnessKey(row)", self.js)
+        self.assertIn("return 'c:' + code;", self.js)
+        self.assertIn("function witnessRowByKey(key)", self.js)
+        self.assertNotIn("item.id === WITNESS.selected", self.js)
+
+    def test_duplicate_or_idless_rows_cannot_both_light_up(self):
+        self.assertIn("const seen = new Set();", self.js)
+        self.assertIn("if (!key || seen.has(key)) return false;", self.js)
+        self.assertIn("const isSelected = Boolean(key) && key === WITNESS.selected;", self.js)
+        self.assertIn("tr.className = isSelected ? 'selected' : '';", self.js)
+
+    def test_every_click_lands_on_its_own_row(self):
+        for needle in ("witnessRowByKey(wanted)",
+                       "String(item.id) === wanted",
+                       "String(item.code || '').trim().toLowerCase() === lowered"):
+            self.assertIn(needle, self.js)
+
+    def test_saving_sends_the_numeric_id_and_the_code(self):
+        self.assertIn("id: witnessIdOf(current),", self.js)
+        self.assertIn("sample_code: current ? (current.code || '') : '',", self.js)
+
+    def test_print_and_delete_stay_on_the_clicked_row(self):
+        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '')", self.js)
+        self.assertIn("call('witness_delete', witnessIdOf(row), row.code || '')", self.js)
+
+    def test_selected_row_looks_different_from_hover(self):
+        self.assertIn("tbody tr.selected{background:rgba(var(--accent-rgb),.16)", self.css)
+        self.assertIn("tbody tr:hover{background:rgba(var(--accent-rgb),.05)}", self.css)
+        self.assertIn("tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}",
+                      self.css)
 
 
 class TestPrintPageFeedback(unittest.TestCase):
@@ -360,9 +412,9 @@ class TestWitnessPage(unittest.TestCase):
         self.assertNotIn("innerHTML", block)
 
     def test_print_goes_through_the_bridge(self):
-        self.assertIn("call('witness_print', target)", self.js)
+        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '')", self.js)
         self.assertIn("call('witness_save'", self.js)
-        self.assertIn("call('witness_delete'", self.js)
+        self.assertIn("call('witness_delete', witnessIdOf(row), row.code || '')", self.js)
 
 
 class TestSafeRendering(unittest.TestCase):
