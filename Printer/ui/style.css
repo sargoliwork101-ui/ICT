@@ -600,7 +600,7 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .prof-toolbar .prof-search{flex:1 1 200px;min-width:170px}
 .prof-toolbar select{min-width:120px}
 .prof-dt-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
-.prof-dt-field input[type="datetime-local"]{direction:ltr;color-scheme:dark;min-width:168px}
+.prof-dt-field input{direction:ltr;text-align:center;width:146px}
 .prof-stats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:12px 0}
 .prof-stat{min-width:0;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;gap:4px;padding:10px 6px;

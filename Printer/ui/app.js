@@ -1856,22 +1856,34 @@ function profileResultBucket(row) {
   return '';
 }
 
+function toAsciiDigits(str) {
+  return String(str || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+function normalizeJalaliKey(text, isEnd) {
+  const s = toAsciiDigits(text).trim();
+  const m = s.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:\D+(\d{1,2}):(\d{1,2}))?/);
+  if (!m) return '';
+  const pad = (v) => String(v).padStart(2, '0');
+  const hh = m[4] !== undefined ? pad(m[4]) : (isEnd ? '23' : '00');
+  const mm = m[5] !== undefined ? pad(m[5]) : (isEnd ? '59' : '00');
+  return `${m[1]}/${pad(m[2])}/${pad(m[3])} ${hh}:${mm}`;
+}
+
 function profileTimeBounds() {
   const fromVal = $('prof-from') ? $('prof-from').value : '';
   const toVal = $('prof-to') ? $('prof-to').value : '';
-  return [
-    fromVal ? Date.parse(fromVal) : NaN,
-    toVal ? Date.parse(toVal) : NaN,
-  ];
+  return [normalizeJalaliKey(fromVal, false), normalizeJalaliKey(toVal, true)];
 }
 
-function inProfileTimeRange(isoStr, fromMs, toMs) {
-  if (Number.isNaN(fromMs) && Number.isNaN(toMs)) return true;
-  const raw = String(isoStr || '').trim().replace(' ', 'T');
-  const ms = Date.parse(raw);
-  if (Number.isNaN(ms)) return true;
-  if (!Number.isNaN(fromMs) && ms < fromMs) return false;
-  if (!Number.isNaN(toMs) && ms > toMs) return false;
+function inProfileTimeRange(jalaliText, fromKey, toKey) {
+  if (!fromKey && !toKey) return true;
+  const rowKey = normalizeJalaliKey(jalaliText, false);
+  if (!rowKey) return true;
+  if (fromKey && rowKey < fromKey) return false;
+  if (toKey && rowKey > toKey) return false;
   return true;
 }
 
@@ -1885,7 +1897,7 @@ function renderUserProfileTables() {
   const printsBody = $('prof-prints');
   printsBody.textContent = '';
   const filteredPrints = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
     if (resFilter && profileResultBucket(row) !== resFilter) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
@@ -1913,7 +1925,7 @@ function renderUserProfileTables() {
   const account = data.account || {};
   const aFrag = document.createDocumentFragment();
   (account.recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
       .join(' ').toLowerCase();
@@ -1939,7 +1951,7 @@ function exportUserProfileCsv() {
   const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
   const [fromMs, toMs] = profileTimeBounds();
   const rows = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at, fromMs, toMs)) return false;
+    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
     if (resFilter && profileResultBucket(row) !== resFilter) return false;
     if (!q) return true;
     const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
@@ -1998,8 +2010,8 @@ function closeUserProfile() {
 
 $('btn-prof-close').addEventListener('click', closeUserProfile);
 $('prof-search').addEventListener('input', renderUserProfileTables);
-$('prof-from').addEventListener('change', renderUserProfileTables);
-$('prof-to').addEventListener('change', renderUserProfileTables);
+$('prof-from').addEventListener('input', renderUserProfileTables);
+$('prof-to').addEventListener('input', renderUserProfileTables);
 $('prof-result-filter').addEventListener('change', renderUserProfileTables);
 $('btn-prof-csv').addEventListener('click', exportUserProfileCsv);
 $('modal-profile').addEventListener('click', (event) => {

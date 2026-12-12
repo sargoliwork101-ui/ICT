@@ -1281,11 +1281,13 @@
                placeholder="جستجو در چاپ‌ها و رویدادها (شناسه، پرینتر، فایل، نتیجه…)">
         <label class="prof-dt-field">
           <span>از</span>
-          <input id="prof-from" type="datetime-local" title="از تاریخ و ساعت">
+          <input id="prof-from" type="text" inputmode="numeric" dir="ltr"
+                 placeholder="1405/09/21 00:00" title="از تاریخ و ساعت شمسی (مثال: 1405/09/21 08:30)">
         </label>
         <label class="prof-dt-field">
           <span>تا</span>
-          <input id="prof-to" type="datetime-local" title="تا تاریخ و ساعت">
+          <input id="prof-to" type="text" inputmode="numeric" dir="ltr"
+                 placeholder="1405/09/21 23:59" title="تا تاریخ و ساعت شمسی (مثال: 1405/09/21 16:00)">
         </label>
         <select id="prof-result-filter" title="فیلتر نتیجهٔ چاپ">
           <option value="">همهٔ نتایج</option>
