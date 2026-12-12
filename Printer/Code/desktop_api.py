@@ -321,8 +321,8 @@ class DesktopApi:
 
     # ============================================================ تاریخچه
     @_requires("history")
-    def history_list(self, search=""):
-        return self._history_bridge.list(search)
+    def history_list(self, search="", days=None):
+        return self._history_bridge.list(search, days=days)
 
     @_requires("history")
     def history_stats(self):

@@ -897,7 +897,9 @@ function stopWatchPolling() {
 
 /* ============================================================ تاریخچه */
 async function loadHistory() {
-  const data = await call('history_list', $('hist-search').value.trim());
+  const daysEl = $('hist-days-filter');
+  const days = daysEl ? Number(daysEl.value || 0) : 0;
+  const data = await call('history_list', $('hist-search').value.trim(), days);
   if (data) renderHistory(data);
 }
 
@@ -906,6 +908,7 @@ function renderHistory(data) {
   body.textContent = '';
   const rows = data.rows || [];
   $('hist-empty').hidden = rows.length > 0;
+  const frag = document.createDocumentFragment();
   rows.forEach((row) => {
     const tr = document.createElement('tr');
     tr.className = 'static';
@@ -923,8 +926,9 @@ function renderHistory(data) {
     tr.appendChild(id);
     tr.appendChild(el('td', '', row.filename || '—'));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
-    body.appendChild(tr);
+    frag.appendChild(tr);
   });
+  body.appendChild(frag);
   $('hist-count').textContent = `${fa(rows.length)} رویداد`;
   const stats = data.stats || {};
   $('hist-pass').textContent = fa(stats.pass_printed || 0);
@@ -2309,6 +2313,7 @@ document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
   tab.addEventListener('click', () => showGuide(tab.dataset.guide));
 });
 
+$('hist-days-filter').addEventListener('change', loadHistory);
 $('hist-search').addEventListener('input', () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, 200);

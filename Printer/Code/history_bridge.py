@@ -50,9 +50,15 @@ class HistoryBridge:
         return item
 
     # ------------------------------------------------------------ خواندن
-    def list(self, search="", limit=DEFAULT_LIMIT):
+    def list(self, search="", limit=DEFAULT_LIMIT, days=None):
         query = str(search or "").strip()
-        rows = self.history.history(limit=self._limit(limit), search=query)
+        days_val = None
+        if days is not None and str(days).strip() != "":
+            try:
+                days_val = max(0, int(days))
+            except (TypeError, ValueError):
+                days_val = None
+        rows = self.history.history(limit=self._limit(limit), search=query, days=days_val)
         out = [self._decorate(row) for row in rows]
         return {
             "ok": True,
@@ -61,6 +67,7 @@ class HistoryBridge:
             "legend": result_labels.legend(),
             "count": len(out),
             "query": query,
+            "days": days_val if days_val is not None else 0,
             "stats": self.history.stats(days=self.history.period_days()),
             "stats_period": self._period(),
         }

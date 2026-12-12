@@ -63,6 +63,11 @@ def _connect(db_path):
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
+    # ۱.۵۴.۰: بهینه‌سازی سرعت خواندن/نوشتن هم‌زمان و جلوگیری از کند شدن با رشد دیتابیس
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-8000")
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
 
@@ -98,6 +103,10 @@ class PrintHistory:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
                          "ON events(user, created_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
+                         "ON events(created_at DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
+                         "ON events(result, created_at DESC)")
 
     # ---- تنظیمات کاربر (کلید/مقدار) ----
     def get_kv(self, key, default=""):
@@ -139,14 +148,22 @@ class PrintHistory:
                           _clean_user(user)))
 
     # ---- تاریخچه ----
-    def history(self, limit=500, search=""):
+    def history(self, limit=500, search="", days=None):
         sql = "SELECT * FROM events"
+        where = []
         params = []
+        if days is not None and int(days) > 0:
+            since = period_since(int(days))
+            if since:
+                where.append("created_at >= ?")
+                params.append(since)
         if search:
-            sql += (" WHERE unique_id LIKE ? OR filename LIKE ? OR status LIKE ?"
-                    " OR result LIKE ? OR detail LIKE ?")
+            where.append("(unique_id LIKE ? OR filename LIKE ? OR status LIKE ?"
+                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ?)")
             like = f"%{search}%"
-            params = [like] * 5
+            params.extend([like] * 6)
+        if where:
+            sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
         with _connect(self.db_path) as conn:
