@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -228,7 +228,10 @@ class DesktopApi:
     # ============================================================ چاپ (پنجرهٔ اصلی)
     @_requires_auth
     def print_state(self):
-        return self._main.state()
+        data = self._main.state()
+        # ۱.۴۶.۰: تیک «زیرپوشه‌ها» در صفحهٔ چاپ هم دیده می‌شود
+        data["recursive"] = watch_bridge.watch_recursive(self._main.history)
+        return data
 
     @_requires("printer")
     def refresh_printers(self):
@@ -240,6 +243,24 @@ class DesktopApi:
         if result.get("ok"):
             self._watch.restart()
         return result
+
+    @_requires("folder")
+    def watch_set_recursive(self, on=None):
+        """تیک «زیرپوشه‌های این مسیر هم بررسی شوند» (۱.۴۶.۰) — همان لحظه اعمال می‌شود."""
+        if self._main is None:
+            return {"ok": False, "message": "نشستی باز نیست — دوباره وارد شوید."}
+        try:
+            value = watch_bridge.set_watch_recursive(self._main.history, on)
+        except Exception as exc:            # ذخیرهٔ تنظیم نباید رابط را بشکند
+            return {"ok": False, "message": f"ثبت تیک زیرپوشه‌ها ممکن نشد: {exc}"}
+        if self._watch is not None:
+            try:
+                self._watch.restart()
+            except Exception:
+                pass
+        message = ("از حالا هر گزارش تازه در زیرپوشه‌های این مسیر هم بررسی و چاپ می‌شود."
+                   if value else "از حالا فقط خودِ همین پوشه بررسی می‌شود.")
+        return {"ok": True, "recursive": value, "message": message}
 
     @_requires("folder")
     def pick_folder(self):
@@ -315,7 +336,14 @@ class DesktopApi:
 
     @_requires("settings")
     def settings_save(self, payload=None):
-        return self._settings.save(payload)
+        result = self._settings.save(payload)
+        # ۱.۴۶.۰: تیک «زیرپوشه‌ها» عوض شد ← پایش خودکار با تنظیم تازه از نو راه می‌افتد
+        if isinstance(result, dict) and result.get("watch_restart") and self._watch is not None:
+            try:
+                self._watch.restart()
+            except Exception:
+                pass
+        return result
 
     @_requires("settings")
     def settings_canvas_hint(self, paper_w="", paper_h="", canvas_w="", canvas_h=""):

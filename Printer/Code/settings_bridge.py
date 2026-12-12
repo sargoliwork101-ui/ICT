@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) برای رابط HTML — بدون tkinter
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """همان چیزهایی که `printer_app.open_settings` ذخیره می‌کرد، با همان اعتبارسنجی‌ها.
 
@@ -196,6 +196,8 @@ class SettingsBridge:
             "witness_enabled": witness_bridge.is_enabled(history),
             # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
             "watch_limit": watch_bridge.watch_limit(history),
+            # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
+            "watch_recursive": watch_bridge.watch_recursive(history),
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
@@ -249,6 +251,13 @@ class SettingsBridge:
                 return {"ok": False, "message": f"تم «{name}» شناخته‌شده نیست."}
             theme_changed = name != theme.current_name()
 
+        # ۱.۴۶.۰: تیک «زیرپوشه‌ها هم بررسی شوند» — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
+        recursive_changed = False
+        new_recursive = None
+        if "watch_recursive" in payload:
+            new_recursive = watch_bridge.parse_recursive(payload.get("watch_recursive"))
+            recursive_changed = new_recursive != watch_bridge.watch_recursive(history)
+
         # ۱.۴۲.۴: «تعداد رویدادهای نمایش» — اگر فرستاده نشده باشد، مقدار فعلی دست نمی‌خورد
         new_watch_limit = None
         if "watch_limit" in payload:
@@ -281,6 +290,8 @@ class SettingsBridge:
         history.set_kv("paper_h_mm", f"{height:g}")
         if new_watch_limit is not None:
             history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
+        if new_recursive is not None:
+            watch_bridge.set_watch_recursive(history, new_recursive)
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
         if "witness_enabled" in payload:
             witness_bridge.set_enabled(history, payload.get("witness_enabled"))
@@ -296,8 +307,16 @@ class SettingsBridge:
             driver_msg = " (پرینتری انتخاب نشده؛ فقط در برنامه ذخیره شد)"
 
         data = self.state()
+        note = ""
+        if recursive_changed:
+            note = (" — پایش خودکار دوباره راه افتاد و از حالا زیرپوشه‌ها هم بررسی می‌شوند"
+                    if new_recursive else
+                    " — پایش خودکار دوباره راه افتاد و دیگر زیرپوشه‌ها بررسی نمی‌شوند")
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
-                           + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else ""))
+                           + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
+                           + note)
+        if recursive_changed:
+            data["watch_restart"] = True
         return data
 
     # ------------------------------------------------------------ پشتیبان

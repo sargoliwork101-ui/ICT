@@ -30,6 +30,7 @@ let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail
               fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
               /* ۱.۴۵.۰: سبک متن هر کادر («bold,italic») — همان رشتهٔ text_style در پایتون */
               styles: { pass: '', fail: '' }, styleLabels: { pass: '', fail: '' },
+              recursive: false,          /* ۱.۴۶.۰: زیرپوشه‌ها هم بررسی شوند؟ */
               variables: [], can: {}, user: {} };
 /* ۱.۴۲.۴: تعداد رویدادهای نمایش از «⚙ تنظیمات» می‌آید (kv: watch_event_limit)؛
    پیش‌فرض ۱۵ — همان عددی که صاحب پروژه تأیید کرد. */
@@ -50,6 +51,10 @@ let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 offset: [0, 0], style: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
+/* ۱.۴۶.۰: «تغییرات ذخیره نشده» — امضای فرم در لحظهٔ آخرین ذخیره/بارگذاری.
+   null یعنی این بخش هنوز بارگذاری نشده؛ در آن حالت هشدار الکی نمی‌دهیم. */
+const DIRTY = { settings: null, witness: null };
+let unsavedResolver = null;
 let currentView = 'print';
 let toastTimer = null;
 let watchTimer = null;
@@ -141,6 +146,79 @@ function closeConfirm(result) {
   if (resolve) resolve(Boolean(result));
 }
 
+/* ------------------------------------------------- ۱.۴۶.۰: ذخیره‌نشده‌ها */
+/* چرا امضا و نه «listener روی هر input»؟ چون مقدار اولیهٔ فرم‌ها از دیتابیس
+   می‌آید؛ با مقایسهٔ امضای فعلی با امضای لحظهٔ ذخیره، «تغییر واقعی» فهمیده
+   می‌شود و صرفِ بارگذاری/رندر، فرم را «کثیف» نمی‌کند. */
+function settingsSignature() {
+  return JSON.stringify([
+    $('set-font').value.trim(), $('set-test-text').value,
+    $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
+    $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
+    $('set-watch-limit').value.trim(), $('set-witness').checked,
+    SETTINGS ? SETTINGS.theme : '',
+  ]);
+}
+
+function witnessSignature() {
+  return JSON.stringify([
+    $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
+    $('wit-barcode').value, $('wit-template').value,
+    styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
+  ]);
+}
+
+function markSaved(area) {
+  if (area === 'settings') DIRTY.settings = settingsSignature();
+  else if (area === 'witness') DIRTY.witness = witnessSignature();
+}
+
+function isDirty(area) {
+  if (DIRTY[area] === null) return false;
+  const now = area === 'settings' ? settingsSignature() : witnessSignature();
+  return DIRTY[area] !== now;
+}
+
+function askUnsaved(area) {
+  const witness = area === 'witness';
+  $('unsaved-title-text').textContent = 'تغییرات ذخیره نشده';
+  $('unsaved-message').textContent = witness
+    ? 'تغییرهایی که در «نمونه‌های شاهد» انجام داده‌اید ذخیره نشده است. '
+      + 'اگر همین‌طور بروید، متن/فونت/بارکد یا نمونهٔ تازه از دست می‌رود.'
+    : 'تغییرهایی که در «تنظیمات» انجام داده‌اید ذخیره نشده است. '
+      + 'اگر همین‌طور بروید، ابعاد، فونت، تعداد رویدادها یا تم از دست می‌رود.';
+  $('unsaved-hint').textContent = witness
+    ? 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».'
+    : 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».';
+  $('btn-unsaved-save').textContent = witness ? 'ذخیرهٔ نمونه و ادامه' : 'ذخیرهٔ تنظیمات و ادامه';
+  $('modal-unsaved').hidden = false;
+  try { $('btn-unsaved-stay').focus(); } catch (err) { /* بی‌اهمیت */ }
+  return new Promise((resolve) => { unsavedResolver = resolve; });
+}
+
+function closeUnsaved(answer) {
+  $('modal-unsaved').hidden = true;
+  const resolve = unsavedResolver;
+  unsavedResolver = null;
+  if (resolve) resolve(answer || 'stay');
+}
+
+/* خروج از بخش جاری: false یعنی «همین‌جا بمان» */
+async function allowLeavingCurrent() {
+  const area = currentView === 'settings' ? 'settings'
+    : (currentView === 'witness' ? 'witness' : '');
+  if (!area || !isDirty(area)) return true;
+  const answer = await askUnsaved(area);
+  if (answer === 'stay') return false;
+  if (answer === 'discard') { DIRTY[area] = null; return true; }
+  const saved = area === 'settings'
+    ? await saveSettings({ quiet: true })
+    : await saveWitness(null, { quiet: true });
+  if (!saved) return false;             // ذخیره نشد ← در همان صفحه بمان
+  DIRTY[area] = null;
+  return true;
+}
+
 /* ------------------------------------------------------------ تم و نشست */
 function applyTheme(css) {
   if (!css) return;
@@ -197,6 +275,9 @@ function showApp(state) {
   LAST_STATE = state;
   /* هر ورود از صفر: رویدادهای نشست قبلی (یا نشستی که پشتیبانش بازگردانی شد) نمی‌مانند */
   WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
+  /* ۱.۴۶.۰: با هر ورود، «ذخیره‌نشده»ها پاک می‌شوند (فرم‌ها دوباره پر می‌شوند) */
+  DIRTY.settings = null;
+  DIRTY.witness = null;
   $('login').hidden = true;
   $('app').hidden = false;
   applyPermissions();
@@ -267,10 +348,12 @@ async function recoverAccess() {
 }
 
 /* ------------------------------------------------------------ تب‌ها */
-function showView(name) {
+async function showView(name) {
   if (!VIEWS.includes(name)) name = 'print';
   const tab = document.querySelector(`#tabs .tab[data-view="${name}"]`);
   if (!tab || tab.hidden) name = 'print';
+  if (name === currentView) { switchView(name); return; }
+  if (!(await allowLeavingCurrent())) return;   // ۱.۴۶.۰: تغییرات ذخیره نشده؟
   switchView(name);
 }
 
@@ -331,6 +414,7 @@ function applyPrint(data, quiet) {
     templates: data.templates || PRINT.templates,
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
+    recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
     styleLabels: data.style_labels || PRINT.styleLabels,
     offsets: data.offsets || PRINT.offsets,
     variables: data.variables || PRINT.variables,
@@ -460,6 +544,10 @@ function renderPrint() {
     select.appendChild(option);
   });
   $('folder').value = PRINT.folder || '';
+  /* ۱.۴۶.۰: تیک «زیرپوشه‌ها» از همان state پر می‌شود (نه از حافظهٔ صفحه) */
+  const recursive = $('folder-recursive');
+  if (recursive) recursive.checked = Boolean(PRINT.recursive);
+  updateRecursiveNote();
   /* فیلدی که کاربر همان لحظه دارد تایپ می‌کند بازنویسی نمی‌شود (وگرنه متنش می‌پرید) */
   const rows = [['tpl-pass', PRINT.templates.pass], ['tpl-fail', PRINT.templates.fail],
                 ['font-pass', PRINT.fonts.pass], ['font-fail', PRINT.fonts.fail]];
@@ -592,6 +680,41 @@ function queueTemplateSave() {
   const node = $(id);
   if (node) node.addEventListener('input', updatePanelSummaries);
 });
+
+/* ۱.۴۶.۰: یک خط توضیح که روشن/خاموش بودن تیک را با کلمات می‌گوید */
+function updateRecursiveNote() {
+  const box = $('folder-recursive');
+  const note = $('folder-recursive-note');
+  if (!box || !note) return;
+  note.textContent = box.checked
+    ? 'روشن است: هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود.'
+    : 'خاموش است: فقط خودِ همین پوشه بررسی می‌شود. روشن کنید تا زیرپوشه‌ها هم بررسی شوند.';
+  note.classList.toggle('is-on', box.checked);
+}
+
+async function toggleRecursive() {
+  const box = $('folder-recursive');
+  if (!box) return;
+  const wanted = Boolean(box.checked);
+  updateRecursiveNote();
+  const data = await call('watch_set_recursive', wanted);
+  if (!data) { box.checked = !wanted; updateRecursiveNote(); return; }
+  if (data.ok === false) {
+    box.checked = !wanted;
+    updateRecursiveNote();
+    toast(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
+    say(data.message || 'ثبت تیک زیرپوشه‌ها ممکن نشد.', 'err');
+    return;
+  }
+  PRINT.recursive = Boolean(data.recursive);
+  box.checked = PRINT.recursive;
+  updateRecursiveNote();
+  toast(data.message, 'ok');
+  say(data.message, 'ok');
+  await refreshWatch();
+}
+
+$('folder-recursive').addEventListener('change', toggleRecursive);
 
 /* ------------------------------------------------------------ پایش خودکار */
 function applyWatch(data) {
@@ -1263,6 +1386,7 @@ function selectWitness(target) {
     $('wit-template').value = row.template;
   }
   renderWitness();
+  markSaved('witness');       // ۱.۴۶.۰: ردیفی که باز شد، «ذخیره‌شده» است
   focusWitnessForm();
   say(`کد «${row.code}» برای ویرایش باز شد — تغییرها را با «ذخیره» ثبت کنید.`, 'ok');
   return true;
@@ -1282,10 +1406,12 @@ function clearWitnessForm() {
   $('wit-template').value = WITNESS.defaultTemplate || '';
   updateWitnessSummary();
   renderWitness();
+  markSaved('witness');       // فرم تازه ← هشدار الکی ندهد
 }
 
-async function saveWitness(event) {
-  if (event) event.preventDefault();
+async function saveWitness(event, options) {
+  if (event && event.preventDefault) event.preventDefault();
+  const opts = (options && options.quiet) ? options : {};
   const current = witnessRowByKey(WITNESS.selected);
   const data = await call('witness_save', {
     id: witnessIdOf(current),
@@ -1301,13 +1427,16 @@ async function saveWitness(event) {
     part_barcode: cleanBarcode($('wit-barcode').value),
     template: $('wit-template').value,
   });
-  if (!data) return;
+  if (!data) return false;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
-  if (!data.ok) return;
+  if (!data.ok) return false;
   const savedKey = witnessKey(data.sample || current);
+  markSaved('witness');      // ۱.۴۶.۰: ذخیره شد
+  if (opts.quiet) { await loadWitness(); if (savedKey) selectWitness(savedKey); return true; }
   await loadWitness();
   if (savedKey) selectWitness(savedKey);
+  return true;
 }
 
 async function printWitness(target) {
@@ -1416,6 +1545,7 @@ function applySettings(data) {
   applyPermissions();
   renderThemes(data.themes || [], data.theme);
   refreshCanvasHint();
+  markSaved('settings');      // ۱.۴۶.۰: تازه از دیتابیس آمد ← «ذخیره‌شده»
 }
 
 function renderThemes(themes, current) {
@@ -1467,7 +1597,8 @@ function bumpFont(delta) {
   input.value = Math.max(6, Math.min(120, value + delta));
 }
 
-async function saveSettings() {
+async function saveSettings(options) {
+  const opts = (options && options.quiet) ? options : {};
   const data = await call('settings_save', {
     font_px: $('set-font').value.trim(),
     test_text: $('set-test-text').value,
@@ -1479,14 +1610,17 @@ async function saveSettings() {
     theme: SETTINGS ? SETTINGS.theme : null,
     witness_enabled: $('set-witness').checked,
   });
-  if (!data) return;
+  if (!data) return false;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
-  if (!data.ok) return;
+  if (!data.ok) return false;
   applySettings(data);
+  markSaved('settings');     // ۱.۴۶.۰: از حالا «ذخیره‌شده»
+  if (opts.quiet) return true;
   await loadPrint();
   await refreshWatch();
   if (WATCH.last) renderWatch(WATCH.last);   // سقف تازه فوراً روی فهرست اعمال شود
+  return true;
 }
 
 async function createBackup() {
@@ -1865,7 +1999,8 @@ $('btn-set-test-print').addEventListener('click', printTestText);
 $('btn-save-tpl').addEventListener('click', saveTemplates);
 
 document.querySelectorAll('#tabs .tab').forEach((tab) => {
-  tab.addEventListener('click', () => showView(tab.dataset.view));
+  /* ۱.۴۶.۰: showView پیش از رفتن، «ذخیره نشده» را می‌پرسد (async) */
+  tab.addEventListener('click', () => { showView(tab.dataset.view); });
 });
 document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
   tab.addEventListener('click', () => showSub(tab.dataset.sub));
@@ -1965,6 +2100,7 @@ $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
 
 document.addEventListener('keydown', async (event) => {
+  if (event.key === 'Escape' && !$('modal-unsaved').hidden) { closeUnsaved('stay'); return; }
   if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
   if (event.key === 'Escape' && !$('modal-position').hidden) { closePosition(); return; }
@@ -2066,6 +2202,13 @@ $('btn-own-password').addEventListener('click', openOwnPassword);
 $('btn-own-cancel').addEventListener('click', () => { $('modal-password').hidden = true; });
 
 /* پنجرهٔ تأیید (۱.۴۲.۳): دکمه‌ها، ✕، کلیک بیرون و Esc همه یک نتیجه می‌دهند */
+$('btn-unsaved-save').addEventListener('click', () => closeUnsaved('save'));
+$('btn-unsaved-discard').addEventListener('click', () => closeUnsaved('discard'));
+$('btn-unsaved-stay').addEventListener('click', () => closeUnsaved('stay'));
+$('btn-unsaved-x').addEventListener('click', () => closeUnsaved('stay'));
+$('modal-unsaved').addEventListener('click', (event) => {
+  if (event.target === $('modal-unsaved')) closeUnsaved('stay');
+});
 $('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
 $('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
 $('btn-confirm-x').addEventListener('click', () => closeConfirm(false));
@@ -2084,7 +2227,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.44.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.46.0', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -2094,6 +2237,7 @@ function demoApi() {
                   fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
                   styles: { pass: '', fail: '' },
                   style_labels: { pass: 'ساده', fail: 'ساده' },
+                  recursive: false,
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
                               '{user}', '{username}'], can, user };
   const events = [
@@ -2139,7 +2283,7 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.44.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.46.0', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -2195,6 +2339,14 @@ function demoApi() {
     set_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     open_folder: () => Object.assign({}, print, { message: 'پوشه باز شد.' }),
     save_templates: () => Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' }),
+    watch_set_recursive: (on) => {
+      print.recursive = Boolean(on);
+      return Object.assign({}, print, {
+        recursive: print.recursive,
+        message: print.recursive
+          ? 'از حالا زیرپوشه‌های این مسیر هم بررسی می‌شوند.'
+          : 'از حالا فقط خودِ همین پوشه بررسی می‌شود.' });
+    },
     print_test: (kind) => Object.assign({}, print, { message: 'چاپ تست ' + String(kind).toUpperCase() + ' ارسال شد' }),
     print_test_text: () => Object.assign({}, print, { message: 'چاپ آزمایشی ارسال شد' }),
     open_print_log: () => done('فایل لاگ باز شد.'),

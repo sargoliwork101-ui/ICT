@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پایش خودکار پوشهٔ گزارش‌ها برای رابط HTML — بدون ترد اجباری، بدون پرینتر واقعی
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """همان کاری که `printer_app.start_watch` و `_on_new_file` می‌کنند، برای رابط تازه.
 
@@ -29,6 +29,9 @@ MAX_EVENTS = 500
 
 # ۱.۴۲.۴: تعداد رویدادهای نمایش‌داده‌شده در کارت «پایش خودکار» از «⚙ تنظیمات» می‌آید
 # (درخواست صاحب پروژه: «تعداد اینو بیار توی صفحهٔ تنظیمات»). پیش‌فرض همان ۱۵.
+# ۱.۴۶.۰: «زیرپوشه‌های همین پوشه هم بررسی شوند» (تیک تنظیمات)
+WATCH_RECURSIVE_KEY = "watch_recursive"
+
 WATCH_LIMIT_KEY = "watch_event_limit"
 WATCH_LIMIT_DEFAULT = 15
 WATCH_LIMIT_MIN = 5
@@ -61,12 +64,44 @@ def watch_limit(history):
         return WATCH_LIMIT_DEFAULT
 
 
-def _default_factory(folder, on_ready=None, **_kwargs):
+_TRUE_WORDS = {"1", "true", "on", "yes", "y", "بله", "روشن"}
+
+
+def parse_recursive(value):
+    """مقدار تیک «زیرپوشه‌ها هم بررسی شوند» → بولین.
+
+    رابط وب ممکن است ``True``، ``"on"``، ``"1"`` یا (اگر تیک برداشته شد) ``""``
+    بفرستد؛ همه یک‌جا فهمیده می‌شوند.
+    """
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    return str(value).strip().lower() in _TRUE_WORDS
+
+
+def watch_recursive(history):
+    """آیا پایش خودکار زیرپوشه‌ها را هم می‌گردد؟ (kv؛ پیش‌فرض خاموش)"""
+    try:
+        return parse_recursive(history.get_kv(WATCH_RECURSIVE_KEY, ""))
+    except Exception:
+        return False
+
+
+def set_watch_recursive(history, value):
+    """ذخیرهٔ تیک «زیرپوشه‌ها» — رشتهٔ «1» یا خالی (هم‌شکل بقیهٔ kvها)."""
+    on = parse_recursive(value)
+    history.set_kv(WATCH_RECURSIVE_KEY, "1" if on else "")
+    return on
+
+
+def _default_factory(folder, on_ready=None, recursive=False, **_kwargs):
     """پایشگر پیش‌فرض: همان `EventFolderWatcher` با تنظیمات `config`."""
     return watcher.EventFolderWatcher(
         folder, on_ready=on_ready,
         poll_interval=config.WATCH_INTERVAL_SEC,
-        stable_polls=config.STABLE_POLLS_BEFORE_READY)
+        stable_polls=config.STABLE_POLLS_BEFORE_READY,
+        recursive=bool(recursive))
 
 
 class WatchBridge:
@@ -102,6 +137,8 @@ class WatchBridge:
             "stats": self._stats(),
             # ۱.۴۵.۰ (مورد ۳ درخواست): «ناموفق» چه چیزی را می‌شمارد؟
             "stats_info": result_labels.stats_info(self._stats()),
+            # ۱.۴۶.۰: آیا زیرپوشه‌ها هم پایش می‌شوند؟ (کارت پایش و تنظیمات)
+            "recursive": watch_recursive(self._main.history),
             "seq": self._seq,
             "limit": watch_limit(self._main.history),
         }
@@ -135,8 +172,10 @@ class WatchBridge:
         if not printer:
             self._message = "پرینتری انتخاب نشده — پایش خودکار منتظر تنظیمات است"
             return self.status()
+        recursive = watch_recursive(self._main.history)
         try:
-            self._watcher = self._factory(folder, on_ready=self._on_new_file)
+            self._watcher = self._factory(folder, on_ready=self._on_new_file,
+                                          recursive=recursive)
             if mark_existing:
                 # فایل‌های از قبل موجود چاپ نشوند؛ فقط فایل‌های تازه بعد از راه‌اندازی
                 self._watcher.mark_existing()
@@ -147,7 +186,8 @@ class WatchBridge:
             self._message = f"پایش خودکار شروع نشد: {exc}"
             return self.status()
         self._watching = True
-        self._message = f"در حال پایش خودکار پوشه: {folder}"
+        where = " و زیرپوشه‌های آن" if recursive else ""
+        self._message = f"در حال پایش خودکار پوشه: {folder}{where}"
         return self.status()
 
     def stop(self):

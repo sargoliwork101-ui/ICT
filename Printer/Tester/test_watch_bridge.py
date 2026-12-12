@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پایش خودکار پوشه — بدون ترد واقعی، بدون پرینتر واقعی
-# Version: 1.44.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `watch_bridge.py` نوشته شدند.
 
@@ -295,6 +295,87 @@ class TestEvents(WatchBase):
     def test_bad_cursor_is_tolerated(self):
         self.bridge.start()
         self.assertEqual(self.bridge.events("abc")["events"], [])
+
+
+class TestRecursiveStart(WatchBase):
+    """۱.۴۶.۰: مقدار kv باید به پایشگر برسد و پیام وضعیت هم بگوید."""
+
+    def _bridge_with_spy(self):
+        seen = {}
+
+        def factory(folder, on_ready=None, **kwargs):
+            seen.update(kwargs)
+            return FakeWatcher(folder, on_ready)
+
+        bridge = watch_bridge.WatchBridge(self.main, self.store,
+                                          printer_module=self.printer, watcher_factory=factory)
+        return bridge, seen
+
+    def test_start_forwards_the_recursive_flag(self):
+        bridge, seen = self._bridge_with_spy()
+        watch_bridge.set_watch_recursive(self.history, True)
+        status = bridge.start()
+        self.assertTrue(seen.get("recursive"))
+        self.assertTrue(status["recursive"])
+        self.assertIn("زیرپوشه", status["message"])
+
+    def test_off_by_default_and_message_says_so(self):
+        bridge, seen = self._bridge_with_spy()
+        status = bridge.start()
+        self.assertFalse(seen.get("recursive"))
+        self.assertFalse(status["recursive"])
+        self.assertIn(self.folder, status["message"])
+
+    def test_restart_picks_up_a_changed_flag(self):
+        bridge, seen = self._bridge_with_spy()
+        bridge.start()
+        self.assertFalse(seen.get("recursive"))
+        watch_bridge.set_watch_recursive(self.history, "1")
+        bridge.restart()
+        self.assertTrue(seen.get("recursive"))
+
+
+class TestRecursiveSetting(unittest.TestCase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند»."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_rec_")
+        self.store = storage.PrintHistory(os.path.join(self.tmp, "h.db"))
+
+    def tearDown(self):
+        self.tmp and shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_default_is_off(self):
+        self.assertFalse(watch_bridge.watch_recursive(self.store))
+
+    def test_values_are_understood(self):
+        for value in (True, "1", "on", "yes", "روشن"):
+            self.assertTrue(watch_bridge.parse_recursive(value), value)
+        for value in (False, "", None, "0", "off", "no", "خاموش"):
+            self.assertFalse(watch_bridge.parse_recursive(value), value)
+
+    def test_set_and_read_back(self):
+        self.assertTrue(watch_bridge.set_watch_recursive(self.store, "on"))
+        self.assertTrue(watch_bridge.watch_recursive(self.store))
+        self.assertEqual(self.store.get_kv(watch_bridge.WATCH_RECURSIVE_KEY), "1")
+        self.assertFalse(watch_bridge.set_watch_recursive(self.store, False))
+        self.assertFalse(watch_bridge.watch_recursive(self.store))
+        self.assertEqual(self.store.get_kv(watch_bridge.WATCH_RECURSIVE_KEY), "")
+
+    def test_factory_forwards_the_flag_to_the_watcher(self):
+        seen = {}
+
+        class SpyWatcher:
+            def __init__(self, folder, on_ready=None, **kwargs):
+                seen.update(kwargs)
+                self.folder, self.on_ready = folder, on_ready
+
+        from unittest import mock
+        with mock.patch.object(watch_bridge.watcher, "EventFolderWatcher", SpyWatcher):
+            watch_bridge._default_factory("/tmp", on_ready=None, recursive=True)
+            self.assertTrue(seen.get("recursive"))
+            watch_bridge._default_factory("/tmp", on_ready=None)
+            self.assertFalse(seen.get("recursive"))
 
 
 class TestPure(unittest.TestCase):

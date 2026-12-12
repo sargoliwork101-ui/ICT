@@ -90,6 +90,96 @@ class TestFolderWatcher(unittest.TestCase):
         self.assertEqual(self.watcher._state, {})
 
 
+class TestRecursiveWatch(unittest.TestCase):
+    """۱.۴۶.۰ — «هر جایی این فایل آمد برو بررسی کن و پرینت مربوطش را بگیر».
+
+    تیک «زیرپوشه‌ها» باید:
+      * فایل داخل زیرپوشه (هر عمقی) را پیدا و «آماده» اعلام کند؛
+      * در حالت خاموش، فایل زیرپوشه را **نبیند** (رفتار قبلی دست‌نخورده)؛
+      * دو فایل هم‌نام در دو زیرپوشه را دو فایل جدا بداند (باگ کلاسیک تکرارِ نام).
+    """
+
+    def setUp(self):
+        import shutil                                      # noqa: F401  (پاک‌سازی)
+        self.folder = tempfile.mkdtemp(prefix="ict_rec_watch_")
+        self.deep = os.path.join(self.folder, "line2", "shiftA")
+        os.makedirs(self.deep)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def _write(self, path, data=b"x"):
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def _ready(self, watcher):
+        """سه پایش: شناسایی + دو پایداری (stable_polls=2)."""
+        watcher.poll_once()
+        watcher.poll_once()
+        return watcher.poll_once()
+
+    def test_recursive_finds_files_in_subfolders(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        path = self._write(os.path.join(self.deep, "deep.txt"), b"deep")
+        self.assertEqual(self._ready(watcher), [path])
+
+    def test_non_recursive_ignores_subfolders(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2)
+        self._write(os.path.join(self.deep, "deep.txt"), b"deep")
+        self.assertEqual(self._ready(watcher), [])
+        # ولی فایل خودِ پوشهٔ اصلی دیده می‌شود
+        top = self._write(os.path.join(self.folder, "top.txt"), b"top")
+        self.assertEqual(self._ready(watcher), [top])
+
+    def test_same_name_in_two_subfolders_is_two_files(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        other = os.path.join(self.folder, "line5")
+        os.makedirs(other)
+        first = self._write(os.path.join(self.deep, "report.txt"), b"one")
+        second = self._write(os.path.join(other, "report.txt"), b"two")
+        ready = self._ready(watcher)
+        self.assertEqual(sorted(ready), sorted([first, second]))
+
+    def test_mark_existing_covers_subfolders(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        self._write(os.path.join(self.deep, "old.txt"), b"old")
+        watcher.mark_existing()
+        for _ in range(4):
+            self.assertEqual(watcher.poll_once(), [])
+        fresh = self._write(os.path.join(self.deep, "fresh.txt"), b"fresh")
+        self.assertEqual(self._ready(watcher), [fresh])
+
+    def test_hidden_and_system_folders_are_skipped(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        for name in (".git", "$RECYCLE.BIN", "__pycache__"):
+            folder = os.path.join(self.folder, name)
+            os.makedirs(folder, exist_ok=True)
+            self._write(os.path.join(folder, "hidden.txt"), b"x")
+        self.assertEqual(self._ready(watcher), [])
+
+    def test_only_txt_counts_inside_subfolders(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        self._write(os.path.join(self.deep, "notes.csv"), b"x")
+        self.assertEqual(self._ready(watcher), [])
+
+    def test_event_watcher_passes_the_flag_to_the_inner_scanner(self):
+        fired = []
+        watcher = EventFolderWatcher(self.folder, on_ready=fired.append,
+                                     poll_interval=0.05, stable_polls=1, recursive=True)
+        self.assertTrue(watcher.recursive)
+        self.assertTrue(watcher._inner.recursive)
+        path = self._write(os.path.join(self.deep, "deep.txt"), b"deep")
+        watcher.poll_once()
+        self.assertEqual(watcher.poll_once(), [path])
+
+    def test_event_watcher_is_not_recursive_by_default(self):
+        watcher = EventFolderWatcher(self.folder, on_ready=None, poll_interval=0.05)
+        self.assertFalse(watcher.recursive)
+        self.assertFalse(watcher._inner.recursive)
+
+
 class TestEventFolderWatcher(unittest.TestCase):
     """پایش رویدادمحور: API و منطق — بدون نیاز به اجرای واقعی ترد/کرنل."""
 

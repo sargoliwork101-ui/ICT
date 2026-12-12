@@ -205,6 +205,15 @@
               <svg class="ico"><use href="#i-log"/></svg>
             </button>
           </div>
+          <!-- ۱.۴۶.۰ (درخواست صاحب پروژه): «هر جایی این فایل آمد برو بررسی کن و پرینت بگیر» -->
+          <label class="check check-recursive" for="folder-recursive"
+                 title="با تیک‌خوردن، هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود">
+            <input type="checkbox" id="folder-recursive">
+            <span>زیرپوشه‌های این مسیر هم بررسی شوند</span>
+          </label>
+          <p class="muted note" id="folder-recursive-note">
+            خاموش = فقط خودِ همین پوشه بررسی می‌شود. روشن = هر گزارش تازه در هر زیرپوشه هم چاپ می‌شود.
+          </p>
         </div>
       </section>
 
@@ -978,6 +987,7 @@
           <li>دکمهٔ «تلاش دوباره» چاپ‌های ناموفق را دوباره می‌فرستد و گزارش‌های تازه‌نشده را می‌خواند.</li>
           <li>کارت «پایش خودکار» وضعیت (در حال پایش/متوقف)، پیام و رویدادهای همین نشست را نشان می‌دهد؛ تعداد رویدادهای نمایش در تنظیمات (۵ تا ۱۰۰، پیش‌فرض ۱۵) است.</li>
           <li>با تعویض پرینتر یا پوشه، پایش خودکار خودش از نو راه می‌افتد.</li>
+          <li>«زیرپوشه‌های این مسیر هم بررسی شوند»: تیکش را زیر کادر پوشه بزنید تا هر گزارش تازه در هر زیرپوشه (هر عمقی) هم پیدا و چاپ شود — «هر جایی این فایل آمد برو بررسی کن و پرینت مربوطش را بگیر». خاموش باشد فقط خودِ پوشه بررسی می‌شود.</li>
         </ul>
       </section>
 
@@ -1006,6 +1016,7 @@
           <li>دکمه‌های هر ردیف آیکونی‌اند: مداد (ویرایش)، کپی (ساخت کد تازه با همین تنظیمات) و پرینتر (چاپ برگهٔ همین کد).</li>
           <li>برای ویرایش، روی خود ردیف کلیک کنید یا آیکون مداد را بزنید؛ جایگاه برگه فقط خواندنی است و از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود.</li>
           <li>پس از ذخیرهٔ برگه، سبک و فونتِ ثبت‌شده همان لحظه در خط خلاصه دیده می‌شود.</li>
+          <li>اگر برگه‌ای را تغییر دهید و ذخیره نکنید، هنگام رفتن به صفحهٔ دیگر پنجرهٔ «تغییرات ذخیره نشده» باز می‌شود: ذخیره و ادامه، رفتن بدون ذخیره، یا ماندن.</li>
         </ul>
       </section>
 
@@ -1031,6 +1042,7 @@
           <li>«پشتیبان‌گیری»: ساخت نسخهٔ پشتیبان، انتخاب فایل و بازگردانی (فقط ادمین).</li>
           <li>«درایور پرینتر»: خلاصهٔ تنظیمات درایور، فهرست فرم‌های کاغذ و دکمه‌های بازکردن پنجره‌های ویندوز (Preferences / Properties / Test Page).</li>
           <li>ابعاد لیبل (Paper size) از خودِ درایور ویندوز می‌آید؛ برنامه همان را می‌خواند.</li>
+          <li>اگر چیزی را عوض کنید و «ذخیرهٔ تنظیمات» را نزنید، موقع ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید و سه راه می‌گذارد: ذخیره، رفتن بدون ذخیره، ماندن.</li>
         </ul>
       </section>
 
@@ -1180,6 +1192,29 @@
       <div class="confirm-actions">
         <button class="btn btn-primary" id="btn-confirm-ok" type="button">تأیید</button>
         <button class="btn btn-ghost" id="btn-confirm-cancel" type="button">انصراف</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ۱.۴۶.۰ (درخواست صاحب پروژه): «اگر ذخیره نشده بود، خبر بده»— خروج از
+     تنظیمات/نمونه‌های شاهد بدون ذخیره، با هشدار و سه راه -->
+<div class="modal" id="modal-unsaved" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="unsaved-title"
+       aria-describedby="unsaved-message">
+    <div class="card-head">
+      <h2 id="unsaved-title"><svg class="ico"><use href="#i-alert"/></svg><span id="unsaved-title-text">تغییرات ذخیره نشده</span></h2>
+      <button class="icon-btn" id="btn-unsaved-x" type="button" title="بستن (همین‌جا می‌مانم)">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="confirm-message" id="unsaved-message"></p>
+      <p class="muted" id="unsaved-hint">اگر بدون ذخیره بروید، این تغییرها از دست می‌روند.</p>
+      <div class="confirm-actions">
+        <button class="btn btn-primary" id="btn-unsaved-save" type="button">ذخیره و ادامه</button>
+        <button class="btn btn-danger" id="btn-unsaved-discard" type="button">بدون ذخیره بروم</button>
+        <button class="btn btn-ghost" id="btn-unsaved-stay" type="button">همین‌جا می‌مانم</button>
       </div>
     </div>
   </div>

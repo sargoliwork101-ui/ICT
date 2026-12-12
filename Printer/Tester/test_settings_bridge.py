@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل تنظیمات (ظاهر، چاپ و ابعاد، متن آزمایشی، پشتیبان) — بدون tkinter
-# Version: 1.44.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `settings_bridge.py` نوشته شدند.
 
@@ -187,6 +187,43 @@ class TestWatchLimit(SettingsBase):
             self.assertFalse(result["ok"], bad)
             self.assertIn("تعداد رویدادهای نمایش", result["message"])
         self.assertEqual(self.history.get_kv("watch_event_limit", ""), "")
+
+
+class TestWatchRecursive(SettingsBase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند»."""
+
+    def test_state_reports_off_by_default(self):
+        self.assertFalse(self.bridge.state()["watch_recursive"])
+
+    def test_save_turns_it_on_and_asks_for_a_watch_restart(self):
+        result = self.bridge.save(dict(self.payload(), watch_recursive=True))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.history.get_kv("watch_recursive"), "1")
+        self.assertTrue(result["watch_recursive"])
+        self.assertTrue(result.get("watch_restart"))
+        self.assertIn("زیرپوشه", result["message"])
+        self.assertTrue(self.bridge.state()["watch_recursive"])
+
+    def test_turning_it_off_says_so_and_restarts_too(self):
+        self.bridge.save(dict(self.payload(), watch_recursive="1"))
+        result = self.bridge.save(dict(self.payload(), watch_recursive=""))
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["watch_recursive"])
+        self.assertTrue(result.get("watch_restart"))
+        self.assertIn("دیگر زیرپوشه", result["message"])
+
+    def test_payload_without_the_key_keeps_the_saved_value(self):
+        self.bridge.save(dict(self.payload(), watch_recursive=True))
+        result = self.bridge.save(self.payload())
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertFalse(result.get("watch_restart"))
+        self.assertEqual(self.history.get_kv("watch_recursive"), "1")
+
+    def test_unchanged_value_does_not_restart_the_watcher(self):
+        result = self.bridge.save(dict(self.payload(), watch_recursive=False))
+        self.assertTrue(result["ok"])
+        self.assertFalse(result.get("watch_restart"))
+        self.assertNotIn("زیرپوشه", result["message"])
 
 
 class TestSave(SettingsBase):

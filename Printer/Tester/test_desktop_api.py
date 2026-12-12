@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.44.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -39,6 +39,7 @@ class FakeWatcher:
     def __init__(self, folder, on_ready=None, **_kw):
         self.folder = folder
         self.on_ready = on_ready
+        self.kwargs = dict(_kw)            # ۱.۴۶.۰: برای بررسی رسیدن تیک زیرپوشه‌ها
         self.marked = False
         self.started = False
         self.stopped = False
@@ -126,7 +127,7 @@ class ApiBase(unittest.TestCase):
                 os.path.join(self.tmp.name, default_name or "out" + extension)),
             open_picker=self.fake_open_picker,
             printer_module=self.printer,
-            watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready),
+            watcher_factory=lambda folder, on_ready=None, **kw: FakeWatcher(folder, on_ready, **kw),
         )
         options.update(over)
         return desktop_api.DesktopApi(**options)
@@ -310,6 +311,56 @@ class TestWatch(ApiBase):
 
     def test_watch_events_needs_login(self):
         self.assertTrue(self.api.watch_events(0).get("auth_required"))
+
+
+class TestRecursiveWatchThroughApi(ApiBase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند» از رابط وب."""
+
+    def test_off_by_default(self):
+        self.login()
+        self.assertFalse(self.api.watch_set_recursive()["recursive"])
+        self.assertFalse(self.api.print_state()["recursive"])
+
+    def test_turning_it_on_restarts_the_watcher_with_the_flag(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        before = FakeWatcher.instances[-1]
+        result = self.api.watch_set_recursive(True)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(result["recursive"])
+        self.assertIn("زیرپوشه", result["message"])
+        self.assertTrue(before.stopped)
+        fresh = FakeWatcher.instances[-1]
+        self.assertTrue(fresh.started)
+        self.assertTrue(fresh.kwargs.get("recursive"))
+
+    def test_turning_it_off_is_reported_and_persisted(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        self.api.watch_set_recursive("on")
+        result = self.api.watch_set_recursive("")
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["recursive"])
+        self.assertEqual(self.api._history.get_kv("watch_recursive"), "")
+        self.assertFalse(FakeWatcher.instances[-1].kwargs.get("recursive"))
+        self.assertFalse(self.api.watch_status()["recursive"])
+
+    def test_saved_flag_is_used_when_login_starts_watching(self):
+        auth.UserStore(self.db)
+        self.api._history.set_kv("folder", self.folder)
+        self.api._history.set_kv("printer", "POSTEK")
+        self.api._history.set_kv("watch_recursive", "1")
+        self.login()
+        self.assertTrue(FakeWatcher.instances[-1].kwargs.get("recursive"))
+
+    def test_it_needs_the_folder_permission(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print", "history"])
+        self.login("nina", "pass1234")
+        result = self.api.watch_set_recursive(True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
+        self.assertEqual(self.api._history.get_kv("watch_recursive", ""), "")
 
 
 class TestTemplatesThroughApi(ApiBase):

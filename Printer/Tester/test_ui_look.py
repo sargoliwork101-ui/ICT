@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -742,6 +742,117 @@ class TestUsersFormCatalogs(unittest.TestCase):
         """حالت نمایش طراحی هم باید مثل پل واقعی کل payload را برگرداند."""
         self.assertIn("list_users: (query) => Object.assign(usersPayload(), {", self.js)
 
+
+class TestRecursiveFolder145(unittest.TestCase):
+    """۱.۴۶.۰ — «تیک زیرپوشه‌ها هم بررسی شوند» در بخش انتخاب پوشهٔ صفحهٔ چاپ."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_checkbox_sits_inside_the_folder_card_right_after_the_pickers(self):
+        at_folder = self.html.index('id="folder"')
+        at_box = self.html.index('id="folder-recursive"')
+        at_card_end = self.html.index('class="card watch-card"')
+        self.assertGreater(at_box, at_folder)
+        self.assertLess(at_box, at_card_end)      # همان کارتِ پوشه، نه کارت پایش
+        self.assertIn("زیرپوشه‌های این مسیر هم بررسی شوند", self.html)
+
+    def test_checkbox_is_a_real_checkbox_with_persian_hint(self):
+        at_box = self.html.index('id="folder-recursive"')
+        snippet = self.html[at_box - 220:at_box + 260]
+        self.assertIn('type="checkbox"', snippet)
+        self.assertIn('class="check', snippet)
+        self.assertIn('id="folder-recursive-note"', self.html)
+        # توضیح باید بگوید روشن/خاموش چه تفاوتی دارد
+        self.assertIn("فقط خودِ همین پوشه", self.html)
+        self.assertIn("زیرپوشه", self.html)
+
+    def test_tick_is_sent_to_the_backend_and_state_is_rendered(self):
+        self.assertIn("async function toggleRecursive()", self.js)
+        self.assertIn("call('watch_set_recursive', wanted)", self.js)
+        self.assertIn("recursive: data.recursive === undefined ? PRINT.recursive", self.js)
+        self.assertIn("if (recursive) recursive.checked = Boolean(PRINT.recursive);", self.js)
+        self.assertIn("$('folder-recursive').addEventListener('change', toggleRecursive);", self.js)
+        # خطای بک‌اند باید تیک را به حالت قبلی برگرداند (نه اینکه دروغ بگوید)
+        self.assertIn("if (!data) { box.checked = !wanted; updateRecursiveNote(); return; }", self.js)
+        self.assertIn("box.checked = !wanted;", self.js)
+
+    def test_hint_text_switches_with_the_tick(self):
+        self.assertIn("function updateRecursiveNote()", self.js)
+        self.assertIn("روشن است: هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود.",
+                      self.js)
+        self.assertIn("خاموش است: فقط خودِ همین پوشه بررسی می‌شود.", self.js)
+        self.assertIn("note.classList.toggle('is-on', box.checked);", self.js)
+
+    def test_style_exists_for_the_new_row(self):
+        self.assertIn(".check-recursive", self.css)
+        self.assertIn("#folder-recursive-note.is-on", self.css)
+
+
+
+class TestUnsavedChangesWarning146(unittest.TestCase):
+    """۱.۴۶.۰ — «اگر تنظیمات/نمونه‌های شاهد ذخیره نشده بود، موقع رفتن هشدار بده.»"""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_warning_dialog_exists_with_three_ways_out(self):
+        self.assertIn('id="modal-unsaved"', self.html)
+        self.assertIn('id="unsaved-message"', self.html)
+        self.assertIn('id="btn-unsaved-save"', self.html)
+        self.assertIn('id="btn-unsaved-discard"', self.html)
+        self.assertIn('id="btn-unsaved-stay"', self.html)
+        self.assertIn("تغییرات ذخیره نشده", self.html)
+        self.assertIn("همین‌جا می‌مانم", self.html)
+        self.assertIn("بدون ذخیره بروم", self.html)
+
+    def test_message_names_both_sections_and_what_is_lost(self):
+        self.assertIn("«نمونه‌های شاهد» انجام داده‌اید ذخیره نشده است", self.js)
+        self.assertIn("«تنظیمات» انجام داده‌اید ذخیره نشده است", self.js)
+        self.assertIn("از دست می‌رود", self.js)
+
+    def test_dirty_tracking_is_signature_based(self):
+        self.assertIn("const DIRTY = { settings: null, witness: null };", self.js)
+        self.assertIn("function settingsSignature()", self.js)
+        self.assertIn("function witnessSignature()", self.js)
+        self.assertIn("function markSaved(area)", self.js)
+        self.assertIn("function isDirty(area)", self.js)
+        # بارگذاری از دیتابیس نباید فرم را «کثیف» کند
+        self.assertIn("markSaved('settings');", self.js)
+        self.assertIn("markSaved('witness');", self.js)
+
+    def test_witness_fields_are_part_of_the_signature(self):
+        at = self.js.index("function witnessSignature()")
+        snippet = self.js[at:at + 700]
+        for field in ('wit-code', 'wit-title', 'wit-font', 'wit-barcode', 'wit-template'):
+            self.assertIn(field, snippet)
+        self.assertIn("styleString(WITNESS.style)", snippet)
+
+    def test_navigation_asks_before_leaving(self):
+        self.assertIn("async function showView(name)", self.js)
+        self.assertIn("if (!(await allowLeavingCurrent())) return;", self.js)
+        self.assertIn("async function allowLeavingCurrent()", self.js)
+        self.assertIn("if (answer === 'stay') return false;", self.js)
+        # ذخیرهٔ ناموفق = ماندن در همان صفحه (نه رفتن با تغییرِ ازدست‌رفته)
+        self.assertIn("if (!saved) return false;", self.js)
+
+    def test_save_paths_report_success_and_support_quiet_mode(self):
+        self.assertIn("async function saveSettings(options)", self.js)
+        self.assertIn("async function saveWitness(event, options)", self.js)
+        self.assertIn("if (!data.ok) return false;", self.js)
+        self.assertIn("if (opts.quiet) return true;", self.js)
+
+    def test_escape_means_stay(self):
+        self.assertIn("$('btn-unsaved-stay').addEventListener('click', () => closeUnsaved('stay'));",
+                      self.js)
+        self.assertIn("if (event.key === 'Escape' && !$('modal-unsaved').hidden) "
+                      "{ closeUnsaved('stay'); return; }", self.js)
+        self.assertIn(".check{", self.css)      # استایل پایه دست‌نخورده
+        self.assertIn("#modal-unsaved .modal-card{max-width:520px}", self.css)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

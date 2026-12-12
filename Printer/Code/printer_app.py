@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 
 import os
@@ -25,6 +25,7 @@ import jalali
 import templates_text
 import guide_content
 import result_labels
+import watch_bridge
 import text_style
 import theme
 import users_admin
@@ -50,6 +51,7 @@ _TEXT = _P["TEXT"]
 _MUTED = _P["MUTED"]
 _OK = _P["OK"]
 _ERR = _P["ERROR"]
+_WARN = _P["WARN"]            # ۱.۴۶.۰: رنگ هشدار «تغییرات ذخیره نشده»
 _BANNER = _P["BANNER"]
 _LOCK_NOTE = "  🔒 فقط ادمین"
 
@@ -142,6 +144,8 @@ class PrinterApp:
         frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.can("folder") else _LOCK_NOTE),
                                    side="right", padx=(0, 8))
         self.var_folder = tk.StringVar()
+        # ۱.۴۶.۰ (درخواست صاحب پروژه): «تیک زیرپوشه‌ها» — هر جایی فایل آمد بررسی کن
+        self.var_recursive = tk.BooleanVar(value=False)
         self.ent_folder = tk.Entry(frm_folder, textvariable=self.var_folder,
                                    font=("Vazirmatn", 10),
                                    **theme.entry_widget_kwargs(_P))
@@ -155,6 +159,18 @@ class PrinterApp:
         # «مشاهدهٔ لاگ»: print_debug.log را مستقیم باز می‌کند (عیب‌یابی چاپ)
         self.btn_view_log = self._flat_button(frm_folder, "📄 مشاهدهٔ لاگ", self.open_print_log)
         self.btn_view_log.pack(side="right", padx=(0, 4))
+        # تیک «زیرپوشه‌ها هم بررسی شوند» + یک خط توضیح (کاربر باید بداند چه می‌شود)
+        frm_recursive = tk.Frame(frm_folder, bg=_CARD)
+        frm_recursive.pack(fill="x", pady=(6, 0))
+        # همان تیک‌باکس تیرهٔ بقیهٔ برنامه (ttk) تا تیک سفیدِ بومی ویندوز نماند
+        self.chk_recursive = ttk.Checkbutton(
+            frm_recursive, text="زیرپوشه‌های این مسیر هم بررسی شوند",
+            variable=self.var_recursive, command=self._restart_watch,
+            style="Dark.TCheckbutton")
+        self.chk_recursive.pack(side="right")
+        tk.Label(frm_recursive,
+                 text="با تیک‌خوردن، هر گزارش تازه در هر زیرپوشهٔ این مسیر هم پیدا و چاپ می‌شود",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(side="right", padx=8)
 
         # ردیف ۲: متن‌های PASS/FAIL
         frm_texts = tk.Frame(body, bg=_BG)
@@ -548,6 +564,7 @@ class PrinterApp:
 
     def _load_settings(self):
         self.var_folder.set(self.history.get_kv("folder", ""))
+        self.var_recursive.set(watch_bridge.watch_recursive(self.history))
         saved_printer = self.history.get_kv("printer", "")
         self.refresh_printers(select=saved_printer)
         self.txt_pass.insert("1.0", self.history.get_kv("pass_template", config.DEFAULT_PASS_TEMPLATE))
@@ -591,6 +608,7 @@ class PrinterApp:
             self.history.set_kv(f"offset_{kind}_y_mm", f"{oy:g}")
         if any(self.can(key) for key in ("folder", "printer", "templates", "settings")):
             self.history.set_kv("folder", self.var_folder.get())
+            watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())
             self.history.set_kv("printer", self.var_printer.get())
             self.history.set_kv("pass_template", self.txt_pass.get("1.0", "end-1c"))
             self.history.set_kv("fail_template", self.txt_fail.get("1.0", "end-1c"))
@@ -639,6 +657,56 @@ class PrinterApp:
     def on_close(self):
         """ضربدر پنجره: برنامه کامل بسته می‌شود (تست‌ها و حالت بدون ورود هم همین)."""
         self._shutdown(to_login=False)
+
+    # ------------------------------------------------ تغییرات ذخیره‌نشده --
+    def _ask_unsaved(self, title, message):
+        """۱.۴۶.۰ (درخواست صاحب پروژه): «اگر تنظیمات ذخیره نشده بود، هشدار بده».
+
+        سه راه پیش پای کاربر است — «ذخیره و ادامه»، «بدون ذخیره ادامه»،
+        «همین‌جا بمانم» — و پیش‌فرضِ بستن پنجره «ماندن» است (تغییر گم نمی‌شود).
+        یک پنجرهٔ فارسی و هم‌ظاهر خود برنامه، مثل بقیهٔ تأییدهای برنامه.
+        """
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl(title))
+        win.configure(bg=_CARD)
+        win.resizable(False, False)
+        win.transient(self.root)
+        theme.darken_window_frame(win)
+        answer = {"value": "stay"}
+
+        tk.Label(win, text="⚠ تغییرات ذخیره نشده", bg=_CARD, fg=_WARN,
+                 font=("Vazirmatn", 11, "bold")).pack(pady=(16, 6), padx=24)
+        tk.Label(win, text=theme.rtl(message), bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 10), justify="right", wraplength=420,
+                 ).pack(padx=24, pady=(0, 12))
+        tk.Label(win, text="اگر همین‌طور خارج شوید، این تغییرها از دست می‌روند.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9),
+                 justify="right", wraplength=420).pack(padx=24)
+
+        def pick(value):
+            answer["value"] = value
+            win.destroy()
+
+        row = tk.Frame(win, bg=_CARD)
+        row.pack(pady=(14, 16), padx=24)
+        self._flat_button(row, "💾 ذخیره و ادامه", lambda: pick("save"),
+                          kind="save", font=("Vazirmatn", 9, "bold")).pack(side="left", padx=4)
+        self._flat_button(row, "بدون ذخیره ادامه", lambda: pick("discard"),
+                          font=("Vazirmatn", 9)).pack(side="left", padx=4)
+        self._flat_button(row, "همین‌جا بمانم", lambda: pick("stay"),
+                          kind="accent", font=("Vazirmatn", 9, "bold")).pack(side="left", padx=4)
+        win.protocol("WM_DELETE_WINDOW", lambda: pick("stay"))
+        win.bind("<Escape>", lambda _e: pick("stay"))
+        try:
+            win.grab_set()
+        except tk.TclError:
+            pass
+        self._center_on_root(win)
+        try:
+            win.wait_window()
+        except tk.TclError:
+            pass
+        return answer["value"]
 
     # ------------------------------------------------ تغییر رمز ----------
     def change_password(self):
@@ -1164,9 +1232,43 @@ class PrinterApp:
                              ok=True)
             win.destroy()
 
+        # ۱.۴۶.۰: «اگر ذخیره نشده بود، موقع بیرون رفتن بگو» — امضای فرم
+        def signature():
+            return [var_font.get().strip(), txt_test.get("1.0", "end-1c"),
+                    var_pw.get().strip(), var_ph.get().strip(),
+                    var_cw.get().strip(), var_ch.get().strip(),
+                    var_theme.get(), bool(var_witness.get())]
+
+        saved_sig = {"value": signature()}
+
+        def is_dirty():
+            return signature() != saved_sig["value"]
+
+        def close_window():
+            if is_dirty():
+                answer = self._ask_unsaved(
+                    "تنظیمات ذخیره نشده",
+                    "تغییرهایی که در «تنظیمات» انجام داده‌اید ذخیره نشده است.")
+                if answer == "stay":
+                    return
+                if answer == "save":
+                    save()                # اگر موفق باشد، خودش پنجره را می‌بندد
+                    try:
+                        if win.winfo_exists() and is_dirty():
+                            return        # ذخیره ناموفق (مثلاً فونت نامعتبر) ← بمان
+                    except tk.TclError:
+                        return
+                    try:
+                        win.destroy()
+                    except tk.TclError:
+                        pass
+                    return
+            win.destroy()
+
+        win.protocol("WM_DELETE_WINDOW", close_window)
         self._flat_button(bar, "ذخیره", save, kind="accent",
                           font=("Vazirmatn", 9, "bold")).pack(side="left")
-        self._flat_button(bar, "بستن", win.destroy).pack(side="right")
+        self._flat_button(bar, "بستن", close_window).pack(side="right")
         self._center_on_root(win)
 
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
@@ -1892,6 +1994,7 @@ class PrinterApp:
             var_y.set(row_data["offset_y_mm"] or "0")
             txt.delete("1.0", "end")
             txt.insert("1.0", row_data["template"])
+            mark_saved()          # ۱.۴۶.۰: آنچه از دیتابیس آمد، «ذخیره‌شده» است
 
         def refresh(select=None):
             for item in list(tree.get_children()):
@@ -1939,6 +2042,7 @@ class PrinterApp:
             txt.delete("1.0", "end")
             txt.insert("1.0", witness_store.default_template())
             set_status("کد شاهد تازه — کد و متن برگه را پر کنید.")
+            mark_saved()
 
         def lookup_barcode(event=None):
             """۱.۴۴.۰: بارکد لیبل نمونهٔ شاهد را می‌خوانیم/می‌چسبانیم ← همان کد باز می‌شود."""
@@ -1972,6 +2076,7 @@ class PrinterApp:
             sample = result.get("sample") or {}
             state["id"] = sample.get("id", state["id"])
             refresh(select=state["id"])
+            mark_saved()          # ۱.۴۶.۰: بعد از ذخیرهٔ موفق، هشدارِ «ذخیره نشده» ندهد
 
         def delete():
             if not state["id"]:
@@ -2047,6 +2152,7 @@ class PrinterApp:
                 var_style.set(text_style.to_string(style))
             set_status(f"جایگاه همین کد ثبت شد: X={x:g}mm Y={y:g}mm", ok=True)
             refresh(select=state["id"])
+            mark_saved()          # جایگاه در پنجرهٔ پیش‌نمایش ذخیره شده است
 
         def preview_code():
             if not state["id"]:
@@ -2074,6 +2180,35 @@ class PrinterApp:
             txt.delete("1.0", "end")
             txt.insert("1.0", clone.get("template", ""))
             refresh(select=state["id"])
+            mark_saved()          # کپی همین حالا ذخیره شده است
+
+        # ۱.۴۶.۰ (درخواست صاحب پروژه): «نمونه‌های شاهد» بدون ذخیره رها نشود
+        def form_signature():
+            return [var_code.get().strip(), var_title.get().strip(),
+                    var_barcode.get().strip(), var_font.get().strip(),
+                    text_style.to_string(var_style.get()),
+                    txt.get("1.0", "end-1c"), var_x.get(), var_y.get()]
+
+        guard = {"saved": form_signature()}
+
+        def mark_saved():
+            guard["saved"] = form_signature()
+
+        def is_dirty():
+            return form_signature() != guard["saved"]
+
+        def close_window():
+            if is_dirty():
+                answer = self._ask_unsaved(
+                    "نمونهٔ شاهد ذخیره نشده",
+                    "تغییرهایی که در این برگهٔ شاهد انجام داده‌اید ذخیره نشده است.")
+                if answer == "stay":
+                    return
+                if answer == "save":
+                    save()
+                    if is_dirty():        # کد خالی/خطای ذخیره ← بمان
+                        return
+            win.destroy()
 
         tree.bind("<<TreeviewSelect>>", on_select)
         self._flat_button(bar, "💾 ذخیره", save, kind="save",
@@ -2084,12 +2219,14 @@ class PrinterApp:
         self._flat_button(bar, "📑 کپی", copy_code).pack(side="left", padx=4)
         self._flat_button(bar, "➕ کد تازه", new_code).pack(side="left", padx=4)
         self._flat_button(bar, "🗑 حذف", delete).pack(side="left", padx=4)
-        self._flat_button(bar, "بستن", win.destroy).pack(side="right", padx=4)
+        self._flat_button(bar, "بستن", close_window).pack(side="right", padx=4)
         if not self.can("print"):
             btn_print.config(state="disabled")
 
+        win.protocol("WM_DELETE_WINDOW", close_window)
         new_code()
         refresh()
+        mark_saved()            # فرمِ خالیِ تازه = «ذخیره‌شده» (هشدار الکی ندهد)
         self._center_on_root(win)
         return win
 
@@ -2231,15 +2368,18 @@ class PrinterApp:
             self.watching = False
             self._set_status("پوشه/پرینتر تنظیم نشده — پایش خودکار منتظر تنظیمات است", ok=None)
             return
+        recursive = bool(self.var_recursive.get())
         self.watcher = EventFolderWatcher(folder, on_ready=self._on_new_file,
                                           poll_interval=config.WATCH_INTERVAL_SEC,
-                                          stable_polls=config.STABLE_POLLS_BEFORE_READY)
+                                          stable_polls=config.STABLE_POLLS_BEFORE_READY,
+                                          recursive=recursive)
         if mark_existing:
             # فایل‌های از قبل موجود چاپ نشوند؛ فقط فایل‌های تازه بعد از راه‌اندازی
             self.watcher.mark_existing()
         self.watcher.start()
         self.watching = True
-        self._set_status(f"در حال پایش خودکار پوشه: {folder}", ok=True)
+        where = " و زیرپوشه‌های آن" if recursive else ""
+        self._set_status(f"در حال پایش خودکار پوشه: {folder}{where}", ok=True)
 
     def stop_watch(self):
         if self.watcher:

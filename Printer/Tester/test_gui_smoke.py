@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.45.0
+# Version: 1.46.0
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -945,6 +945,95 @@ class TestWitnessLayoutAndDriverTab145(unittest.TestCase):
         # دکمهٔ نوار بالای صفحهٔ چاپ برداشته شد
         self.assertNotIn('self._flat_button(frm_printer, "تنظیمات درایور…"', src)
 
+
+
+class TestRecursiveFolderCheckbox146(unittest.TestCase):
+    """۱.۴۶.۰ — تیک «زیرپوشه‌های این مسیر هم بررسی شوند» در پنجرهٔ Tk.
+
+    چون tkinter در محیط تست نیست، فقط **منبع** بررسی می‌شود: تیک ساخته شود،
+    از kv خوانده و در kv نوشته شود، و به پایشگر برسد.
+    """
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_checkbox_exists_beside_the_folder_picker(self):
+        src = self._source()
+        self.assertIn('self.var_recursive = tk.BooleanVar(value=False)', src)
+        self.assertIn("زیرپوشه‌های این مسیر هم بررسی شوند", src)
+        self.assertIn("self.chk_recursive.pack", src)
+        # داخل همان کادرِ پوشه ساخته می‌شود، نه جای دیگر
+        at_folder = src.index('self.ent_folder = tk.Entry(frm_folder')
+        at_box = src.index("self.chk_recursive = ttk.Checkbutton(")
+        self.assertGreater(at_box, at_folder)
+        self.assertLess(at_box - at_folder, 2000)
+
+    def test_checkbox_uses_the_dark_ttk_style(self):
+        """قانون ظاهر: هیچ Checkbutton بومی tk نماند (تیک سفید ویندوز)."""
+        src = self._source()
+        self.assertIn("self.chk_recursive = ttk.Checkbutton(", src)
+        at = src.index("self.chk_recursive = ttk.Checkbutton(")
+        snippet = src[at:at + 400]
+        self.assertIn('style="Dark.TCheckbutton"', snippet)
+        self.assertIn("variable=self.var_recursive", snippet)
+
+    def test_value_is_read_saved_and_applied(self):
+        src = self._source()
+        self.assertIn("self.var_recursive.set(watch_bridge.watch_recursive(self.history))", src)
+        self.assertIn("watch_bridge.set_watch_recursive(self.history, self.var_recursive.get())",
+                      src)
+        self.assertIn("recursive = bool(self.var_recursive.get())", src)
+        self.assertIn("recursive=recursive)", src)
+        # پیام وضعیت باید بگوید زیرپوشه‌ها هم پایش می‌شوند
+        self.assertIn('where = " و زیرپوشه‌های آن" if recursive else ""', src)
+
+    def test_toggling_restarts_the_watch_immediately(self):
+        self.assertIn("variable=self.var_recursive, command=self._restart_watch",
+                      self._source())
+        self.assertIn("import watch_bridge", self._source())
+
+
+
+class TestUnsavedWarningTk146(unittest.TestCase):
+    """۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» در رابط Tk (منبع، چون tkinter نیست)."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_three_way_dialog_exists(self):
+        src = self._source()
+        self.assertIn("def _ask_unsaved(self, title, message):", src)
+        self.assertIn('"⚠ تغییرات ذخیره نشده"', src)
+        for label in ("💾 ذخیره و ادامه", "بدون ذخیره ادامه", "همین‌جا بمانم"):
+            self.assertIn(label, src)
+        self.assertIn('return answer["value"]', src)
+
+    def test_closing_means_stay_by_default(self):
+        src = self._source()
+        at = src.index("def _ask_unsaved(self, title, message):")
+        snippet = src[at:at + 2200]
+        self.assertIn('answer = {"value": "stay"}', snippet)
+        self.assertIn('win.protocol("WM_DELETE_WINDOW", lambda: pick("stay"))', snippet)
+        self.assertIn('win.bind("<Escape>", lambda _e: pick("stay"))', snippet)
+
+    def test_settings_dialog_guards_the_x_button(self):
+        src = self._source()
+        self.assertIn("def signature():", src)
+        self.assertIn('win.protocol("WM_DELETE_WINDOW", close_window)', src)
+        self.assertIn('self._flat_button(bar, "بستن", close_window).pack(side="right")', src)
+        self.assertIn('"تنظیمات ذخیره نشده"', src)
+
+    def test_witness_window_guards_unsaved_samples(self):
+        src = self._source()
+        self.assertIn("def form_signature():", src)
+        self.assertIn('"نمونهٔ شاهد ذخیره نشده"', src)
+        self.assertIn('self._flat_button(bar, "بستن", close_window).pack(side="right", padx=4)',
+                      src)
+        # هر دو مسیر «ذخیره» و «بارگذاری» امضا را تازه می‌کنند
+        self.assertIn("def mark_saved():", src)
+        self.assertGreaterEqual(src.count("mark_saved()"), 5)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
