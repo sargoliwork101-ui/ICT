@@ -19,6 +19,7 @@
 """
 import json
 import os
+import os
 import re
 import sys
 import tempfile
@@ -727,6 +728,23 @@ def init_window(root, palette=None):
     root.option_add("*Text*wrap", "word")
     root.option_add("*Entry*justify", "right")
     darken_window_frame(root)
+
+
+def apply_app_icon(window):
+    """آیکون برنامه را روی پنجره می‌گذارد (۱.۴۸.۰) — بهترین تلاش، هیچ‌وقت استثنا.
+
+    همان `Assets/ICTPrinter.ico` که exe با آن ساخته می‌شود؛ در لینوکس/محیط تست
+    (بدون .ico یا بدون پشتیبانی Tk) بی‌صدا رد می‌شود تا برنامه بالا بیاید.
+    """
+    try:
+        import config
+        path = getattr(config, "ICON_PATH", "")
+        if path and os.path.isfile(path):
+            window.iconbitmap(default=path)
+            return path
+    except Exception:
+        pass
+    return ""
 
 
 def darken_window_frame(window):

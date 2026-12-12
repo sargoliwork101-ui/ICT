@@ -25,7 +25,10 @@ if HERE not in sys.path:
 import config                      # noqa: E402
 from desktop_api import DesktopApi  # noqa: E402,F401  (همان کلاس؛ برای سازگاری دوباره صادر می‌شود)
 
-UI_DIR = os.path.abspath(os.path.join(HERE, os.pardir, "ui"))
+# ۱.۴۸.۰: در نسخهٔ exe (PyInstaller) پرونده‌ها زیر `sys._MEIPASS` باز می‌شوند، نه
+# کنار `Code`؛ وگرنه فایل index.html پیدا نمی‌شد و پنجره سفید می‌ماند.
+_BUNDLE = getattr(sys, "_MEIPASS", os.path.join(HERE, os.pardir))
+UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))
 INDEX_PATH = os.path.join(UI_DIR, "index.html")
 WINDOW_TITLE = "ICT Printer — چاپ خودکار نتیجهٔ تست ICT"
 

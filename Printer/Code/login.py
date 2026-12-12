@@ -38,6 +38,7 @@ def run_login(db_path):
     win = tk.Tk()
     win.title(theme.rtl("ICT Printer — ورود"))
     theme.init_window(win, _P)
+    theme.apply_app_icon(win)               # ۱.۴۸.۰: آیکون برنامه روی پنجرهٔ ورود
     theme.configure_ttk(ttk.Style(win), _P)
     win.resizable(False, False)
 

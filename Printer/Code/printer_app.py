@@ -76,6 +76,7 @@ class PrinterApp:
         root.geometry("1180x700")
         root.minsize(980, 640)
         theme.init_window(root, _P)
+        theme.apply_app_icon(root)          # ۱.۴۸.۰: آیکون مرتب برنامه (همان .ico)
 
         self.history = PrintHistory(config.DB_PATH)
         self.users = auth.UserStore(config.DB_PATH)

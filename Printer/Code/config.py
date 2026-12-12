@@ -9,6 +9,14 @@ import os
 APP_NAME = "ICT Printer"
 APP_VERSION = "1.48.0"
 
+# ۱.۴۸.۰: ریشهٔ پرونده‌های همراه برنامه — در اجرای معمولی «پوشهٔ Printer»، در
+# نسخهٔ exe همان پوشه‌ای که PyInstaller باز می‌کند (`sys._MEIPASS`).
+import sys as _sys
+
+BUNDLE_DIR = getattr(_sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# آیکون برنامه (همان .ico که exe با آن ساخته می‌شود — پنجره‌های Tk هم همین را می‌گیرند)
+ICON_PATH = os.path.join(BUNDLE_DIR, "Assets", "ICTPrinter.ico")
+
 # پوشهٔ دادهٔ کاربر (ویندوز: %APPDATA%\ICTPrinter) — دیتابیس تاریخچه و تنظیمات
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ICTPrinter")
 DB_PATH = os.path.join(APP_DATA_DIR, "ict_printer.db")
