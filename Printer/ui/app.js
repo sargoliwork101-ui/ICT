@@ -1108,7 +1108,7 @@ function renderPosition(data) {
     const drawH = rmode === 'qr' ? side : boxH;
     img.style.position = 'absolute';
     img.style.left = (originX + (pageW - side) / 2 + data.offset[0] * scale) + 'px';
-    img.style.top = (originY + (pageH - drawH) / 2 + data.offset[1] * scale) + 'px';
+    img.style.top = (originY + (pageH - drawH) / 2 - data.offset[1] * scale) + 'px';
     img.style.width = side + 'px';
     img.style.height = drawH + 'px';
     img.style.imageRendering = 'pixelated';
