@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 
 import os
@@ -339,9 +339,9 @@ class PrinterApp:
         setattr(self, f"btn_test_{kind}", btn)
         # ۱.۴۳.۰ (درخواست صاحب پروژه): «یک آیکون کنار هر کادر باشه … این پنجره
         # پیش‌نمایش باز بشه» — پیش‌نمایش و جایگاهِ همین کادر، بدون تب جدا.
-        btn_pos = self._flat_button(foot, "🎯 پیش‌نمایش",
+        btn_pos = self._flat_button(foot, "پیش‌نمایش و جایگاه",
                                     lambda k=kind: self.open_position_preview(k),
-                                    font=("Vazirmatn", 8, "bold"), width=13)
+                                    font=("Vazirmatn", 8, "bold"), width=17)
         btn_pos.pack(side="left", padx=(0, 4))
         setattr(self, f"btn_pos_{kind}", btn_pos)
         return txt
@@ -628,7 +628,7 @@ class PrinterApp:
                                           f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}"))
 
     # ------------------------------------------------ چاپ تستِ کادر ----------
-    def test_template_print(self, kind, offset=None):
+    def test_template_print(self, kind, offset=None, font_px=None):
         """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند.
 
         ``offset``: جایگاه (x, y) میلی‌متر. از ۱.۴۲.۰ پنجرهٔ پیش‌نمایش، جایگاه **روی
@@ -652,7 +652,9 @@ class PrinterApp:
                 off_x, off_y = float(offset[0]), float(offset[1])
             except (TypeError, ValueError, IndexError):
                 off_x, off_y = self._offsets[kind]
-        panel_font = (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+        # ۱.۴۳.۱: «چاپ همین» از پیش‌نمایش، فونتِ روی صفحه را هم می‌فرستد
+        panel_font = (font_px if font_px is not None
+                      else (self.var_font_pass if kind == "pass" else self.var_font_fail).get())
         eff_font = printing.resolve_font_px(panel_font, self._font_px)
         now = datetime.now()
         status = "PASS" if kind == "pass" else "FAIL"
@@ -1076,7 +1078,7 @@ class PrinterApp:
 
 
         win = tk.Toplevel(self.root)
-        win.title(theme.rtl(f"🎯 پیش‌نمایش و جایگاه — {target_label}"))
+        win.title(theme.rtl(f"پیش‌نمایش و جایگاه — {target_label}"))
         win.configure(bg=_CARD)
         win.transient(self.root)
         theme.darken_window_frame(win)
@@ -1094,6 +1096,21 @@ class PrinterApp:
         kind_row = tk.Frame(header, bg=_CARD)
         kind_row.pack(anchor="e", pady=(4, 0))
         var_kind = tk.StringVar(value="pass" if is_witness else real_kind)
+        # ۱.۴۳.۱ (درخواست صاحب پروژه): «سایز فونت هر کادر هم باید کنارش باشه که بشه
+        # تغییرش داد» — همین‌جا، کنار میدان پیش‌نمایش همان کادر.
+        initial_font = (witness.get("font_px") or "") if is_witness else (
+            (self.var_font_pass if real_kind == "pass" else self.var_font_fail).get())
+        var_font_box = tk.StringVar(value=initial_font)
+        font_row = tk.Frame(header, bg=_CARD)
+        font_row.pack(anchor="e", pady=(6, 0))
+        tk.Label(font_row, text="فونت (px):", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="right")
+        ent_font_box = tk.Entry(font_row, textvariable=var_font_box, width=6,
+                                justify="center", font=("Vazirmatn", 9),
+                                **theme.entry_widget_kwargs(_P))
+        ent_font_box.pack(side="right", ipady=2, padx=(6, 0))
+        tk.Label(font_row, text="خالی = خودکار", bg=_CARD, fg=_MUTED,
+                 font=("Vazirmatn", 8)).pack(side="right", padx=(6, 0))
         from tkinter import font as _tkfont
 
         # --- ابعاد پیش‌نمایش = ناحیهٔ چاپی واقعی چاپگر (اگر درایور بدهد؛ وگرنه تنظیمات) ---
@@ -1239,10 +1256,8 @@ class PrinterApp:
         # متن هرگز به لبهٔ صفحهٔ سفید نمی‌رسید (۵.۵mm همیشه حاشیهٔ مرده می‌ماند).
         # حالا بازه را از اندازهٔ جعبهٔ متن و موقعیت طبیعی‌اش حساب می‌کنیم.
         def panel_font(kind):
-            """فونتِ همان کادر؛ کد شاهد فونت خودش را دارد و کادر هم همیشه جعبه‌دار است."""
-            if is_witness:
-                return witness.get("font_px") or ""
-            return (self.var_font_pass if kind == "pass" else self.var_font_fail).get()
+            """فونتِ همان کادر — از فیلدِ روی همین پنجره (خالی = خودکار)."""
+            return var_font_box.get().strip()
 
         def is_boxed(kind):
             return True if is_witness else (kind == "pass")
@@ -1390,25 +1405,42 @@ class PrinterApp:
                 redraw()
 
         def commit():
+            raw_font = var_font_box.get().strip()
+            try:
+                font_value = str(printing.parse_font_px(raw_font)) if raw_font else ""
+            except (ValueError, TypeError) as exc:
+                self._set_status(f"فونت: {exc}", ok=False)
+                return
             if is_witness:
-                result = witness_store.WitnessStore(self.history.db_path).update_offsets(
+                store = witness_store.WitnessStore(self.history.db_path)
+                result = store.update_offsets(
                     witness.get("id"), witness.get("code", ""), state["x"], state["y"])
                 self._set_status(result.get("message", ""), ok=bool(result.get("ok")))
-                if result.get("ok"):
-                    witness["offset_x_mm"] = f"{state['x']:g}"
-                    witness["offset_y_mm"] = f"{state['y']:g}"
-                    if on_saved:
-                        try:
-                            on_saved(state["x"], state["y"])
-                        except Exception:
-                            pass
+                if not result.get("ok"):
+                    return
+                witness["offset_x_mm"] = f"{state['x']:g}"
+                witness["offset_y_mm"] = f"{state['y']:g}"
+                font_result = store.update_font(witness.get("id"), witness.get("code", ""),
+                                                font_value)
+                witness["font_px"] = font_value
+                self._set_status(f"{result.get('message', '')} · {font_result.get('message', '')}",
+                                 ok=bool(font_result.get("ok")))
+                if on_saved:
+                    try:
+                        on_saved(state["x"], state["y"], font_value)
+                    except Exception:
+                        pass
                 return
             kind = var_kind.get()
             self._offsets[kind] = (state["x"], state["y"])
             self.history.set_kv(f"offset_{kind}_x_mm", f"{state['x']:g}")
             self.history.set_kv(f"offset_{kind}_y_mm", f"{state['y']:g}")
+            self.history.set_kv(f"{kind}_font_px", font_value)      # ۱.۴۳.۱
+            (self.var_font_pass if kind == "pass" else self.var_font_fail).set(font_value)
             self._sync_state_from_widgets()
-            self._set_status(f"جایگاه {kind.upper()} در برنامه ثبت شد: X={state['x']:g}mm Y={state['y']:g}mm", ok=True)
+            font_note = f" · فونت {font_value or 'خودکار'}px"
+            self._set_status(f"جایگاه {kind.upper()} در برنامه ثبت شد: "
+                             f"X={state['x']:g}mm Y={state['y']:g}mm{font_note}", ok=True)
 
         def on_release(_event):
             drag["start_xy"] = None
@@ -1418,6 +1450,15 @@ class PrinterApp:
 
         # دراگ اند دراپ واقعی: فشار/حرکت/رها روی خودِ بوم — نه روی آیتم‌ها؛
         # چون با هر redraw آیتم‌ها پاک و دوباره ساخته می‌شوند و tag_bind بین حرکت‌ها قطع می‌شود.
+        def font_changed(_event=None):
+            """فونت عوض شد ← بازهٔ مجاز و چیدمان همان لحظه به‌روز شود."""
+            refresh_room(var_kind.get())
+            state["x"], state["y"] = limit_offset(state["x"], state["y"])
+            redraw()
+
+        ent_font_box.bind("<KeyRelease>", font_changed)
+        ent_font_box.bind("<Return>", font_changed)
+
         canvas.configure(cursor="fleur")
         canvas.bind("<ButtonPress-1>", on_press)
         canvas.bind("<B1-Motion>", on_motion)
@@ -1452,7 +1493,8 @@ class PrinterApp:
         def print_current():
             """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و هیچ چیز ذخیره نمی‌شود."""
             if not is_witness:
-                return self.test_template_print(var_kind.get(), (state["x"], state["y"]))
+                return self.test_template_print(var_kind.get(), (state["x"], state["y"]),
+                                                font_px=var_font_box.get().strip())
             sheet = dict(witness)
             sheet["offset_x_mm"] = f"{state['x']:g}"
             sheet["offset_y_mm"] = f"{state['y']:g}"
@@ -1587,7 +1629,6 @@ class PrinterApp:
         row.pack(fill="x")
         entry_code = _field(row, "کد شاهد:", var_code, 14)
         _field(row, "عنوان:", var_title, 24)
-        _field(row, "فونت (px):", var_font, 6)
         _field(row, "X (mm):", var_x, 5)
         _field(row, "Y (mm):", var_y, 5)
 
@@ -1595,7 +1636,9 @@ class PrinterApp:
         sheet_head.pack(fill="x", pady=(8, 4))
         tk.Label(sheet_head, text="متن برگهٔ همین کد (متغیرهای {code} و {title} هم جایگزین می‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(side="right")
-        btn_preview_code = self._flat_button(sheet_head, "🎯 پیش‌نمایش و جایگاه",
+        # ۱.۴۳.۱: فونت کنار خودِ متن برگه (هم‌جا با پیش‌نمایش)، نه لای X/Y
+        _field(sheet_head, "فونت (px):", var_font, 6)
+        btn_preview_code = self._flat_button(sheet_head, "پیش‌نمایش و جایگاه",
                                              lambda: preview_code(), kind="accent",
                                              font=("Vazirmatn", 8, "bold"))
         btn_preview_code.pack(side="left")
@@ -1748,10 +1791,12 @@ class PrinterApp:
             row_data["id"] = state["id"]
             return row_data
 
-        def apply_offsets(x, y):
-            """جایگاه ثبت‌شده در پنجرهٔ پیش‌نمایش فوراً در فرم دیده شود."""
+        def apply_offsets(x, y, font=""):
+            """جایگاه/فونت ثبت‌شده در پنجرهٔ پیش‌نمایش فوراً در فرم دیده شود."""
             var_x.set(f"{x:g}")
             var_y.set(f"{y:g}")
+            if font is not None:
+                var_font.set(font)
             set_status(f"جایگاه همین کد ثبت شد: X={x:g}mm Y={y:g}mm", ok=True)
             refresh(select=state["id"])
 

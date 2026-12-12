@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -384,6 +384,65 @@ class TestPositionFlow(unittest.TestCase):
                       self.js)
         self.assertIn("call('position_print', target.kind, POS.x, POS.y", self.js)
         self.assertNotIn("if (await commitPosition()) printTest(POS.kind);", self.js)
+
+
+class TestPerBoxFontAndKeys(unittest.TestCase):
+    """۱.۴۳.۱ — فونت هر کادر کنار خودش، آیکون خطیِ چشم، و کلیدهای مکان‌نما در مودال."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_preview_icon_is_a_standard_line_eye(self):
+        self.assertIn('id="i-eye"', self.html)
+        self.assertRegex(self.html, r'<symbol id="i-eye"[^>]*>.*<circle', )
+        for element in ("btn-pos-pass", "btn-pos-fail", "btn-wit-preview"):
+            block = self.html[self.html.index(f'id="{element}"'):]
+            block = block[:block.index("</button>")]
+            self.assertIn('href="#i-eye"', block, f"{element} آیکون چشم ندارد")
+            self.assertNotIn('href="#i-target"', block, f"{element} هنوز آیکون هدف دارد")
+
+    def test_each_box_has_its_font_field_next_to_it(self):
+        # PASS/FAIL: فیلد فونت داخل پاورقی همان کادر (کنار خود متن و دکمه‌ها)
+        for kind in ("pass", "fail"):
+            foot = self.html[self.html.index(f'id="off-{kind}"'):]
+            head = self.html.rindex('class="panel-foot"', 0, self.html.index(f'id="off-{kind}"'))
+            self.assertIn(f'id="font-{kind}"', self.html)
+            self.assertIn('class="field inline box-font"', self.html[head:])
+        # شاهد: فونت کنار عنوان «متن برگهٔ همین کد»
+        sheet = self.html[self.html.index('class="group-title wit-sheet-title"'):]
+        self.assertIn('id="wit-font"', sheet[:900])
+        # مودال پیش‌نمایش هم فونت همان کادر را دارد
+        modal = self.html[self.html.index('id="modal-position"'):]
+        self.assertIn('id="pos-font"', modal[:900])
+
+    def test_arrow_pad_exists_for_mouse_users(self):
+        self.assertIn('id="pos-pad"', self.html)
+        for direction in ("up", "down", "left", "right"):
+            self.assertIn(f'data-nudge="{direction}"', self.html)
+        self.assertIn(".pos-pad-btn", self.css)
+
+    def test_arrow_keys_are_handled_in_capture_phase(self):
+        self.assertIn("window.addEventListener('keydown'", self.js)
+        key_block = self.js[self.js.index("window.addEventListener('keydown'"):]
+        self.assertIn(", true);", key_block[:900])
+        self.assertIn("nudgeLocal(", key_block[:900])
+        self.assertIn("function nudgeLocal(", self.js)
+        # دیگر از مسیر سرور و «بین دکمه‌ها» جابه‌جا نمی‌شود
+        self.assertNotIn("call('position_nudge'", self.js)
+
+    def test_font_is_sent_with_every_position_call(self):
+        for call in ("position_preview", "position_commit", "position_print"):
+            index = self.js.index(f"call('{call}'")
+            block = self.js[index:index + 260]
+            self.assertIn("positionFont(target)", block, f"{call} فونت را نمی‌فرستد")
+        self.assertIn("function positionFont(target)", self.js)
+        self.assertIn("applyFontToBox(", self.js)
+
+    def test_font_field_does_not_hijack_arrows(self):
+        self.assertIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
+                      self.js)
 
 
 class TestWitnessPage(unittest.TestCase):

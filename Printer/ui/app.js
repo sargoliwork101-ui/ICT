@@ -32,7 +32,8 @@ let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, l
    این پنجره برای کدام کادر/کد شاهد باز شده است. */
 let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1,
             busy: false, pending: null, drag: null,
-            target: { kind: 'pass', key: '', code: '', sampleId: null, template: null },
+            target: { kind: 'pass', key: '', code: '', sampleId: null, template: null,
+                      font: '' },
             savedNow: false };
 let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 enabled: true, query: '' };
@@ -543,6 +544,19 @@ function positionTemplate(target) {
   return box ? box.value : null;
 }
 
+/* ۱.۴۳.۱: فونتِ همان کادر، همان‌جا که خودش است (ارقام فارسی هم پذیرفته می‌شود) */
+function pageFont(target) {
+  const box = target.kind === 'witness' ? $('wit-font')
+    : (target.kind === 'pass' ? $('font-pass') : $('font-fail'));
+  return box ? box.value.trim() : '';
+}
+
+/* فونتِ مؤثر همین حالا: اگر مودال باز است، فیلدِ همان پنجره؛ وگرنه فیلد خود کادر */
+function positionFont(target) {
+  if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
+  return pageFont(target);
+}
+
 function positionDirty() {
   if (!POS.data) return false;
   return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
@@ -562,10 +576,14 @@ async function openPosition(kind) {
     target.sampleId = witnessIdOf(row);
   }
   target.template = positionTemplate(target);
+  target.font = pageFont(target);
   POS.target = target;
   POS.savedNow = false;
+  if ($('pos-font').value !== target.font && $('pos-font') !== document.activeElement) {
+    $('pos-font').value = target.font;
+  }
   const data = await call('position_preview', kind, null, null, target.template,
-                          target.sampleId, target.code);
+                          target.sampleId, target.code, positionFont(target));
   if (!data) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -659,8 +677,10 @@ function queuePreview(x, y) {
         POS.pending = null;
         const target = POS.target;
         const data = await call('position_preview', target.kind, pending[0], pending[1],
-                                target.template, target.sampleId, target.code);
+                                target.template, target.sampleId, target.code,
+                                positionFont(target));
         if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
+        else if (data && !data.ok && data.message) say(data.message, 'err');
       }
     } finally {
       POS.busy = false;
@@ -671,7 +691,7 @@ function queuePreview(x, y) {
 async function commitPosition() {
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
-                          target.sampleId, target.code);
+                          target.sampleId, target.code, positionFont(target));
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -680,12 +700,31 @@ async function commitPosition() {
   }
   POS.saved = data.offset.slice();
   POS.savedNow = true;
+  applyFontToBox(target, positionFont(target));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
   renderPosition(data);
   await loadPrint();
   toast(data.message, 'ok');
   say(data.message, 'ok');
   return true;
+}
+
+/* فونت ثبت‌شدهٔ مودال، همان لحظه در فیلد خود کادر صفحه می‌نشیند */
+function applyFontToBox(target, font) {
+  if (target.kind === 'witness') {
+    $('wit-font').value = font;
+    const row = witnessRowByKey(WITNESS.selected);
+    if (row) {
+      row.font_px = font;
+      row.font_text = font ? font + 'px' : 'خودکار';
+      renderWitness();
+    }
+    return;
+  }
+  const box = target.kind === 'pass' ? $('font-pass') : $('font-fail');
+  if (box && box.value !== font) box.value = font;
+  if (PRINT.fonts) PRINT.fonts[target.kind] = font;
+  queueTemplateSave();
 }
 
 /* جایگاه تازهٔ کد شاهد: فیلدهای فرم و ستون جدول همان لحظه به‌روز می‌شوند */
@@ -712,10 +751,27 @@ async function printPositionCurrent() {
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
   const data = await call('position_print', target.kind, POS.x, POS.y,
-                          positionTemplate(target), target.sampleId, target.code);
+                          positionTemplate(target), target.sampleId, target.code,
+                          positionFont(target));
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
+}
+
+/* ۱.۴۳.۱: گامِ کلید/دکمه‌های جهت — مثل درگ، محلی حساب و بعد با پیش‌نمایش تأیید می‌شود.
+   درخواست صاحب پروژه: «توی پیش‌نمایش باید بشه با کلیدهای مکان‌نما متن رو جابجا کرد». */
+function nudgeLocal(direction, fine) {
+  if (!POS.data) return;
+  const step = fine ? 0.25 : 0.5;
+  const dx = direction === 'left' ? -step : direction === 'right' ? step : 0;
+  const dy = direction === 'up' ? step : direction === 'down' ? -step : 0;
+  const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
+                           Math.round((POS.y + dy) * 100) / 100);
+  if (next[0] === POS.x && next[1] === POS.y) return;
+  POS.x = next[0];
+  POS.y = next[1];
+  updateReadout();
+  queuePreview(POS.x, POS.y);
 }
 
 function endDrag(event) {
@@ -1522,6 +1578,21 @@ $('btn-pos-save').addEventListener('click', async () => {
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
+/* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
+let posFontTimer = null;
+$('pos-font').addEventListener('input', () => {
+  clearTimeout(posFontTimer);
+  posFontTimer = setTimeout(() => {
+    if (!POS.data) return;
+    queuePreview(POS.x, POS.y);
+  }, 300);
+});
+$('pos-font').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
+});
+document.querySelectorAll('#pos-pad .pos-pad-btn').forEach((btn) => {
+  btn.addEventListener('click', () => nudgeLocal(btn.dataset.nudge, false));
+});
 $('modal-position').addEventListener('click', (event) => {
   if (event.target === $('modal-position')) closePosition();
 });
@@ -1558,18 +1629,21 @@ document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
   if (event.key === 'Escape' && !$('modal-position').hidden) { closePosition(); return; }
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
-  if ($('modal-position').hidden || !POS.data || !$('modal-password').hidden) return;
+});
+
+/* ۱.۴۳.۱: کلیدهای مکان‌نما در فاز capture گرفته می‌شوند تا هیچ عنصری آن‌ها را
+   نبلعد و «بین دکمه‌ها/صفحه» جابه‌جا نشوند؛ هدفِ فوکوس هم مهم نیست. */
+window.addEventListener('keydown', (event) => {
+  if ($('modal-position').hidden || !POS.data) return;
   const tag = (event.target && event.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];
   if (!direction) return;
   event.preventDefault();
-  const target = POS.target;
-  const data = await call('position_nudge', target.kind, direction, event.ctrlKey, POS.x, POS.y,
-                          target.sampleId, target.code);
-  if (data && data.ok) renderPosition(data);
-});
+  event.stopPropagation();
+  nudgeLocal(direction, event.ctrlKey);
+}, true);
 
 $('wit-search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -1639,7 +1713,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.43.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.43.1', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -1685,12 +1759,12 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  const settings = () => ({ ok: true, message: '', version: '1.43.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.43.1', db_path: state.db_path,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
     backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
-  const position = (kind, x, y, code) => {
+  const position = (kind, x, y, code, font) => {
     const ox = x === null || x === undefined ? 0 : x;
     const oy = y === null || y === undefined ? 0 : y;
     const sheet = kind === 'witness'
@@ -1699,6 +1773,7 @@ function demoApi() {
     return Object.assign(sheet, { ok: true, kind, offset: [ox, oy], room: [-10, 10, -10, 10], paper_w_mm: 40, paper_h_mm: 30,
       canvas_w_mm: 60, canvas_h_mm: 50, page_w_mm: 40, page_h_mm: 30, dev_w: 320, dev_h: 240,
       using_driver_area: false, physical: null, off_page: false, font_mm: 3.2, line_step_mm: 4,
+      font_px: Number(font) || 34,
       lines: [{ x_mm: 4 + ox, y_mm: 8 - oy, w_mm: 24,
                 text: kind === 'fail' ? 'QC FAILED' : (kind === 'witness' ? 'نمونهٔ شاهد ICT' : 'QC PASSED'), ok: true },
               { x_mm: 4 + ox, y_mm: 14 - oy, w_mm: 20, text: 'Date: 01/05/26', ok: true },
@@ -1758,10 +1833,11 @@ function demoApi() {
       summary: '3 کاربر · 137 رکورد تاریخچه · 12 تنظیم · 96 کیلوبایت' }),
     backup_restore: () => { state.authenticated = false; state.user = null; state.can = {};
       return { ok: true, message: 'بازگردانی انجام شد.', state: Object.assign({}, state) }; },
-    position_preview: (kind, x, y, template, sampleId, code) => position(kind, x, y, code),
-    position_commit: (kind, x, y, sampleId, code) =>
-      Object.assign(position(kind, x, y, code), { message: 'جایگاه ثبت شد.' }),
-    position_print: (kind, x, y, template, sampleId, code) => ({ ok: true, kind,
+    position_preview: (kind, x, y, template, sampleId, code, font) =>
+      position(kind, x, y, code, font),
+    position_commit: (kind, x, y, sampleId, code, font) =>
+      Object.assign(position(kind, x, y, code, font), { message: 'جایگاه ثبت شد.' }),
+    position_print: (kind, x, y, template, sampleId, code, font) => ({ ok: true, kind,
       message: `چاپ ${kind === 'witness' ? ('برگهٔ ' + (code || 'کد شاهد')) : String(kind).toUpperCase()}`
         + ' با جایگاه فعلی ارسال شد — چیزی ذخیره نشد.' }),
     witness_list: (query) => Object.assign(witnessPayload(), {
@@ -1772,6 +1848,7 @@ function demoApi() {
     witness_delete: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کدی حذف نمی‌شود.' }),
     witness_print: () => done('برگهٔ شاهد به پرینتر ارسال شد (نمایش طراحی).'),
     witness_copy: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ نسخه‌ای کپی نمی‌شود.' }),
+    witness_set_font: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ فونتی ذخیره نمی‌شود.' }),
     position_nudge: (kind, direction, fine, x, y, sampleId, code) => {
       const step = fine ? 0.25 : 0.5;
       const map = { left: [-step, 0], right: [step, 0], up: [0, step], down: [0, -step] };

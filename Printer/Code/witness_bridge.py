@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -179,6 +179,13 @@ class WitnessBridge:
         if off is not None:
             return off
         return self.store.update_offsets(sample_id, code, x, y)
+
+    def set_font(self, sample_id=None, code="", font_px=None):
+        """۱.۴۳.۱: فونتِ برگهٔ همان کد را از پنجرهٔ پیش‌نمایش ثبت می‌کند."""
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        return self.store.update_font(sample_id, code, font_px)
 
     def copy(self, sample_id=None, code=""):
         """کپی یک کد شاهد با متن/فونت/جایگاه خودش؛ مبدأ دست نمی‌خورد."""

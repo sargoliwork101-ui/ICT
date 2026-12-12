@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل پیش‌نمایش جایگاه چاپ — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `position_bridge.py` نوشته شدند.
 
@@ -306,6 +306,78 @@ class TestPure(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFontPerBox(PositionBase):
+    """۱.۴۳.۱ — «سایز فونت هر کادر هم باید کنارش باشه که بشه تغییرش داد».
+
+    فونتِ روی صفحه باید در پیش‌نمایش و «چاپ همین» همان باشد («چاپ = آنچه می‌بینی»)
+    و «ثبت جایگاه» آن را برای **همان کادر** ذخیره کند.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.sample = self.witness.save({"code": "900", "template": "900\n{title}",
+                                         "font_px": "", "offset_x_mm": "0",
+                                         "offset_y_mm": "0"})["sample"]
+
+    def test_preview_uses_the_font_on_screen(self):
+        small = self.bridge.preview("pass", 0, 0, None, None, "", "12")
+        big = self.bridge.preview("pass", 0, 0, None, None, "", "48")
+        self.assertTrue(small["ok"] and big["ok"])
+        self.assertLess(small["font_mm"], big["font_mm"])
+        self.assertEqual(big["font_px"], 48)
+
+    def test_empty_font_means_automatic(self):
+        auto = self.bridge.preview("pass", 0, 0, None, None, "", "")
+        stored = self.bridge.preview("pass", 0, 0)
+        self.assertEqual(auto["font_px"], stored["font_px"])
+
+    def test_persian_digits_are_accepted(self):
+        data = self.bridge.preview("fail", 0, 0, None, None, "", "۴۲")
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertEqual(data["font_px"], 42)
+
+    def test_invalid_font_is_reported_not_ignored(self):
+        for value in ("abc", "3", "500"):
+            data = self.bridge.preview("pass", 0, 0, None, None, "", value)
+            self.assertFalse(data["ok"], value)
+            self.assertIn("فونت", data["message"])
+
+    def test_commit_saves_the_font_of_that_box_only(self):
+        data = self.bridge.commit("pass", 0, 0, None, "", "40")
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertTrue(data.get("font_saved"))
+        self.assertEqual(str(self.main._fonts()["pass"]), "40")
+        self.assertEqual(str(self.main._fonts()["fail"]), "")
+
+    def test_commit_without_font_keeps_the_saved_one(self):
+        self.main.save_templates({"pass_font_px": "38"})
+        data = self.bridge.commit("pass", 0, 0)
+        self.assertTrue(data["ok"], data.get("message"))
+        self.assertEqual(str(self.main._fonts()["pass"]), "38")
+        self.assertNotIn("font_saved", data)
+
+    def test_witness_font_is_saved_for_that_code(self):
+        data = self.bridge.commit("witness", 0, 0, self.sample["id"], "", "52")
+        self.assertTrue(data["ok"], data.get("message"))
+        row = self.witness.store.get(self.sample["id"])
+        self.assertEqual(row["font_px"], "52")
+
+    def test_print_current_uses_the_font_on_screen(self):
+        calls = []
+
+        def fake_print(printer, text, **kwargs):
+            calls.append(kwargs)
+
+        self.bridge.printer_module = type("P", (), {"print_label": staticmethod(fake_print),
+                                                    "resolve_font_px": staticmethod(
+                                                        printing.resolve_font_px)})
+        self.main.printer = "POSTEK"
+        result = self.bridge.print_current("pass", 0, 0, None, None, "", "44")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(calls[-1]["font_height_px"], 44)
+        self.assertEqual(str(self.main._fonts()["pass"]), "")     # چیزی ذخیره نشد
 
 
 class TestWitnessSheet(PositionBase):

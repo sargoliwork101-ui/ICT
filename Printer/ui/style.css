@@ -554,5 +554,25 @@ tbody tr.static{cursor:default}
 .wit-sheet-title{flex-wrap:wrap}
 .wit-sheet-title .btn-icon{width:34px;height:30px;margin-inline-start:auto}
 
+/* ---------- فونت هر کادر کنار خودش + فونت/گامِ مودال (۱.۴۳.۱) ---------- */
+.foot-left{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.foot-actions{display:flex;align-items:center;gap:8px}
+
+.box-font{gap:6px;margin:0;white-space:nowrap}
+.box-font input{width:66px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
+.wit-sheet-title .box-font{margin-inline-end:6px}
+.wit-sheet-title .box-font input{width:58px;height:28px}
+.pos-font{margin:0 10px 0 auto}
+.pos-font input{width:70px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
+.pos-pad{display:grid;grid-template-columns:repeat(3,26px);grid-template-rows:repeat(2,24px);gap:3px;
+  margin-inline-start:auto}
+.pos-pad-btn{display:grid;place-items:center;border-radius:6px;border:1px solid var(--line-strong);
+  background:rgba(var(--bg-deep-rgb),.5);color:var(--text);font-size:10px;line-height:1;cursor:pointer}
+.pos-pad-btn:hover{border-color:var(--primary);color:var(--primary)}
+.pos-pad-btn[data-nudge="up"]{grid-column:2;grid-row:1}
+.pos-pad-btn[data-nudge="left"]{grid-column:1;grid-row:2}
+.pos-pad-btn[data-nudge="down"]{grid-column:2;grid-row:2}
+.pos-pad-btn[data-nudge="right"]{grid-column:3;grid-row:2}
+
 /* دکمه‌های آیکونی صفحهٔ اول: آیکون وسط‌چین و کمی بزرگ‌تر */
 .print-view .page-actions .btn-icon,.print-view .btn-icon{width:42px;height:38px}

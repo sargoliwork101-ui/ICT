@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست پل «نمونه‌های شاهد» — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_bridge.py` نوشته شدند.
 
@@ -159,6 +159,39 @@ class TestIdentityFallback(BridgeBase):
         row = self.bridge.list()["rows"][0]
         self.assertIsInstance(row["id"], int)
         self.assertEqual(row["code"], "W-6")
+
+
+class TestFontOfOneSheet(BridgeBase):
+    """۱.۴۳.۱ — فونت برگهٔ همین کد (از پنجرهٔ پیش‌نمایش یا فرم)."""
+
+    def test_set_font_changes_only_the_target_code(self):
+        first = self.add(code="A", font_px="20")["sample"]
+        self.add(code="B", font_px="30")
+        result = self.bridge.set_font(first["id"], "", "44")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.bridge.store.get(first["id"])["font_px"], "44")
+        self.assertEqual(self.bridge.store.by_code("B")["font_px"], "30")
+
+    def test_set_font_by_code_and_empty_means_auto(self):
+        self.add(code="900", font_px="30")
+        self.assertTrue(self.bridge.set_font(None, "900", "")["ok"])
+        self.assertEqual(self.bridge.store.by_code("900")["font_px"], "")
+
+    def test_set_font_rejects_unknown_code(self):
+        result = self.bridge.set_font(None, "nope", "20")
+        self.assertFalse(result["ok"])
+        self.assertIn("پیدا نشد", result["message"])
+
+    def test_disabled_switch_saves_nothing(self):
+        created = self.add(code="A", font_px="20")["sample"]
+        import witness_bridge
+        witness_bridge.set_enabled(self.main.history, False)
+        try:
+            result = self.bridge.set_font(created["id"], "", "44")
+        finally:
+            witness_bridge.set_enabled(self.main.history, True)
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.bridge.store.get(created["id"])["font_px"], "20")
 
 
 class TestCopyAndGeometry(BridgeBase):

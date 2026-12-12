@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: انبار «نمونه‌های شاهد» — کد، عنوان، متن/فونت/جایگاه برگهٔ هر کد (SQLite محلی)
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """منبع واحد دادهٔ «نمونه‌های شاهد» (قانون ۴ — ماژولار و لایه‌بندی‌شده).
 
@@ -286,6 +286,33 @@ class WitnessStore:
         return {"ok": True, "sample": row,
                 "message": f"جایگاه برگهٔ «{row['code']}» ثبت شد: "
                            f"X={offset_x}mm Y={offset_y}mm"}
+
+    def update_font(self, sample_id=None, code="", font_px=None):
+        """۱.۴۳.۱: فقط فونتِ برگهٔ همان ردیف را عوض می‌کند (بقیه دست نمی‌خورد).
+
+        مقدار خالی = «خودکار» (همان قاعدهٔ فرم). ارقام فارسی پذیرفته می‌شود و مقدار
+        نامعتبر با پیام روشن رد می‌شود، نه بازگشت بی‌صدا به پیش‌فرض.
+        """
+        sample = self.find(sample_id, code)
+        if sample is None:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+        raw = str("" if font_px is None else font_px).strip()
+        if raw:
+            try:
+                raw = str(printing.parse_font_px(raw))
+            except (ValueError, TypeError) as exc:
+                return {"ok": False, "message": f"فونت برگه: {exc}", "sample": None}
+        now = datetime.now().isoformat(timespec="seconds")
+        try:
+            with _connect(self.db_path) as conn:
+                conn.execute("UPDATE witness_samples SET font_px=?, updated_at=? WHERE id=?",
+                             (raw, now, int(sample["id"])))
+        except sqlite3.Error as exc:
+            return {"ok": False, "message": f"ثبت فونت ممکن نشد: {exc}", "sample": None}
+        row = self.get(sample["id"])
+        return {"ok": True, "sample": row,
+                "message": (f"فونت برگهٔ «{row['code']}» ثبت شد: {raw}px" if raw
+                            else f"فونت برگهٔ «{row['code']}» روی «خودکار» گذاشته شد.")}
 
     def next_code(self, code, suffix_start=None):
         """کد آزادِ بعدی برای کپی: «کد-۲»، «کد-۳»، …

@@ -43,6 +43,7 @@
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7C3.5 7.9 7.3 5 12 5s8.5 2.9 9.94 6.65a1 1 0 0 1 0 .7C20.5 16.1 16.7 19 12 19s-8.5-2.9-9.94-6.65Z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
 </svg>
 
@@ -221,40 +222,48 @@
         <section class="card panel panel--pass">
           <div class="card-head">
             <h2><span class="badge badge-pass">PASS</span><span>متن چاپ — داخل کادر</span></h2>
-            <label class="field inline"><span>فونت (px)</span>
-              <input id="font-pass" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
           </div>
           <textarea id="tpl-pass" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
-            <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
-            <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
-                    title="پیش‌نمایش و جایگاه کادر PASS" aria-label="پیش‌نمایش و جایگاه کادر PASS">
-              <svg class="ico"><use href="#i-target"/></svg>
-            </button>
-            <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
-                    title="چاپ تست PASS با متن و فونت روی صفحه" aria-label="چاپ تست PASS">
-              <svg class="ico"><use href="#i-printer"/></svg>
-            </button>
+            <div class="foot-left">
+              <label class="field inline box-font"><span>فونت (px)</span>
+                <input id="font-pass" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+              <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
+            </div>
+            <div class="foot-actions">
+              <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
+                      title="پیش‌نمایش، فونت و جایگاه کادر PASS" aria-label="پیش‌نمایش و جایگاه کادر PASS">
+                <svg class="ico"><use href="#i-eye"/></svg>
+              </button>
+              <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
+                      title="چاپ تست PASS با متن و فونت روی صفحه" aria-label="چاپ تست PASS">
+                <svg class="ico"><use href="#i-printer"/></svg>
+              </button>
+            </div>
           </div>
         </section>
 
         <section class="card panel panel--fail">
           <div class="card-head">
             <h2><span class="badge badge-fail">FAIL</span><span>متن چاپ — بدون کادر</span></h2>
-            <label class="field inline"><span>فونت (px)</span>
-              <input id="font-fail" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
           </div>
           <textarea id="tpl-fail" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
-            <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
-            <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
-                    title="پیش‌نمایش و جایگاه کادر FAIL" aria-label="پیش‌نمایش و جایگاه کادر FAIL">
-              <svg class="ico"><use href="#i-target"/></svg>
-            </button>
-            <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
-                    title="چاپ تست FAIL با متن و فونت روی صفحه" aria-label="چاپ تست FAIL">
-              <svg class="ico"><use href="#i-printer"/></svg>
-            </button>
+            <div class="foot-left">
+              <label class="field inline box-font"><span>فونت (px)</span>
+                <input id="font-fail" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+              <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
+            </div>
+            <div class="foot-actions">
+              <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
+                      title="پیش‌نمایش، فونت و جایگاه کادر FAIL" aria-label="پیش‌نمایش و جایگاه کادر FAIL">
+                <svg class="ico"><use href="#i-eye"/></svg>
+              </button>
+              <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
+                      title="چاپ تست FAIL با متن و فونت روی صفحه" aria-label="چاپ تست FAIL">
+                <svg class="ico"><use href="#i-printer"/></svg>
+              </button>
+            </div>
           </div>
         </section>
       </div>
@@ -394,10 +403,6 @@
               <label for="wit-title">عنوان / توضیح</label>
               <input id="wit-title" placeholder="مثلاً نمونهٔ مرجع خط ۲">
             </div>
-            <div class="field">
-              <label for="wit-font">فونت برگه (px)</label>
-              <input id="wit-font" inputmode="numeric" placeholder="خودکار">
-            </div>
           </div>
 
           <div class="grid2">
@@ -413,10 +418,12 @@
 
           <h3 class="group-title wit-sheet-title">
             <svg class="ico"><use href="#i-file-text"/></svg><span>متن برگهٔ همین کد</span>
+            <label class="field inline box-font"><span>فونت (px)</span>
+              <input id="wit-font" inputmode="numeric" placeholder="خودکار"></label>
             <small>متغیرها هنگام چاپ جایگزین می‌شوند</small>
             <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
-                    title="پیش‌نمایش و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
-              <svg class="ico"><use href="#i-target"/></svg>
+                    title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
+              <svg class="ico"><use href="#i-eye"/></svg>
             </button>
           </h3>
           <textarea id="wit-template" class="wit-template" spellcheck="false"></textarea>
@@ -769,8 +776,10 @@
 <div class="modal" id="modal-position" hidden>
   <div class="card modal-card pos-modal" role="dialog" aria-modal="true" aria-labelledby="pos-title">
     <div class="card-head">
-      <h2 id="pos-title"><svg class="ico"><use href="#i-target"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
+      <h2 id="pos-title"><svg class="ico"><use href="#i-eye"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
       <span class="pos-target" id="pos-target">—</span>
+      <label class="field inline pos-font"><span>فونت (px)</span>
+        <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
       <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
         <svg class="ico"><use href="#i-x"/></svg>
       </button>
@@ -786,6 +795,12 @@
       </div>
       <div class="pos-foot">
         <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
+        <div class="pos-pad" id="pos-pad" aria-label="جابه‌جایی با ماوس">
+          <button type="button" class="pos-pad-btn" data-nudge="up" title="بالا (۰٫۵ میلی‌متر)">▲</button>
+          <button type="button" class="pos-pad-btn" data-nudge="left" title="چپ">◀</button>
+          <button type="button" class="pos-pad-btn" data-nudge="down" title="پایین">▼</button>
+          <button type="button" class="pos-pad-btn" data-nudge="right" title="راست">▶</button>
+        </div>
         <span class="muted" id="pos-room"></span>
       </div>
       <p class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</p>

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست انبار «نمونه‌های شاهد» (SQLite محلی، بدون سقف تعداد) — بدون tkinter
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `witness_store.py` نوشته شدند.
 
@@ -344,6 +344,31 @@ class TestCopyAndOffsets(StoreBase):
         self.assertTrue(result["ok"], result.get("message"))
         row = self.store.by_code("۱۲۳")
         self.assertEqual((row["offset_x_mm"], row["offset_y_mm"]), ("2", "3"))
+
+    def test_update_font_touches_only_that_row(self):
+        first = self.store.save(sample(code="A", font_px="20"))["sample"]
+        self.store.save(sample(code="B", font_px="30"))
+        result = self.store.update_font(first["id"], "", "42")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(self.store.get(first["id"])["font_px"], "42")
+        self.assertEqual(self.store.by_code("B")["font_px"], "30")
+        self.assertEqual(result["sample"]["code"], "A")
+
+    def test_update_font_accepts_persian_digits_and_empty(self):
+        self.store.save(sample(code="۱۲۳", font_px="20"))
+        self.assertTrue(self.store.update_font(None, "۱۲۳", "۴۸")["ok"])
+        self.assertEqual(self.store.by_code("۱۲۳")["font_px"], "48")
+        # خالی = «خودکار»
+        self.assertTrue(self.store.update_font(None, "۱۲۳", "")["ok"])
+        self.assertEqual(self.store.by_code("۱۲۳")["font_px"], "")
+
+    def test_update_font_rejects_invalid_and_unknown(self):
+        self.store.save(sample(code="A", font_px="20"))
+        bad = self.store.update_font(None, "A", "abc")
+        self.assertFalse(bad["ok"])
+        self.assertIn("فونت", bad["message"])
+        self.assertEqual(self.store.by_code("A")["font_px"], "20")   # دست‌نخورده
+        self.assertFalse(self.store.update_font(None, "nope", "20")["ok"])
 
     def test_update_offsets_unknown_or_invalid(self):
         self.assertFalse(self.store.update_offsets(999, "", 1, 1)["ok"])

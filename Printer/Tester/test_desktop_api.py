@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون webview
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """قانون ۲ (تست‌اول): این تست‌ها قبل از `desktop_api.py` نوشته شدند.
 
@@ -437,6 +437,23 @@ class TestPositionAndDriver(ApiBase):
         self.assertEqual(self.printer.calls[-1]["offset"], (2.0, 1.0))
         self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), before)
         self.assertEqual(self.api._history.get_kv("offset_pass_x_mm", "0"), "0")
+
+    def test_position_commit_saves_the_font_for_the_admin(self):
+        self.login()
+        result = self.api.position_commit("pass", 1, 0, None, "", "46")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "46")
+        self.assertIn("فونت", result["message"])
+
+    def test_font_without_templates_permission_is_not_saved(self):
+        """۱.۴۳.۱: جایگاه ثبت می‌شود، ولی فونت فقط با مجوز «متن و فونت»."""
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print"])
+        self.login("nina", "pass1234")
+        result = self.api.position_commit("pass", 1, 0, None, "", "46")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "")
+        self.assertIn("مجوز", result["message"])
 
     def test_position_print_needs_the_print_permission(self):
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",

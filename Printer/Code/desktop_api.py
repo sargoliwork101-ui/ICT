@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: API یکپارچهٔ رابط تازه (نشست + مجوزها + همهٔ پل‌ها) — بدون tkinter، بدون webview، بدون سرور
-# Version: 1.43.0
+# Version: 1.43.1
 # -------------------------------------------------------------------
 """یک شیء برای JavaScript: `pywebview.api.<method>(...)`.
 
@@ -361,23 +361,36 @@ class DesktopApi:
     # ============================================================ جایگاه چاپ
     @_requires("print")
     def position_preview(self, kind="pass", x=None, y=None, template=None,
-                         sample_id=None, code=""):
-        return self._position.preview(kind, x, y, template, sample_id, code)
+                         sample_id=None, code="", font_px=None):
+        return self._position.preview(kind, x, y, template, sample_id, code, font_px)
 
     @_requires("print")
-    def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code=""):
-        return self._position.commit(kind, x, y, sample_id, code)
+    def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
+                        font_px=None):
+        """جایگاه (و در صورت ارسال، فونتِ) همان کادر را ذخیره می‌کند.
+
+        ۱.۴۳.۱: فونت فقط با مجوز «متن و فونت» ذخیره می‌شود؛ کاربری که این مجوز را
+        ندارد همچنان می‌تواند جایگاه را ثبت کند (فونتش دست‌نخورده می‌ماند).
+        """
+        note = ""
+        if font_px is not None and "templates" not in self._permissions():
+            font_px = None
+            note = " (فونت فقط با مجوز «متن و فونت» ذخیره می‌شود)"
+        result = self._position.commit(kind, x, y, sample_id, code, font_px)
+        if note and isinstance(result, dict) and result.get("ok"):
+            result["message"] = str(result.get("message", "")) + note
+        return result
 
     @_requires("print")
     def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None,
-                       sample_id=None, code=""):
-        return self._position.nudge(kind, direction, fine, x, y, sample_id, code)
+                       sample_id=None, code="", font_px=None):
+        return self._position.nudge(kind, direction, fine, x, y, sample_id, code, font_px)
 
     @_requires("print")
     def position_print(self, kind="pass", x=None, y=None, template=None,
-                       sample_id=None, code=""):
-        """چاپ با جایگاه فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (درخواست ۱.۴۲.۰)."""
-        return self._position.print_current(kind, x, y, template, sample_id, code)
+                       sample_id=None, code="", font_px=None):
+        """چاپ با جایگاه/فونتِ فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (درخواست ۱.۴۲.۰)."""
+        return self._position.print_current(kind, x, y, template, sample_id, code, font_px)
 
     # ============================================================ نمونه‌های شاهد
     @_requires("witness")
@@ -397,8 +410,13 @@ class DesktopApi:
         return self._witness.delete(sample_id, code)
 
     @_requires("witness")
-    def witness_print(self, sample_id=None, code=""):
-        return self._witness.print_sheet(sample_id, code)
+    def witness_print(self, sample_id=None, code="", template=None, font_px=None):
+        return self._witness.print_sheet(sample_id, code, template=template, font_px=font_px)
+
+    @_requires("witness")
+    def witness_set_font(self, sample_id=None, code="", font_px=None):
+        """۱.۴۳.۱: فونت برگهٔ همان کد (از پنجرهٔ پیش‌نمایش یا فرم)."""
+        return self._witness.set_font(sample_id, code, font_px)
 
     # ============================================================ تنظیمات درایور
     @_requires("settings")

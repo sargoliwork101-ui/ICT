@@ -838,8 +838,23 @@ class TestWitnessPreviewAndCopy(unittest.TestCase):
         self.assertIn("def preview_code():", src)
         self.assertIn("def copy_code():", src)
         self.assertIn("store.copy(state[\"id\"])", src)
-        self.assertIn('"🎯 پیش‌نمایش و جایگاه"', src)
+        self.assertIn('"پیش‌نمایش و جایگاه"', src)
         self.assertIn('"📑 کپی"', src)
+
+    def test_preview_window_has_a_font_field_per_box(self):
+        """۱.۴۳.۱: «سایز فونت هر کادر هم باید کنارش باشه که بشه تغییرش داد»."""
+        src = self._source()
+        self.assertIn("var_font_box", src)
+        self.assertIn("def font_changed", src)
+        self.assertIn('tk.Label(font_row, text="فونت (px):"', src)
+        self.assertIn('self.history.set_kv(f"{kind}_font_px", font_value)', src)
+        self.assertIn("store.update_font(", src)
+        self.assertIn("on_saved(state[\"x\"], state[\"y\"], font_value)", src)
+
+    def test_preview_buttons_have_no_unrelated_emoji(self):
+        """آیکون/برچسب پیش‌نمایش دیگر 🎯 نیست (درخواست ۱.۴۳.۱)."""
+        src = self._source()
+        self.assertNotIn('"🎯 پیش‌نمایش', src)
 
     def test_witness_sheet_text_comes_from_the_bridge(self):
         """متن/فونت برگهٔ شاهد از witness_bridge می‌آید، نه منطق تکراری در Tk."""
