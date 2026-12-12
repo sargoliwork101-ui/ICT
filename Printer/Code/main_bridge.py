@@ -55,9 +55,13 @@ class MainBridge:
         self.permissions = list(permissions or [])
 
     def _templates(self):
+        # ۱.۵۰.۳: کادر خالی ("" ذخیره‌شده) باید خالی بماند تا در چاپ خودکار هیچی
+        # پرینت نشود؛ فقط وقتی کلید اصلاً در دیتابیس نباشد (None) پیش‌فرض برمی‌گردد.
+        pass_val = self.history.get_kv(PASS_TEMPLATE_KEY, None)
+        fail_val = self.history.get_kv(FAIL_TEMPLATE_KEY, None)
         return {
-            "pass": self.history.get_kv(PASS_TEMPLATE_KEY, "") or self._default_pass(),
-            "fail": self.history.get_kv(FAIL_TEMPLATE_KEY, "") or self._default_fail(),
+            "pass": self._default_pass() if pass_val is None else pass_val,
+            "fail": self._default_fail() if fail_val is None else fail_val,
         }
 
     @staticmethod
