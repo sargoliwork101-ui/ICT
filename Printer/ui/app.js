@@ -169,29 +169,42 @@ function witnessSignature() {
   ]);
 }
 
+function printSignature() {
+  return JSON.stringify([
+    $('tpl-pass').value, $('tpl-fail').value,
+    $('font-pass').value.trim(), $('font-fail').value.trim(),
+    styleString(PRINT.styles.pass), styleString(PRINT.styles.fail),
+  ]);
+}
+
 function markSaved(area) {
   if (area === 'settings') DIRTY.settings = settingsSignature();
   else if (area === 'witness') DIRTY.witness = witnessSignature();
+  else if (area === 'print') DIRTY.print = printSignature();
 }
 
 function isDirty(area) {
-  if (DIRTY[area] === null) return false;
-  const now = area === 'settings' ? settingsSignature() : witnessSignature();
+  if (DIRTY[area] === null || DIRTY[area] === undefined) return false;
+  const now = area === 'settings' ? settingsSignature()
+    : (area === 'witness' ? witnessSignature() : printSignature());
   return DIRTY[area] !== now;
 }
 
 function askUnsaved(area) {
   const witness = area === 'witness';
+  const printView = area === 'print';
   $('unsaved-title-text').textContent = 'تغییرات ذخیره نشده';
   $('unsaved-message').textContent = witness
     ? 'تغییرهایی که در «نمونه‌های شاهد» انجام داده‌اید ذخیره نشده است. '
       + 'اگر همین‌طور بروید، متن/فونت/بارکد یا نمونهٔ تازه از دست می‌رود.'
-    : 'تغییرهایی که در «تنظیمات» انجام داده‌اید ذخیره نشده است. '
-      + 'اگر همین‌طور بروید، ابعاد، فونت، تعداد رویدادها یا تم از دست می‌رود.';
-  $('unsaved-hint').textContent = witness
-    ? 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».'
-    : 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».';
-  $('btn-unsaved-save').textContent = witness ? 'ذخیرهٔ نمونه و ادامه' : 'ذخیرهٔ تنظیمات و ادامه';
+    : (printView
+      ? 'تغییرهایی که در متن یا فونت کادرهای صفحهٔ «چاپ» انجام داده‌اید ذخیره نشده است. '
+        + 'اگر همین‌طور بروید، تغییرات از دست می‌رود.'
+      : 'تغییرهایی که در «تنظیمات» انجام داده‌اید ذخیره نشده است. '
+        + 'اگر همین‌طور بروید، ابعاد، فونت، تعداد رویدادها یا تم از دست می‌رود.');
+  $('unsaved-hint').textContent = 'برای نگه‌داشتن، «ذخیره و ادامه» را بزنید؛ برای ماندن در همین صفحه، «همین‌جا می‌مانم».';
+  $('btn-unsaved-save').textContent = witness ? 'ذخیرهٔ نمونه و ادامه'
+    : (printView ? 'ذخیرهٔ کادرها و ادامه' : 'ذخیرهٔ تنظیمات و ادامه');
   $('modal-unsaved').hidden = false;
   try { $('btn-unsaved-stay').focus(); } catch (err) { /* بی‌اهمیت */ }
   return new Promise((resolve) => { unsavedResolver = resolve; });
@@ -207,14 +220,17 @@ function closeUnsaved(answer) {
 /* خروج از بخش جاری: false یعنی «همین‌جا بمان» */
 async function allowLeavingCurrent() {
   const area = currentView === 'settings' ? 'settings'
-    : (currentView === 'witness' ? 'witness' : '');
+    : (currentView === 'witness' ? 'witness'
+      : (currentView === 'print' ? 'print' : ''));
   if (!area || !isDirty(area)) return true;
   const answer = await askUnsaved(area);
   if (answer === 'stay') return false;
   if (answer === 'discard') { DIRTY[area] = null; return true; }
   const saved = area === 'settings'
     ? await saveSettings({ quiet: true })
-    : await saveWitness(null, { quiet: true });
+    : (area === 'witness'
+      ? await saveWitness(null, { quiet: true })
+      : await saveTemplates());
   if (!saved) return false;             // ذخیره نشد ← در همان صفحه بمان
   DIRTY[area] = null;
   return true;
@@ -627,7 +643,10 @@ function varTooltip(name, action) {
 
 async function loadPrint() {
   const data = await call('print_state');
-  if (data) applyPrint(data);
+  if (data) {
+    applyPrint(data);
+    markSaved('print');
+  }
 }
 
 /* «چاپ = آنچه می‌بینی» (۱.۴۲.۱): متن و فونتِ روی صفحه فرستاده می‌شود تا حتی قبل از
@@ -701,11 +720,15 @@ async function saveTemplates(options) {
     if (quiet && !fontIsValid(payload[key])) delete payload[key];
   });
   const data = await call('save_templates', payload);
-  if (!data) return;
-  if (data.ok !== false) stylesPending = false;
+  if (!data) return false;
+  if (data.ok !== false) {
+    stylesPending = false;
+    markSaved('print');
+  }
   applyPrint(data, quiet);
   if (!quiet) tplState(data.message, data.ok !== false);
   else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
+  return data.ok !== false;
 }
 
 /* ذخیرهٔ خودکار: با هر تغییر (۷۰۰ms بعد از آخرین کلید) تا هیچ متنی گم نشود */
@@ -2227,6 +2250,17 @@ $('hist-search').addEventListener('keydown', (event) => {
 });
 $('btn-hist-show').addEventListener('click', loadHistory);
 $('btn-hist-refresh').addEventListener('click', loadHistory);
+$('btn-hist-clear').addEventListener('click', async () => {
+  const ok = await askConfirm('کل تاریخچهٔ چاپ برای همیشه پاک شود؟', {
+    title: 'پاک‌کردن تاریخچهٔ چاپ', okLabel: 'بله، پاک کن', cancelLabel: 'انصراف', danger: true,
+  });
+  if (!ok) return;
+  const data = await call('history_clear');
+  if (!data) return;
+  say(data.message || '', data.ok ? 'ok' : 'err');
+  toast(data.message || '', data.ok ? 'ok' : 'err');
+  if (data.ok) loadHistory();
+});
 $('btn-hist-export').addEventListener('click', exportHistory);
 
 /* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
@@ -2318,6 +2352,14 @@ document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-confirm').hidden) { closeConfirm(false); return; }
   if (event.key === 'Escape' && !$('modal-password').hidden) { $('modal-password').hidden = true; return; }
   if (event.key === 'Escape' && !$('modal-position').hidden) { closePosition(); return; }
+  if ((event.ctrlKey || event.metaKey) && String(event.key || '').toLowerCase() === 's') {
+    event.preventDefault();
+    if (currentView === 'print') saveTemplates();
+    else if (currentView === 'settings') saveSettings();
+    else if (currentView === 'witness') saveWitness();
+    else if (currentView === 'users') saveUser();
+    return;
+  }
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
 });
 
@@ -2404,6 +2446,17 @@ $('log-search').addEventListener('input', () => {
 $('log-action').addEventListener('change', loadLogs);
 $('log-only-me').addEventListener('change', loadLogs);
 $('btn-log-refresh').addEventListener('click', loadLogs);
+$('btn-log-clear').addEventListener('click', async () => {
+  const ok = await askConfirm('کل لاگ ورود و رویدادهای حساب برای همیشه پاک شود؟', {
+    title: 'پاک‌کردن لاگ رویدادها', okLabel: 'بله، پاک کن', cancelLabel: 'انصراف', danger: true,
+  });
+  if (!ok) return;
+  const data = await call('logs_clear');
+  if (!data) return;
+  say(data.message || '', data.ok ? 'ok' : 'err');
+  toast(data.message || '', data.ok ? 'ok' : 'err');
+  if (data.ok) loadLogs();
+});
 
 $('login-form').addEventListener('submit', submitLogin);
 $('login-show').addEventListener('change', (event) => {

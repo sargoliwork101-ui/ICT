@@ -278,6 +278,12 @@ class PrintHistory:
             out.append({"date": key, "count": found.get(key, 0)})
         return out
 
+    def clear_history(self):
+        """۱.۵۱.۰: پاک‌کردن کامل تاریخچهٔ چاپ (فقط برای ادمین)."""
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM events")
+            return cur.rowcount
+
     def export_csv(self, path):
         rows = self.history(limit=10**9)
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:

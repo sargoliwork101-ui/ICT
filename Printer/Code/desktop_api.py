@@ -323,6 +323,12 @@ class DesktopApi:
     def history_stats(self):
         return self._history_bridge.stats()
 
+    @_requires("manage_users")
+    def history_clear(self):
+        if self.session.role != "admin":
+            return {"ok": False, "message": "فقط ادمین می‌تواند تاریخچه را پاک کند."}
+        return self._history_bridge.clear()
+
     @_requires("export_csv")
     def export_csv(self):
         if self._save_picker is None:
@@ -492,6 +498,12 @@ class DesktopApi:
     def log_user_profile(self, username=""):
         """۱.۴۷.۰: «روی یک کلیک روی لاگ، همهٔ اطلاعات همان کاربر از سرور خوانده شود.»"""
         return self._logs.user_profile(username)
+
+    @_requires("manage_users")
+    def logs_clear(self):
+        if self.session.role != "admin":
+            return {"ok": False, "message": "فقط ادمین می‌تواند لاگ رویدادها را پاک کند."}
+        return self._logs.clear()
 
     @_requires("manage_users")
     def database_info(self):

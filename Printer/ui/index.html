@@ -155,13 +155,12 @@
           <p>پرینتر، پوشهٔ گزارش‌ها و متن لیبل PASS / FAIL</p>
         </div>
         <div class="page-actions">
-          <span class="muted" id="tpl-state"></span>
           <button class="btn btn-ghost btn-icon" id="btn-test-text" data-need="print" type="button"
                   title="چاپ آزمایشی متن تنظیمات" aria-label="چاپ آزمایشی متن تنظیمات">
             <svg class="ico"><use href="#i-file-text"/></svg>
           </button>
           <button class="btn btn-primary btn-icon" id="btn-save-tpl" data-need="templates" type="button"
-                  title="ذخیرهٔ متن و فونت کادرها" aria-label="ذخیرهٔ متن و فونت کادرها">
+                  title="ذخیرهٔ متن و فونت کادرها (Ctrl+S)" aria-label="ذخیرهٔ متن و فونت کادرها">
             <svg class="ico"><use href="#i-save"/></svg>
           </button>
         </div>
@@ -323,7 +322,8 @@
           <span class="muted">متغیرها — هنگام چاپ جایگزین می‌شوند (کلیک = کپی):</span>
           <div class="chips" id="vars"></div>
         </div>
-        <p class="muted note" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود.</p>
+        <p class="muted note" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود (کلید میانبر: Ctrl+S).</p>
+        <p class="muted note" id="tpl-state"></p>
         <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
              فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
         <div class="dt-mode" id="dt-mode">
@@ -349,6 +349,10 @@
         <div class="page-actions">
           <button class="btn btn-ghost" id="btn-hist-export" data-need="export_csv" type="button">
             <svg class="ico"><use href="#i-download"/></svg><span>خروجی CSV</span>
+          </button>
+          <button class="btn btn-danger" id="btn-hist-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل تاریخچهٔ چاپ (فقط ادمین)">
+            <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن تاریخچه</span>
           </button>
           <button class="btn btn-ghost btn-icon" id="btn-hist-refresh" type="button" title="تازه‌سازی">
             <svg class="ico"><use href="#i-refresh"/></svg>
@@ -770,6 +774,10 @@
           <p>ورود موفق، ورود ناموفق، خروج، تغییر رمز و تغییر کاربران — همه با تاریخ شمسی</p>
         </div>
         <div class="page-actions">
+          <button class="btn btn-danger" id="btn-log-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل لاگ رویدادهای حساب (فقط ادمین)">
+            <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن لاگ</span>
+          </button>
           <button class="btn btn-ghost btn-icon" id="btn-log-refresh" type="button" title="تازه‌سازی">
             <svg class="ico"><use href="#i-refresh"/></svg>
           </button>

@@ -144,3 +144,11 @@ class LogsBridge:
             "prints_recent": recent_prints,
             "period": {"days": days, "label": storage.period_label(days)},
         }
+
+    def clear(self):
+        """۱.۵۱.۰: پاک‌کردن کامل لاگ رویدادهای حساب (فقط ادمین)."""
+        try:
+            removed = self.store.clear_events()
+        except Exception as exc:
+            return {"ok": False, "message": f"پاک‌کردن لاگ ناموفق بود: {exc}"}
+        return {"ok": True, "removed": removed, "message": f"لاگ رویدادها پاک شد ({removed} ردیف)."}

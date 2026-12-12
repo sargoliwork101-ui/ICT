@@ -303,6 +303,12 @@ class UserStore:
                           datetime.now().strftime("%Y-%m-%dT%H:%M:%S")))
         return True
 
+    def clear_events(self):
+        """۱.۵۱.۰: پاک‌کردن کامل لاگ رویدادهای حساب (فقط برای ادمین)."""
+        with _connect(self.db_path) as conn:
+            cur = conn.execute("DELETE FROM account_events")
+            return cur.rowcount
+
     def list_events(self, limit=500, username=None, search="", actions=None):
         """رویدادهای حساب، تازه‌ترین اول. جستجو در نام کاربری/عامل/نوع/توضیح/تاریخ."""
         query = "SELECT * FROM account_events"

@@ -90,6 +90,14 @@ class HistoryBridge:
         return {"ok": True, "message": f"تاریخچه در فایل زیر ذخیره شد:\n{path}",
                 "path": path, "rows": rows}
 
+    def clear(self):
+        """۱.۵۱.۰: پاک‌کردن کامل تاریخچهٔ چاپ (فقط ادمین)."""
+        try:
+            removed = self.history.clear_history()
+        except sqlite3.Error as exc:
+            return {"ok": False, "message": f"پاک‌کردن تاریخچه ناموفق بود: {exc}"}
+        return {"ok": True, "removed": removed, "message": f"تاریخچه پاک شد ({removed} ردیف)."}
+
     @staticmethod
     def default_export_name():
         """نام پیشنهادی فایل خروجی با تاریخ و ساعت."""
