@@ -794,10 +794,6 @@ function renderWatch(data) {
 
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
   const shown = WATCH.events.slice(0, limit);
-  const note = $('watch-note');
-  if (note) {
-    note.textContent = `${fa(limit)} رویداد آخر همین نشست — تعدادش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید`;
-  }
 
   const list = $('watch-events');
   list.textContent = '';

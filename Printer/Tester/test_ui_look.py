@@ -31,6 +31,11 @@ def read(name):
         return fh.read()
 
 
+def remove_comments(markup):
+    """توضیح‌های HTML را برمی‌دارد تا تست‌های «چیزی حذف شد» به کامنت گیر ندهند."""
+    return re.sub(r"<!--.*?-->", "", markup, flags=re.S)
+
+
 class TestOffline(unittest.TestCase):
     """قانون ۹: هیچ منبع اینترنتی در رابط نباشد."""
 
@@ -199,11 +204,13 @@ class TestPrintPageLayout(unittest.TestCase):
         self.assertIn("watch_limit: $('set-watch-limit').value.trim()", self.js)
         self.assertIn("$('set-watch-limit').value = data.watch_limit", self.js)
 
-    def test_watch_note_shows_the_current_number(self):
-        self.assertIn('id="watch-note"', self.html)
-        self.assertIn("۱۵ رویداد آخر", self.html)          # مقدار پیش‌فرض در markup
-        self.assertIn("رویداد آخر همین نشست", self.js)      # متن پویا از همان تنظیم
-        self.assertIn("fa(limit)", self.js)
+    def test_the_crowding_note_is_gone_148(self):
+        """۱.۴۸.۰: «این یادداشت را بردار — تعدادش را در تنظیمات عوض می‌کنم»."""
+        self.assertNotIn('id="watch-note"', self.html)
+        self.assertNotIn("رویداد آخر همین نشست", remove_comments(self.html))
+        self.assertNotIn("$('watch-note')", self.js)
+        # سقف نمایش همچنان از تنظیمات خوانده و روی فهرست اعمال می‌شود
+        self.assertIn("const shown = WATCH.events.slice(0, limit);", self.js)
 
     def test_first_page_buttons_are_icon_only_with_tooltips(self):
         for element in ("btn-test-text", "btn-save-tpl", "btn-folder",
