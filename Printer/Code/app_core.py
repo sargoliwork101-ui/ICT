@@ -5,6 +5,7 @@
 # -------------------------------------------------------------------
 
 import templates_text
+import datetime_text
 import parser as ict_parser
 import printing
 import witness_bridge
@@ -104,7 +105,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
                    user=None, dedup_parts=None, username=None,
-                   witness_store=None, witness_default_font_px=None):
+                   witness_store=None, witness_default_font_px=None,
+                   datetime_mode=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty | witness
@@ -116,6 +118,9 @@ def process_report(path, history, printer_name, pass_template, fail_template,
       و شناسه «چاپ‌شده» ثبت نمی‌شود (تا پس از پر شدن متن، با پردازش دوباره چاپ شود).
     - ۱.۴۴.۰: اگر «بارکد روی برد» در گزارش با «بارکد قطعهٔ» یک نمونهٔ شاهد بخواند،
       برگهٔ همان کد شاهد چاپ می‌شود — پیش از هر ضدتکرار و بدون توجه به PASS/FAIL.
+    - ۱.۴۸.۰: ``datetime_mode`` حالت تاریخ/ساعت روی لیبل است («مثل حالا» یا
+      «شمسی و فارسی»). فقط متن نمایشی عوض می‌شود؛ شناسهٔ ضدتکرار و ثبت تاریخچه
+      با مقدار اصلیِ گزارش کار می‌کنند.
     """
     text, filename, read_error = ict_parser.read_report_text(path)
     if text is None:
@@ -179,8 +184,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                              "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username)
         return RESULT_SKIPPED_EMPTY, parsed
 
+    # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
+    shown = datetime_text.convert(parsed, datetime_mode)
     text = templates_text.render_template(
-        template, build_context(parsed, user=user, username=username))
+        template, build_context(shown, user=user, username=username))
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:

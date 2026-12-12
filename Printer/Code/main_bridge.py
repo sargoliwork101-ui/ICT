@@ -18,6 +18,7 @@ import permissions as perms
 import printing
 import templates_text
 import text_style
+import datetime_text
 
 PASS_TEMPLATE_KEY = "pass_template"
 FAIL_TEMPLATE_KEY = "fail_template"
@@ -77,6 +78,20 @@ class MainBridge:
         """۱.۴۵.۰: سبک متن هر کادر (ضخیم/مورب/زیرخط/خط‌خورده) — ``"bold,italic"``."""
         return {"pass": text_style.to_string(self.history.get_kv("pass_style", "")),
                 "fail": text_style.to_string(self.history.get_kv("fail_style", ""))}
+
+    def datetime_mode(self):
+        """۱.۴۸.۰: حالت تاریخ/ساعت لیبل — «مثل حالا» یا «شمسی و فارسی»."""
+        return datetime_text.normalize(self.history.get_kv("datetime_mode", ""))
+
+    def set_datetime_mode(self, mode):
+        """ثبت حالت تاریخ/ساعت (از دکمه‌های صفحهٔ چاپ)."""
+        if not self.can("templates"):
+            return dict(self.state(), ok=False,
+                        message="تغییر حالت تاریخ و ساعت مجوز «قالب‌ها» می‌خواهد.")
+        chosen = datetime_text.normalize(mode)
+        self.history.set_kv("datetime_mode", chosen)
+        return dict(self.state(), ok=True,
+                    message=f"تاریخ و ساعت: {datetime_text.label(chosen)}")
 
     def _default_font_px(self):
         try:
@@ -140,6 +155,11 @@ class MainBridge:
             "style_labels": {kind: text_style.label(style)
                              for kind, style in self._styles().items()},
             "default_font_px": self._default_font_px(),
+            # ۱.۴۸.۰: حالت تاریخ و ساعت روی لیبل + برچسب/توضیح فارسی‌اش
+            "datetime_mode": self.datetime_mode(),
+            "datetime_modes": list(datetime_text.MODES),
+            "datetime_labels": dict(datetime_text.LABELS),
+            "datetime_hints": dict(datetime_text.HINTS),
             "offsets": self._offsets(),
             # همان شکلِ {serial} که در متن قالب‌ها استفاده می‌شود
             "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES],
@@ -224,9 +244,11 @@ class MainBridge:
     def _sample_context(self, kind):
         now = datetime.now()
         status = "PASS" if kind == "pass" else "FAIL"
+        shown = datetime_text.convert(
+            {"date": now.strftime("%m/%d/%y"), "time": now.strftime("%H:%M:%S")},
+            self.datetime_mode())
         return status, {
-            "serial": "123456", "date": now.strftime("%d/%m/%y"),
-            "time": now.strftime("%H:%M:%S"), "status": status,
+            "serial": "123456", "date": shown["date"], "time": shown["time"], "status": status,
             "filename": "sample_report.txt", "id": "123456",
             "user": self.code, "username": self.username, "user_code": self.code,
         }

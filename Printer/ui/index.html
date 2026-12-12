@@ -325,6 +325,18 @@
           <div class="chips" id="vars"></div>
         </div>
         <p class="muted note" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود.</p>
+        <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
+             فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
+        <div class="dt-mode" id="dt-mode">
+          <span class="dt-mode-label">تاریخ و ساعت روی لیبل:</span>
+          <div class="seg" id="dt-mode-seg" role="group" aria-label="حالت تاریخ و ساعت">
+            <button class="seg-btn" type="button" data-dt="as_is" data-need="templates"
+                    aria-pressed="false">مثل حالا (میلادی)</button>
+            <button class="seg-btn" type="button" data-dt="jalali" data-need="templates"
+                    aria-pressed="false">شمسی و فارسی (Vazirmatn)</button>
+          </div>
+          <span class="dt-mode-hint" id="dt-mode-hint"></span>
+        </div>
       </section>
     </main>
 

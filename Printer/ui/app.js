@@ -416,6 +416,10 @@ function applyPrint(data, quiet) {
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
     recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
+    datetime_mode: data.datetime_mode || PRINT.datetime_mode,
+    datetime_modes: data.datetime_modes || PRINT.datetime_modes,
+    datetime_labels: data.datetime_labels || PRINT.datetime_labels,
+    datetime_hints: data.datetime_hints || PRINT.datetime_hints,
     styleLabels: data.style_labels || PRINT.styleLabels,
     offsets: data.offsets || PRINT.offsets,
     variables: data.variables || PRINT.variables,
@@ -532,6 +536,34 @@ function updatePanelSummaries() {
     });
 }
 
+/* ---------- ۱.۴۸.۰: حالت تاریخ و ساعت ----------
+   صاحب پروژه: «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد: فونت وزیرمتن + شمسی،
+   یا مثل الان.» — یک انتخاب، ذخیره در kv، اثر روی چاپ خودکار و چاپ تست. */
+function renderDatetimeMode() {
+  const mode = PRINT.datetime_mode || 'as_is';
+  document.querySelectorAll('#dt-mode-seg .seg-btn').forEach((btn) => {
+    const on = btn.dataset.dt === mode;
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const hint = $('dt-mode-hint');
+  if (hint) hint.textContent = (PRINT.datetime_hints || {})[mode] || '';
+}
+
+async function setDatetimeMode(mode) {
+  if (mode === (PRINT.datetime_mode || 'as_is')) return;
+  const data = await call('set_datetime_mode', mode);
+  if (!data) return;
+  if (data.ok === false) {
+    toast(data.message || 'ثبت حالت تاریخ و ساعت ممکن نشد.', 'err');
+    say(data.message || 'ثبت حالت تاریخ و ساعت ممکن نشد.', 'err');
+    return;
+  }
+  applyPrint(data);
+  toast(data.message, 'ok');
+  say(data.message, 'ok');
+}
+
 function renderPrint() {
   const select = $('printer');
   select.textContent = '';
@@ -562,6 +594,7 @@ function renderPrint() {
   const fail = PRINT.offsets.fail || [0, 0];
   $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
   $('off-fail').textContent = `جایگاه: X=${fail[0]}mm Y=${fail[1]}mm`;
+  renderDatetimeMode();
   updatePanelSummaries();
 
   const vars = $('vars');
@@ -2147,6 +2180,9 @@ $('printer').addEventListener('change', async (event) => {
   const data = await call('choose_printer', event.target.value);
   if (data) { applyPrint(data); refreshWatch(); }
 });
+document.querySelectorAll('#dt-mode-seg .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setDatetimeMode(btn.dataset.dt));
+});
 $('btn-folder').addEventListener('click', openFolderModal);
 $('btn-folder-browse').addEventListener('click', browseFolder);
 $('btn-folder-save').addEventListener('click', saveFolderModal);
@@ -2420,6 +2456,13 @@ function demoApi() {
                   styles: { pass: '', fail: '' },
                   style_labels: { pass: 'ساده', fail: 'ساده' },
                   recursive: false,
+                  /* ۱.۴۸.۰: حالت تاریخ و ساعت (نمایشی) */
+                  datetime_mode: 'as_is', datetime_modes: ['as_is', 'jalali'],
+                  datetime_labels: { as_is: 'مثل حالا (میلادی)',
+                                     jalali: 'شمسی و فارسی (Vazirmatn)' },
+                  datetime_hints: {
+                    as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
+                    jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
                               '{user}', '{username}'], can, user };
   const events = [
@@ -2523,6 +2566,13 @@ function demoApi() {
     set_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     open_folder: () => Object.assign({}, print, { message: 'پوشه باز شد.' }),
     save_templates: () => Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' }),
+    set_datetime_mode: (mode) => {
+      const chosen = mode === 'jalali' ? 'jalali' : 'as_is';
+      return Object.assign({}, print, { datetime_mode: chosen,
+        message: chosen === 'jalali'
+          ? 'تاریخ و ساعت: شمسی و فارسی (Vazirmatn)'
+          : 'تاریخ و ساعت: مثل حالا (میلادی)' });
+    },
     watch_set_recursive: (on) => {
       print.recursive = Boolean(on);
       return Object.assign({}, print, {

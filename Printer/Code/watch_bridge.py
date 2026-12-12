@@ -263,6 +263,7 @@ class WatchBridge:
                     user=code, username=username, dedup_parts=parts,
                     witness_store=self._witness_store(),
                     witness_default_font_px=main._default_font_px(),
+                    datetime_mode=main.datetime_mode(),
                     **main._paper_kwargs(printer))
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {

@@ -288,6 +288,10 @@ class DesktopApi:
         return self._driver.open_print_log()
 
     @_requires("templates")
+    def set_datetime_mode(self, mode=None):
+        """۱.۴۸.۰: «تاریخ و ساعت: مثل حالا / شمسی و فارسی» از صفحهٔ چاپ."""
+        return self._main.set_datetime_mode(mode)
+
     def save_templates(self, data=None):
         return self._main.save_templates(data)
 

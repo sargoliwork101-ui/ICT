@@ -28,6 +28,7 @@ import result_labels
 import storage
 import watch_bridge
 import text_style
+import datetime_text
 import theme
 import users_admin
 import operators_panel
@@ -103,6 +104,9 @@ class PrinterApp:
         # ۱.۴۵.۰: سبک متن هر کادر — همان قالب رشته‌ایِ ذخیره‌شده در kv
         self._style_pass = ""
         self._style_fail = ""
+        # ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
+        # فونت وزیرمتن + شمسی، یا مثل الان» — پیش‌فرض همان رفتار قبلی است.
+        self.var_datetime_mode = tk.StringVar(value=datetime_text.DEFAULT)
 
         self._init_styles()
         self._build_ui()
@@ -180,6 +184,23 @@ class PrinterApp:
                  text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  "
                       "{user} (= کد کاربر)  {username}   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 9)).pack(anchor="e", pady=(6, 0))
+
+        # ۱.۴۸.۰: حالت {date}/{time} روی لیبل — «مثل حالا» یا «شمسی و فارسی»
+        row_dt = tk.Frame(body, bg=_BG)
+        row_dt.pack(fill="x", pady=(4, 0))
+        tk.Label(row_dt, text=theme.rtl("تاریخ و ساعت روی لیبل:"), bg=_BG, fg=_MUTED,
+                 font=("Vazirmatn", 9)).pack(side="right")
+        for mode in datetime_text.MODES:
+            tk.Radiobutton(row_dt, text=theme.rtl(datetime_text.LABELS[mode]),
+                           value=mode, variable=self.var_datetime_mode,
+                           command=self._on_datetime_mode,
+                           bg=_BG, fg=_TEXT, selectcolor=_CARD, activebackground=_BG,
+                           activeforeground=_TEXT, highlightthickness=0, bd=0,
+                           font=("Vazirmatn", 9),
+                           cursor="hand2").pack(side="right", padx=6)
+        self.lbl_datetime_hint = tk.Label(row_dt, text="", bg=_BG, fg=_MUTED,
+                                          font=("Vazirmatn", 8))
+        self.lbl_datetime_hint.pack(side="right", padx=8)
 
         # پنل «اپراتورها»: فهرست خواندنیِ کاربران و کدها با جستجو (برای ادمین و اپراتور)
         self.panel_operators = None
@@ -563,6 +584,16 @@ class PrinterApp:
             offsets[kind] = (x, y)
         return offsets
 
+    def _on_datetime_mode(self, mode=None):
+        """ثبت حالت تاریخ/ساعت و پیام فارسی (۱.۴۸.۰)."""
+        chosen = datetime_text.normalize(mode if mode is not None
+                                         else self.var_datetime_mode.get())
+        self.var_datetime_mode.set(chosen)
+        self.history.set_kv("datetime_mode", chosen)
+        if getattr(self, "lbl_datetime_hint", None) is not None:
+            self.lbl_datetime_hint.config(text=theme.rtl(datetime_text.HINTS[chosen]))
+        self._set_status(f"تاریخ و ساعت: {datetime_text.label(chosen)}", ok=True)
+
     def _load_settings(self):
         self.var_folder.set(self.history.get_kv("folder", ""))
         self.var_recursive.set(watch_bridge.watch_recursive(self.history))
@@ -582,6 +613,11 @@ class PrinterApp:
         self.var_font_pass.set(self._font_pass)
         self.var_font_fail.set(self._font_fail)
         # ۱.۴۵.۰: سبک متن هر کادر
+        # ۱.۴۸.۰: حالت تاریخ/ساعت (پیش‌فرض «مثل حالا» — همان رفتار تا ۱.۴۷.۰)
+        mode = datetime_text.normalize(self.history.get_kv("datetime_mode", ""))
+        self.var_datetime_mode.set(mode)
+        if getattr(self, "lbl_datetime_hint", None) is not None:
+            self.lbl_datetime_hint.config(text=theme.rtl(datetime_text.HINTS[mode]))
         self._style_pass = text_style.to_string(self.history.get_kv("pass_style", ""))
         self._style_fail = text_style.to_string(self.history.get_kv("fail_style", ""))
         for kind in ("pass", "fail"):
@@ -624,6 +660,9 @@ class PrinterApp:
                     except (ValueError, TypeError):
                         pass
                 self.history.set_kv(f"{kind}_font_px", raw_font)
+            # ۱.۴۸.۰: حالت تاریخ و ساعت روی لیبل
+            self.history.set_kv("datetime_mode",
+                                datetime_text.normalize(self.var_datetime_mode.get()))
             # ۱.۴۵.۰: سبک متن هر کادر (ضخیم/مورب/زیرخط/خط‌خورده)
             for kind in ("pass", "fail"):
                 var_style_box = getattr(self, f"var_style_{kind}", None)
@@ -841,8 +880,12 @@ class PrinterApp:
         eff_font = printing.resolve_font_px(panel_font, self._font_px)
         now = datetime.now()
         status = "PASS" if kind == "pass" else "FAIL"
-        sample_ctx = {"serial": "123456", "date": now.strftime("%d/%m/%y"),
-                      "time": now.strftime("%H:%M:%S"), "status": status,
+        # ۱.۴۸.۰: تاریخ/ساعت نمونه هم از همان حالت انتخاب‌شده پیروی می‌کند
+        moment = datetime_text.convert(
+            {"date": now.strftime("%m/%d/%y"), "time": now.strftime("%H:%M:%S")},
+            self.var_datetime_mode.get())
+        sample_ctx = {"serial": "123456", "date": moment["date"],
+                      "time": moment["time"], "status": status,
                       "filename": "sample_report.txt", "id": "123456",
                       "user": self.user_code, "username": self.username,
                       "user_code": self.user_code}
@@ -2541,7 +2584,8 @@ class PrinterApp:
                 self._style_pass, self._style_fail, **self._paper_kwargs(),
                 fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
                 username=self.username, dedup_parts=self._dedup_parts,
-                witness_store=w_store, witness_default_font_px=self._font_px)
+                witness_store=w_store, witness_default_font_px=self._font_px,
+                datetime_mode=datetime_text.normalize(self.var_datetime_mode.get()))
         self.root.after(0, self._after_process, result, parsed)
 
     def _after_process(self, result, parsed):
