@@ -22,7 +22,7 @@
 """
 import os
 
-HERE = os.path.abspath(SPECPATH)                  # پوشهٔ Printer/
+HERE = os.path.dirname(os.path.abspath(SPECPATH))  # پوشهٔ Printer/ (یک سطح بالاتر از Packaging/)
 CODE = os.path.join(HERE, "Code")
 UI = os.path.join(HERE, "ui")
 ASSETS = os.path.join(HERE, "Assets")

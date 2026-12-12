@@ -1,0 +1,58 @@
+@echo off
+chcp 65001 >nul
+setlocal enableextensions
+cd /d "%~dp0"
+title ICT Printer - ساخت اینستالر (Setup)
+echo ============================================================
+echo    ICT Printer - ساخت فایل نصاب (Installer)
+echo ============================================================
+echo.
+
+REM ---------- ۱) اگر exe هنوز ساخته نشده، اول Build-Exe را اجرا کن ----------
+if not exist "dist\ICTPrinter\ICTPrinter.exe" (
+  echo [اطلاع] فایل dist\ICTPrinter\ICTPrinter.exe پیدا نشد — اول exe ساخته می‌شود...
+  call "Build-Exe.bat"
+  if not exist "dist\ICTPrinter\ICTPrinter.exe" (
+    echo [خطا] ساخت exe انجام نشد؛ ساخت اینستالر متوقف شد.
+    pause
+    exit /b 1
+  )
+)
+
+REM ---------- ۲) پیدا کردن Inno Setup Compiler (ISCC.exe) ----------
+set "ISCC="
+for %%P in (
+  "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+  "%ProgramFiles%\Inno Setup 6\ISCC.exe"
+  "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
+) do (
+  if exist "%%~P" set "ISCC=%%~P"
+)
+if "%ISCC%"=="" (
+  where ISCC >nul 2>nul && set "ISCC=ISCC"
+)
+if "%ISCC%"=="" (
+  echo [خطا] برنامهٔ Inno Setup 6 روی این سیستم پیدا نشد.
+  echo Inno Setup 6 را از jrsoftware.org/isinfo.php نصب کنید و دوباره این فایل را اجرا کنید.
+  echo.
+  pause
+  exit /b 1
+)
+
+echo --- ساخت اینستالر با Inno Setup ---
+"%ISCC%" "Packaging\ICTPrinter.iss"
+if errorlevel 1 (
+  echo.
+  echo [خطا] ساخت اینستالر ناموفق بود.
+  pause
+  exit /b 1
+)
+
+echo.
+echo ============================================================
+echo  اینستالر آماده شد در پوشهٔ dist\
+echo ============================================================
+if exist "dist" start "" "dist"
+pause
+endlocal
+exit /b 0
