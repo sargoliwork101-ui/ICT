@@ -1316,6 +1316,14 @@ class TestLongTextRespectsUserOffset(unittest.TestCase):
         shifted = printing.layout_lines(many_lines, False, 189, 118, offset_y_px=25, clamp=True)
         self.assertGreater(shifted["lines"][0][1], base["lines"][0][1])
 
+    def test_user_font_size_is_not_capped_on_multiline_witness_sheet(self):
+        """۱.۴۹.۲: فونت انتخابی کاربر روی برگهٔ شاهد چندخطی نباید به max_font قفل شود."""
+        witness_text = "نمونه شاهد ICT\nکد: W-1\nعنوان\nتاریخ: 1405/09/21\nاپراتور: admin"
+        small = printing.measure_layout(witness_text, False, 189, 118, font_height=18)
+        large = printing.measure_layout(witness_text, False, 189, 118, font_height=42)
+        self.assertEqual(small["font_height"], 18)
+        self.assertEqual(large["font_height"], 42)
+
 
 if __name__ == "__main__":
     unittest.main()

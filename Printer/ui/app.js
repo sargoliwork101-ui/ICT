@@ -262,8 +262,7 @@ function showLogin(state) {
   $('login').hidden = false;
   if (state) {
     LAST_STATE = state;
-    $('login-version').textContent = `${state.app_name || 'ICT Printer'} v${state.version || ''}`;
-    $('login-db').textContent = state.db_path || '';
+    $('login-version').textContent = `${state.app_name || 'ICT Printer'} · v${state.version || ''}`;
     $('login-user').value = state.remembered || '';
   }
   $('login-pass').value = '';

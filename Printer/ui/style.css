@@ -401,9 +401,8 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .link-btn{align-self:center;padding:4px 8px;border:0;background:transparent;color:var(--muted);
   font-size:12px;text-decoration:underline;cursor:pointer}
 .link-btn:hover{color:var(--primary)}
-.login-foot{display:flex;justify-content:space-between;gap:10px;margin:0;padding:12px 24px 18px;
-  border-top:1px solid var(--line);direction:ltr}
-.login-foot span:first-child{direction:rtl}
+.login-foot{display:flex;justify-content:center;align-items:center;text-align:center;
+  margin:0;padding:12px 24px 18px;border-top:1px solid var(--line);font-size:12px}
 .error-text{margin:0;padding:8px 12px;border-radius:var(--radius-sm);font-size:12.5px;
   color:#ffd0dc;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
 

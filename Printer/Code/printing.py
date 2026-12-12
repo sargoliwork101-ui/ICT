@@ -408,10 +408,11 @@ def _layout_core(text, box, page_width_px, page_height_px,
     """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
-    blocks = n + (1 if box else 0)
-    # تطبیق فونت/حاشیه با صفحهٔ واقعی: روی صفحهٔ کوچک (مثل برچسب 238x107px) هم چیزی روی برچسب می‌نشیند
-    max_font = max(9, (page_height_px - 12) // (blocks + 1))
-    font_height = min(font_height, max_font)
+    # ۱.۴۹.۲ (رفع باگ اندازهٔ فونت در برگهٔ شاهد و متن‌های چندخطی):
+    # قبلاً `font_height = min(font_height, (page_height_px - 12) // (blocks + 1))`
+    # فونت انتخابی کاربر را روی لیبل‌های کوچک (مثل ۵ خط برگهٔ شاهد) به ۱۱–۱۶px قفل
+    # می‌کرد و بزرگ‌کردن فونت هیچ اثری نداشت! حالا اندازهٔ فونت کاربر عیناً اعمال می‌شود.
+    font_height = max(9, int(font_height))
     eff_spacing = max(2, int(spacing * font_height / FONT_HEIGHT_PX))
     line_step = font_height + eff_spacing
     eff_margin = int(min(margin, max(2, page_width_px * 0.08), max(2, page_height_px * 0.08)))
