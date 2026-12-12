@@ -66,6 +66,8 @@ def inspect(path):
                 "message": "فایل معتبر است.",
                 "users": _count(conn, "users"),
                 "history": _count(conn, "events"),
+                "logs": _count(conn, "account_events"),
+                "witness": _count(conn, "witness_samples"),
                 "settings": _count(conn, "kv"),
                 "size": os.path.getsize(path),
                 "mtime": datetime.fromtimestamp(os.path.getmtime(path)),
