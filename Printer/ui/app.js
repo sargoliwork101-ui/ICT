@@ -2281,9 +2281,6 @@ $('pos-font').addEventListener('input', () => {
 $('pos-font').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
 });
-document.querySelectorAll('#pos-pad .pos-pad-btn').forEach((btn) => {
-  btn.addEventListener('click', () => nudgeLocal(btn.dataset.nudge, false));
-});
 $('modal-position').addEventListener('click', (event) => {
   if (event.target === $('modal-position')) closePosition();
 });

@@ -506,11 +506,13 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
         modal = self.html[self.html.index('id="modal-position"'):]
         self.assertIn('id="pos-font"', modal[:900])
 
-    def test_arrow_pad_exists_for_mouse_users(self):
-        self.assertIn('id="pos-pad"', self.html)
+    def test_arrow_pad_is_gone_148(self):
+        """۱.۴۸.۰: «فلش‌های جابه‌جایی را بردار» — فقط کلیدهای جهت‌دار می‌مانند."""
+        self.assertNotIn('id="pos-pad"', self.html)
         for direction in ("up", "down", "left", "right"):
-            self.assertIn(f'data-nudge="{direction}"', self.html)
-        self.assertIn(".pos-pad-btn", self.css)
+            self.assertNotIn(f'data-nudge="{direction}"', self.html)
+        self.assertNotIn(".pos-pad-btn", self.css)
+        self.assertIn("function nudgeLocal(", self.js)      # کلیدها سرِ جایشان
 
     def test_arrow_keys_are_handled_in_capture_phase(self):
         self.assertIn("window.addEventListener('keydown'", self.js)
@@ -870,6 +872,34 @@ class TestPanelTitles148(unittest.TestCase):
         markup = remove_comments(self.html)
         self.assertNotIn("داخل کادر", markup)
         self.assertNotIn("بدون کادر", markup)
+
+
+class TestPositionFootTidy148(unittest.TestCase):
+    """۱.۴۸.۰ — «متن‌های پنجرهٔ جایگاه را به خط بعد ببر، مرتب»."""
+
+    def setUp(self):
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_readout_and_texts_are_on_two_lines(self):
+        at = self.html.index('class="pos-foot"')
+        block = self.html[at:self.html.index('class="pos-actions"', at)]
+        self.assertIn('id="pos-readout"', block)
+        self.assertIn('class="pos-meta"', block)
+        self.assertIn('id="pos-room"', block)
+        self.assertIn('id="pos-note"', block)
+        # توضیح‌ها داخل همان بلوکِ دوم هستند، نه پراکنده در صفحه
+        self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-room"'))
+        self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-note"'))
+
+    def test_only_one_note_line_under_the_readout(self):
+        markup = remove_comments(self.html)
+        self.assertEqual(markup.count('id="pos-note"'), 1)
+
+    def test_styles_stack_the_foot(self):
+        self.assertIn(".pos-foot{display:flex;flex-direction:column;align-items:flex-start;gap:5px}",
+                      self.css)
+        self.assertIn(".pos-meta{display:flex;flex-wrap:wrap;", self.css)
 
 
 class TestUnsavedChangesWarning146(unittest.TestCase):
