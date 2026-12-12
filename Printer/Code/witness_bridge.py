@@ -30,7 +30,7 @@ STATUS = "WITNESS"
 
 # متغیرهایی که فقط در برگهٔ شاهد معنا دارند (به ALLOWED_VARIABLES دست نمی‌زنیم)
 SHEET_KEYS = ("code", "title", "barcode")
-SHEET_VARIABLES = ("{code}", "{title}", "{barcode}", "{date}", "{time}", "{user}", "{username}")
+SHEET_VARIABLES = ("{code}", "{title}", "{barcode}", "{date}", "{time}", "{USER}", "{USER-CODE}")
 
 OFF_MESSAGE = ("«نمونه‌های شاهد» در «تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
                "برای استفاده دوباره روشنش کنید.")
@@ -63,7 +63,9 @@ def sheet_context(code, title="", user_code="", username="", now=None, barcode="
     return {
         "code": str(code or ""), "title": str(title or ""), "barcode": str(barcode or ""),
         "date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S"),
-        "user": str(user_code or username or ""), "username": str(username or ""),
+        "user": str(username or user_code or ""),
+        "user-code": str(user_code or ""),
+        "username": str(username or ""),
         "user_code": str(user_code or ""),
     }
 

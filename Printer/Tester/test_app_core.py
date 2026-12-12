@@ -33,26 +33,28 @@ class FakePrinterModule:
 
 
 class TestBuildContext(unittest.TestCase):
-    """متغیرهای متن: {user} = کد کاربر، {username} = نام کاربری، {user_code} = کد خام."""
+    """۱.۴۹.۰: {USER} = نام کاربری، {USER-CODE} = کد کاربر."""
 
     PARSED = {"serial": "S1", "date": "01/01/26", "time": "10:00:00",
               "status": "PASS", "filename": "f.txt", "unique_id": "U1"}
 
     def test_code_is_used_for_user(self):
         ctx = build_context(self.PARSED, user="1024", username="ali")
-        self.assertEqual(ctx["user"], "1024")
+        self.assertEqual(ctx["user"], "ali")
+        self.assertEqual(ctx["user-code"], "1024")
         self.assertEqual(ctx["username"], "ali")
         self.assertEqual(ctx["user_code"], "1024")
 
     def test_user_falls_back_to_username_when_code_empty(self):
         ctx = build_context(self.PARSED, user="", username="ali")
         self.assertEqual(ctx["user"], "ali")
+        self.assertEqual(ctx["user-code"], "")
         self.assertEqual(ctx["user_code"], "")
 
     def test_render_end_to_end(self):
         ctx = build_context(self.PARSED, user="OP-7", username="ali")
-        out = render_template("U={user} N={username}", ctx)
-        self.assertEqual(out, "U=OP-7 N=ali")
+        out = render_template("U={USER} C={USER-CODE}", ctx)
+        self.assertEqual(out, "U=ali C=OP-7")
 
 
 class TestWitnessAutoPrint(unittest.TestCase):
@@ -168,11 +170,11 @@ class TestProcessReport(unittest.TestCase):
     def test_username_and_code_reach_template(self):
         fake = FakePrinterModule()
         result, _parsed = process_report(self.pass_file, self.history, "PRN",
-                                         "U={user} N={username}", "x",
+                                         "U={USER} C={USER-CODE}", "x",
                                          printer_module=fake,
                                          user="1024", username="ali")
         self.assertEqual(result, "printed")
-        self.assertEqual(fake.calls[0]["text"], "U=1024 N=ali")
+        self.assertEqual(fake.calls[0]["text"], "U=ali C=1024")
 
     def test_pass_prints_with_box_and_records(self):
         fake = FakePrinterModule()

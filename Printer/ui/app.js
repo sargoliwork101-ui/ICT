@@ -603,7 +603,7 @@ function renderPrint() {
     const chip = document.createElement('span');
     chip.className = 'chip-var';
     chip.textContent = name;
-    chip.title = 'کلیک = کپی';
+    chip.title = varTooltip(name, 'کلیک = کپی');
     chip.onclick = () => {
       if (navigator.clipboard) navigator.clipboard.writeText(name);
       toast('کپی شد: ' + name, 'ok');
@@ -611,6 +611,29 @@ function renderPrint() {
     vars.appendChild(chip);
   });
   applyPermissions();
+}
+
+/* ۱.۴۹.۰: تولتیپ فارسی برای همهٔ متغیرهای چاپ در کل برنامه */
+const VAR_TOOLTIPS = {
+  serial: 'شماره سریال برد از فایل گزارش',
+  barcode: 'بارکد قطعه (همان سریال گزارش؛ قابل برش مثل {barcode,2,10})',
+  date: 'تاریخ تست از گزارش (یا تاریخ شمسی در حالت تاریخ شمسی)',
+  time: 'ساعت تست از گزارش',
+  status: 'نتیجهٔ تست (PASS یا FAIL)',
+  filename: 'نام فایل گزارش ICT',
+  id: 'شناسهٔ یکتای گزارش (برای تشخیص تکرار)',
+  user: 'نام کاربری اپراتور واردشده ({USER})',
+  'user-code': 'کد کاربر تعیین‌شده در صفحهٔ کاربران ({USER-CODE})',
+  username: 'نام کاربری اپراتور (معادل {USER})',
+  user_code: 'کد کاربر (معادل {USER-CODE})',
+  code: 'کد نمونهٔ شاهد',
+  title: 'عنوان نمونهٔ شاهد',
+};
+
+function varTooltip(name, action) {
+  const key = String(name || '').replace(/^\{|\}$/g, '').trim().toLowerCase();
+  const desc = VAR_TOOLTIPS[key] || 'متغیر چاپی';
+  return action ? `${desc} — ${action}` : desc;
 }
 
 async function loadPrint() {
@@ -1210,21 +1233,8 @@ function normalizeBarcode(value) {
   return cleanBarcode(value).split(' ').join('').toUpperCase();
 }
 
-/* متنِ خواندنی «جایگاه: X=… Y=…» کنار خودِ کادر متن (هم‌شکل صفحهٔ چاپ) */
-function renderWitnessOffsetReadout() {
-  const node = $('off-wit');
-  if (!node) return;
-  if (!WITNESS.selected) {           // هنوز کدی انتخاب نشده است
-    node.textContent = 'جایگاه: —';
-    return;
-  }
-  const [x, y] = WITNESS.offset;
-  node.textContent = `جایگاه: X=${Number(x) || 0}mm Y=${Number(y) || 0}mm`;
-}
-
-/* ۱.۴۸.۰: جایگاه یک‌جا (#off-wit) و فونت/سبک فقط نمایش — بدون خط تکراری */
+/* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
 function updateWitnessSummary() {
-  renderWitnessOffsetReadout();
   const hint = $('wit-font-hint');
   if (hint) hint.hidden = false;
   paintStyleButtons('witness');
@@ -1284,7 +1294,7 @@ function renderWitnessVars(variables) {
     const chip = document.createElement('span');
     chip.className = 'chip-var';
     chip.textContent = name;
-    chip.title = 'کلیک = درج در متن برگه';
+    chip.title = varTooltip(name, 'کلیک = درج در متن برگه');
     chip.onclick = () => {
       const area = $('wit-template');
       area.value = area.value.trim() ? `${area.value} ${name}` : name;
@@ -2461,7 +2471,7 @@ function demoApi() {
                     as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
                     jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
-                              '{user}', '{username}'], can, user };
+                              '{USER}', '{USER-CODE}', '{barcode}'], can, user };
   const events = [
     { id: 1, result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
@@ -2541,7 +2551,7 @@ function demoApi() {
   ];
   const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
     rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
-    variables: ['{code}', '{title}', '{date}', '{time}', '{user}', '{username}'],
+    variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
     default_template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}',
     font_px: 34 });
   return {

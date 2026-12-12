@@ -231,11 +231,11 @@ class TestProcessing(WatchBase):
         self.assertFalse(event["ok"])
 
     def test_user_code_and_dedup_parts_reach_the_core(self):
-        self.history.set_kv("pass_template", "U={user} N={username}")
+        self.history.set_kv("pass_template", "U={USER} C={USER-CODE}")
         self.store.update_user("admin", code="A-1", dedup_parts=["date", "time"])
         self.bridge.start()
         FakeWatcher.instances[0].deliver(self.report())
-        self.assertEqual(self.printer.calls[0]["text"], "U=A-1 N=admin")
+        self.assertEqual(self.printer.calls[0]["text"], "U=admin C=A-1")
         # ضدتکرار با بخش‌های انتخابیِ همین کاربر: تاریخ+ساعت (سریالِ خالیِ نمونه نادیده گرفته می‌شود)
         # قالب شناسه را parser.build_unique_id می‌سازد: بخش‌ها با « | » به هم می‌چسبند
         self.assertTrue(self.history.is_printed("01/05/26 | 07:28:43"))

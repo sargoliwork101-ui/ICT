@@ -315,7 +315,10 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .group-title{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:12px;font-weight:700}
 .group-title .ico{width:16px;height:16px;color:var(--primary)}
 .group-title small{margin-inline-start:4px;color:var(--faint);font-weight:400;font-size:10.5px}
-.pills{display:flex;flex-wrap:wrap;gap:8px}
+/* ۱.۴۹.۰: چیپ‌های سطح دسترسی و تشخیص تکرار PASS هم‌اندازه، منظم و ۲ ستونه */
+.pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pills .pill{width:100%;min-height:38px;justify-content:flex-start;border-radius:12px;
+  padding:8px 12px;box-sizing:border-box}
 .pill{position:relative;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;
   border-radius:999px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);
   color:var(--muted);font-size:12px;cursor:pointer;user-select:none;
@@ -583,23 +586,27 @@ tbody tr.profile-row{cursor:pointer}
 tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .user-link{color:var(--primary);font-weight:700;border-bottom:1px dashed rgba(var(--accent-rgb),.45)}
 .profile-card{width:min(920px,94vw);max-height:88vh;overflow:auto}
-.prof-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;
-  margin:12px 0}
-.prof-stat{display:flex;flex-direction:column;gap:2px;padding:9px 12px;border-radius:var(--radius-sm);
-  background:rgba(255,255,255,.04);border:1px solid var(--line)}
-.prof-stat-label{font-size:11px;color:var(--muted)}
-.prof-stat strong{font-size:18px;font-weight:800;color:var(--text)}
+#prof-identity,#prof-account{text-align:center;margin:8px 0;padding:8px 12px;
+  border-radius:var(--radius-sm);background:rgba(255,255,255,.025);border:1px solid var(--line)}
+/* ۱.۴۹.۰: کارت‌های آمار پروندهٔ کاربر وسط‌چین، هم‌اندازه و مرتب */
+.prof-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:14px 0}
+.prof-stat{flex:1 1 136px;min-width:130px;max-width:190px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;gap:4px;padding:12px 14px;
+  border-radius:var(--radius-sm);background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.prof-stat-label{font-size:11.5px;color:var(--muted)}
+.prof-stat strong{font-size:20px;font-weight:800;color:var(--text)}
 .prof-stat.stat--pass strong{color:var(--success)}
 .prof-stat.stat--fail strong{color:var(--danger)}
 .prof-stat.stat--witness strong{color:var(--primary)}
 .prof-stat.stat--warn strong{color:#ff8fb0}
-.prof-heading{font-size:12.5px;color:var(--muted);margin:14px 0 6px}
-.prof-days{display:flex;flex-wrap:wrap;gap:6px}
-.prof-day{display:inline-flex;flex-direction:column;align-items:center;min-width:48px;
-  padding:5px 8px;border-radius:9px;background:rgba(var(--accent-rgb),.07);
+.prof-heading{font-size:13px;font-weight:700;color:var(--text);margin:18px 0 8px;
+  padding-bottom:6px;border-bottom:1px solid var(--line)}
+.prof-days{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 4px}
+.prof-day{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:64px;padding:7px 10px;border-radius:9px;background:rgba(var(--accent-rgb),.07);
   border:1px solid var(--line)}
 .prof-day-count{font-weight:800;color:var(--primary)}
-.prof-day-date{font-size:10px;color:var(--muted)}
+.prof-day-date{font-size:10.5px;color:var(--muted)}
 .prof-table{max-height:260px;overflow:auto}
 
 /* نشان پایدار «ذخیره شد» کنار دکمه‌های صفحهٔ چاپ (۱.۴۲.۱) */

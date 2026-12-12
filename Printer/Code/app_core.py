@@ -22,8 +22,9 @@ RESULT_WITNESS = "witness"               # ۱.۴۴.۰: برگهٔ نمونهٔ �
 def build_context(parsed, user=None, username=None):
     """مقادیر متغیرهای متن چاپ.
 
-    user     = کدِ کاربرِ نشست (چیزی که روی لیبل با {user} چاپ می‌شود)
-    username = نام کاربریِ نشست
+    ۱.۴۹.۰:
+      {USER} / {user}           = نام کاربری اپراتور (username؛ در نبودش user_code)
+      {USER-CODE} / {user-code} = کد کاربر تعیین‌شده در صفحهٔ کاربران (user)
     """
     user_code = (user or "").strip()
     login_name = (username or "").strip()
@@ -36,8 +37,8 @@ def build_context(parsed, user=None, username=None):
         "status": parsed.get("status", ""),
         "filename": parsed.get("filename", ""),
         "id": parsed.get("unique_id", "") or "",
-        # {user} = کد کاربر؛ اگر کد تعریف نشده باشد نام کاربری تا لیبل خالی نماند
-        "user": user_code or login_name,
+        "user": login_name or user_code,
+        "user-code": user_code,
         "username": login_name,
         "user_code": user_code,
     }

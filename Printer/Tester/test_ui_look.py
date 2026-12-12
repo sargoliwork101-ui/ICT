@@ -291,13 +291,10 @@ class TestWitnessLayout145(unittest.TestCase):
         self.assertNotIn("$('wit-y')", self.js)
 
     def test_offset_is_a_read_only_line_next_to_the_text_box(self):
-        self.assertIn('id="off-wit"', self.html)
-        self.assertIn("function renderWitnessOffsetReadout()", self.js)
-        self.assertIn("جایگاه: X=", self.js)
-        # ۱.۴۸.۰: همان ردیفِ مرتبِ «فونت / سبک / جایگاه» کنار همان کادر متن
+        # ۱.۴۹.۰: بج «جایگاه: —» از صفحهٔ برگهٔ شاهد برداشته شد — جایگاه فقط در پنجرهٔ «پیش‌نمایش و جایگاه» است
+        self.assertNotIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="wit-slice-note"', start)]
-        self.assertIn('id="off-wit"', block)
         self.assertIn('class="meta-item"', block)
         self.assertIn('id="wit-font"', block)
         self.assertIn('id="btn-wit-preview"', block)
@@ -616,7 +613,7 @@ class TestWitnessPage(unittest.TestCase):
         self.assertRegex(self.html, r'id="view-witness"[^>]*hidden')
 
     def test_form_and_table_elements_exist(self):
-        for element in ("view-witness", "wit-code", "wit-title", "wit-font", "off-wit",
+        for element in ("view-witness", "wit-code", "wit-title", "wit-font",
                         "wit-template", "wit-rows", "wit-empty", "btn-wit-save",
                         "btn-wit-print", "btn-wit-delete"):
             self.assertIn(f'id="{element}"', self.html, element)
@@ -1120,11 +1117,11 @@ class TestSheetFooterTidy148(unittest.TestCase):
         self.js = read("app.js")
         self.css = read("style.css")
 
-    # ---------------------------------------------- ۱) جایگاه فقط یک‌بار
+    # ---------------------------------------------- ۱) حذف بج «جایگاه» از برگهٔ شاهد
     def test_offset_is_written_only_once_on_the_witness_page(self):
         start = self.html.index('id="view-witness"')
         block = self.html[start:self.html.index('id="view-settings"')]
-        self.assertEqual(block.count('id="off-wit"'), 1, "جایگاه باید یک‌جا باشد")
+        self.assertEqual(block.count('id="off-wit"'), 0, "بج جایگاه در برگهٔ شاهد برداشته شده")
         self.assertNotIn('id="wit-sum"', block, "خطِ تکراری آفست باید رفته باشد")
 
     def test_no_offset_prefix_in_the_summary_anywhere(self):
@@ -1145,9 +1142,8 @@ class TestSheetFooterTidy148(unittest.TestCase):
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
         self.assertIn(">فونت</span>", block)
         self.assertIn(">سبک</span>", block)
-        self.assertIn('id="off-wit"', block)
+        self.assertNotIn('id="off-wit"', block)
         self.assertLess(block.index(">فونت</span>"), block.index(">سبک</span>"))
-        self.assertLess(block.index(">سبک</span>"), block.index('id="off-wit"'))
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('class="sheet-actions"')

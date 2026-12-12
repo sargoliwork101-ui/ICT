@@ -248,9 +248,11 @@ class MainBridge:
             {"date": now.strftime("%m/%d/%y"), "time": now.strftime("%H:%M:%S")},
             self.datetime_mode())
         return status, {
-            "serial": "123456", "date": shown["date"], "time": shown["time"], "status": status,
+            "serial": "123456", "barcode": "123456",
+            "date": shown["date"], "time": shown["time"], "status": status,
             "filename": "sample_report.txt", "id": "123456",
-            "user": self.code, "username": self.username, "user_code": self.code,
+            "user": self.username or self.code, "user-code": self.code,
+            "username": self.username, "user_code": self.code,
         }
 
     def print_test(self, kind, template=None, font=None, style=None):

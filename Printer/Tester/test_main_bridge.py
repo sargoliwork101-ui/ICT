@@ -91,7 +91,7 @@ class TestPrinting(MainBridgeBase):
         self.assertTrue(kwargs["box"])
         self.assertIn("PASSED", kwargs["job_name"] + " PASSED")
         self.assertIn("Serial: 123456", self.printed[0][0][1])   # {serial} جایگزین شد
-        self.assertIn("User: 00", self.printed[0][0][1])          # {user} = کد کاربر
+        self.assertIn("User: admin", self.printed[0][0][1])       # ۱.۴۹.۰: {user} = نام کاربری
 
     def test_print_fail_has_no_box(self):
         result = self.bridge.print_test("fail")

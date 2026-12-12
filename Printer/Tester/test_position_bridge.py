@@ -152,8 +152,8 @@ class TestPreview(PositionBase):
         self.assertEqual(self.bridge.preview("FAIL")["kind"], "fail")
 
     def test_unsaved_template_can_be_previewed(self):
-        data = self.bridge.preview("pass", None, None, "HELLO {user}")
-        self.assertEqual(data["lines"][0]["text"], "HELLO A-1")
+        data = self.bridge.preview("pass", None, None, "HELLO {USER} {USER-CODE}")
+        self.assertEqual(data["lines"][0]["text"], "HELLO admin A-1")
 
     def test_pass_and_fail_offsets_are_separate(self):
         self.history.set_kv("offset_pass_x_mm", "1")
