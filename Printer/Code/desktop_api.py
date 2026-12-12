@@ -330,7 +330,7 @@ class DesktopApi:
 
     @_requires("manage_users")
     def history_clear(self):
-        if not self._session or self._session.role != "admin":
+        if not self._user or self._user.get("role") != "admin":
             return {"ok": False, "message": "فقط ادمین می‌تواند تاریخچه را پاک کند."}
         return self._history_bridge.clear()
 
@@ -506,7 +506,7 @@ class DesktopApi:
 
     @_requires("manage_users")
     def logs_clear(self):
-        if not self._session or self._session.role != "admin":
+        if not self._user or self._user.get("role") != "admin":
             return {"ok": False, "message": "فقط ادمین می‌تواند لاگ رویدادها را پاک کند."}
         return self._logs.clear()
 

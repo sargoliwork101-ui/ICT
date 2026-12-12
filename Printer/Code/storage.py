@@ -297,7 +297,7 @@ class PrintHistory:
 
     def clear_history(self):
         """۱.۵۱.۰: پاک‌کردن کامل تاریخچهٔ چاپ (فقط برای ادمین)."""
-        with self._connect() as conn:
+        with _connect(self.db_path) as conn:
             cur = conn.execute("DELETE FROM events")
             return cur.rowcount
 

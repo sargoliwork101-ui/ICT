@@ -10,7 +10,7 @@
 
 ## §۱۰۸) رفع خطای `DesktopApi has no attribute 'session'` هنگام پاک‌کردن تاریخچه و لاگ — نسخهٔ ۱.۵۵.۱ (۲۰۲۶-۱۲-۰۹)
 
-- در `Code/desktop_api.py` (`history_clear` و `logs_clear`)، ارجاع اشتباه `self.session` به `self._session` اصلاح شد تا ادمین بدون خطا بتواند تاریخچه و لاگ رویدادها را پاک کند.
+- در `Code/desktop_api.py` (`history_clear` و `logs_clear`)، بررسی نقش ادمین به `self._user.get("role") != "admin"` اصلاح شد تا ادمین بدون خطا بتواند تاریخچه و لاگ رویدادها را پاک کند.
 
 ## §۱۰۷) ساخت تک‌فایل باینری (`onefile`) + کامپایل کامل به باینری بومی (Nuitka Native C/EXE) — نسخهٔ ۱.۵۵.۰ (۲۰۲۶-۱۲-۰۹)
 
