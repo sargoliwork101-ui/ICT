@@ -306,7 +306,8 @@ class TestFontCreation148(unittest.TestCase):
 
     def test_print_label_uses_the_helper(self):
         src = open(os.path.join(helpers.CODE_DIR, "printing.py"), encoding="utf-8").read()
-        self.assertIn("font = create_label_font(win32ui, PRINT_FONT, font_height_px, style)", src)
+        self.assertIn("font, _font_errors = create_label_font(win32ui, PRINT_FONT, font_height_px, style)", src)
+        self.assertIn("hDC.SelectObject(font)", src)
         self.assertNotIn('"strikeout": style_flags', src)
 
 

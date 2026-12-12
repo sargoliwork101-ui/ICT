@@ -1113,7 +1113,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         # نامِ «strikeOut» می‌شناسد، نه «strikeout»؛ استثنا یعنی font=None و چاپ با
         # فونتِ پیش‌فرضِ DC — یعنی اندازهٔ فونتِ کاربر بی‌اثر. حالا نسخه‌های سازگار
         # یکی‌یکی امتحان می‌شوند و اندازهٔ فونت هرگز از دست نمی‌رود.
-        font = create_label_font(win32ui, PRINT_FONT, font_height_px, style)
+        font, _font_errors = create_label_font(win32ui, PRINT_FONT, font_height_px, style)
         mf = None
         if font is not None:
             try:
