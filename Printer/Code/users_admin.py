@@ -55,7 +55,7 @@ _ROLE_BY_FA = {fa: key for key, fa in _ROLE_FA.items()}
 _COLUMNS = (
     ("username", "نام کاربری", 140),
     ("role", "نقش", 85),
-    ("code", "کد ({user})", 120),
+    ("code", "کد ({USER-CODE})", 120),
     ("created_at", "ساخته‌شده", 110),
     ("last_login", "آخرین ورود", 155),
     ("dedup", "تشخیص تکرار PASS", 175),
@@ -112,7 +112,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     tk.Label(head_right, text=theme.ui("👥 مدیریت کاربران"), bg=_BANNER, fg=_TEXT,
              font=(_UI_FONT, 14, "bold")).pack(anchor="e")
     tk.Label(head_right,
-             text=theme.ui("کد هر کاربر همان چیزی است که با {user} روی لیبل چاپ می‌شود؛ "
+             text=theme.ui("نام کاربری با {USER} و کد هر کاربر با {USER-CODE} روی لیبل چاپ می‌شود؛ "
                            "اگر کد خالی بماند، نام کاربری چاپ می‌شود."),
              bg=_BANNER, fg=_BANNER_SUB, font=(_UI_FONT, 9), justify="right",
              wraplength=760).pack(anchor="e", pady=(2, 0))
@@ -227,7 +227,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     _label("کد کاربر", 1, 0)
     ent_code = _entry(var_code, 1, 1)
-    tk.Label(grid, text=theme.ui("(همین کد با {user} روی لیبل می‌آید)"), bg=_CARD,
+    tk.Label(grid, text=theme.ui("(همین کد با {USER-CODE} روی لیبل می‌آید)"), bg=_CARD,
              fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=1, column=2, columnspan=2, sticky="e", padx=(10, 6))
 

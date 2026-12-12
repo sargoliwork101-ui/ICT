@@ -81,7 +81,8 @@ class TestTemplateHint(unittest.TestCase):
 
     def test_hint_mentions_code_and_username(self):
         app_source = open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8").read()
-        self.assertIn("{username}", app_source)
+        self.assertIn("{USER}", app_source)
+        self.assertIn("{USER-CODE}", app_source)
         self.assertIn("کد کاربر", app_source)
 
 

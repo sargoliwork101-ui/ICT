@@ -183,7 +183,7 @@ class PrinterApp:
 
         tk.Label(body,
                  text="متغیرها:  {serial}  {date}  {time}  {status}  {filename}  {id}  "
-                      "{user} (= کد کاربر)  {username}   —   حین چاپ جایگزین می‌شوند",
+                      "{USER} (= نام کاربری)  {USER-CODE} (= کد کاربر)   —   حین چاپ جایگزین می‌شوند",
                  fg=_MUTED, bg=_BG, font=("Vazirmatn", 9)).pack(anchor="e", pady=(6, 0))
 
         # ۱.۴۸.۰: حالت {date}/{time} روی لیبل — «مثل حالا» یا «شمسی و فارسی»
