@@ -38,6 +38,10 @@ python -m nuitka ^
   --include-data-dir="ui=ui" ^
   --include-data-dir="Assets=Assets" ^
   --include-module=webview.platforms.winforms ^
+  --include-package=pythonnet ^
+  --include-package=clr_loader ^
+  --include-package=bottle ^
+  --include-package=proxy_tools ^
   --include-module=win32print ^
   --include-module=win32ui ^
   --include-module=win32con ^

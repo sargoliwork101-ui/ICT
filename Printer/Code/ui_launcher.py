@@ -156,6 +156,24 @@ def can_run():
     return True, ""
 
 
+def _report_startup_error(title, detail):
+    """ثبت و نمایش خطای راه‌اندازی (در نسخهٔ exe بدون کنسول، کاربر خطا را ببیند)."""
+    print(title, detail)
+    try:
+        log_dir = os.path.dirname(config.DB_PATH)
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "startup_error.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"=== {title} ===\n{detail}\n\n")
+    except Exception:
+        pass
+    if sys.platform == "win32" and "--probe" not in sys.argv:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, str(detail), str(title), 0x10)
+        except Exception:
+            pass
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--probe" in argv:
@@ -163,14 +181,14 @@ def main(argv=None):
         print("OK" if ok else "NO: " + reason)
         return 0 if ok else 1
     if not os.path.isfile(INDEX_PATH):
-        print("فایل رابط پیدا نشد:", INDEX_PATH)
+        _report_startup_error("ICT Printer — خطای راه‌اندازی",
+                              f"فایل رابط پیدا نشد:\n{INDEX_PATH}\n(_BUNDLE={_BUNDLE})")
         return 2
     try:
         import webview
-    except ImportError:
-        print("برای این رابط تازه، فقط یک‌بار این را نصب کنید:")
-        print("    pip install pywebview")
-        print("(برنامهٔ Tk بدون این هم کار می‌کند.)")
+    except ImportError as exc:
+        _report_startup_error("ICT Printer — خطای راه‌اندازی",
+                              f"کتابخانهٔ pywebview پیدا نشد:\n{exc}")
         return 3
     if sys.platform != "win32":
         print("این پنجره برای WebView2 ویندوز ساخته شده است؛ روی این سیستم تست نشد.")
@@ -180,10 +198,9 @@ def main(argv=None):
         kwargs = {"gui": "edgechromium"} if sys.platform == "win32" else {}
         webview.start(**kwargs)
     except Exception as exc:
-        # نبودن WebView2 Runtime یا خطای راه‌اندازی: پیام روشن + کد خروج ۱ تا Run.bat به Tk برگردد
-        print("پنجرهٔ WebView2 باز نشد:", exc)
-        print("اگر «WebView2 Runtime» روی ویندوز نصب نیست، آن را از سایت مایکروسافت نصب کنید؛")
-        print("یا فعلاً رابط Tk را اجرا کنید (گزینهٔ ۲ در Run.bat).")
+        import traceback
+        _report_startup_error("ICT Printer — پنجره باز نشد",
+                              f"{exc}\n\n{traceback.format_exc()}")
         return 1
     return 0
 
