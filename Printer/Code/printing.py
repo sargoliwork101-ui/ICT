@@ -972,6 +972,30 @@ def format_physical_caps(caps):
             f"آفست فیزیکی ({ox},{oy})px | {dpi_x}dpi")
 
 
+def create_label_font(win32ui_module, name, height_px, style=None):
+    """ساخت فونتِ لیبل با تلاش‌های سازگار (۱.۴۸.۰) — خروجی: (font, خطاها).
+
+    هر نسخهٔ `text_style.font_specs` جدا امتحان می‌شود تا یک نامِ ناسازگارِ کلید
+    باعث نشود کلِ اندازهٔ فونت نادیده گرفته شود. خطاها برای `print_debug.log`
+    برگردانده می‌شوند (کاربر باید بتواند ببیند چرا فونت اعمال نشد).
+    """
+    errors = []
+    if win32ui_module is None:
+        return None, ["win32ui در دسترس نیست"]
+    for index, spec in enumerate(text_style.font_specs(name, height_px, style)):
+        try:
+            font = win32ui_module.CreateFont(spec)
+        except Exception as exc:      # noqa: BLE001 — هر خطای pywin32 یکسان رفتار می‌کند
+            errors.append(f"نسخهٔ {index + 1}: {exc}")
+            continue
+        if len(errors):
+            debug_log("ساخت فونت با نسخهٔ جایگزین موفق شد — "
+                      f"اندازه={height_px}px | خطاهای قبلی: " + " | ".join(errors))
+        return font, errors
+    debug_log("⚠ ساخت فونت ناموفق بود — اندازهٔ فونت اعمال نمی‌شود: " + " | ".join(errors))
+    return None, errors
+
+
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                 paper_width_mm=None, paper_height_mm=None, style=None):
@@ -1002,7 +1026,6 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         font_height_px = FONT_HEIGHT_PX
     else:
         font_height_px = parse_font_px(font_height_px)
-    style_flags = text_style.font_flags(style)
     debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px "
               f"سبک={text_style.to_string(style) or 'ساده'} job={job_name!r}")
     try:
@@ -1076,18 +1099,11 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                               f"درایور {got_mm[0]:.2f}×{got_mm[1]:.2f}mm")
             except Exception:
                 pass
-        font = None
-        try:
-            # ۱.۴۵.۰: وزن/مورب/زیرخط/خط‌خورده از سبکِ همان کادر می‌آید
-            font = win32ui.CreateFont({"name": PRINT_FONT, "height": -int(font_height_px),
-                                       "quality": 1,
-                                       "weight": style_flags["weight"],
-                                       "italic": style_flags["italic"],
-                                       "underline": style_flags["underline"],
-                                       "strikeout": style_flags["strikeout"]})
-            hDC.SelectObject(font)
-        except Exception:
-            font = None
+        # ۱.۴۸.۰ (باگ «اندازهٔ فونت کار نمی‌کند»): pywin32 فیلدِ خط‌خورده را با
+        # نامِ «strikeOut» می‌شناسد، نه «strikeout»؛ استثنا یعنی font=None و چاپ با
+        # فونتِ پیش‌فرضِ DC — یعنی اندازهٔ فونتِ کاربر بی‌اثر. حالا نسخه‌های سازگار
+        # یکی‌یکی امتحان می‌شوند و اندازهٔ فونت هرگز از دست نمی‌رود.
+        font = create_label_font(win32ui, PRINT_FONT, font_height_px, style)
         mf = None
         if font is not None:
             try:

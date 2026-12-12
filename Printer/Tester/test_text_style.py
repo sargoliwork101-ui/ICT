@@ -24,9 +24,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
 sys.path.insert(0, CODE_DIR)
 
+import helpers  # noqa: E402
 import text_style  # noqa: E402
 
 PLAIN = ""
+
+
+def text_style_source():
+    with open(text_style.__file__, encoding="utf-8") as fh:
+        return fh.read()
 
 
 class TestContract(unittest.TestCase):
@@ -164,9 +170,11 @@ class TestPrintOutputs(unittest.TestCase):
         import printing
         self.assertIn("text_style", dir(printing))
         source = open(printing.__file__, encoding="utf-8").read()
-        self.assertIn("style_flags = text_style.font_flags(style)", source)
-        self.assertIn('"weight": style_flags["weight"]', source)
-        self.assertIn('"strikeout": style_flags["strikeout"]', source)
+        # ۱.۴۸.۰: نگاشتِ سبک→فونت در `text_style.font_specs` است (همان‌جا آزموده می‌شود)
+        self.assertIn("create_label_font(win32ui, PRINT_FONT, font_height_px, style)", source)
+        self.assertIn("text_style.font_specs(name, height_px, style)", source)
+        self.assertIn("def font_specs(name, height_px, style=None, quality=1):",
+                      text_style_source())
 
     def test_print_label_accepts_style(self):
         import inspect
@@ -219,6 +227,87 @@ class TestWitnessStorage(unittest.TestCase):
         self._save("italic", "W-200")
         styles = {row["code"]: row["style"] for row in self.store.list()}
         self.assertEqual(styles, {"W-100": "bold", "W-200": "italic"})
+
+
+class FakeWin32Ui:
+    """pywin32 جعلیِ سخت‌گیر: فقط کلیدهای LOGFONT واقعی را می‌پذیرد.
+
+    همان باگ ۱.۴۸.۰ را بازتولید می‌کند: `strikeout` (حروف کوچک) خطا می‌دهد و
+    `strikeOut` درست است. اگر کد دوباره نامِ غلط بفرستد، این تست قرمز می‌شود.
+    """
+
+    def __init__(self):
+        self.calls = []
+        self.created = []
+
+    def CreateFont(self, spec):
+        self.calls.append(dict(spec))
+        allowed = {"name", "height", "width", "escapement", "orientation", "weight",
+                   "italic", "underline", "strikeOut", "charSet", "outPrecision",
+                   "clipPrecision", "quality", "pitchAndFamily", "faceName"}
+        unknown = set(spec) - allowed
+        if unknown:
+            raise TypeError(f"invalid keyword argument: {sorted(unknown)[0]}")
+        obj = {"spec": dict(spec)}
+        self.created.append(obj)
+        return obj
+
+
+class TestFontCreation148(unittest.TestCase):
+    """۱.۴۸.۰ — «اندازهٔ فونت دیگر کار نمی‌کند» با باگ pywin32 در نگه‌داشتنِ سبک."""
+
+    def setUp(self):
+        import printing
+        self.printing = printing
+
+    def test_first_spec_is_accepted_by_pywin32_and_keeps_the_size(self):
+        fake = FakeWin32Ui()
+        font, errors = self.printing.create_label_font(fake, "Vazirmatn", 48, "bold,strike")
+        self.assertIsNotNone(font, "فونت ساخته نشد — اندازهٔ چاپ بی‌اثر می‌شود")
+        self.assertEqual(errors, [])
+        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual(fake.calls[0]["height"], -48)
+        self.assertEqual(fake.calls[0]["weight"], 700)
+        self.assertTrue(fake.calls[0]["strikeOut"])
+        self.assertNotIn("strikeout", fake.calls[0])
+
+    def test_strike_is_translated_to_the_official_key(self):
+        specs = text_style.font_specs("Vazirmatn", 34, "strike")
+        self.assertTrue(specs[0]["strikeOut"])
+        self.assertEqual(specs[0]["height"], -34)
+        self.assertEqual(specs[0]["name"], "Vazirmatn")
+
+    def test_a_stricter_driver_still_gets_a_font_with_the_right_size(self):
+        class Stricter(FakeWin32Ui):
+            def CreateFont(self, spec):
+                self.calls.append(dict(spec))
+                if set(spec) - {"name", "height", "quality"}:
+                    raise TypeError("only name/height/quality are accepted")
+                obj = {"spec": dict(spec)}
+                self.created.append(obj)
+                return obj
+
+        fake = Stricter()
+        font, errors = self.printing.create_label_font(fake, "Vazirmatn", 22, "bold")
+        self.assertIsNotNone(font, "با درایور سخت‌گیر هم باید فونت ساخته شود")
+        self.assertEqual(font["spec"]["height"], -22)
+        self.assertTrue(errors, "خطاهای تلاش‌های قبلی باید گزارش شوند")
+
+    def test_every_spec_carries_the_requested_size(self):
+        for style in ("", "bold", "bold,italic,underline,strike"):
+            for spec in text_style.font_specs("Vazirmatn", 60, style):
+                self.assertEqual(spec["height"], -60, style)
+                self.assertEqual(spec["name"], "Vazirmatn")
+
+    def test_no_font_module_never_raises(self):
+        font, errors = self.printing.create_label_font(None, "Vazirmatn", 30, "bold")
+        self.assertIsNone(font)
+        self.assertTrue(errors)
+
+    def test_print_label_uses_the_helper(self):
+        src = open(os.path.join(helpers.CODE_DIR, "printing.py"), encoding="utf-8").read()
+        self.assertIn("font = create_label_font(win32ui, PRINT_FONT, font_height_px, style)", src)
+        self.assertNotIn('"strikeout": style_flags', src)
 
 
 if __name__ == "__main__":

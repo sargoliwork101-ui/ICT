@@ -125,6 +125,41 @@ def font_flags(style=None):
     }
 
 
+def font_specs(name, height_px, style=None, quality=1):
+    """فهرستِ تلاش‌های ساختِ فونت GDI (از کامل‌ترین به ساده‌ترین) — ۱.۴۸.۰.
+
+    **باگ واقعی (گزارش صاحب پروژه: «اندازهٔ فونت دیگر کار نمی‌کند»):** از ۱.۴۵.۰
+    کلیدِ «خط‌خورده» با نامِ ``strikeout`` به `win32ui.CreateFont` داده می‌شد، ولی
+    pywin32 همان فیلدِ LOGFONT را با نامِ ``strikeOut`` می‌شناسد. نتیجه: استثنا →
+    `font = None` → ویندوز با فونتِ پیش‌فرضِ DC چاپ می‌کرد و **اندازهٔ فونتِ کاربر
+    بی‌اثر می‌شد** (چیدمان با اندازهٔ درست، ولی حروف کوچک/بزرگ نمی‌شدند).
+
+    این تابع چند نسخهٔ سازگار می‌سازد تا هر نسخهٔ pywin32 یکی را بپذیرد:
+      ۱) کامل با ``strikeOut`` (نامِ رسمی LOGFONT)
+      ۲) کامل با ``strikeout`` (اگر کسی این را قبول کند)
+      ۳) بدون کلیدِ خط‌خورده (وزن/مورب/زیرخط سالم می‌مانند)
+      ۴) حداقلی (فقط نام/اندازه/کیفیت) — اندازهٔ فونت هرگز از دست نمی‌رود
+    """
+    flags = font_flags(style)
+    base = {"name": str(name or ""), "height": -int(height_px), "quality": int(quality)}
+    decorated = {
+        "weight": flags["weight"],
+        "italic": flags["italic"],
+        "underline": flags["underline"],
+    }
+    specs = []
+    for key in ("strikeOut", "strikeout"):
+        spec = dict(base)
+        spec.update(decorated)
+        spec[key] = bool(flags["strikeout"])
+        specs.append(spec)
+    plain = dict(base)
+    plain.update(decorated)
+    specs.append(plain)
+    specs.append(dict(base))
+    return specs
+
+
 def to_css(style=None):
     """رشتهٔ CSS برای پیش‌نمایش وب — ترتیب: وزن، سبک، خط‌ها."""
     flags = normalize(style)
