@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط چاپ ویندوز (win32print/GDI) — آفلاین؛ فقط روی ویندوز با pywin32
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 # نکته: این ماژول روی سیستم‌های غیر ویندوزی هم import می‌شود (تست‌ها آنلایمنت مسیر چاپ واقعی را لمس نمی‌کنند).
 
@@ -16,6 +16,8 @@ import os
 import subprocess
 import sys
 import traceback
+
+import text_style          # ۱.۴۵.۰: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده)
 
 try:
     import fonts as _fonts_mod
@@ -972,18 +974,20 @@ def format_physical_caps(caps):
 
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                paper_width_mm=None, paper_height_mm=None):
+                paper_width_mm=None, paper_height_mm=None, style=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
     font_height_px: اندازهٔ فونت چاپ (پیش‌فرض FONT_HEIGHT_PX).
+    style: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده) — `text_style.normalize` آن را می‌فهمد:
+           ``"bold,italic"`` یا دیکشنری ``{"bold": True, …}``. خالی = متن ساده.
     paper_width_mm / paper_height_mm: اگر داده شود، job با DEVMODE صریح (روش Word/Chromium) ارسال می‌شود.
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
                                  offset_x_mm, offset_y_mm, font_height_px,
-                                 paper_width_mm, paper_height_mm)
+                                 paper_width_mm, paper_height_mm, style)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
@@ -991,14 +995,16 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
 
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                      paper_width_mm=None, paper_height_mm=None):
+                      paper_width_mm=None, paper_height_mm=None, style=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
     if font_height_px is None:
         font_height_px = FONT_HEIGHT_PX
     else:
         font_height_px = parse_font_px(font_height_px)
-    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px job={job_name!r}")
+    style_flags = text_style.font_flags(style)
+    debug_log(f"JOB شروع — پرینتر={printer_name!r} آفست_mm=({offset_x_mm},{offset_y_mm}) فونت={font_height_px}px "
+              f"سبک={text_style.to_string(style) or 'ساده'} job={job_name!r}")
     try:
         win32print, win32ui, win32con = _load_win32()
 
@@ -1072,8 +1078,13 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 pass
         font = None
         try:
+            # ۱.۴۵.۰: وزن/مورب/زیرخط/خط‌خورده از سبکِ همان کادر می‌آید
             font = win32ui.CreateFont({"name": PRINT_FONT, "height": -int(font_height_px),
-                                       "weight": 700, "quality": 1})
+                                       "quality": 1,
+                                       "weight": style_flags["weight"],
+                                       "italic": style_flags["italic"],
+                                       "underline": style_flags["underline"],
+                                       "strikeout": style_flags["strikeout"]})
             hDC.SelectObject(font)
         except Exception:
             font = None

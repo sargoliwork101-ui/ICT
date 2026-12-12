@@ -22,7 +22,7 @@ class FakePrinterModule:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),

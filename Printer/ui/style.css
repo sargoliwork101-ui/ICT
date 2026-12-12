@@ -437,6 +437,21 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
   border:1px solid rgba(var(--accent-rgb),.35)}
 
+/* ---------- ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول تاریخچه ---------- */
+.result-legend{margin:0 18px 16px;padding:10px 14px;border-radius:var(--radius-md);
+  background:rgba(var(--bg-deep-rgb),.4);border:1px solid var(--line)}
+.result-legend summary{display:flex;align-items:center;gap:8px;cursor:pointer;
+  font-size:12.5px;font-weight:700;color:var(--text);list-style:none}
+.result-legend summary::-webkit-details-marker{display:none}
+.result-legend summary .ico{width:15px;height:15px;color:var(--primary)}
+.result-legend summary::after{content:'▾';margin-inline-start:auto;color:var(--muted);
+  font-size:11px;transition:transform .16s var(--ease)}
+.result-legend[open] summary::after{transform:rotate(180deg)}
+.legend-row{display:flex;align-items:flex-start;gap:10px;margin-top:8px;
+  font-size:12px;line-height:1.7;color:var(--muted)}
+.legend-row .result-tag{flex:none;height:24px}
+.legend-row>span:last-child{flex:1;min-width:0}
+
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 .check{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:var(--radius-md);
   border:1px solid var(--line-strong);background:rgba(255,255,255,.05);font-size:12.5px;
@@ -485,6 +500,12 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
   background:linear-gradient(90deg,rgba(var(--accent-rgb),.16),rgba(var(--deep-rgb),.06))}
 .subtab.active .ico{color:var(--primary)}
 .subpanel{flex:none}
+.subpanel-stack{display:flex;flex-direction:column;gap:14px}
+.subpanel-stack[hidden]{display:none !important}
+/* ۱.۴۵.۰: دکمه‌های ردیف «نمونه‌های شاهد» فقط آیکون‌اند (با تولتیپ) */
+.row-actions--icons{display:flex;gap:6px;justify-content:flex-end}
+.row-actions--icons .row-icon{width:30px;height:28px;padding:0;display:grid;place-items:center}
+.row-actions--icons .row-icon .ico{width:15px;height:15px}
 .theme-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .theme-item{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;
   border-radius:var(--radius-md);border:1px solid var(--line-strong);background:rgba(255,255,255,.03)}
@@ -570,12 +591,66 @@ tbody tr.static{cursor:default}
   font-family:Consolas,"Courier New",monospace;letter-spacing:.06em}
 .barcode-hint{margin:6px 0 0;font-size:11px;line-height:1.8}
 
+/* ۱.۴۵.۰ (درخواست صاحب پروژه): جایگاه X/Y یک متن خواندنی کنار خودِ کادر متن است،
+   نه کادر ورودی جدا — همان ردیفِ فونت/چشم/چاپ، هم‌شکل صفحهٔ چاپ */
+.wit-foot{padding:10px 0 0;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px 10px}
+.wit-foot .offset{white-space:nowrap;font-variant-numeric:tabular-nums}
 .box-font{gap:6px;margin:0;white-space:nowrap}
 .box-font input{width:66px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
 .wit-sheet-title .box-font{margin-inline-end:6px}
 .wit-sheet-title .box-font input{width:58px;height:28px}
 .pos-font{margin:0 10px 0 auto}
 .pos-font input{width:70px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
+
+/* ---------- ۱.۴۵.۰ (مورد ۴): راهنمای کامل داخل برنامه ---------- */
+.guide{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start;
+  padding-bottom:6px}
+.guide-nav{display:flex;flex-direction:column;gap:3px;padding:10px;border-radius:var(--radius-md);
+  background:rgba(var(--surface-rgb),.92);border:1px solid var(--line);position:sticky;top:0}
+.guide-tab{display:block;width:100%;text-align:right;padding:8px 10px;border-radius:8px;
+  border:1px solid transparent;background:transparent;color:var(--muted);
+  font:12px/1.5 Vazirmatn,sans-serif;cursor:pointer;
+  transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
+.guide-tab:hover{background:rgba(var(--accent-rgb),.12);color:var(--text)}
+.guide-tab.is-active{background:rgba(var(--accent-rgb),.2);border-color:rgba(var(--accent-rgb),.4);
+  color:var(--primary-soft);font-weight:700}
+.guide-body{min-width:0}
+.guide-section{padding:16px 18px;border-radius:var(--radius-md);background:rgba(255,255,255,.04);
+  border:1px solid var(--line)}
+.guide-section h2{display:flex;align-items:center;gap:10px;margin:0 0 8px;
+  font-size:16px;font-weight:800;color:var(--text)}
+.guide-num{display:inline-grid;place-items:center;width:26px;height:26px;flex:none;
+  border-radius:8px;background:rgba(var(--accent-rgb),.18);border:1px solid rgba(var(--accent-rgb),.4);
+  color:var(--primary-soft);font-size:12px;font-weight:800}
+.guide-intro{margin:0 0 10px;font-size:12.5px;line-height:1.9;color:var(--muted)}
+.guide-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.guide-list li{position:relative;padding-inline-start:16px;font-size:12.5px;line-height:1.9;
+  color:var(--text)}
+.guide-list li::before{content:'•';position:absolute;inset-inline-start:0;color:var(--primary)}
+.guide-list li:nth-child(even){color:var(--muted)}
+@media (max-width:900px){
+  .guide{grid-template-columns:1fr}
+  .guide-nav{position:static;flex-direction:row;flex-wrap:wrap}
+  .guide-tab{width:auto}
+}
+
+/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن، کنار اندازهٔ فونت ---------- */
+.style-group{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:9px;
+  background:rgba(var(--bg-deep-rgb),.45);border:1px solid var(--line);margin:0 2px}
+.style-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+  padding:0;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted);
+  cursor:pointer;transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
+.style-btn .ico{width:14px;height:14px}
+.style-btn:hover{background:rgba(var(--accent-rgb),.14);color:var(--text)}
+.style-btn.on{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.45);
+  color:var(--primary-soft);box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.12)}
+.style-btn:focus-visible{outline:2px solid rgba(var(--accent-rgb),.55);outline-offset:1px}
+.style-btn:disabled{opacity:.45;cursor:not-allowed}
+.style-btn:disabled:hover{background:transparent;color:var(--muted)}
+.wit-sheet-title .style-group{height:30px}
+.wit-sheet-title .style-btn{width:24px;height:24px}
+#style-pos{margin-inline-start:8px}
+@media (max-width:760px){.style-btn{width:24px;height:24px}}
 .pos-pad{display:grid;grid-template-columns:repeat(3,26px);grid-template-rows:repeat(2,24px);gap:3px;
   margin-inline-start:auto}
 .pos-pad-btn{display:grid;place-items:center;border-radius:6px;border:1px solid var(--line-strong);

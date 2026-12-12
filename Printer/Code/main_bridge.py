@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پنجرهٔ اصلی (چاپ) برای رابط تازه — بدون tkinter، بدون سرور
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """کارهایی که پنجرهٔ اصلی Tk انجام می‌داد، حالا از طریق یک پل به رابط HTML.
 
@@ -17,6 +17,7 @@ from datetime import datetime
 import permissions as perms
 import printing
 import templates_text
+import text_style
 
 PASS_TEMPLATE_KEY = "pass_template"
 FAIL_TEMPLATE_KEY = "fail_template"
@@ -71,6 +72,11 @@ class MainBridge:
     def _fonts(self):
         return {"pass": self.history.get_kv("pass_font_px", "") or "",
                 "fail": self.history.get_kv("fail_font_px", "") or ""}
+
+    def _styles(self):
+        """۱.۴۵.۰: سبک متن هر کادر (ضخیم/مورب/زیرخط/خط‌خورده) — ``"bold,italic"``."""
+        return {"pass": text_style.to_string(self.history.get_kv("pass_style", "")),
+                "fail": text_style.to_string(self.history.get_kv("fail_style", ""))}
 
     def _default_font_px(self):
         try:
@@ -130,6 +136,9 @@ class MainBridge:
             "folder": self.folder,
             "templates": self._templates(),
             "fonts": self._fonts(),
+            "styles": self._styles(),
+            "style_labels": {kind: text_style.label(style)
+                             for kind, style in self._styles().items()},
             "default_font_px": self._default_font_px(),
             "offsets": self._offsets(),
             # همان شکلِ {serial} که در متن قالب‌ها استفاده می‌شود
@@ -186,6 +195,14 @@ class MainBridge:
             if key in data:
                 self.history.set_kv(kv_key, str(data.get(key) or ""))
                 saved += 1
+        # ۱.۴۵.۰: سبک متنِ هر کادر — «bold,italic» یا دیکشنری بولی
+        for kind in ("pass", "fail"):
+            for candidate in (f"{kind}_style", f"{kind}_style_flags"):
+                if candidate in data:
+                    self.history.set_kv(f"{kind}_style",
+                                        text_style.to_string(data.get(candidate)))
+                    saved += 1
+                    break
         for key, kv_key in font_keys.items():
             if key not in data:
                 continue
@@ -214,7 +231,7 @@ class MainBridge:
             "user": self.code, "username": self.username, "user_code": self.code,
         }
 
-    def print_test(self, kind, template=None, font=None):
+    def print_test(self, kind, template=None, font=None, style=None):
         """چاپ آزمایشی کادر PASS/FAIL — دقیقاً مثل `printer_app.test_template_print`.
 
         ``template``/``font``: ۱.۴۲.۱ — رابط، **همان چیزی که روی صفحه می‌بیند** می‌فرستد
@@ -237,16 +254,19 @@ class MainBridge:
         panel_font = self._fonts()[kind] if font is None else font
         font = printing.resolve_font_px(panel_font, self._default_font_px())
         off_x, off_y = self._offsets()[kind]
+        if style is None:
+            style = self._styles()[kind]
         try:
             self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
-                                 font_height_px=font,
+                                 font_height_px=font, style=style,
                                  job_name=f"ICT Printer {status} TEST",
                                  **self._paper_kwargs(self.printer))
         except Exception as exc:
             return dict(self.state(), ok=False,
                         message=f"چاپ با خطا مواجه شد: {exc}")
-        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px")
+        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px · "
+                                          f"سبک {text_style.label(style)}")
 
     def print_test_text(self, text=None, font=None):
         """چاپ متن آزمایشی تنظیمات — دقیقاً مثل `printer_app.test_print`.
@@ -268,7 +288,7 @@ class MainBridge:
         try:
             self.printer_module.print_label(self.printer, text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
-                                 font_height_px=font,
+                                 font_height_px=font, style=self._styles()["pass"],
                                  **self._paper_kwargs(self.printer))
         except Exception as exc:
             return dict(self.state(), ok=False,

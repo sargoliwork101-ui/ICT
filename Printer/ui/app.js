@@ -9,8 +9,14 @@ const $ = (id) => document.getElementById(id);
 let DEMO = null;                                   // پل نمایشی (فقط وقتی pywebview نیست)
 const API = () => (window.pywebview && window.pywebview.api) || DEMO;
 
-const VIEWS = ['print', 'history', 'witness', 'driver', 'settings', 'logs', 'users'];
+/* ۱.۴۵.۰: «تنظیمات درایور» تب جدا نیست — زیرتبِ همان «تنظیمات» است */
+const VIEWS = ['print', 'history', 'witness', 'settings', 'logs', 'users', 'guide'];
+const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+/* ۱.۴۵.۰: فضای‌نام SVG از خودِ اسپرایت خوانده می‌شود — فایل آفلاین می‌ماند (آزمون
+   TestOffline هر نشانی اینترنتی در ui/ را رد می‌کند) */
+const SVG_NS = (document.querySelector('symbol') || {}).namespaceURI
+  || ['http', '://www.w3.org/2000/svg'].join('');
 
 let SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
 let LAST_STATE = null;
@@ -22,6 +28,8 @@ let STATE = {
 };
 let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail: '' },
               fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
+              /* ۱.۴۵.۰: سبک متن هر کادر («bold,italic») — همان رشتهٔ text_style در پایتون */
+              styles: { pass: '', fail: '' }, styleLabels: { pass: '', fail: '' },
               variables: [], can: {}, user: {} };
 /* ۱.۴۲.۴: تعداد رویدادهای نمایش از «⚙ تنظیمات» می‌آید (kv: watch_event_limit)؛
    پیش‌فرض ۱۵ — همان عددی که صاحب پروژه تأیید کرد. */
@@ -30,13 +38,16 @@ const WATCH_EVENTS_MAX = 500;      // همان سقف بافر سمت سرور �
 let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
 /* ۱.۴۳.۰: پیش‌نمایش از منوی کنار برداشته شد و مودالِ هر کادر شد؛ target می‌گوید
    این پنجره برای کدام کادر/کد شاهد باز شده است. */
-let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1,
+let POS = { kind: 'pass', data: null, saved: [0, 0], x: 0, y: 0, scale: 1, style: '',
             busy: false, pending: null, drag: null,
             target: { kind: 'pass', key: '', code: '', sampleId: null, template: null,
                       font: '' },
             savedNow: false };
 let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
-                enabled: true, query: '' };
+                enabled: true, query: '',
+                /* ۱.۴۵.۰: جایگاه برگهٔ انتخاب‌شده فقط خواندنی است؛ مقدارش این‌جاست
+                   (از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود) */
+                offset: [0, 0], style: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
 let currentView = 'print';
@@ -152,6 +163,10 @@ function applyPermissions() {
     const need = node.dataset.need;
     node.disabled = need === 'backup' ? !canBackup : !can[need];
   });
+  /* ۱.۴۵.۰: سبکِ کادر PASS/FAIL هم مثل متن و فونتِ همان کادر مجوز «قالب‌ها» می‌خواهد
+     (چون با همان ذخیرهٔ خودکار رفت‌وآمد می‌کند) */
+  document.querySelectorAll('.style-btn[data-target="pass"], .style-btn[data-target="fail"]')
+    .forEach((node) => { node.disabled = !can.templates; });
 }
 
 function renderMe() {
@@ -180,6 +195,8 @@ function showLogin(state) {
 function showApp(state) {
   SESSION = state;
   LAST_STATE = state;
+  /* هر ورود از صفر: رویدادهای نشست قبلی (یا نشستی که پشتیبانش بازگردانی شد) نمی‌مانند */
+  WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
   $('login').hidden = true;
   $('app').hidden = false;
   applyPermissions();
@@ -267,17 +284,41 @@ function switchView(name) {
   $('count').hidden = name !== 'users';
   if (name === 'history') loadHistory();
   else if (name === 'witness') loadWitness();
-  else if (name === 'driver') loadDriver();
   else if (name === 'settings') loadSettings();
   else if (name === 'logs') loadLogs();
   else if (name === 'users' && !STATE.users.length) load('');
 }
 
+/* ۱.۴۵.۰ (مورد ۴): راهنمای کامل — بخش‌های آن با همین دکمه‌ها عوض می‌شوند */
+function showGuide(id) {
+  const tabs = [...document.querySelectorAll('#guide-tabs .guide-tab')];
+  if (!tabs.length) return;
+  const wanted = tabs.some((tab) => tab.dataset.guide === id) ? id : tabs[0].dataset.guide;
+  tabs.forEach((tab) => {
+    const on = tab.dataset.guide === wanted;
+    tab.classList.toggle('is-active', on);
+    tab.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('#guide-body .guide-section').forEach((pane) => {
+    pane.hidden = pane.dataset.guide !== wanted;
+  });
+  const body = $('guide-body');
+  if (body && body.scrollIntoView) {
+    try { body.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (err) { /* بی‌اهمیت */ }
+  }
+}
+
 function showSub(name) {
+  if (!SUBS.includes(name)) name = 'theme';
   document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
     tab.classList.toggle('active', tab.dataset.sub === name);
   });
-  ['theme', 'print', 'text', 'backup'].forEach((sub) => { $('set-' + sub).hidden = sub !== name; });
+  SUBS.forEach((sub) => {
+    const pane = $('set-' + sub);
+    if (pane) pane.hidden = sub !== name;
+  });
+  /* ۱.۴۵.۰: اطلاعات درایور تازه خوانده می‌شود (مثل تب قبلی) */
+  if (name === 'driver') loadDriver();
 }
 
 /* ============================================================ نمای چاپ */
@@ -289,6 +330,8 @@ function applyPrint(data, quiet) {
     folder: data.folder || '',
     templates: data.templates || PRINT.templates,
     fonts: data.fonts || PRINT.fonts,
+    styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
+    styleLabels: data.style_labels || PRINT.styleLabels,
     offsets: data.offsets || PRINT.offsets,
     variables: data.variables || PRINT.variables,
     can: data.can || {},
@@ -311,12 +354,86 @@ function mmText(value) {
   return `${sign}${Math.abs(num).toFixed(2)}mm`;
 }
 
-function summaryText(offsets, font) {
+/* ---------- ۱.۴۵.۰: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده) ----------
+   همان قالب رشته‌ای پایتون: «bold,italic» با ترتیب ثابت. هر جا آیکون هست،
+   همین چهار کلید با data-style صدا زده می‌شوند. */
+/* تا وقتی تغییر سبک در دیتابیس ننشسته، پاسخِ state نباید آیکون‌های تازه‌کلیک‌شده را
+   برگرداند (باگِ پیدا‌شده در تست سرتاسری: چاپ تست، انتخاب کاربر را می‌پراند) */
+let stylesPending = false;
+const STYLE_KEYS = ['bold', 'italic', 'underline', 'strike'];
+const STYLE_NAMES = { bold: 'ضخیم', italic: 'مورب', underline: 'زیرخط', strike: 'خط‌خورده' };
+
+function styleFlags(value) {
+  const flags = { bold: false, italic: false, underline: false, strike: false };
+  if (!value) return flags;
+  if (typeof value === 'object') {
+    STYLE_KEYS.forEach((key) => { flags[key] = Boolean(value[key]); });
+    return flags;
+  }
+  String(value).toLowerCase().split(/[\s,|+]+/).forEach((name) => {
+    if (Object.prototype.hasOwnProperty.call(flags, name)) flags[name] = true;
+  });
+  return flags;
+}
+
+function styleString(value) {
+  const flags = styleFlags(value);
+  return STYLE_KEYS.filter((key) => flags[key]).join(',');
+}
+
+/* «ضخیم، زیرخط» یا «ساده» — همان واژه‌ها و همان جداکنندهٔ پایتون (text_style.label) */
+function styleLabel(value) {
+  const names = STYLE_KEYS.filter((key) => styleFlags(value)[key]).map((key) => STYLE_NAMES[key]);
+  return names.length ? names.join('، ') : 'ساده';
+}
+
+function styleCss(value) {
+  const flags = styleFlags(value);
+  const deco = [flags.underline ? 'underline' : '', flags.strike ? 'line-through' : '']
+    .filter(Boolean).join(' ');
+  return 'font-weight:' + (flags.bold ? '700' : '400')
+    + ';font-style:' + (flags.italic ? 'italic' : 'normal')
+    + ';text-decoration:' + (deco || 'none');
+}
+
+/* منبعِ سبک هر بخش: قاعدهٔ چاپ، برگهٔ شاهد یا مودال پیش‌نمایش */
+function styleGet(prefix) {
+  if (prefix === 'pass' || prefix === 'fail') return (PRINT.styles && PRINT.styles[prefix]) || '';
+  if (prefix === 'witness') return WITNESS.style || '';
+  return POS.style || '';
+}
+
+function styleSet(prefix, value) {
+  const clean = styleString(value);
+  if (prefix === 'pass' || prefix === 'fail') {
+    if (!PRINT.styles) PRINT.styles = { pass: '', fail: '' };
+    PRINT.styles[prefix] = clean;
+  } else if (prefix === 'witness') {
+    WITNESS.style = clean;
+  } else {
+    POS.style = clean;
+  }
+  paintStyleButtons(prefix);
+  if (prefix === 'witness') updateWitnessSummary();
+  else if (prefix === 'pos') { if (POS.data) queuePreview(POS.x, POS.y); }
+  else { stylesPending = true; updatePanelSummaries(); queueTemplateSave(); }
+}
+
+function paintStyleButtons(prefix) {
+  const flags = styleFlags(styleGet(prefix));
+  document.querySelectorAll(`.style-btn[data-target="${prefix}"]`).forEach((btn) => {
+    const on = Boolean(flags[btn.dataset.style]);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function summaryText(offsets, font, style) {
   const x = mmText(Array.isArray(offsets) ? offsets[0] : 0);
   const y = mmText(Array.isArray(offsets) ? offsets[1] : 0);
   const size = String(font === undefined || font === null ? '' : font).trim();
   const fontText = size ? `${latinDigits(size)}px` : 'خودکار';
-  return `آفست: X=${x} · Y=${y} · فونت: ${fontText}`;
+  return `آفست: X=${x} · Y=${y} · فونت: ${fontText} · سبک: ${styleLabel(style)}`;
 }
 
 /* زیر هر کادر PASS/FAIL: آفست ثبت‌شده + فونتِ همین لحظهٔ همان کادر */
@@ -327,7 +444,7 @@ function updatePanelSummaries() {
       if (!node) return;
       const offsets = (PRINT.offsets && PRINT.offsets[kind]) || [0, 0];
       const fontInput = $(fontId);
-      node.textContent = summaryText(offsets, fontInput ? fontInput.value : '');
+      node.textContent = summaryText(offsets, fontInput ? fontInput.value : '', styleGet(kind));
     });
 }
 
@@ -350,6 +467,9 @@ function renderPrint() {
     const node = $(id);
     if (node && node !== document.activeElement) node.value = value || '';
   });
+  /* سبک هر کادر: آیکون‌ها و خطِ خلاصه از همان مقدار ذخیره‌شده پر می‌شوند */
+  paintStyleButtons('pass');
+  paintStyleButtons('fail');
   const pass = PRINT.offsets.pass || [0, 0];
   const fail = PRINT.offsets.fail || [0, 0];
   $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
@@ -385,6 +505,9 @@ function panelPayload() {
     fail_template: $('tpl-fail').value,
     pass_font_px: $('font-pass').value.trim(),
     fail_font_px: $('font-fail').value.trim(),
+    /* ۱.۴۵.۰: سبک متن هر کادر هم با همان ذخیرهٔ خودکار می‌رود */
+    pass_style: styleGet('pass'),
+    fail_style: styleGet('fail'),
   };
 }
 
@@ -418,7 +541,7 @@ function tplState(message, ok) {
 async function printTest(kind) {
   const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const font = kind === 'pass' ? $('font-pass') : $('font-fail');
-  const data = await call('print_test', kind, box.value, font.value.trim());
+  const data = await call('print_test', kind, box.value, font.value.trim(), styleGet(kind));
   if (data) {
     applyPrint(data);
     tplState(data.message, data.ok !== false);
@@ -446,6 +569,7 @@ async function saveTemplates(options) {
   });
   const data = await call('save_templates', payload);
   if (!data) return;
+  if (data.ok !== false) stylesPending = false;
   applyPrint(data, quiet);
   if (!quiet) tplState(data.message, data.ok !== false);
   else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
@@ -471,7 +595,12 @@ function queueTemplateSave() {
 
 /* ------------------------------------------------------------ پایش خودکار */
 function applyWatch(data) {
-  WATCH.seq = data.seq || WATCH.seq;
+  /* ۱.۴۵.۰ (باگ پیدا‌شده در تست سرتاسری): بعد از «بازگردانی پشتیبان» یا ری‌استارت
+     سرور، شمارندهٔ رویدادها از صفر شروع می‌شود. اگر با شمارندهٔ قبلی (بزرگ‌تر) درخواست
+     بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
+  const seq = Number(data.seq) || 0;
+  if (seq < WATCH.seq) WATCH.events = [];
+  WATCH.seq = seq || WATCH.seq;
   if (data.limit) WATCH.limit = data.limit;
   WATCH.last = data;
   WATCH.watching = Boolean(data.watching);
@@ -495,7 +624,9 @@ function renderWatch(data) {
   $('stat-printed').textContent = fa(stats.printed);
   $('stat-failed').textContent = fa(stats.failed);
   $('stat-duplicates').textContent = fa(stats.duplicates);
-  $('stats').textContent = `چاپ‌شده تاکنون: ${fa(stats.printed)}   •   ناموفق: ${fa(stats.failed)}`
+  /* ۱.۴۵.۰ (مورد ۳): «ناموفق» فقط یک عدد نباشد — یعنی «خطای پرینتر» */
+  $('stats').textContent = `چاپ‌شده تاکنون: ${fa(stats.printed)}`
+    + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed)}`
     + `   •   تکراری ردشده: ${fa(stats.duplicates)}`;
 
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
@@ -514,7 +645,10 @@ function renderWatch(data) {
   shown.forEach((event) => {
     const item = document.createElement('li');
     item.appendChild(el('span', 'ev-time', event.at_text || ''));
-    item.appendChild(el('span', 'result-tag ' + event.result, event.result_label || event.result));
+    const eventTag = el('span', 'result-tag ' + event.result,
+      event.result_label || event.result);
+    if (event.result_hint) eventTag.title = event.result_hint;
+    item.appendChild(eventTag);
     item.appendChild(el('span', 'ev-text', event.message || event.filename || ''));
     list.appendChild(item);
   });
@@ -550,7 +684,11 @@ function renderHistory(data) {
     tr.className = 'static';
     tr.appendChild(el('td', 'muted', row.created_at_text || row.created_at || '—'));
     const result = el('td');
-    result.appendChild(el('span', 'result-tag ' + row.result, row.result_label || row.result));
+    const tag = el('span', 'result-tag ' + row.result, row.result_label || row.result);
+    /* ۱.۴۵.۰ (مورد ۲): هر برچسب، توضیح خودش را روی نشانگر ماوس دارد
+       («چاپ PASS» و «چاپ برگهٔ شاهد» با هم اشتباه نشوند) */
+    if (row.result_hint) tag.title = row.result_hint;
+    result.appendChild(tag);
     tr.appendChild(result);
     tr.appendChild(el('td', '', row.status || '—'));
     const id = el('td');
@@ -592,6 +730,16 @@ function pageFont(target) {
 }
 
 /* فونتِ مؤثر همین حالا: اگر مودال باز است، فیلدِ همان پنجره؛ وگرنه فیلد خود کادر */
+/* سبکِ مؤثر همین حالا: اگر مودال باز است، آیکون‌های همان پنجره؛ وگرنه خود کادر */
+function positionStyle(target) {
+  if ($('modal-position') && !$('modal-position').hidden) return styleString(POS.style);
+  if (target.kind === 'witness') {
+    const row = witnessRowByKey(WITNESS.selected);
+    return styleString(row ? row.style : WITNESS.style);
+  }
+  return styleGet(target.kind);
+}
+
 function positionFont(target) {
   if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
   return pageFont(target);
@@ -617,13 +765,16 @@ async function openPosition(kind) {
   }
   target.template = positionTemplate(target);
   target.font = pageFont(target);
+  /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
+  POS.style = positionStyle(target);
+  paintStyleButtons('pos');
   POS.target = target;
   POS.savedNow = false;
   if ($('pos-font').value !== target.font && $('pos-font') !== document.activeElement) {
     $('pos-font').value = target.font;
   }
   const data = await call('position_preview', kind, null, null, target.template,
-                          target.sampleId, target.code, positionFont(target));
+                          target.sampleId, target.code, positionFont(target), POS.style);
   if (!data) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -688,6 +839,9 @@ function renderPosition(data) {
     node.style.left = (originX + line.x_mm * scale) + 'px';
     node.style.top = (originY + line.y_mm * scale) + 'px';
     node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
+    /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
+    node.setAttribute('style', node.getAttribute('style') + ';'
+      + styleCss(data.style === undefined ? POS.style : data.style));
     lines.appendChild(node);
   });
 
@@ -718,7 +872,7 @@ function queuePreview(x, y) {
         const target = POS.target;
         const data = await call('position_preview', target.kind, pending[0], pending[1],
                                 target.template, target.sampleId, target.code,
-                                positionFont(target));
+                                positionFont(target), styleString(POS.style));
         if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
         else if (data && !data.ok && data.message) say(data.message, 'err');
       }
@@ -731,7 +885,8 @@ function queuePreview(x, y) {
 async function commitPosition() {
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
-                          target.sampleId, target.code, positionFont(target));
+                          target.sampleId, target.code, positionFont(target),
+                          styleString(POS.style));
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -741,6 +896,7 @@ async function commitPosition() {
   POS.saved = data.offset.slice();
   POS.savedNow = true;
   applyFontToBox(target, positionFont(target));
+  applyStyleToSheet(target, styleString(POS.style));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
   renderPosition(data);
   await loadPrint();
@@ -769,11 +925,30 @@ function applyFontToBox(target, font) {
   queueTemplateSave();
 }
 
-/* جایگاه تازهٔ کد شاهد: فیلدهای فرم و ستون جدول همان لحظه به‌روز می‌شوند */
+/* سبکِ ثبت‌شدهٔ مودال، همان لحظه روی آیکون‌های خود کادر می‌نشیند */
+function applyStyleToSheet(target, style) {
+  if (target.kind === 'witness') {
+    WITNESS.style = styleString(style);
+    paintStyleButtons('witness');
+    updateWitnessSummary();
+    const row = witnessRowByKey(WITNESS.selected);
+    if (row) {
+      row.style = WITNESS.style;
+      row.style_text = styleLabel(WITNESS.style);
+      renderWitness();
+    }
+    return;
+  }
+  if (!PRINT.styles) PRINT.styles = { pass: '', fail: '' };
+  PRINT.styles[target.kind] = styleString(style);
+  paintStyleButtons(target.kind);
+  updatePanelSummaries();
+  queueTemplateSave();
+}
+
+/* جایگاه تازهٔ کد شاهد: متنِ خواندنی، سرخط خلاصه و ستون جدول همان لحظه به‌روز می‌شوند */
 function applyWitnessOffsets(offset) {
-  $('wit-x').value = String(offset[0]);
-  $('wit-y').value = String(offset[1]);
-  updateWitnessSummary();
+  setWitnessOffset(offset[0], offset[1]);
   const row = witnessRowByKey(WITNESS.selected);
   if (row) {
     row.offset_x_mm = String(offset[0]);
@@ -795,7 +970,7 @@ async function printPositionCurrent() {
   const target = POS.target;
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target));
+                          positionFont(target), styleString(POS.style));
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -837,11 +1012,29 @@ function normalizeBarcode(value) {
   return cleanBarcode(value).split(' ').join('').toUpperCase();
 }
 
+/* متنِ خواندنی «جایگاه: X=… Y=…» کنار خودِ کادر متن (هم‌شکل صفحهٔ چاپ) */
+function renderWitnessOffsetReadout() {
+  const node = $('off-wit');
+  if (!node) return;
+  if (!WITNESS.selected) {           // هنوز کدی انتخاب نشده است
+    node.textContent = 'جایگاه: —';
+    return;
+  }
+  const [x, y] = WITNESS.offset;
+  node.textContent = `جایگاه: X=${Number(x) || 0}mm Y=${Number(y) || 0}mm`;
+}
+
 /* خطِ «آفست/فونت» زیر برگهٔ همین کد شاهد */
 function updateWitnessSummary() {
+  renderWitnessOffsetReadout();
   const node = $('wit-sum');
   if (!node) return;
-  node.textContent = summaryText([$('wit-x').value, $('wit-y').value], $('wit-font').value);
+  node.textContent = summaryText(WITNESS.offset, $('wit-font').value, WITNESS.style);
+}
+
+function setWitnessOffset(x, y) {
+  WITNESS.offset = [Number(x) || 0, Number(y) || 0];
+  updateWitnessSummary();
 }
 
 /* Enter در فیلد بارکد (یا دکمهٔ بارکدخوان): همان کد شاهد باز می‌شود.
@@ -983,31 +1176,33 @@ function renderWitness() {
     tr.appendChild(el('td', 'muted', row.offset_text || '—'));
     tr.appendChild(el('td', 'muted', row.updated_text || '—'));
     const action = document.createElement('td');
-    action.className = 'row-actions';
-    /* ۱.۴۲.۲: دکمهٔ صریح «ویرایش» — تا انتخاب/ویرایش کد شاهد قابل کشف باشد
-       (قبلاً فقط کلیک روی ردیف بود و از دید کاربر «هیچ اتفاقی» نمی‌افتاد). */
-    const edit = el('button', 'btn btn-ghost btn-sm', 'ویرایش');
-    edit.type = 'button';
-    edit.title = 'باز کردن این کد برای ویرایش';
-    edit.addEventListener('click', (event) => {
-      event.stopPropagation();
-      selectWitness(key);
-    });
-    const print = el('button', 'btn btn-ghost btn-sm', 'چاپ برگه');
-    print.type = 'button';
-    print.title = 'چاپ برگهٔ همین کد';
-    print.addEventListener('click', (event) => {
-      event.stopPropagation();
-      printWitness(key);
-    });
-    /* ۱.۴۳.۰: «کپی» — یک نمونه را تنظیم می‌کنید و بقیه را از رویش می‌سازید. */
-    const copy = el('button', 'btn btn-ghost btn-sm', 'کپی');
-    copy.type = 'button';
-    copy.title = 'ساخت یک کد شاهد تازه با همین تنظیمات';
-    copy.addEventListener('click', (event) => {
-      event.stopPropagation();
-      copyWitness(key);
-    });
+    action.className = 'row-actions row-actions--icons';
+    /* ۱.۴۵.۰ (درخواست صاحب پروژه): دکمه‌های ردیف «کلاً آیکون» شدند — با تولتیپ و
+       aria-label، تا هم جا کم شود و هم مثل بقیهٔ صفحه آیکونی باشد. */
+    const iconButton = (icon, title, label, handler) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-icon btn-sm row-icon';
+      button.title = title;
+      button.setAttribute('aria-label', label);
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'ico');
+      const use = document.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', '#i-' + icon);
+      svg.appendChild(use);
+      button.appendChild(svg);
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        handler();
+      });
+      return button;
+    };
+    const edit = iconButton('pencil', 'باز کردن این کد برای ویرایش', 'ویرایش ' + (row.code || ''),
+                            () => selectWitness(key));
+    const copy = iconButton('copy', 'ساخت یک کد شاهد تازه با همین تنظیمات',
+                            'کپی ' + (row.code || ''), () => copyWitness(key));
+    const print = iconButton('printer', 'چاپ برگهٔ همین کد', 'چاپ برگهٔ ' + (row.code || ''),
+                             () => printWitness(key));
     action.appendChild(edit);
     action.appendChild(copy);
     action.appendChild(print);
@@ -1057,8 +1252,9 @@ function selectWitness(target) {
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
   $('wit-font').value = row.font_px || '';
-  $('wit-x').value = row.offset_x_mm || '0';
-  $('wit-y').value = row.offset_y_mm || '0';
+  WITNESS.style = styleString(row.style);
+  paintStyleButtons('witness');
+  WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
   $('wit-barcode').value = row.part_barcode || '';
   resetBarcodeHint();
   updateWitnessSummary();
@@ -1078,8 +1274,9 @@ function clearWitnessForm() {
   $('wit-code').value = '';
   $('wit-title').value = '';
   $('wit-font').value = '';
-  $('wit-x').value = '0';
-  $('wit-y').value = '0';
+  WITNESS.style = '';
+  paintStyleButtons('witness');
+  WITNESS.offset = [0, 0];
   $('wit-barcode').value = '';
   resetBarcodeHint();
   $('wit-template').value = WITNESS.defaultTemplate || '';
@@ -1096,8 +1293,11 @@ async function saveWitness(event) {
     code: $('wit-code').value,
     title: $('wit-title').value,
     font_px: $('wit-font').value.trim(),
-    offset_x_mm: $('wit-x').value.trim(),
-    offset_y_mm: $('wit-y').value.trim(),
+    style: styleString(WITNESS.style),
+    /* جایگاه از پنجرهٔ «پیش‌نمایش و جایگاه» می‌آید؛ همان مقدار ثبت‌شده دوباره فرستاده
+       می‌شود تا ذخیرهٔ متن، جایگاه را صفر نکند */
+    offset_x_mm: String(WITNESS.offset[0]),
+    offset_y_mm: String(WITNESS.offset[1]),
     part_barcode: cleanBarcode($('wit-barcode').value),
     template: $('wit-template').value,
   });
@@ -1119,7 +1319,8 @@ async function printWitness(target) {
     toast('اول یک کد شاهد را انتخاب کنید.', 'err');
     return;
   }
-  const data = await call('witness_print', witnessIdOf(row), row.code || '');
+  const data = await call('witness_print', witnessIdOf(row), row.code || '',
+                          null, null, styleString(row.style) || null);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -1669,6 +1870,10 @@ document.querySelectorAll('#tabs .tab').forEach((tab) => {
 document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
   tab.addEventListener('click', () => showSub(tab.dataset.sub));
 });
+/* ۱.۴۵.۰: بخش‌های راهنما */
+document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
+  tab.addEventListener('click', () => showGuide(tab.dataset.guide));
+});
 
 $('hist-search').addEventListener('input', () => {
   clearTimeout(searchTimer);
@@ -1681,6 +1886,26 @@ $('hist-search').addEventListener('keydown', (event) => {
 $('btn-hist-show').addEventListener('click', loadHistory);
 $('btn-hist-refresh').addEventListener('click', loadHistory);
 $('btn-hist-export').addEventListener('click', exportHistory);
+
+/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
+   هر گروه beside فونتِ خودش: pass/fail روی صفحهٔ چاپ، witness در فرم برگه،
+   و pos داخل مودال «پیش‌نمایش و جایگاه». */
+document.querySelectorAll('.style-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const prefix = btn.dataset.target;
+    const flags = styleFlags(styleGet(prefix));
+    flags[btn.dataset.style] = !flags[btn.dataset.style];
+    styleSet(prefix, flags);
+    say('سبک متن ' + stylePrefixName(prefix) + ': ' + styleLabel(styleGet(prefix)), 'ok');
+  });
+});
+
+function stylePrefixName(prefix) {
+  if (prefix === 'pass') return 'کادر PASS';
+  if (prefix === 'fail') return 'کادر FAIL';
+  if (prefix === 'witness') return 'برگهٔ شاهد';
+  return 'همین کادر';
+}
 
 /* ---------- سه آیکون هدف: هر کادر پیش‌نمایش و جایگاه خودش را دارد (۱.۴۳.۰) ---------- */
 $('btn-pos-pass').addEventListener('click', () => openPosition('pass'));
@@ -1801,10 +2026,11 @@ $('btn-wit-scan').addEventListener('click', () => {
   if (hint) hint.textContent = 'آمادهٔ خواندن بارکد — بارکدخوان را شلیک کنید یا بارکد را بچسبانید.';
   say('آمادهٔ خواندن بارکد لیبل — Enter همان کد شاهد را باز می‌کند.', 'ok');
 });
-['wit-x', 'wit-y', 'wit-font'].forEach((id) => {
+['wit-font'].forEach((id) => {
   const node = $(id);
   if (node) node.addEventListener('input', updateWitnessSummary);
 });
+updateWitnessSummary();
 $('set-witness').addEventListener('change', () => { saveSettings(); });
 
 $('btn-drv-refresh').addEventListener('click', loadDriver);
@@ -1866,21 +2092,30 @@ function demoApi() {
                   templates: { pass: 'QC PASSED\nSerial: {serial}\nDate: {date}\nUser: {user}',
                                fail: 'QC FAILED\nDate: {date}\nTime: {time}' },
                   fonts: { pass: '', fail: '' }, offsets: { pass: [0, 0], fail: [0, 0] },
+                  styles: { pass: '', fail: '' },
+                  style_labels: { pass: 'ساده', fail: 'ساده' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
                               '{user}', '{username}'], can, user };
   const events = [
-    { id: 1, result: 'printed', result_label: 'چاپ‌شده', filename: 'Board 1_260105_072843.txt',
+    { id: 1, result: 'printed', result_label: 'چاپ PASS',
+      result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
+      filename: 'Board 1_260105_072843.txt',
       message: 'چاپ شد: Board 1_260105_072843.txt', ok: true, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' },
-    { id: 2, result: 'duplicate', result_label: 'تکراری', filename: 'Board 1_260105_072843.txt',
+    { id: 2, result: 'duplicate', result_label: 'تکراری — چاپ نشد',
+      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      filename: 'Board 1_260105_072843.txt',
       message: 'تکراری — چاپ نشد: Board 1_260105_072843.txt', ok: null, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴' },
   ];
   const stats = { printed: 128, failed: 2, duplicates: 7 };
   const history = [
-    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ‌شده',
+    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ PASS',
+      result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
       status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
-    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری',
+    { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری — چاپ نشد',
+      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
       status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
-    { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق',
+    { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق — خطای پرینتر',
+      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.',
       status: 'FAIL', unique_id: '02/05/26 10:00:00', filename: 'Board 2_260502_100000.txt', printer: 'POSTEK C168 300s' },
   ];
   const users = [
@@ -1918,18 +2153,20 @@ function demoApi() {
     return Object.assign(sheet, { ok: true, kind, offset: [ox, oy], room: [-10, 10, -10, 10], paper_w_mm: 40, paper_h_mm: 30,
       canvas_w_mm: 60, canvas_h_mm: 50, page_w_mm: 40, page_h_mm: 30, dev_w: 320, dev_h: 240,
       using_driver_area: false, physical: null, off_page: false, font_mm: 3.2, line_step_mm: 4,
-      font_px: Number(font) || 34,
+      font_px: Number(font) || 34, style: styleString(POS.style),
       lines: [{ x_mm: 4 + ox, y_mm: 8 - oy, w_mm: 24,
                 text: kind === 'fail' ? 'QC FAILED' : (kind === 'witness' ? 'نمونهٔ شاهد ICT' : 'QC PASSED'), ok: true },
               { x_mm: 4 + ox, y_mm: 14 - oy, w_mm: 20, text: 'Date: 01/05/26', ok: true },
               { x_mm: 4 + ox, y_mm: 20 - oy, w_mm: 18, text: 'User: 00', ok: true }] });
   };
   const witnessRows = [
-    { id: 1, code: 'W-001', title: 'نمونهٔ مرجع خط ۲', font_px: '26',
+    { id: 1, code: 'W-001', title: 'نمونهٔ مرجع خط ۲', font_px: '26', style: 'bold',
+      style_text: 'ضخیم',
       offset_x_mm: '1', offset_y_mm: '0', font_text: '26px', offset_text: 'X=1 · Y=0',
       updated_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۲۰',
       template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}' },
-    { id: 2, code: 'W-002', title: 'نمونهٔ مرجع خط ۵', font_px: '',
+    { id: 2, code: 'W-002', title: 'نمونهٔ مرجع خط ۵', font_px: '', style: '',
+      style_text: 'ساده',
       offset_x_mm: '0', offset_y_mm: '2', font_text: 'خودکار', offset_text: 'X=0 · Y=2',
       updated_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۵',
       template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}' },

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست دود رابط گرافیکی — ساخت واقعی پنجره‌ها با tkinter جعلی (بدون نمایش)
-# Version: 1.28.5
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """تست دود (smoke) رابط گرافیکی — بالاخره پنجره‌ها هم آزموده می‌شوند.
 
@@ -828,7 +828,7 @@ class TestWitnessPreviewAndCopy(unittest.TestCase):
         """پنجرهٔ پیش‌نمایش باید target (کادر یا کد شاهد) و callback ذخیره بگیرد."""
         src = self._source()
         self.assertIn('def open_position_preview(self, kind="pass", sample=None, '
-                      'template=None, on_saved=None):', src)
+                      'template=None, on_saved=None,\n                              style=None):', src)
         self.assertIn("update_offsets(", src)
         self.assertIn('if on_saved:', src)
 
@@ -849,7 +849,8 @@ class TestWitnessPreviewAndCopy(unittest.TestCase):
         self.assertIn('tk.Label(font_row, text="فونت (px):"', src)
         self.assertIn('self.history.set_kv(f"{kind}_font_px", font_value)', src)
         self.assertIn("store.update_font(", src)
-        self.assertIn("on_saved(state[\"x\"], state[\"y\"], font_value)", src)
+        # ۱.۴۵.۰: سبکِ متن هم به فرم برمی‌گردد
+        self.assertIn('on_saved(state["x"], state["y"], font_value, style_now)', src)
 
     def test_preview_buttons_have_no_unrelated_emoji(self):
         """آیکون/برچسب پیش‌نمایش دیگر 🎯 نیست (درخواست ۱.۴۳.۱)."""
@@ -913,6 +914,36 @@ class TestOffsetFontUnderBoxAndBarcode(unittest.TestCase):
         self.assertIn("witness_bridge.is_enabled(self.history) else None", src)
         self.assertIn("app_core.RESULT_WITNESS", src)
         self.assertIn("برگهٔ شاهد", src)
+
+
+class TestWitnessLayoutAndDriverTab145(unittest.TestCase):
+    """۱.۴۵.۰ — «X/Y یک متن خواندنی کنار کادر» و «تنظیمات درایور داخل تنظیمات» در رابط Tk."""
+
+    def _source(self):
+        with open(os.path.join(helpers.CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_no_separate_xy_entries_in_the_witness_form(self):
+        src = self._source()
+        self.assertNotIn('_field(row, "X (mm):", var_x', src)
+        self.assertNotIn('_field(row, "Y (mm):", var_y', src)
+
+    def test_offset_is_a_read_only_line_next_to_the_sheet_text(self):
+        src = self._source()
+        self.assertIn("lbl_sheet_off", src)
+        self.assertIn('f"جایگاه: X={var_x.get()}mm  Y={var_y.get()}mm"', src)
+        # همان متغیرها را پنجرهٔ پیش‌نمایش پر می‌کند (ذخیرهٔ فرم جایگاه را صفر نمی‌کند)
+        self.assertIn('def apply_offsets(x, y, font="", style=None):', src)
+
+    def test_slice_directive_is_explained_in_the_form(self):
+        self.assertIn("{barcode,2,10} = از کاراکتر ۲ تا ۱۰", self._source())
+
+    def test_driver_settings_live_in_the_settings_notebook(self):
+        src = self._source()
+        self.assertIn('nb.add(tab_driver, text=" 🖨 درایور پرینتر ")', src)
+        self.assertIn("self.show_driver_settings", src)
+        # دکمهٔ نوار بالای صفحهٔ چاپ برداشته شد
+        self.assertNotIn('self._flat_button(frm_printer, "تنظیمات درایور…"', src)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پایش خودکار پوشهٔ گزارش‌ها برای رابط HTML — بدون ترد اجباری، بدون پرینتر واقعی
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """همان کاری که `printer_app.start_watch` و `_on_new_file` می‌کنند، برای رابط تازه.
 
@@ -17,17 +17,13 @@ import app_core
 import config
 import jalali
 import printing
+import result_labels
 import watcher
 import witness_bridge
 
-RESULT_LABELS = {
-    app_core.RESULT_PRINTED: "چاپ‌شده",
-    app_core.RESULT_WITNESS: "چاپ شاهد",
-    app_core.RESULT_DUPLICATE: "تکراری",
-    app_core.RESULT_FAILED: "ناموفق",
-    app_core.RESULT_ERROR: "خطا",
-    app_core.RESULT_SKIPPED_EMPTY: "متن خالی",
-}
+# ۱.۴۵.۰: برچسب‌های نتیجه از یک منبع واحد می‌آیند (`result_labels`) تا با
+# تاریخچه و رابط Tk یکی باشند. این نام برای سازگاری نگه داشته شده است.
+RESULT_LABELS = result_labels.LABELS
 
 MAX_EVENTS = 500
 
@@ -104,6 +100,8 @@ class WatchBridge:
             "folder": self._main.folder or "",
             "printer": self._main.printer or "",
             "stats": self._stats(),
+            # ۱.۴۵.۰ (مورد ۳ درخواست): «ناموفق» چه چیزی را می‌شمارد؟
+            "stats_info": result_labels.stats_info(self._stats()),
             "seq": self._seq,
             "limit": watch_limit(self._main.history),
         }
@@ -197,6 +195,7 @@ class WatchBridge:
         printer = (main.printer or "").strip()
         templates = main._templates()
         fonts = main._fonts()
+        styles = main._styles()          # ۱.۴۵.۰: سبک متن هر کادر
         offsets = main._offsets()
         username, code, parts = self._user_context()
         try:
@@ -204,7 +203,9 @@ class WatchBridge:
                 result, parsed = app_core.process_report(
                     path, main.history, printer, templates["pass"], templates["fail"],
                     offsets["pass"][0], offsets["pass"][1], main._default_font_px(),
-                    fonts["pass"], fonts["fail"], printer_module=self._printer,
+                    fonts["pass"], fonts["fail"],
+                    pass_style=styles["pass"], fail_style=styles["fail"],
+                    printer_module=self._printer,
                     pass_offset_x_mm=offsets["pass"][0], pass_offset_y_mm=offsets["pass"][1],
                     fail_offset_x_mm=offsets["fail"][0], fail_offset_y_mm=offsets["fail"][1],
                     user=code, username=username, dedup_parts=parts,
@@ -234,10 +235,13 @@ class WatchBridge:
             message, ok = f"فایل خوانا نبود: {filename}", False
         with self._events_lock:
             self._seq += 1
+            info = result_labels.item(result)
             event = {
                 "id": self._seq,
                 "result": result,
-                "result_label": RESULT_LABELS.get(result, result),
+                "result_label": info["label"] or result,
+                "result_hint": info["hint"],
+                "result_tone": info["tone"],
                 "filename": filename,
                 "status": parsed.get("status", "") or "",
                 "unique_id": parsed.get("unique_id", "") or "",

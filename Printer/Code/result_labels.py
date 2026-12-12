@@ -1,0 +1,120 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: برچسب و توضیح نتیجهٔ رویدادهای چاپ — یک منبع برای هر دو رابط
+# Version: 1.45.0
+# -------------------------------------------------------------------
+"""«این «چاپ شاهد» یعنی چه؟» — درخواست صاحب پروژه (۱.۴۵.۰، مورد ۲ و ۳).
+
+تا ۱.۴۴.۰ هر پل، برچسب‌های خودش را داشت: `history_bridge.RESULT_LABELS` و
+`watch_bridge.RESULT_LABELS`؛ رابط Tk هم اصلاً کلید انگلیسی (`printed`,
+`witness`) را نشان می‌داد. نتیجه: یک رویداد در سه جا سه اسم داشت و کاربر
+نمی‌دانست «چاپ‌شده» با «چاپ شاهد» چه تفاوتی دارد.
+
+این‌جا یک منبع واحد است:
+
+  * ``LABELS`` — برچسب کوتاهِ ستون «نتیجه» (برای جدول و رویدادها)
+  * ``HINTS``  — یک جملهٔ روشن: «این نتیجه دقیقاً یعنی چه»
+  * ``TONES``  — رنگ/حالت نمایش: ``ok`` / ``warn`` / ``err``
+  * ``STATS``  — کارت‌های آماری («ناموفق» یعنی چه؟)
+
+هر دو رابط (HTML و Tk) از همین ماژول می‌خوانند تا دیگر واژه‌های متناقض نباشد.
+"""
+# ۱.۴۵.۰: کلیدها همین‌جا تکرار شده‌اند تا `result_labels` هیچ ماژول چاپی را
+# ایمپورت نکند (app_core ← witness_bridge ← … ← این ماژول می‌شد حلقهٔ ایمپورت).
+# تست `test_text_style.py::TestResultLabelsSync` برابری با `app_core.RESULT_*`
+# را تضمین می‌کند.
+RESULT_PRINTED = "printed"
+RESULT_WITNESS = "witness"
+RESULT_DUPLICATE = "duplicate"
+RESULT_FAILED = "failed"
+RESULT_ERROR = "error"
+RESULT_SKIPPED_EMPTY = "skipped_empty"
+
+# ترتیب نمایش در راهنما — همان ترتیب «خوب ← بد»
+KEYS = (RESULT_PRINTED, RESULT_WITNESS, RESULT_DUPLICATE,
+        RESULT_FAILED, RESULT_ERROR, RESULT_SKIPPED_EMPTY)
+
+# برچسب کوتاه: در جدول تاریخچه و کارت پایش خوانده می‌شود
+LABELS = {
+    RESULT_PRINTED: "چاپ PASS",
+    RESULT_WITNESS: "چاپ برگهٔ شاهد",
+    RESULT_DUPLICATE: "تکراری — چاپ نشد",
+    RESULT_FAILED: "چاپ نشد — خطای پرینتر",
+    RESULT_ERROR: "چاپ نشد — فایل خوانده نشد",
+    RESULT_SKIPPED_EMPTY: "چاپ نشد — متن خالی",
+}
+
+# یک جملهٔ روشن برای تولتیپ/راهنما
+HINTS = {
+    RESULT_PRINTED: "گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.",
+    RESULT_WITNESS: ("این فایل به یک کد شاهد شناخته‌شده تعلق داشت؛ برگهٔ همان کد "
+                     "چاپ شد، نه کادر PASS."),
+    RESULT_DUPLICATE: ("همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار "
+                       "دوباره چاپ نشد."),
+    RESULT_FAILED: ("فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. "
+                    "با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد."),
+    RESULT_ERROR: "فایل گزارش خوانده یا پردازش نشد (ناقص، قفل‌شده یا فرمت نامعتبر).",
+    RESULT_SKIPPED_EMPTY: ("مقادیر لازم در گزارش نبود و متن چاپ خالی می‌شد؛ برای همین "
+                           "هیچ چیز چاپ نشد."),
+}
+
+# رنگ/حالت نمایش در هر دو رابط
+TONES = {
+    RESULT_PRINTED: "ok",
+    RESULT_WITNESS: "ok",
+    RESULT_DUPLICATE: "warn",
+    RESULT_FAILED: "err",
+    RESULT_ERROR: "err",
+    RESULT_SKIPPED_EMPTY: "warn",
+}
+
+# کارت‌های آماری نوار پایین — (کلید در stats، برچسب، توضیح یک‌خطی)
+STATS = (
+    ("printed", "چاپ‌شده",
+     "تعداد لیبل‌های PASS که با موفقیت چاپ شدند (برگهٔ شاهد جدا شمرده می‌شود)."),
+    ("failed", "ناموفق",
+     "یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ "
+     "از «تلاش دوباره» چاپش کنید."),
+    ("duplicates", "تکراری ردشده",
+     "شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد."),
+)
+
+
+def label(result):
+    """برچسب فارسیِ کوتاه؛ کلید ناشناخته همان‌طور که هست برمی‌گردد."""
+    key = str(result or "").strip()
+    return LABELS.get(key) or key
+
+
+def hint(result):
+    """جملهٔ توضیحی؛ برای کلید ناشناخته رشتهٔ خالی."""
+    return HINTS.get(str(result or "").strip(), "")
+
+
+def tone(result):
+    """``ok`` / ``warn`` / ``err`` — رنگ برچسب."""
+    return TONES.get(str(result or "").strip(), "")
+
+
+def item(result):
+    """همه‌چیزِ یک نتیجه در یک دیکشنری (برای جدول/رویدادِ رابط)."""
+    key = str(result or "").strip()
+    return {"key": key, "label": label(key), "hint": hint(key), "tone": tone(key)}
+
+
+def legend():
+    """راهنمای کاملِ نتیجه‌ها — یک ردیف زیر جدول تاریخچه."""
+    return [item(key) for key in KEYS]
+
+
+def stats_info(stats):
+    """کارت‌های آماری با برچسب و توضیح («ناموفق» یعنی چه؟)."""
+    stats = stats if isinstance(stats, dict) else {}
+    out = []
+    for key, label_text, hint_text in STATS:
+        try:
+            value = int(stats.get(key) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        out.append({"key": key, "label": label_text, "hint": hint_text, "value": value})
+    return out

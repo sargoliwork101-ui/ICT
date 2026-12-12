@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل «نمونه‌های شاهد» — فهرست/ثبت/چاپ برگهٔ مخصوص هر کد، بدون tkinter و webview
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """برگهٔ چاپ هر کد شاهد **یونیک** است و با PASS/FAIL فرق دارد (درخواست صاحب پروژه).
 
@@ -20,6 +20,7 @@ from datetime import datetime
 import jalali
 import printing
 import templates_text
+import text_style
 import witness_match
 import witness_store
 
@@ -89,12 +90,14 @@ def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
     offset_x = printing.parse_offset((sample or {}).get("offset_x_mm"))
     offset_y = printing.parse_offset((sample or {}).get("offset_y_mm"))
     module = printer_module or printing
+    # ۱.۴۵.۰: سبک متن همان برگه (ضخیم/مورب/زیرخط/خط‌خورده) — خالی = ساده
+    style = text_style.to_string((sample or {}).get("style"))
     module.print_label(printer_name, text, box=False,
                        offset_x_mm=offset_x, offset_y_mm=offset_y,
-                       font_height_px=font,
+                       font_height_px=font, style=style,
                        job_name=f"ICT Printer {STATUS} {(sample or {}).get('code', '')}",
                        **(paper or {}))
-    return {"text": text, "font_px": font, "offset": (offset_x, offset_y)}
+    return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style}
 
 
 class WitnessBridge:
@@ -132,6 +135,10 @@ class WitnessBridge:
             else "خودکار"
         item["barcode"] = str(row.get("part_barcode") or "").strip()
         item["barcode_text"] = item["barcode"] or "—"
+        # ۱.۴۵.۰: سبک متن — هم رشتهٔ ذخیره‌شده و هم بولین‌های آمادهٔ رابط
+        item["style"] = text_style.to_string(row.get("style"))
+        item["style_flags"] = text_style.normalize(item["style"])
+        item["style_text"] = text_style.label(item["style"])
         return item
 
     def _context(self, sample):
@@ -194,6 +201,18 @@ class WitnessBridge:
         if off is not None:
             return off
         return self.store.update_font(sample_id, code, font_px)
+
+    def set_style(self, sample_id=None, code="", style=None):
+        """۱.۴۵.۰: ثبت سبک متنِ برگهٔ همین کد (ضخیم/مورب/زیرخط/خط‌خورده)."""
+        off = self._off_or_none()
+        if off is not None:
+            return off
+        result = self.store.update_style(sample_id, code, style)
+        if not result.get("ok"):
+            return {"ok": False, "message": result.get("message", "ثبت سبک انجام نشد."),
+                    "sample": None}
+        return {"ok": True, "message": result["message"],
+                "sample": self._decorate(result["sample"])}
 
     def by_barcode(self, barcode):
         """۱.۴۴.۰: پیدا کردن نمونه از روی «بارکد قطعه» (خواندن با بارکدخوان)."""
@@ -270,7 +289,8 @@ class WitnessBridge:
         return {"ok": True, "message": result["message"]}
 
     # ------------------------------------------------------------ چاپ
-    def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None):
+    def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None,
+                    style=None):
         """چاپ برگهٔ همان کد.
 
         `template` / `offset` / `font_px` اختیاری‌اند و «چاپ همین» در پنجرهٔ پیش‌نمایش از
@@ -293,6 +313,8 @@ class WitnessBridge:
                 pass
         if font_px is not None and str(font_px).strip():
             sheet["font_px"] = font_px
+        if style is not None:            # ۱.۴۵.۰: سبکِ روی صفحه (بدون ذخیره)
+            sheet["style"] = text_style.to_string(style)
         printer = (self.main.printer or "").strip()
         try:
             data = print_sheet(printer, sheet, self._context(sheet),
@@ -311,6 +333,7 @@ class WitnessBridge:
                                            printer=printer, detail=detail)
         except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
             pass
-        return {"ok": True, "font_px": data["font_px"],
+        return {"ok": True, "font_px": data["font_px"], "style": data.get("style", ""),
                 "message": (f"برگهٔ شاهد «{sample['code']}» به پرینتر «{printer}» "
-                            f"ارسال شد — فونت {data['font_px']}px")}
+                            f"ارسال شد — فونت {data['font_px']}px · "
+                            f"سبک {text_style.label(data.get('style'))}")}

@@ -44,6 +44,9 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_witness_store.py",
          "test_witness_bridge.py",
          "test_ui_look.py",
+         "test_text_style.py",
+         "test_result_labels.py",
+         "test_guide_content.py",
          "test_modern_tk.py",
          "test_gui_smoke.py"]
 

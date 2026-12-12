@@ -406,6 +406,15 @@ class TestPartBarcode(StoreBase):
         self.assertTrue(result["ok"], result.get("message"))
         self.assertEqual(result["sample"]["part_barcode"], "SN-2601-0042")
 
+    def test_internal_spaces_of_the_barcode_are_kept(self):
+        """۱.۴۵.۰: برش کاراکتری {barcode,2,10} روی متنِ واقعیِ بارکد انجام می‌شود؛
+        پس فاصله‌های وسطِ بارکد (مثل «L20251210 15:12 67099  0263 H2») نباید جمع شوند."""
+        real = "L20251210 15:12 67099  0263 H2"
+        self.store.save(sample(code="W-9", part_barcode=real))
+        self.assertEqual(self.store.by_code("W-9")["part_barcode"], real)
+        # جست‌وجو/تطبیق همچنان فاصله‌ها را نادیده می‌گیرد
+        self.assertEqual(self.store.by_barcode("L20251210 15:12 67099 0263 H2")["code"], "W-9")
+
     def test_barcode_is_separate_from_the_code(self):
         self.store.save(sample(code="W-1", part_barcode="SN-2601-0042"))
         row = self.store.by_code("W-1")

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: تست ظاهر رابط تازه (WebView2) — قرارداد «ظاهر مدرن + هم‌رنگ Analyzer»
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """قوانین ظاهری رابط تازه (قانون ۲ — تست‌اول).
 
@@ -157,8 +157,9 @@ class TestModernStructure(unittest.TestCase):
         self.assertRegex(html, r'<nav[^>]*id="tabs"')
         self.assertEqual(
             sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
-            ["driver", "history", "logs", "print", "settings", "users", "witness"],
-            "نوار کناری باید هر هفت نمای برنامه را داشته باشد (۱.۴۳.۰: «پیش‌نمایش» تب جدا نیست)")
+            ["guide", "history", "logs", "print", "settings", "users", "witness"],
+            "نوار کناری باید هر هفت نمای برنامه را داشته باشد (۱.۴۳.۰: «پیش‌نمایش» تب جدا نیست؛ "
+            "۱.۴۵.۰: «درایور» زیرتبِ تنظیمات شد و «راهنما» تب تازه گرفت)")
 
     def test_icons_are_inline_sprite(self):
         html = read("index.html")
@@ -243,8 +244,10 @@ class TestWitnessEditing(unittest.TestCase):
         self.html = read("index.html")
 
     def test_every_row_has_an_explicit_edit_button(self):
-        self.assertIn("el('button', 'btn btn-ghost btn-sm', 'ویرایش')", self.js)
-        self.assertIn("event.stopPropagation();\n      selectWitness(key);", self.js)
+        """۱.۴۵.۰: دکمهٔ «ویرایش» متن ندارد و آیکون است — همان کنش، با تولتیپ."""
+        self.assertIn("const iconButton = (icon, title, label, handler) =>", self.js)
+        self.assertIn("iconButton('pencil', 'باز کردن این کد برای ویرایش'", self.js)
+        self.assertIn("() => selectWitness(key))", self.js)
 
     def test_row_click_opens_the_code_for_editing(self):
         self.assertIn("tr.addEventListener('click', () => selectWitness(key));", self.js)
@@ -263,7 +266,85 @@ class TestWitnessEditing(unittest.TestCase):
         self.assertIn("if (row.template !== undefined && row.template !== null)", self.js)
 
     def test_page_tells_the_user_how_to_edit(self):
-        self.assertIn("روی ردیف کلیک کنید یا «ویرایش»", self.html)
+        self.assertIn("روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف", self.html)
+
+
+class TestWitnessLayout145(unittest.TestCase):
+    """۱.۴۵.۰ — «جایگاه X/Y یک متن خواندنی کنار خودِ کادر باشد» و ردیف‌ها آیکونی."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_no_separate_xy_inputs_on_the_witness_page(self):
+        self.assertNotIn('id="wit-x"', self.html)
+        self.assertNotIn('id="wit-y"', self.html)
+        self.assertNotIn("$('wit-x')", self.js)
+        self.assertNotIn("$('wit-y')", self.js)
+
+    def test_offset_is_a_read_only_line_next_to_the_text_box(self):
+        self.assertIn('id="off-wit"', self.html)
+        self.assertIn("function renderWitnessOffsetReadout()", self.js)
+        self.assertIn("جایگاه: X=", self.js)
+        # همان ظرف و همان کلاسِ صفحهٔ چاپ، کنار همان کادر متن
+        start = self.html.index('class="panel-foot wit-foot"')
+        block = self.html[start:self.html.index('id="wit-sum"', start)]
+        self.assertIn('id="off-wit"', block)
+        self.assertIn('class="offset"', block)
+        self.assertIn('id="wit-font"', block)
+        self.assertIn('id="btn-wit-preview"', block)
+        self.assertIn(".wit-foot", self.css)
+        self.assertIn(".offset{", self.css)
+
+    def test_saving_the_text_keeps_the_stored_offset(self):
+        """ذخیرهٔ فرم نباید جایگاهِ ثبت‌شده را صفر کند (چون کادر ورودی نیست)."""
+        self.assertIn("offset_x_mm: String(WITNESS.offset[0]),", self.js)
+        self.assertIn("offset_y_mm: String(WITNESS.offset[1]),", self.js)
+
+    def test_row_actions_are_icon_only_with_tooltips(self):
+        self.assertIn("const iconButton = (icon, title, label, handler) =>", self.js)
+        for icon, title in (("pencil", "باز کردن این کد برای ویرایش"),
+                            ("copy", "ساخت یک کد شاهد تازه با همین تنظیمات"),
+                            ("printer", "چاپ برگهٔ همین کد")):
+            self.assertIn("iconButton('%s', '%s'" % (icon, title), self.js)
+        self.assertIn("button.setAttribute('aria-label', label);", self.js)
+        self.assertIn("row-actions--icons", self.js)
+        self.assertIn(".row-actions--icons", self.css)
+        # دیگر هیچ‌کدام از این دکمه‌ها متن ندارند
+        for label in ("'ویرایش');", "'چاپ برگه');", "'کپی');"):
+            self.assertNotIn("btn btn-ghost btn-sm', " + label, self.js)
+
+    def test_slice_directive_is_documented_in_the_page(self):
+        self.assertIn('id="wit-slice-note"', self.html)
+        self.assertIn("{barcode,2,10}", self.html)
+        self.assertIn("از کاراکتر ۲ تا ۱۰", self.html)
+
+
+class TestSettingsDriverTab(unittest.TestCase):
+    """۱.۴۵.۰ — «تنظیمات درایو هم بزار توی همون تب تنظیمات»."""
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+
+    def test_driver_is_a_settings_sub_tab(self):
+        self.assertNotIn('data-view="driver"', self.html)
+        self.assertNotIn('id="view-driver"', self.html)
+        self.assertIn('data-sub="driver"', self.html)
+        self.assertIn('id="set-driver"', self.html)
+        self.assertIn("const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];", self.js)
+
+    def test_driver_controls_live_inside_that_pane(self):
+        pane = re.search(r'<div class="subpanel subpanel-stack" id="set-driver".*?\n      </div>',
+                         self.html, re.S).group(0)
+        for element in ("drv-rows", "drv-forms", "btn-drv-prefs", "btn-drv-props",
+                        "btn-drv-test", "btn-drv-refresh", "drv-name"):
+            self.assertIn('id="%s"' % element, pane, element)
+
+    def test_driver_data_loads_when_the_sub_tab_opens(self):
+        self.assertIn("if (name === 'driver') loadDriver();", self.js)
+        self.assertNotIn("else if (name === 'driver') loadDriver();", self.js)
 
 
 class TestWitnessSelectionIdentity(unittest.TestCase):
@@ -300,7 +381,7 @@ class TestWitnessSelectionIdentity(unittest.TestCase):
         self.assertIn("sample_code: current ? (current.code || '') : '',", self.js)
 
     def test_print_and_delete_stay_on_the_clicked_row(self):
-        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '')", self.js)
+        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '',", self.js)
         self.assertIn("call('witness_delete', witnessIdOf(row), row.code || '')", self.js)
 
     def test_selected_row_looks_different_from_hover(self):
@@ -339,7 +420,8 @@ class TestPrintPageFeedback(unittest.TestCase):
         self.assertIn("say(message", self.js)
 
     def test_print_sends_what_is_on_screen(self):
-        self.assertIn("call('print_test', kind, box.value, font.value.trim())", self.js)
+        self.assertIn("call('print_test', kind, box.value, font.value.trim(), styleGet(kind))",
+                      self.js)
         self.assertIn("call('print_test_text'", self.js)
 
     def test_edits_are_saved_automatically(self):
@@ -463,7 +545,7 @@ class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
         self.assertIn(".panel-summary", self.css)
 
     def test_summary_is_built_from_offset_and_font(self):
-        self.assertIn("function summaryText(offsets, font)", self.js)
+        self.assertIn("function summaryText(offsets, font, style)", self.js)
         self.assertIn("آفست: X=", self.js)
         self.assertIn("· فونت:", self.js)
         self.assertIn("function updatePanelSummaries()", self.js)
@@ -471,7 +553,8 @@ class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
         # بعد از هر تغییر فونت، خطِ همان کادر تازه می‌شود
         self.assertIn("updatePanelSummaries();\n  queueTemplateSave();", self.js)
         self.assertIn("['font-pass', 'font-fail'].forEach((id) => {", self.js)
-        self.assertIn("['wit-x', 'wit-y', 'wit-font'].forEach((id) => {", self.js)
+        # ۱.۴۵.۰: کادر X/Y نیست — فقط فونت و جایگاهِ خواندنی
+        self.assertIn("['wit-font'].forEach((id) => {", self.js)
 
     def test_summary_says_auto_when_the_font_is_empty(self):
         self.assertIn(": 'خودکار';", self.js)
@@ -522,7 +605,7 @@ class TestWitnessPage(unittest.TestCase):
         self.assertRegex(self.html, r'id="view-witness"[^>]*hidden')
 
     def test_form_and_table_elements_exist(self):
-        for element in ("view-witness", "wit-code", "wit-title", "wit-font", "wit-x", "wit-y",
+        for element in ("view-witness", "wit-code", "wit-title", "wit-font", "off-wit",
                         "wit-template", "wit-rows", "wit-empty", "btn-wit-save",
                         "btn-wit-print", "btn-wit-delete"):
             self.assertIn(f'id="{element}"', self.html, element)
@@ -539,7 +622,7 @@ class TestWitnessPage(unittest.TestCase):
         self.assertNotIn("innerHTML", block)
 
     def test_print_goes_through_the_bridge(self):
-        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '')", self.js)
+        self.assertIn("call('witness_print', witnessIdOf(row), row.code || '',", self.js)
         self.assertIn("call('witness_save'", self.js)
         self.assertIn("call('witness_delete', witnessIdOf(row), row.code || '')", self.js)
 
@@ -567,6 +650,73 @@ class TestSafeRendering(unittest.TestCase):
         end = js.index("function buildRoleOptions", start)
         block = js[start:end]
         self.assertIn("selectUser(user.username)", block)
+
+
+class TestTextStyleIcons145(unittest.TestCase):
+    """۱.۴۵.۰ — «کنار اندازهٔ فونت، آیکون ضخیم/مورب/زیرخط/خط‌خورده.»
+
+    هر چهار جای رابط باید همین گروه آیکون را داشته باشند: کادر PASS، کادر FAIL،
+    برگهٔ شاهد و مودال «پیش‌نمایش و جایگاه» — چون هر کدام سبک خودش را دارد.
+    """
+
+    def setUp(self):
+        self.js = read("app.js")
+        self.html = read("index.html")
+        self.css = read("style.css")
+
+    def test_all_four_sprite_icons_exist(self):
+        for key in ("bold", "italic", "underline", "strike"):
+            self.assertIn('<symbol id="i-%s"' % key, self.html)
+
+    def test_every_group_sits_beside_its_own_font_field(self):
+        for prefix, font_id in (("pass", "font-pass"), ("fail", "font-fail"),
+                                ("witness", "wit-font"), ("pos", "pos-font")):
+            self.assertIn('id="style-%s"' % prefix, self.html)
+            font_at = self.html.index('id="%s"' % font_id)
+            group_at = self.html.index('id="style-%s"' % prefix)
+            # گروه بعد از فیلد فونت و در همان بلوکِ پاصفحه است (نه جای دیگر صفحه)
+            self.assertGreater(group_at, font_at, prefix)
+            self.assertLess(group_at - font_at, 1200, prefix)
+
+    def test_buttons_have_data_attributes_and_persian_labels(self):
+        for key in ("bold", "italic", "underline", "strike"):
+            self.assertIn('data-style="%s"' % key, self.html)
+        self.assertIn('aria-label="ضخیم"', self.html)
+        self.assertIn('aria-label="مورب"', self.html)
+        self.assertIn('aria-label="زیرخط"', self.html)
+        self.assertIn('aria-label="خط‌خورده"', self.html)
+        self.assertEqual(self.html.count('class="style-btn"'), 16)   # ۴ گروه × ۴ آیکون
+
+    def test_toggle_wiring(self):
+        self.assertIn("document.querySelectorAll('.style-btn')", self.js)
+        self.assertIn("flags[btn.dataset.style] = !flags[btn.dataset.style];", self.js)
+        self.assertIn("function styleString(value)", self.js)
+        self.assertIn("function styleLabel(value)", self.js)
+        self.assertIn("btn.setAttribute('aria-pressed', on ? 'true' : 'false');", self.js)
+
+    def test_style_is_sent_with_every_print_and_save(self):
+        self.assertIn("call('print_test', kind, box.value, font.value.trim(), styleGet(kind))",
+                      self.js)
+        self.assertIn("pass_style: styleGet('pass'),", self.js)
+        self.assertIn("fail_style: styleGet('fail'),", self.js)
+        self.assertIn("styleString(POS.style));", self.js)
+        self.assertIn("style: styleString(WITNESS.style),", self.js)
+
+    def test_preview_lines_show_the_style(self):
+        self.assertIn("styleCss(data.style === undefined ? POS.style : data.style)", self.js)
+
+    def test_summary_line_names_the_style(self):
+        self.assertIn("· سبک: ${styleLabel(style)}", self.js)
+
+    def test_css_styles_the_buttons(self):
+        for rule in (".style-group{", ".style-btn{", ".style-btn.on{", ".style-btn .ico{"):
+            self.assertIn(rule, self.css)
+
+    def test_stale_state_never_wipes_a_fresh_click(self):
+        """باگ تست سرتاسری: پاسخ state نباید انتخاب تازه را برگرداند."""
+        self.assertIn("let stylesPending = false;", self.js)
+        self.assertIn("styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),",
+                      self.js)
 
 
 class TestUsersFormCatalogs(unittest.TestCase):

@@ -1,15 +1,53 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رندر متن‌های کاربر با متغیرهای مجاز ({serial}, {date}, {time}, …)
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 
 import re
 
 # متغیرهای مجاز — خارج از این‌ها دست نخورده باقی می‌مانند (بدون eval و بدون format خطرناک)
 ALLOWED_VARIABLES = ("serial", "date", "time", "status", "filename", "id",
-                     "user", "username", "user_code")
-_VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+                     "user", "username", "user_code", "barcode")
+# ۱.۴۵.۰: «برش» اختیاری برای همهٔ متغیرهای مجاز — {barcode,2,10} یعنی از کاراکتر ۲
+# تا ۱۰ (شمارش از ۱، دوسر بسته). کاربرد اصلی: بارکد طولانیِ قطعه روی لیبل.
+_VAR_RE = re.compile(
+    r"\{([A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:\s*,\s*([0-9۰-۹٠-٩]*)\s*(?:,\s*([0-9۰-۹٠-٩]*)\s*)?)?\}")
+
+
+_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def parse_slice(text):
+    """«۲،۱۰» → (2, 10)؛ خالی = None؛ ارقام فارسی پذیرفته می‌شود؛ نامعتبر = ValueError."""
+    raw = str(text if text is not None else "").strip().translate(_DIGITS)
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        raise ValueError(f"«{text}» عدد معتبری برای برش نیست")
+
+
+def slice_value(value, start=None, end=None):
+    """برش کاراکتری با شمارش از ۱ و دوسر بسته: (۲،۱۰) = کاراکترهای ۲..۱۰.
+
+    هر کدام None باشد یعنی «از ابتدا» / «تا آخر». خارج از طول متن، به طول متن
+    بریده می‌شود (هیچ خطایی نمی‌دهد — لیبل نباید به‌خاطر یک عدد خالی بماند).
+    """
+    text = "" if value is None else str(value)
+    if start is None and end is None:
+        return text
+    first = 1 if start is None else int(start)
+    last = len(text) if end is None else int(end)
+    if first < 1:
+        first = 1
+    if last > len(text):
+        last = len(text)
+    if last < first or first > len(text):
+        return ""
+    return text[first - 1:last]
 
 
 def known_variables():
@@ -41,9 +79,17 @@ def render_template(template, context, variables=None):
 
     def _sub(match):
         key = match.group(1).lower()
-        if key in allowed and key in ctx:
-            value = ctx[key]
+        raw_start, raw_end = match.group(2), match.group(3)
+        if key not in allowed or key not in ctx:
+            return match.group(0)
+        value = ctx[key]
+        if raw_start is None:
             return "" if value is None else str(value)
-        return match.group(0)
+        try:
+            first = parse_slice(raw_start)
+            last = parse_slice(raw_end)
+        except ValueError:
+            return match.group(0)          # عدد نامعتبر ← متن دست‌نخورده می‌ماند
+        return slice_value(value, first, last)
 
     return _VAR_RE.sub(_sub, str(template))

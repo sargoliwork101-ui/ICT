@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: رابط گرافیکی (tkinter) — ورود، پایش پوشه، انتخاب پرینتر، متن PASS/FAIL
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 
 import os
@@ -23,6 +23,9 @@ import app_core
 import backup
 import jalali
 import templates_text
+import guide_content
+import result_labels
+import text_style
 import theme
 import users_admin
 import operators_panel
@@ -94,6 +97,9 @@ class PrinterApp:
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
         self._font_fail = ""
+        # ۱.۴۵.۰: سبک متن هر کادر — همان قالب رشته‌ایِ ذخیره‌شده در kv
+        self._style_pass = ""
+        self._style_fail = ""
 
         self._init_styles()
         self._build_ui()
@@ -130,8 +136,8 @@ class PrinterApp:
         self.btn_refresh.pack(side="right", padx=(4, 0))
         self.btn_test = self._flat_button(frm_printer, "چاپ آزمایشی", self.test_print)
         self.btn_test.pack(side="right", padx=(4, 0))
-        self.btn_driver = self._flat_button(frm_printer, "تنظیمات درایور…", self.show_driver_settings)
-        self.btn_driver.pack(side="right", padx=(4, 0))
+        # ۱.۴۵.۰ (درخواست صاحب پروژه): «تنظیمات درایور هم بزار توی همون تب تنظیمات» —
+        # دکمهٔ نوار بالا برداشته شد و به تب «درایور پرینتر» داخل پنجرهٔ تنظیمات رفت.
 
         frm_folder = self._section(row1, " پوشهٔ گزارش‌های تست " + ("" if self.can("folder") else _LOCK_NOTE),
                                    side="right", padx=(0, 8))
@@ -212,6 +218,9 @@ class PrinterApp:
         # ۱.۴۲.۰: صفحهٔ «نمونه‌های شاهد» — با مجوز `witness` (ادمین تیک می‌زند)
         self.btn_witness = self._banner_button(right, "📋 نمونه‌های شاهد", self.open_witness_samples)
         self.btn_witness.pack(side="left", padx=4)
+        # ۱.۴۵.۰ (مورد ۴): «راهنمای کامل برنامه همین‌جا باز شود»
+        self.btn_guide = self._banner_button(right, "📖 راهنما", self.open_guide)
+        self.btn_guide.pack(side="left", padx=4)
         self._banner_button(right, "تغییر رمز", self.change_password).pack(side="left", padx=4)
         self._banner_button(right, "خروج", self.logout, kind="danger").pack(side="left", padx=4)
 
@@ -326,8 +335,17 @@ class PrinterApp:
         foot.pack(fill="x", pady=(6, 0))
         var_font = tk.StringVar(value="")
         setattr(self, f"var_font_{kind}", var_font)
+        var_style = tk.StringVar(value=getattr(self, f"_style_{kind}", ""))
+        setattr(self, f"var_style_{kind}", var_style)
         tk.Label(foot, text="فونت کادر (خالی=عمومی):", bg=_CARD, fg=_MUTED,
                  font=("Vazirmatn", 8)).pack(side="right")
+        # ۱.۴۵.۰ (درخواست صاحب پروژه): «کنار اندازهٔ فونت، بولد/ایتالیک/زیرخط/خط‌روی
+        # متن را با آیکون اضافه کن» — همین چهار دکمه، همان سبکِ چاپ و پیش‌نمایش.
+        style_bar = tk.Frame(foot, bg=_CARD)
+        style_bar.pack(side="right", padx=(4, 6))
+        setattr(self, f"bar_style_{kind}", style_bar)
+        self._style_buttons(style_bar, var_style,
+                            on_change=lambda k=kind: self._refresh_panel_summary(k))
         ent = tk.Entry(foot, textvariable=var_font, width=4, font=("Vazirmatn", 9),
                        justify="center", **theme.entry_widget_kwargs(_P))
         ent.pack(side="right", ipady=2, padx=(6, 0))
@@ -355,6 +373,56 @@ class PrinterApp:
             pass
         return txt
 
+    # ۱.۴۵.۰: چهار دکمهٔ سبک متن (B/I/U/S) — همان چیزی که روی لیبل چاپ می‌شود
+    STYLE_BUTTONS = (("bold", "B", "ضخیم"), ("italic", "I", "مورب"),
+                     ("underline", "U", "زیرخط"), ("strike", "S", "خط‌خورده"))
+
+    def _style_buttons(self, parent, var_style, on_change=None):
+        """دکمه‌های کوچکِ ضخیم/مورب/زیرخط/خط‌خورده برای همان کادر یا کد شاهد.
+
+        روشن/خاموش کردن هر دکمه همان لحظه در `var_style` می‌نشیند (رشتهٔ «bold,italic»)
+        و رنگ دکمه نشان می‌دهد روشن است یا نه — بدون هیچ کادر تیک جدا.
+        """
+        buttons = {}
+
+        def paint():
+            flags = text_style.normalize(var_style.get())
+            for flag, btn in buttons.items():
+                on = bool(flags.get(flag))
+                try:
+                    btn.config(bg=_OK if on else _CARD,
+                               fg=_P["BG"] if on else _MUTED,
+                               activebackground=_OK if on else _BORDER,
+                               activeforeground=_P["BG"] if on else _TEXT)
+                except tk.TclError:
+                    pass
+
+        def toggle(flag):
+            flags = text_style.normalize(var_style.get())
+            flags[flag] = not flags[flag]
+            var_style.set(text_style.to_string(flags))
+            paint()
+            if on_change is not None:
+                try:
+                    on_change()
+                except Exception:
+                    pass
+
+        for flag, letter, hint in self.STYLE_BUTTONS:
+            btn = tk.Button(parent, text=letter, command=lambda f=flag: toggle(f),
+                            relief="flat", bd=0, width=2, padx=1, pady=0,
+                            bg=_CARD, fg=_MUTED, activebackground=_BORDER,
+                            activeforeground=_TEXT,
+                            font=("Vazirmatn", 8, "bold"), cursor="hand2")
+            btn.pack(side="right", padx=1)
+            try:
+                btn.bind("<Enter>", lambda e, h=hint: self._set_status(h))
+            except tk.TclError:
+                pass
+            buttons[flag] = btn
+        paint()
+        return buttons
+
     def _refresh_panel_summary(self, kind=None):
         """خطِ زیر هر کادر: «آفست: X=… Y=… · فونت: …px» — همیشه با مقدار واقعی روز."""
         for name in (("pass", "fail") if kind is None else (kind,)):
@@ -368,7 +436,11 @@ class PrinterApp:
             except Exception:
                 effective = self._font_px
             x, y = self._offsets.get(name, (0.0, 0.0))
+            style_var = getattr(self, f"var_style_{name}", None)
+            style = (style_var.get() if style_var is not None
+                     else getattr(self, f"_style_{name}", ""))
             note = f" · فونت: {effective}px" + (" (خودکار)" if not font else "")
+            note += f" · سبک: {text_style.label(style)}"
             try:
                 label.config(text=theme.rtl(f"آفست: X={float(x):+.2f}mm  Y={float(y):+.2f}mm{note}"))
             except (TypeError, ValueError, tk.TclError):
@@ -386,7 +458,6 @@ class PrinterApp:
             self.cmb_printer.config(state="disabled")
             self.btn_refresh.config(state="disabled")
         if not self.can("settings"):
-            self.btn_driver.config(state="disabled")
             self.btn_settings.config(state="disabled")
         # مجوز کاربر «و» کلید کلی تنظیمات — هر دو باید روشن باشند (۱.۴۲.۰)
         self.btn_witness.config(
@@ -492,6 +563,13 @@ class PrinterApp:
         self._font_fail = self.history.get_kv("fail_font_px", "")
         self.var_font_pass.set(self._font_pass)
         self.var_font_fail.set(self._font_fail)
+        # ۱.۴۵.۰: سبک متن هر کادر
+        self._style_pass = text_style.to_string(self.history.get_kv("pass_style", ""))
+        self._style_fail = text_style.to_string(self.history.get_kv("fail_style", ""))
+        for kind in ("pass", "fail"):
+            var = getattr(self, f"var_style_{kind}", None)
+            if var is not None:
+                var.set(getattr(self, f"_style_{kind}"))
 
         self._sync_state_from_widgets()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -527,6 +605,13 @@ class PrinterApp:
                     except (ValueError, TypeError):
                         pass
                 self.history.set_kv(f"{kind}_font_px", raw_font)
+            # ۱.۴۵.۰: سبک متن هر کادر (ضخیم/مورب/زیرخط/خط‌خورده)
+            for kind in ("pass", "fail"):
+                var_style_box = getattr(self, f"var_style_{kind}", None)
+                if var_style_box is not None:
+                    self.history.set_kv(f"{kind}_style",
+                                        text_style.to_string(var_style_box.get()))
+                    setattr(self, f"_style_{kind}", text_style.to_string(var_style_box.get()))
         self._restart_watch()
 
     def _shutdown(self, to_login):
@@ -657,7 +742,7 @@ class PrinterApp:
                                           f"جزئیات کامل در فایل لاگ:\n{printing.debug_log_path()}"))
 
     # ------------------------------------------------ چاپ تستِ کادر ----------
-    def test_template_print(self, kind, offset=None, font_px=None):
+    def test_template_print(self, kind, offset=None, font_px=None, style=None):
         """کادر PASS/FAIL را با مقادیر نمونه چاپ می‌کند تا ادمین متن و فونت را ببیند.
 
         ``offset``: جایگاه (x, y) میلی‌متر. از ۱.۴۲.۰ پنجرهٔ پیش‌نمایش، جایگاه **روی
@@ -693,13 +778,17 @@ class PrinterApp:
                       "user": self.user_code, "username": self.username,
                       "user_code": self.user_code}
         text = templates_text.render_template(template, sample_ctx)
+        # ۱.۴۵.۰: سبکِ روی صفحه (اگر از پیش‌نمایش آمده باشد) وگرنه سبکِ ذخیره‌شدهٔ کادر
+        style_now = style if style is not None else getattr(self, f"_style_{kind}", "")
         try:
             printing.print_label(printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
-                                 font_height_px=eff_font,
+                                 font_height_px=eff_font, style=style_now,
                                  job_name=f"ICT Printer {status} TEST",
                                  **self._paper_kwargs())
-            self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — جایگاه X={off_x}mm Y={off_y}mm", ok=True)
+            self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — "
+                             f"سبک {text_style.label(style_now)} — "
+                             f"جایگاه X={off_x}mm Y={off_y}mm", ok=True)
         except Exception as exc:
             messagebox.showerror("چاپ تست",
                                  theme.ui(f"چاپ با خطا مواجه شد:\n{exc}\n\n"
@@ -731,7 +820,9 @@ class PrinterApp:
         nb.add(tab_theme, text=" 🎨 ظاهر برنامه ")
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
+        tab_driver = tk.Frame(nb, bg=_CARD)
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
+        nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
         tk.Label(tab_theme, text="تم رنگی برنامه:",
@@ -971,6 +1062,33 @@ class PrinterApp:
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(2, 0))
 
+        # --- درایور پرینتر (۱.۴۵.۰): همان پنجرهٔ DEVMODE، این‌جا داخل تنظیمات ---
+        tk.Label(tab_driver, text="درایور پرینتر انتخاب‌شده:",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 2))
+        lbl_driver = tk.Label(tab_driver, text=self.var_printer.get() or "—",
+                              bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9))
+        lbl_driver.pack(anchor="e", padx=20)
+
+        row_driver = tk.Frame(tab_driver, bg=_CARD)
+        row_driver.pack(anchor="e", padx=20, pady=(10, 0))
+        self._flat_button(row_driver, "خلاصهٔ تنظیمات درایور…", self.show_driver_settings,
+                          kind="accent").pack(side="right", padx=(0, 6))
+        name_now = lambda: self.var_printer.get().strip()
+        self._flat_button(row_driver, "Printing Preferences…",
+                          lambda: self._driver_action(printing.open_printer_preferences, name_now())
+                          ).pack(side="right", padx=(0, 6))
+        self._flat_button(row_driver, "خصویات پرینتر…",
+                          lambda: self._driver_action(printing.open_printer_properties, name_now())
+                          ).pack(side="right", padx=(0, 6))
+        self._flat_button(row_driver, "چاپ صفحهٔ تست ویندوز",
+                          lambda: self._driver_action(printing.print_windows_test_page, name_now())
+                          ).pack(side="right", padx=(0, 6))
+        tk.Label(tab_driver,
+                 text="ابعاد لیبل (عرض/ارتفاع) و فونت از تب «چاپ و ابعاد» ذخیره و همان‌جا به "
+                      "درایور اعمال می‌شود؛ این‌جا فقط تنظیمات خودِ درایور ویندوز باز می‌شود.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(10, 0))
+
         # --- متن چاپ آزمایشی ---
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
@@ -1052,7 +1170,8 @@ class PrinterApp:
         self._center_on_root(win)
 
     # ------------------------------------------------ پیش‌نمایش جایگاه ------
-    def open_position_preview(self, kind="pass", sample=None, template=None, on_saved=None):
+    def open_position_preview(self, kind="pass", sample=None, template=None, on_saved=None,
+                              style=None):
         """«صفحهٔ سفید» را نشان می‌دهد و محتوا را با درگ اند دراپ جابه‌جا می‌کند.
 
         ۱.۴۳.۰ (درخواست صاحب پروژه): «صفحهٔ پیش‌نمایش رو کلا جدا کن و از منوی سمت
@@ -1064,6 +1183,14 @@ class PrinterApp:
             return self._admin_only("پیش‌نمایش جایگاه")
         is_witness = sample is not None
         witness = dict(sample or {})
+        # ۱.۴۵.۰: سبکِ متن — از برگهٔ کد شاهد یا از خودِ کادر (PASS/FAIL)
+        if style is not None:
+            style_now = text_style.to_string(style)
+        elif is_witness:
+            style_now = text_style.to_string(witness.get("style"))
+        else:
+            var = getattr(self, f"var_style_{kind if kind in ('pass', 'fail') else 'pass'}", None)
+            style_now = text_style.to_string(var.get() if var is not None else "")
         if is_witness and template is not None:
             witness["template"] = template
         if is_witness:
@@ -1391,7 +1518,8 @@ class PrinterApp:
 
             # کادر داخلی دور متن دیگر کشیده نمی‌شود (v1.31.6): خط‌چین فقط **یک** بار
             # و به‌اندازهٔ لیبل است، نه دور متن — همان خواستهٔ «اون خط چین میشه اندازه لیبل».
-            fnt = ("Vazirmatn", tk_size, "bold")
+            # ۱.۴۵.۰: همان سبکِ چاپ (ضخیم/مورب/زیرخط/خط‌خورده) در پیش‌نمایش
+            fnt = text_style.tk_font_tuple("Vazirmatn", tk_size, style_now)
             for x, y, t, w_dev in meas["lines"]:
                 # «داخل ناحیهٔ چاپ» یعنی داخل **لیبل**؛ بیرون از آن ولی داخل صفحهٔ
                 # سفید هم قابل حرکت است (قرمز = روی کاغذ بریده می‌شود).
@@ -1452,11 +1580,15 @@ class PrinterApp:
                 font_result = store.update_font(witness.get("id"), witness.get("code", ""),
                                                 font_value)
                 witness["font_px"] = font_value
-                self._set_status(f"{result.get('message', '')} · {font_result.get('message', '')}",
+                style_result = store.update_style(witness.get("id"), witness.get("code", ""),
+                                                  style_now)
+                witness["style"] = style_now
+                self._set_status(f"{result.get('message', '')} · {font_result.get('message', '')}"
+                                 f" · {style_result.get('message', '')}",
                                  ok=bool(font_result.get("ok")))
                 if on_saved:
                     try:
-                        on_saved(state["x"], state["y"], font_value)
+                        on_saved(state["x"], state["y"], font_value, style_now)
                     except Exception:
                         pass
                 return
@@ -1465,12 +1597,19 @@ class PrinterApp:
             self.history.set_kv(f"offset_{kind}_x_mm", f"{state['x']:g}")
             self.history.set_kv(f"offset_{kind}_y_mm", f"{state['y']:g}")
             self.history.set_kv(f"{kind}_font_px", font_value)      # ۱.۴۳.۱
+            self.history.set_kv(f"{kind}_style", style_now)         # ۱.۴۵.۰
+            setattr(self, f"_style_{kind}", style_now)
+            style_var = getattr(self, f"var_style_{kind}", None)
+            if style_var is not None:
+                style_var.set(style_now)
             self._refresh_panel_summary(kind)
             (self.var_font_pass if kind == "pass" else self.var_font_fail).set(font_value)
             self._sync_state_from_widgets()
             font_note = f" · فونت {font_value or 'خودکار'}px"
+            style_note = f" · سبک {text_style.label(style_now)}"      # ۱.۴۵.۰
             self._set_status(f"جایگاه {kind.upper()} در برنامه ثبت شد: "
-                             f"X={state['x']:g}mm Y={state['y']:g}mm{font_note}", ok=True)
+                             f"X={state['x']:g}mm Y={state['y']:g}mm{font_note}{style_note}",
+                             ok=True)
 
         def on_release(_event):
             drag["start_xy"] = None
@@ -1524,10 +1663,12 @@ class PrinterApp:
             """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و هیچ چیز ذخیره نمی‌شود."""
             if not is_witness:
                 return self.test_template_print(var_kind.get(), (state["x"], state["y"]),
-                                                font_px=var_font_box.get().strip())
+                                                font_px=var_font_box.get().strip(),
+                                                style=style_now)
             sheet = dict(witness)
             sheet["offset_x_mm"] = f"{state['x']:g}"
             sheet["offset_y_mm"] = f"{state['y']:g}"
+            sheet["style"] = style_now
             printer_name = self.var_printer.get().strip()
             try:
                 data = witness_bridge.print_sheet(
@@ -1647,6 +1788,8 @@ class PrinterApp:
         var_code, var_title = tk.StringVar(), tk.StringVar()
         var_barcode = tk.StringVar()          # ۱.۴۴.۰: «بارکد قطعه» — جدا از کد شاهد
         var_font = tk.StringVar()
+        # ۱.۴۵.۰: سبک متن همین برگه (ضخیم/مورب/زیرخط/خط‌خورده)
+        var_style = tk.StringVar(value="")
         var_x = tk.StringVar(value="0")
         var_y = tk.StringVar(value="0")
 
@@ -1662,8 +1805,8 @@ class PrinterApp:
         row.pack(fill="x")
         entry_code = _field(row, "کد شاهد:", var_code, 14)
         _field(row, "عنوان:", var_title, 18)
-        _field(row, "X (mm):", var_x, 5)
-        _field(row, "Y (mm):", var_y, 5)
+        # ۱.۴۵.۰ (درخواست صاحب پروژه): کادر X/Y حذف شد — جایگاه فقط در پنجرهٔ
+        # «پیش‌نمایش و جایگاه» عوض می‌شود و این‌جا یک متن خواندنی نشان داده می‌شود.
 
         # ۱.۴۴.۰: «بارکد قطعه» — با بارکدخوان یا چسباندن؛ Enter = پیدا کردن همان کد
         row_b = tk.Frame(form, bg=_CARD)
@@ -1672,6 +1815,10 @@ class PrinterApp:
         tk.Label(row_b,
                  text="با بارکدخوان بخوانید یا بچسبانید؛ Enter = پیدا کردن همان کد شاهد",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8)).pack(side="right", padx=(8, 10))
+        # ۱.۴۵.۰: کد دستوری برش بارکد در متن هر برگه
+        tk.Label(form, text="{barcode,2,10} = از کاراکتر ۲ تا ۱۰ بارکد قطعه (شمارش از ۱، دو سر بسته)",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
+                 justify="right").pack(anchor="e", pady=(2, 0))
 
         sheet_head = tk.Frame(form, bg=_CARD)
         sheet_head.pack(fill="x", pady=(8, 4))
@@ -1679,6 +1826,13 @@ class PrinterApp:
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9)).pack(side="right")
         # ۱.۴۳.۱: فونت کنار خودِ متن برگه (هم‌جا با پیش‌نمایش)، نه لای X/Y
         _field(sheet_head, "فونت (px):", var_font, 6)
+        style_bar = tk.Frame(sheet_head, bg=_CARD)
+        style_bar.pack(side="right", padx=(4, 4))
+        self._style_buttons(style_bar, var_style,
+                            on_change=lambda: refresh_sheet_summary())
+        lbl_sheet_off = tk.Label(sheet_head, text="", bg=_CARD, fg=_MUTED,
+                                 font=("Vazirmatn", 9))
+        lbl_sheet_off.pack(side="right", padx=(10, 6))
         btn_preview_code = self._flat_button(sheet_head, "پیش‌نمایش و جایگاه",
                                              lambda: preview_code(), kind="accent",
                                              font=("Vazirmatn", 8, "bold"))
@@ -1693,6 +1847,8 @@ class PrinterApp:
         lbl_sheet_sum.pack(fill="x", pady=(4, 0))
 
         def refresh_sheet_summary(*_args):
+            lbl_sheet_off.config(text=theme.rtl(
+                f"جایگاه: X={var_x.get()}mm  Y={var_y.get()}mm"))
             font = var_font.get().strip()
             try:
                 eff = printing.resolve_font_px(font, self._font_px)
@@ -1700,9 +1856,10 @@ class PrinterApp:
                 eff = self._font_px
             lbl_sheet_sum.config(text=theme.rtl(
                 f"آفست: X={var_x.get()}mm  Y={var_y.get()}mm · فونت: {eff}px"
-                + (" (خودکار)" if not font else "")))
+                + (" (خودکار)" if not font else "")
+                + f" · سبک: {text_style.label(var_style.get())}"))
 
-        for _var in (var_x, var_y, var_font):
+        for _var in (var_x, var_y, var_font, var_style):
             try:
                 _var.trace_add("write", refresh_sheet_summary)
             except Exception:
@@ -1730,6 +1887,7 @@ class PrinterApp:
             var_title.set(row_data["title"] or "")
             var_barcode.set(row_data.get("part_barcode") or "")
             var_font.set(row_data["font_px"] or "")
+            var_style.set(text_style.to_string(row_data.get("style")))
             var_x.set(row_data["offset_x_mm"] or "0")
             var_y.set(row_data["offset_y_mm"] or "0")
             txt.delete("1.0", "end")
@@ -1775,6 +1933,7 @@ class PrinterApp:
             var_title.set("")
             var_barcode.set("")
             var_font.set("")
+            var_style.set("")
             var_x.set("0")
             var_y.set("0")
             txt.delete("1.0", "end")
@@ -1803,6 +1962,7 @@ class PrinterApp:
         def save():
             result = store.save({"id": state["id"], "code": var_code.get(),
                                  "title": var_title.get(), "font_px": var_font.get(),
+                                 "style": var_style.get(),
                                  "offset_x_mm": var_x.get(), "offset_y_mm": var_y.get(),
                                  "part_barcode": var_barcode.get(),
                                  "template": txt.get("1.0", "end-1c")})
@@ -1870,18 +2030,21 @@ class PrinterApp:
                                          "title": var_title.get()})
             row_data["template"] = txt.get("1.0", "end-1c")
             row_data["font_px"] = var_font.get()
+            row_data["style"] = text_style.to_string(var_style.get())
             row_data["part_barcode"] = var_barcode.get()
             row_data["offset_x_mm"] = var_x.get()
             row_data["offset_y_mm"] = var_y.get()
             row_data["id"] = state["id"]
             return row_data
 
-        def apply_offsets(x, y, font=""):
-            """جایگاه/فونت ثبت‌شده در پنجرهٔ پیش‌نمایش فوراً در فرم دیده شود."""
+        def apply_offsets(x, y, font="", style=None):
+            """جایگاه/فونت/سبکِ ثبت‌شده در پنجرهٔ پیش‌نمایش فوراً در فرم دیده شود."""
             var_x.set(f"{x:g}")
             var_y.set(f"{y:g}")
             if font is not None:
                 var_font.set(font)
+            if style is not None:
+                var_style.set(text_style.to_string(style))
             set_status(f"جایگاه همین کد ثبت شد: X={x:g}mm Y={y:g}mm", ok=True)
             refresh(select=state["id"])
 
@@ -1905,6 +2068,7 @@ class PrinterApp:
             var_title.set(clone.get("title", ""))
             var_barcode.set(clone.get("part_barcode", ""))
             var_font.set(clone.get("font_px", ""))
+            var_style.set(text_style.to_string(clone.get("style")))
             var_x.set(clone.get("offset_x_mm", "0"))
             var_y.set(clone.get("offset_y_mm", "0"))
             txt.delete("1.0", "end")
@@ -2102,7 +2266,8 @@ class PrinterApp:
             result, parsed = app_core.process_report(
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 pox, poy, self._font_px,
-                self._font_pass, self._font_fail, **self._paper_kwargs(),
+                self._font_pass, self._font_fail,
+                self._style_pass, self._style_fail, **self._paper_kwargs(),
                 fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
                 username=self.username, dedup_parts=self._dedup_parts,
                 witness_store=w_store, witness_default_font_px=self._font_px)
@@ -2128,13 +2293,87 @@ class PrinterApp:
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):
         s = self.history.stats()
-        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   •   ناموفق: {s['failed']}   •   تکراری ردشده: {s['duplicates']}")
+        # ۱.۴۵.۰ (مورد ۳): «ناموفق» گنگ بود — همان‌جا گفته می‌شود یعنی چه
+        self.var_stats.set(f"چاپ‌شده تاکنون: {s['printed']}   •   "
+                           f"ناموفق (خطای پرینتر، قابل تلاش دوباره): {s['failed']}   •   "
+                           f"تکراری ردشده: {s['duplicates']}")
 
     def _set_status(self, text, ok=None):
         # قاعدهٔ واحد RTL: همهٔ متن‌های نوار وضعیت از theme.ui رد می‌شوند
         self.var_status.set(theme.ui(text))
         color = _OK if ok is True else (_ERR if ok is False else _MUTED)
         self.lbl_dot.config(fg=color)
+
+    # ------------------------------------------------ راهنمای کامل ------
+    def open_guide(self, section_id=None):
+        """پنجرهٔ «راهنمای کامل برنامه» — همان بخش‌های رابط وب، از `guide_content`."""
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl(f"راهنمای کامل برنامه — نسخهٔ {guide_content.VERSION}"))
+        win.configure(bg=_BG)
+        win.geometry("1020x600")
+        win.minsize(720, 420)
+
+        head = tk.Frame(win, bg=_CARD)
+        head.pack(fill="x", padx=10, pady=(10, 6))
+        tk.Label(head, text=theme.rtl("راهنمای کامل برنامه"),
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 12, "bold")).pack(side="right", padx=8)
+        tk.Label(head, text=theme.rtl(f"{len(guide_content.ids())} بخش · "
+                                      f"نسخهٔ {guide_content.VERSION}"),
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9)).pack(side="right")
+
+        body = tk.Frame(win, bg=_BG)
+        body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+        # سمت راست: فهرست بخش‌ها (RTL) — سمت چپ: متن همان بخش
+        nav = tk.Frame(body, bg=_SURFACE, width=220)
+        nav.pack(side="right", fill="y")
+        nav.pack_propagate(False)
+
+        text_frame = tk.Frame(body, bg=_CARD)
+        text_frame.pack(side="right", fill="both", expand=True, padx=(8, 0))
+        text = tk.Text(text_frame, wrap="word", font=("Vazirmatn", 10), padx=10, pady=10,
+                       **theme.entry_widget_kwargs(_P))
+        theme.rtl_text(text, "right")
+        scroll = tk.Scrollbar(text_frame, command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="left", fill="y")
+        text.pack(side="right", fill="both", expand=True)
+
+        buttons = {}
+
+        def show(sec_id):
+            data = guide_content.section(sec_id)
+            if data is None:
+                return
+            for key, button in buttons.items():
+                try:
+                    button.configure(fg=_P["ACCENT"] if key == sec_id else _MUTED,
+                                     bg=_CARD if key == sec_id else _SURFACE)
+                except tk.TclError:
+                    pass
+            text.configure(state="normal")
+            text.delete("1.0", "end")
+            text.insert("1.0", theme.rtl(guide_content.plain_text(sec_id)))
+            text.configure(state="disabled")
+            text.yview_moveto(0)
+
+        for index, data in enumerate(guide_content.sections(), start=1):
+            button = tk.Button(nav, text=f"{index}. {theme.rtl(data['title'])}",
+                               anchor="e", justify="right", relief="flat", bd=0,
+                               bg=_SURFACE, fg=_MUTED, activebackground=_BORDER,
+                               activeforeground=_TEXT, font=("Vazirmatn", 9),
+                               cursor="hand2", padx=8, pady=5,
+                               command=lambda sid=data["id"]: show(sid))
+            button.pack(fill="x", padx=4, pady=1)
+            buttons[data["id"]] = button
+
+        start = section_id if guide_content.section(section_id) else guide_content.ids()[0]
+        show(start)
+
+        foot = tk.Frame(win, bg=_BG)
+        foot.pack(fill="x", padx=10, pady=(0, 10))
+        self._flat_button(foot, "بستن", win.destroy).pack(side="left")
+        return win
 
     def show_history(self):
         if not self.can("history"):
@@ -2158,7 +2397,8 @@ class PrinterApp:
             tree.delete(*tree.get_children())
             for r in self.history.history(search=search_var.get().strip()):
                 tree.insert("", "end", values=(jalali.format_datetime(r["created_at"]),
-                                               r["result"], r["status"],
+                                               result_labels.label(r["result"]),
+                                               r["status"],
                                                r["unique_id"], r["filename"], r["printer"]))
 
         bar = tk.Frame(win, bg=_BG)
@@ -2168,6 +2408,16 @@ class PrinterApp:
                  **theme.entry_widget_kwargs(_P)).pack(
             side="right", fill="x", expand=True, padx=6, ipady=3)
         self._flat_button(bar, "نمایش", reload_tree).pack(side="right", ipady=2, ipadx=10)
+
+        # ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول — «چاپ PASS» با «چاپ برگهٔ شاهد» چه تفاوتی دارد
+        legend = tk.Frame(win, bg=_BG)
+        legend.pack(fill="x", padx=10, pady=(0, 10))
+        tk.Label(legend, text=theme.rtl("راهنمای نتیجه‌ها:"), bg=_BG, fg=_TEXT,
+                 font=("Vazirmatn", 9, "bold")).pack(anchor="e")
+        for item in result_labels.legend():
+            tk.Label(legend, text=theme.rtl(f"• {item['label']} — {item['hint']}"),
+                     bg=_BG, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                     anchor="e", wraplength=900).pack(fill="x")
         reload_tree()
 
     def export_csv(self):

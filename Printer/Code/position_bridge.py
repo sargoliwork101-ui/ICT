@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل پیش‌نمایش جایگاه چاپ برای رابط HTML — بدون tkinter، بدون پرینتر واقعی
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`.
 
@@ -13,6 +13,7 @@
 قرارداد مختصات: X مثبت = راست، Y مثبت = **بالا** (مثل کل برنامه).
 """
 import printing
+import text_style
 import templates_text
 
 FALLBACK_PAPER_MM = (40.0, 30.0)     # آخرین چاره، فقط برای نمایش
@@ -161,7 +162,7 @@ class PositionBridge:
             return None
         return printing.parse_font_px(raw)
 
-    def _sheet(self, kind, template=None, sample_id=None, code="", font_px=None):
+    def _sheet(self, kind, template=None, sample_id=None, code="", font_px=None, style=None):
         """اطلاعات مشترک هدف: متن، فونت، آفست ذخیره‌شده، «کادر دارد؟» و برچسب.
 
         برای برگهٔ شاهد (کد) متن/فونت/آفست از همان ردیف می‌آید؛ برای PASS/FAIL مثل قبل.
@@ -179,6 +180,9 @@ class PositionBridge:
             return {
                 "text": self.witness.sheet_text(sample, template),
                 "font_px": override if override is not None else self.witness.sheet_font(sample),
+                # ۱.۴۵.۰: سبکِ روی صفحه (اگر آمده باشد) وگرنه ذخیره‌شدهٔ همان کد
+                "style": (text_style.to_string(style) if style is not None
+                          else text_style.to_string(sample.get("style"))),
                 "saved": (printing.parse_offset(sample.get("offset_x_mm")),
                           printing.parse_offset(sample.get("offset_y_mm"))),
                 "box": False,
@@ -190,6 +194,8 @@ class PositionBridge:
             "font_px": (override if override is not None else
                         printing.resolve_font_px(self.main._fonts()[kind],
                                                  self.main._default_font_px())),
+            "style": (text_style.to_string(style) if style is not None
+                      else self.main._styles()[kind]),
             "saved": self.main._offsets()[kind],
             "box": kind == "pass",
             "label": kind.upper(),
@@ -198,8 +204,8 @@ class PositionBridge:
 
     # ------------------------------------------------------------ پیش‌نمایش
     def _build(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-               font_px=None):
-        sheet = self._sheet(kind, template, sample_id, code, font_px)
+               font_px=None, style=None):
+        sheet = self._sheet(kind, template, sample_id, code, font_px, style)
         if sheet is None:
             return {"ok": False, "kind": kind, "message": "این کد شاهد پیدا نشد."}
         geo = self._geometry()
@@ -249,6 +255,11 @@ class PositionBridge:
             "lines": lines,
             "font_mm": round(raw["font_height"] / dev_per_mm, 3),
             "font_px": font_px_effective,
+            # ۱.۴۵.۰: سبک متن — هم رشته و هم CSS آمادهٔ رابط
+            "style": sheet["style"],
+            "style_flags": text_style.normalize(sheet["style"]),
+            "style_css": text_style.to_css(sheet["style"]),
+            "style_text": text_style.label(sheet["style"]),
             "line_step_mm": round(raw["line_step"] / dev_per_mm, 3),
             "off_page": off_page,
             **geo,
@@ -260,20 +271,21 @@ class PositionBridge:
         return data
 
     def preview(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                font_px=None):
+                font_px=None, style=None):
         """چیدمان متن با آفست (x, y) و فونتِ روی صفحه؛ خالی = ذخیره‌شدهٔ همان کادر."""
         self._repeat = None
         try:
-            return self._build(_kind(kind), x, y, template, sample_id, code, font_px)
+            return self._build(_kind(kind), x, y, template, sample_id, code, font_px, style)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": _kind(kind), "message": f"فونت: {exc}"}
 
     # ------------------------------------------------------------ ثبت
-    def commit(self, kind, x=None, y=None, sample_id=None, code="", font_px=None):
-        """ثبت جایگاه (و اگر داده شود، فونتِ) همان کادر — فقط برای همان کادر."""
+    def commit(self, kind, x=None, y=None, sample_id=None, code="", font_px=None,
+               style=None):
+        """ثبت جایگاه (و اگر داده شود، فونت و سبکِ) همان کادر — فقط برای همان کادر."""
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, None, sample_id, code, font_px)
+            data = self._build(kind, x, y, None, sample_id, code, font_px, style)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -287,6 +299,13 @@ class PositionBridge:
             data["saved"] = True
             data["sample"] = result.get("sample")
             data["message"] = result.get("message", "")
+            if style is not None:        # ۱.۴۵.۰: سبک هم مالِ همین کد است
+                style_result = self.witness.set_style(sample_id, code, style)
+                if style_result.get("ok"):
+                    data["sample"] = style_result.get("sample") or data.get("sample")
+                    data["style_saved"] = True
+                    data["message"] = (f"{data.get('message', '')} · "
+                                       f"{style_result.get('message', '')}").strip(" ·")
             if font_px is not None:      # ۱.۴۳.۱: فونت هم مالِ همین کد است
                 font_result = self.witness.set_font(sample_id, code, font_px)
                 if not font_result.get("ok"):
@@ -303,6 +322,13 @@ class PositionBridge:
         data["saved"] = True
         data["message"] = (f"جایگاه {kind.upper()} در برنامه ثبت شد: "
                            f"X={offset_x:g}mm Y={offset_y:g}mm")
+        if style is not None:            # ۱.۴۵.۰: سبکِ همان کادر، همان لحظه
+            style_result = self.main.save_templates({f"{kind}_style": style})
+            if style_result.get("ok", True):
+                data["style_saved"] = True
+                data["style"] = text_style.to_string(style)
+                data["message"] = (f"{data['message']} · "
+                                   f"سبک {kind.upper()}: {text_style.label(style)}").strip(" ·")
         if font_px is not None:          # ۱.۴۳.۱: فونتِ همان کادر، همان لحظه
             font_result = self.main.save_templates({f"{kind}_font_px": font_px})
             if not font_result.get("ok", True):
@@ -316,7 +342,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ چاپ بدون ذخیره
     def print_current(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                      font_px=None):
+                      font_px=None, style=None):
         """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
 
         درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
@@ -324,7 +350,7 @@ class PositionBridge:
         """
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, template, sample_id, code, font_px)
+            data = self._build(kind, x, y, template, sample_id, code, font_px, style)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -333,7 +359,7 @@ class PositionBridge:
             # همان «چاپ برگه» ولی با متن/جایگاهِ روی صفحه — و بدون ثبت هیچ تغییری
             result = self.witness.print_sheet(sample_id, code, template=template,
                                               offset=tuple(data["offset"]),
-                                              font_px=font_px)
+                                              font_px=font_px, style=data.get("style"))
             self._repeat = None
             result.setdefault("kind", kind)
             result["offset"] = list(data["offset"])
@@ -348,6 +374,7 @@ class PositionBridge:
             self.printer_module.print_label(
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
+                style=data.get("style"),
                 job_name=f"ICT Printer {kind.upper()} PREVIEW",
                 **self.main._paper_kwargs(printer))
         except Exception as exc:
@@ -375,7 +402,7 @@ class PositionBridge:
         return (float(saved[0]), float(saved[1]))
 
     def nudge(self, kind, direction, fine=False, x=None, y=None, sample_id=None, code="",
-              font_px=None):
+              font_px=None, style=None):
         """یک گام جابه‌جایی (۰٫۵ میلی‌متر؛ با Ctrl نصف) بدون ذخیره در دیتابیس.
 
         رابط کاربری جایگاه فعلی را در `x`/`y` می‌فرستد. اگر فرستاده نشود، فشردن
@@ -389,7 +416,7 @@ class PositionBridge:
         except ValueError as exc:
             return {"ok": False, "message": str(exc), "kind": kind}
         try:
-            data = self._build(kind, next_x, next_y, None, sample_id, code, font_px)
+            data = self._build(kind, next_x, next_y, None, sample_id, code, font_px, style)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):

@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: پل تاریخچهٔ چاپ (جستجو، آمار، خروجی CSV) برای رابط HTML — بدون tkinter
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """همان `storage.PrintHistory`؛ پل فقط تاریخ شمسی و برچسب فارسی نتیجه را اضافه می‌کند.
 
@@ -12,15 +12,12 @@ import sqlite3
 from datetime import datetime
 
 import jalali
+import result_labels
 
-RESULT_LABELS = {
-    "printed": "چاپ‌شده",
-    "duplicate": "تکراری",
-    "failed": "ناموفق",
-    "error": "خطا",
-    "skipped_empty": "متن خالی",
-    "witness": "چاپ شاهد",
-}
+# ۱.۴۵.۰: برچسب‌ها یک منبع واحد دارند (`result_labels`) — «چاپ PASS» در برابر
+# «چاپ برگهٔ شاهد» تا دیگر دو واژهٔ گنگ نباشد. برای سازگاری، همین دیکشنری هم
+# می‌ماند (تست‌ها/کدهای قدیمی به آن نگاه می‌کنند).
+RESULT_LABELS = result_labels.LABELS
 
 DEFAULT_LIMIT = 500
 MAX_LIMIT = 100_000
@@ -45,7 +42,10 @@ class HistoryBridge:
     def _decorate(row):
         item = dict(row)
         item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
-        item["result_label"] = RESULT_LABELS.get(row.get("result"), row.get("result") or "")
+        info = result_labels.item(row.get("result"))
+        item["result_label"] = info["label"] or (row.get("result") or "")
+        item["result_hint"] = info["hint"]
+        item["result_tone"] = info["tone"]
         return item
 
     # ------------------------------------------------------------ خواندن
@@ -57,6 +57,7 @@ class HistoryBridge:
             "ok": True,
             "message": "",
             "rows": out,
+            "legend": result_labels.legend(),
             "count": len(out),
             "query": query,
             "stats": self.history.stats(),

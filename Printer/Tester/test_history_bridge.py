@@ -49,10 +49,27 @@ class TestList(HistoryBase):
         self.assertRegex(data["rows"][0]["created_at_text"], r"^[۰-۹]{4}/[۰-۹]{2}/[۰-۹]{2} — ")
 
     def test_result_labels_are_persian(self):
-        labels = {row["result"]: row["result_label"] for row in self.bridge.list()["rows"]}
-        self.assertEqual(labels["printed"], "چاپ‌شده")
-        self.assertEqual(labels["failed"], "ناموفق")
-        self.assertEqual(labels["duplicate"], "تکراری")
+        """۱.۴۵.۰ (مورد ۲): برچسب‌ها از `result_labels` می‌آیند و گویا هستند."""
+        data = self.bridge.list()
+        labels = {row["result"]: row["result_label"] for row in data["rows"]}
+        self.assertEqual(labels["printed"], "چاپ PASS")
+        self.assertEqual(labels["failed"], "چاپ نشد — خطای پرینتر")
+        self.assertEqual(labels["duplicate"], "تکراری — چاپ نشد")
+        for row in data["rows"]:
+            self.assertIn("result_hint", row)
+            self.assertTrue(row["result_hint"].strip())
+            self.assertIn(row["result_tone"], ("ok", "warn", "err"))
+
+    def test_every_row_carries_a_one_line_explanation(self):
+        data = self.bridge.list()
+        for row in data["rows"]:
+            self.assertTrue(row["result_hint"].strip(), row["result"])
+        # راهنمای کامل هم همراه فهرست می‌آید تا رابط، راهنما را از داده بسازد
+        self.assertEqual({item["key"] for item in data["legend"]},
+                         {"printed", "witness", "duplicate", "failed",
+                          "error", "skipped_empty"})
+        for item in data["legend"]:
+            self.assertTrue(item["label"] and item["hint"])
 
     def test_search_filters_rows(self):
         data = self.bridge.list("board2")

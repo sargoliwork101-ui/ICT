@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: هستهٔ برنامه — جریان «فایل جدید ← پارس ← ضدتکرار ← چاپ ← ثبت»
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 
 import templates_text
@@ -28,6 +28,8 @@ def build_context(parsed, user=None, username=None):
     login_name = (username or "").strip()
     return {
         "serial": parsed.get("serial", ""),
+        # ۱.۴۵.۰: «بارکد» روی لیبل = همان سریال گزارش (برای {barcode,2,10})
+        "barcode": parsed.get("serial", ""),
         "date": parsed.get("date", ""),
         "time": parsed.get("time", ""),
         "status": parsed.get("status", ""),
@@ -96,6 +98,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
 def process_report(path, history, printer_name, pass_template, fail_template,
                    offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                    pass_font_px=None, fail_font_px=None,
+                   pass_style=None, fail_style=None,
                    printer_module=printing,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
@@ -182,6 +185,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
+                                   # ۱.۴۵.۰: سبکِ همان کادر (ضخیم/مورب/زیرخط/خط‌خورده)
+                                   style=pass_style if is_pass else fail_style,
                                    paper_width_mm=paper_width_mm,
                                    paper_height_mm=paper_height_mm)
     except Exception as exc:

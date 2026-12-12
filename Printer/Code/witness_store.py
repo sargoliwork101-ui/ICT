@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: انبار «نمونه‌های شاهد» — کد، عنوان، متن/فونت/جایگاه برگهٔ هر کد (SQLite محلی)
-# Version: 1.44.0
+# Version: 1.45.0
 # -------------------------------------------------------------------
 """منبع واحد دادهٔ «نمونه‌های شاهد» (قانون ۴ — ماژولار و لایه‌بندی‌شده).
 
@@ -21,6 +21,7 @@ from datetime import datetime
 
 import jalali
 import printing
+import text_style
 
 CODE_MAX_LEN = 32
 TITLE_MAX_LEN = 120
@@ -65,9 +66,13 @@ def normalize_barcode(value):
 
 
 def _barcode(value):
-    """«بارکد قطعه» → رشتهٔ تمیز (خط جدید/تب حذف، فاصله‌های تکراری یکی)."""
+    """«بارکد قطعه» → رشتهٔ تمیز: خط جدید/تب/کاراکتر کنترلی حذف، دو سرِ متن trim.
+
+    فاصله‌های **داخل** بارکد دست‌نخورده می‌مانند، چون برشِ کاراکتری
+    (`{barcode,2,10}`) بر اساس همین شمارش کار می‌کند و باید با لیبل بخواند.
+    """
     raw = "".join(" " if ord(ch) < 32 else ch for ch in str(value if value is not None else ""))
-    raw = " ".join(raw.split())
+    raw = raw.strip()
     if len(raw) > BARCODE_MAX_LEN:
         raise ValueError(f"بارکد قطعه حداکثر {jalali.fa_digits(BARCODE_MAX_LEN)} کاراکتر است.")
     return raw
@@ -151,6 +156,14 @@ def _ensure_barcode_column(conn):
                      "ADD COLUMN part_barcode TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_style_column(conn):
+    """۱.۴۵.۰: ستون «سبک متن» (ضخیم/مورب/زیرخط/خط‌خورده) برای جدول‌های قدیمی."""
+    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    if columns and "style" not in columns:
+        conn.execute("ALTER TABLE witness_samples "
+                     "ADD COLUMN style TEXT NOT NULL DEFAULT ''")
+
+
 def clean(data):
     """ورودی فرم → ردیف آمادهٔ ذخیره (بدون side-effect؛ برای تست مستقیم).
 
@@ -173,6 +186,8 @@ def clean(data):
         "offset_x_mm": f"{_number(data.get('offset_x_mm'), printing.parse_offset):g}",
         "offset_y_mm": f"{_number(data.get('offset_y_mm'), printing.parse_offset):g}",
         "part_barcode": _barcode(data.get("part_barcode")),
+        # ۱.۴۵.۰: سبک متن — «bold,italic»؛ ناشناخته‌ها بی‌صدا کنار گذاشته می‌شوند
+        "style": text_style.to_string(data.get("style")),
     }
 
 
@@ -199,6 +214,7 @@ class WitnessStore:
                 updated_at TEXT NOT NULL)""")
             _ensure_id_column(conn)
             _ensure_barcode_column(conn)
+            _ensure_style_column(conn)
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -316,19 +332,21 @@ class WitnessStore:
                         return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
                     conn.execute(
                         "UPDATE witness_samples SET code=?, title=?, template=?, font_px=?, "
-                        "offset_x_mm=?, offset_y_mm=?, part_barcode=?, updated_at=? WHERE id=?",
+                        "offset_x_mm=?, offset_y_mm=?, part_barcode=?, style=?, "
+                        "updated_at=? WHERE id=?",
                         (row["code"], row["title"], row["template"], row["font_px"],
                          row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
-                         now, row["id"]))
+                         row["style"], now, row["id"]))
                     sample_id = row["id"]
                     created = False
                 else:
                     cursor = conn.execute(
                         "INSERT INTO witness_samples(code, title, template, font_px, "
-                        "offset_x_mm, offset_y_mm, part_barcode, created_at, updated_at) "
-                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "offset_x_mm, offset_y_mm, part_barcode, style, created_at, "
+                        "updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (row["code"], row["title"], row["template"], row["font_px"],
-                         row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"], now, now))
+                         row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
+                         row["style"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
         except sqlite3.IntegrityError:
@@ -389,6 +407,23 @@ class WitnessStore:
         return {"ok": True, "sample": row,
                 "message": (f"فونت برگهٔ «{row['code']}» ثبت شد: {raw}px" if raw
                             else f"فونت برگهٔ «{row['code']}» روی «خودکار» گذاشته شد.")}
+
+    def update_style(self, sample_id=None, code="", style=None):
+        """۱.۴۵.۰: فقط سبکِ متنِ برگهٔ همان ردیف را عوض می‌کند (بقیه دست نمی‌خورد)."""
+        sample = self.find(sample_id, code)
+        if sample is None:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+        value = text_style.to_string(style)
+        now = datetime.now().isoformat(timespec="seconds")
+        try:
+            with _connect(self.db_path) as conn:
+                conn.execute("UPDATE witness_samples SET style=?, updated_at=? WHERE id=?",
+                             (value, now, int(sample["id"])))
+        except sqlite3.Error as exc:
+            return {"ok": False, "message": f"ثبت سبک متن ممکن نشد: {exc}", "sample": None}
+        row = self.get(sample["id"])
+        return {"ok": True, "sample": row,
+                "message": f"سبک متن برگهٔ «{row['code']}» ثبت شد: {text_style.label(value)}"}
 
     def update_barcode(self, sample_id=None, code="", barcode=None):
         """۱.۴۴.۰: فقط «بارکد قطعهٔ» همان ردیف را عوض می‌کند (خالی = حذف بارکد)."""

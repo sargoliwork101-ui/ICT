@@ -63,7 +63,7 @@ class FakePrinter:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None):
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
                            "offset": (offset_x_mm, offset_y_mm),
                            "font": font_height_px, "job": job_name})
