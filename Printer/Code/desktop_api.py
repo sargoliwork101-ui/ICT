@@ -456,9 +456,9 @@ class DesktopApi:
         return self._position.preview_elements(kind, elements)
 
     @_requires("templates")
-    def position_save_elements(self, kind="pass", elements=None):
+    def position_save_elements(self, kind="pass", elements=None, reference_id=None):
         """ذخیرهٔ المان‌های مستقل روی لیبل (۱.۶۰.۰)."""
-        return self._position.save_elements(kind, elements)
+        return self._position.save_elements(kind, elements, reference_id)
 
     # ============================================================ نمونه‌های شاهد
     @_requires("witness")

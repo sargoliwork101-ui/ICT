@@ -431,6 +431,7 @@ function applyPrint(data, quiet) {
     datetime_hints: data.datetime_hints || PRINT.datetime_hints,
     styleLabels: data.style_labels || PRINT.styleLabels,
     offsets: data.offsets || PRINT.offsets,
+    position_references: data.position_references || PRINT.position_references || {},
     variables: data.variables || PRINT.variables,
     can: data.can || {},
     user: data.user || {},
@@ -573,12 +574,26 @@ async function setDatetimeMode(mode) {
   say(data.message, 'ok');
 }
 
+function variableGuideTopic(token) {
+  const value = String(token || '').toLowerCase();
+  if (value.startsWith('qr{')) return 'qr';
+  if (value.startsWith('barcode{') || value.startsWith('bc{')) return 'barcode';
+  if (value.startsWith('r{')) return 'rotation';
+  if (/^\{(?:serial|barcode)[: ,]/.test(value)) return 'slice';
+  if (/^\{(?:date|time)/.test(value)) return 'date';
+  if (/^\{user/.test(value)) return 'user';
+  return 'basic';
+}
+
 async function openGuideSection(sectionId, token) {
   await showView('guide');
-  setTimeout(() => {
-    showGuide(sectionId);
-    if (token) toast('راهنمای ' + token, 'ok');
-  }, 150);
+  if (currentView !== 'guide') return;
+  showGuide(sectionId);
+  if (sectionId === 'variables' && token) {
+    const topic = variableGuideTopic(token);
+    const target = document.querySelector(`#guide-variables [data-guide-topic="${topic}"]`);
+    if (target && target.scrollIntoView) target.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
 }
 
 // ویرایش‌های ذخیره‌نشده نباید با پاسخ قدیمی پل بازنویسی شوند.
@@ -616,8 +631,13 @@ function renderPrint() {
   if ($('mode-fail') && $('mode-fail') !== document.activeElement) $('mode-fail').value = rmodes.fail || 'text';
   const pass = PRINT.offsets.pass || [0, 0];
   const fail = PRINT.offsets.fail || [0, 0];
-  $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
-  $('off-fail').textContent = `جایگاه: X=${fail[0]}mm Y=${fail[1]}mm`;
+  [['pass', pass], ['fail', fail]].forEach(([kind, offset]) => {
+    const ref = (PRINT.position_references || {})[kind];
+    const xy = ref ? [ref.x, ref.y] : offset;
+    const node = $('off-' + kind);
+    node.textContent = `جایگاه${ref ? ' المان انتخاب‌شده' : ' (آفست کلی)'}: X=${xy[0]}mm Y=${xy[1]}mm`;
+    node.title = ref ? 'مختصات المان انتخاب‌شده در طراح، بدون آفست کلی' : 'آفست کلی کادر';
+  });
   renderDatetimeMode();
   updatePanelSummaries();
 
@@ -637,6 +657,14 @@ function renderPrint() {
       toast('کپی شد: ' + name, 'ok');
     };
     vars.appendChild(chip);
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'chip-var-help';
+    help.textContent = '؟';
+    help.title = 'راهنمای ' + name;
+    help.setAttribute('aria-label', help.title);
+    help.onclick = () => openGuideSection('variables', name);
+    vars.appendChild(help);
   });
   applyPermissions();
 }
@@ -2847,7 +2875,7 @@ $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 $('btn-pos-save').addEventListener('click', async () => {
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
   if (POS.elementsEdited && POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
-    const res = await call('position_save_elements', POS.target.kind, POS.elements || []);
+    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl);
     if (!res || !res.ok) {
       toast((res && res.message) || 'ذخیرهٔ المان‌ها ناموفق بود.', 'err');
       return;

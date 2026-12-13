@@ -828,3 +828,6 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
   background:rgba(34,211,238,.12);color:#67e8f9;border:1px solid rgba(34,211,238,.3)}
 .pos-mode-badge.is-elements{background:rgba(250,204,21,.14);color:#fde047;border-color:rgba(250,204,21,.35)}
 
+
+/* پیوند راهنمای مستقل کنار چیپ؛ خود چیپ همچنان کپی می‌کند. */
+.chip-var-help{border:0;background:transparent;color:inherit;cursor:pointer;font-weight:bold;padding:2px 5px} .chip-var-help:focus-visible{outline:2px solid currentColor}

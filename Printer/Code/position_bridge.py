@@ -487,7 +487,7 @@ class PositionBridge:
             "elements": _le.preview_elements(elements or [], ctx),
         }
 
-    def save_elements(self, kind, elements=None):
+    def save_elements(self, kind, elements=None, reference_id=None):
         """ذخیرهٔ المان‌های مستقل در kv (لیست خالی = بازگشت به حالت ساده)."""
         kind = _kind(kind)
         if kind not in ("pass", "fail"):
@@ -495,6 +495,8 @@ class PositionBridge:
         import label_elements as _le
         serialized = _le.serialize_elements(elements or [])
         self.main.history.set_kv(f"{kind}_elements", serialized)
+        if reference_id is not None:
+            self.main.history.set_kv(f"{kind}_position_reference", str(reference_id or ""))
         _st, ctx = self.main._sample_context(kind)
         items = _le.preview_elements(serialized, ctx) if serialized else []
         msg = (f"{len(items)} المان برای {kind.upper()} ذخیره شد."

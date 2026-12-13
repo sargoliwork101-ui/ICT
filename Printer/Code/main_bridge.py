@@ -117,6 +117,21 @@ class MainBridge:
             out[kind] = [x, y]
         return out
 
+    def _position_references(self, templates):
+        """مختصات مرکز آخرین المان انتخاب‌شده، بدون تغییر هندسهٔ چاپ."""
+        import label_elements
+        result = {}
+        for kind in ("pass", "fail"):
+            items = label_elements.link_template_elements(
+                self.history.get_kv(f"{kind}_elements", ""), templates[kind])
+            selected = self.history.get_kv(f"{kind}_position_reference", "")
+            item = next((e for e in items if e["id"] == selected), items[0] if items else None)
+            result[kind] = ({"id": item["id"],
+                             "x": item["x_mm"],
+                             "y": item["y_mm"]}
+                            if item else None)
+        return result
+
     def _paper_kwargs(self, printer):
         """همان قاعدهٔ printer_app._paper_kwargs: اول تنظیم ذخیره‌شده، بعد خودِ درایور."""
         try:
@@ -169,6 +184,7 @@ class MainBridge:
             "datetime_labels": dict(datetime_text.LABELS),
             "datetime_hints": dict(datetime_text.HINTS),
             "offsets": self._offsets(),
+            "position_references": self._position_references(self._templates()),
             # همان شکلِ {serial} + دستورات QR/بارکد/چرخش/برش (۱.۶۳.۰)
             "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES] + [
                 "QR{{serial}}", "BARCODE{{serial}}", "R{90}", "{serial:5}", "{serial:-4}",
