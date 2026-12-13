@@ -1,5 +1,7 @@
 """Regression tests for witness form layout and its action controls."""
 import re
+import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -30,6 +32,33 @@ class TestWitnessLayout(unittest.TestCase):
         root = UI.parent.parent
         for path in (root / 'WORK_RULES.md', root / 'Printer' / 'WORK_RULES.md'):
             self.assertIn('یکسان‌سازی بخش‌های چاپ لیبل', path.read_text(encoding='utf-8'))
+
+    def test_witness_footer_shows_position_and_font_style_beside_actions(self):
+        section = self.html[self.html.index('id="wit-meta"'):self.html.index('class="form-actions wit-actions"')]
+        foot = section[section.index('class="foot-left"'):section.index('class="foot-actions"')]
+        self.assertIn('id="off-wit"', foot)
+        self.assertIn('class="offset panel-summary" id="sum-wit"', foot)
+        self.assertIn('id="btn-wit-preview"', section)
+        self.assertIn('id="btn-wit-print"', section)
+        self.assertIn('summaryText(', self.js[self.js.index('function updateWitnessSummary()'):self.js.index('function setWitnessOffset(')])
+
+    def test_summary_updates_when_witness_or_saved_position_changes(self):
+        start = self.js.index('function updateWitnessSummary()')
+        end = self.js.index('/* Enter در فیلد بارکد', start)
+        script = r"""
+const nodes = {'off-wit': {}, 'sum-wit': {}, 'wit-font': {value:'26'}};
+function $(id) { return nodes[id]; }
+function summaryText(font, style) { return font + ':' + style; }
+const WITNESS = {offset:[1,2], style:'bold'};
+""" + self.js[start:end] + r"""
+updateWitnessSummary();
+const first = [nodes['off-wit'].textContent, nodes['sum-wit'].textContent];
+WITNESS.style = 'italic'; nodes['wit-font'].value = '32'; setWitnessOffset(-3.5, 4);
+console.log(JSON.stringify([first, [nodes['off-wit'].textContent, nodes['sum-wit'].textContent]]));
+"""
+        first, second = json.loads(subprocess.check_output(['node', '-e', script], text=True))
+        self.assertIn('X=1mm Y=2mm', first[0]); self.assertEqual(first[1], '26:bold')
+        self.assertIn('X=-3.5mm Y=4mm', second[0]); self.assertEqual(second[1], '32:italic')
 
     def test_actions_fill_row_in_three_equal_columns(self):
         block = re.search(r'\.wit-actions\s*\{([^}]+)\}', self.css).group(1)

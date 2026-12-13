@@ -291,8 +291,7 @@ class TestWitnessLayout145(unittest.TestCase):
         self.assertNotIn("$('wit-y')", self.js)
 
     def test_offset_is_a_read_only_line_next_to_the_text_box(self):
-        # ۱.۴۹.۰: بج «جایگاه: —» از صفحهٔ برگهٔ شاهد برداشته شد — جایگاه فقط در پنجرهٔ «پیش‌نمایش و جایگاه» است
-        self.assertNotIn('id="off-wit"', self.html)
+        self.assertIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-left"', block)
@@ -1106,7 +1105,7 @@ class TestSheetFooterTidy148(unittest.TestCase):
     def test_offset_is_written_only_once_on_the_witness_page(self):
         start = self.html.index('id="view-witness"')
         block = self.html[start:self.html.index('id="view-settings"')]
-        self.assertEqual(block.count('id="off-wit"'), 0, "بج جایگاه در برگهٔ شاهد برداشته شده")
+        self.assertEqual(block.count('id="off-wit"'), 1)
         self.assertNotIn('id="wit-sum"', block, "خطِ تکراری آفست باید رفته باشد")
 
     def test_no_offset_prefix_in_the_summary_anywhere(self):
@@ -1127,7 +1126,8 @@ class TestSheetFooterTidy148(unittest.TestCase):
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
         self.assertIn('id="wit-font"', block)
         self.assertNotIn('id="style-witness"', block)
-        self.assertNotIn('id="off-wit"', block)
+        self.assertIn('id="off-wit"', block)
+        self.assertIn('id="sum-wit"', block)
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('id="wit-meta"')

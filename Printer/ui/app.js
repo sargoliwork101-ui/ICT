@@ -1682,9 +1682,17 @@ function normalizeBarcode(value) {
   return cleanBarcode(value).split(' ').join('').toUpperCase();
 }
 
-/* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
+/* نمایش آفست کلی و فونت و سبک شاهد انتخاب‌شده، بدون تغییر چیدمان. */
 function updateWitnessSummary() {
-  paintStyleButtons('witness');
+  const off = $('off-wit');
+  if (off) {
+    const xy = WITNESS.offset || [0, 0];
+    off.textContent = `جایگاه (آفست کلی): X=${xy[0]}mm Y=${xy[1]}mm`;
+    off.title = 'آفست کلی برگهٔ شاهد';
+  }
+  const summary = $('sum-wit');
+  const font = $('wit-font');
+  if (summary) summary.textContent = summaryText(font ? font.value : '', WITNESS.style);
 }
 
 function setWitnessOffset(x, y) {
