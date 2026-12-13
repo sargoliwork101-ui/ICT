@@ -25,7 +25,7 @@ class TestWitnessLayout(unittest.TestCase):
         self.assertIn('id="btn-wit-preview"', section)
 
     def test_common_controls_and_shared_consistency_rule(self):
-        for token in ('id="wit-font"', 'id="style-witness"', 'id="btn-wit-preview"', 'id="btn-wit-print"'):
+        for token in ('id="wit-font"', 'id="style-pos"', 'id="btn-wit-preview"', 'id="btn-wit-print"'):
             self.assertIn(token, self.html)
         root = UI.parent.parent
         for path in (root / 'WORK_RULES.md', root / 'Printer' / 'WORK_RULES.md'):

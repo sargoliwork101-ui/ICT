@@ -261,10 +261,6 @@ function applyPermissions() {
     const need = node.dataset.need;
     node.disabled = need === 'backup' ? !canBackup : !can[need];
   });
-  /* ۱.۴۵.۰: سبکِ کادر PASS/FAIL هم مثل متن و فونتِ همان کادر مجوز «قالب‌ها» می‌خواهد
-     (چون با همان ذخیرهٔ خودکار رفت‌وآمد می‌کند) */
-  document.querySelectorAll('.style-btn[data-target="pass"], .style-btn[data-target="fail"]')
-    .forEach((node) => { node.disabled = !can.templates; });
 }
 
 function renderMe() {
@@ -1099,7 +1095,8 @@ function positionFont(target) {
 function positionDirty() {
   if (!POS.data) return false;
   return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
-    Boolean(POS.target && POS.target.renderMode !== POS.target.savedRenderMode);
+    Boolean(POS.target && (POS.target.renderMode !== POS.target.savedRenderMode ||
+      styleString(POS.style) !== POS.target.savedStyle));
 }
 
 async function openPosition(kind) {
@@ -1120,11 +1117,14 @@ async function openPosition(kind) {
   target.renderMode = $('mode-' + kind).value || 'text';
   target.savedRenderMode = target.renderMode;
   $('pos-mode').value = target.renderMode;
-  $('pos-mode').disabled = !(SESSION.can || {})[kind === 'witness' ? 'witness' : 'templates'];
+  const canEdit = Boolean((SESSION.can || {})[kind === 'witness' ? 'witness' : 'templates']);
+  $('pos-mode').disabled = !canEdit;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
   POS.style = positionStyle(target);
+  target.savedStyle = styleString(POS.style);
   paintStyleButtons('pos');
   POS.target = target;
   POS.savedNow = false;
@@ -1555,6 +1555,7 @@ async function commitPosition() {
   POS.saved = data.offset.slice();
   POS.savedNow = true;
   target.savedRenderMode = target.renderMode;
+  target.savedStyle = styleString(POS.style);
   $('mode-' + target.kind).value = target.renderMode;
   if (target.kind === 'witness') {
     const row = witnessRowByKey(target.key);
@@ -1590,7 +1591,7 @@ function applyFontToBox(target, font) {
   queueTemplateSave();
 }
 
-/* سبکِ ثبت‌شدهٔ مودال، همان لحظه روی آیکون‌های خود کادر می‌نشیند */
+/* سبک ثبت‌شده در حالت و خلاصهٔ همان کادر به‌روز می‌شود. */
 function applyStyleToSheet(target, style) {
   if (target.kind === 'witness') {
     WITNESS.style = styleString(style);
@@ -2825,9 +2826,7 @@ $('btn-hist-clear').addEventListener('click', async () => {
 });
 $('btn-hist-export').addEventListener('click', exportHistory);
 
-/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
-   هر گروه beside فونتِ خودش: pass/fail روی صفحهٔ چاپ، witness در فرم برگه،
-   و pos داخل مودال «پیش‌نمایش و جایگاه». */
+/* آیکون‌های سبک متن در پنجرهٔ پیش‌نمایش. */
 document.querySelectorAll('.style-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const prefix = btn.dataset.target;

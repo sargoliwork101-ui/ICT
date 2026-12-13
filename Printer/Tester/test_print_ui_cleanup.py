@@ -13,22 +13,11 @@ def node(source):
 
 
 class TestPrintPanel(unittest.TestCase):
-    def test_both_panels_keep_compact_style_and_position_side_by_side(self):
-        css = (UI / 'style.css').read_text(encoding='utf-8')
-        import re
-        rules = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
-        selectors = {m.group(1).strip(): m.group(2) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', rules)}
-        group = selectors['.panel .panel-foot .foot-left']
-        self.assertIn('display:flex', group)
-        self.assertIn('flex-wrap:wrap', group)
-        for item in ('.style-group', '.offset'):
-            self.assertIn('flex:0 0 auto', selectors['.panel .panel-foot .foot-left > ' + item])
+    def test_both_panels_keep_compact_position(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
         for kind in ('pass', 'fail'):
-            start = html.index('id="style-' + kind + '"')
-            self.assertLess(start, html.index('id="off-' + kind + '"', start))
-            self.assertLess(html.index('id="mode-' + kind + '"'), start)
-            self.assertGreater(html.index('id="mode-' + kind + '"'), html.index('id="font-' + kind + '"'))
+            self.assertIn('id="off-' + kind + '"', html)
+            self.assertIn('id="btn-pos-' + kind + '"', html)
 
     def test_font_is_editable_only_in_preview_for_every_label(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
@@ -50,6 +39,16 @@ class TestPrintPanel(unittest.TestCase):
         modal = html[html.index('id="modal-position"'):]
         self.assertIn('id="pos-mode"', modal)
         self.assertIn('id="btn-wit-preview"', html)
+
+    def test_style_controls_exist_only_inside_preview(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        before, modal = html.split('id="modal-position"', 1)
+        for kind in ('pass', 'fail', 'witness'):
+            self.assertNotIn('data-target="' + kind + '"', before)
+        for style in ('bold', 'italic', 'underline', 'strike'):
+            self.assertIn('data-style="' + style + '" data-target="pos"', modal)
+        for button in ('btn-pos-pass', 'btn-pos-fail', 'btn-wit-preview'):
+            self.assertIn('id="' + button + '"', before)
 
     def test_users_editor_is_forty_percent_and_actions_are_equal(self):
         css = (UI / 'style.css').read_text(encoding='utf-8')

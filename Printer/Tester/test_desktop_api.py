@@ -509,8 +509,9 @@ class TestPositionAndDriver(ApiBase):
     def test_render_mode_requires_edit_permission_to_persist(self):
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator", permissions=["print"])
         self.login("nina", "pass1234")
-        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, "bold", "qr")["ok"])
         self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "text")
+        self.assertEqual(self.api._history.get_kv("pass_style", ""), "")
         self.login()
         self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
         self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "qr")

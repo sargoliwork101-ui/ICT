@@ -433,8 +433,9 @@ class DesktopApi:
         if font_px is not None and font_permission not in self._permissions():
             font_px = None
             note = " (فونت فقط با مجوز «متن و فونت» ذخیره می‌شود)"
-        if render_mode is not None and font_permission not in self._permissions():
+        if font_permission not in self._permissions():
             render_mode = None
+            style = None
         result = self._position.commit(kind, x, y, sample_id, code, font_px, style, render_mode)
         if note and isinstance(result, dict) and result.get("ok"):
             result["message"] = str(result.get("message", "")) + note

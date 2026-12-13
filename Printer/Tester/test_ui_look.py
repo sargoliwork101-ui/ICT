@@ -667,15 +667,10 @@ class TestTextStyleIcons145(unittest.TestCase):
         for key in ("bold", "italic", "underline", "strike"):
             self.assertIn('<symbol id="i-%s"' % key, self.html)
 
-    def test_every_group_sits_beside_its_own_font_field(self):
-        for prefix, font_id in (("pass", "font-pass"), ("fail", "font-fail"),
-                                ("witness", "wit-font"), ("pos", "pos-font")):
-            self.assertIn('id="style-%s"' % prefix, self.html)
-            font_at = self.html.index('id="%s"' % font_id)
-            group_at = self.html.index('id="style-%s"' % prefix)
-            # گروه بعد از فیلد فونت و در همان بلوکِ پاصفحه است (نه جای دیگر صفحه)
-            self.assertGreater(group_at, font_at, prefix)
-            self.assertLess(group_at - font_at, 1200, prefix)
+    def test_style_group_sits_in_preview(self):
+        for prefix in ("pass", "fail", "witness"):
+            self.assertNotIn('id="style-%s"' % prefix, self.html)
+        self.assertGreater(self.html.index('id="style-pos"'), self.html.index('id="modal-position"'))
 
     def test_buttons_have_data_attributes_and_persian_labels(self):
         for key in ("bold", "italic", "underline", "strike"):
@@ -684,7 +679,7 @@ class TestTextStyleIcons145(unittest.TestCase):
         self.assertIn('aria-label="مورب"', self.html)
         self.assertIn('aria-label="زیرخط"', self.html)
         self.assertIn('aria-label="خط‌خورده"', self.html)
-        self.assertEqual(self.html.count('class="style-btn"'), 16)   # ۴ گروه × ۴ آیکون
+        self.assertEqual(self.html.count('class="style-btn"'), 4)
 
     def test_toggle_wiring(self):
         self.assertIn("document.querySelectorAll('.style-btn')", self.js)
@@ -1132,9 +1127,8 @@ class TestSheetFooterTidy148(unittest.TestCase):
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
         self.assertIn('id="wit-font"', block)
-        self.assertIn('id="style-witness"', block)
+        self.assertNotIn('id="style-witness"', block)
         self.assertNotIn('id="off-wit"', block)
-        self.assertLess(block.index('id="wit-font"'), block.index('id="style-witness"'))
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('id="wit-meta"')
@@ -1154,8 +1148,8 @@ class TestSheetFooterTidy148(unittest.TestCase):
         tag = self.html[opening:self.html.index(">", opening)]
         self.assertIn('type="hidden"', tag)
 
-    def test_witness_style_buttons_are_editable(self):
-        start = self.html.index('id="style-witness"')
+    def test_preview_style_buttons_are_editable(self):
+        start = self.html.index('id="style-pos"')
         opening = self.html.rindex("<div", 0, start)
         block = self.html[opening:self.html.index(">", opening)]
         self.assertNotIn("style-group--readonly", block)
