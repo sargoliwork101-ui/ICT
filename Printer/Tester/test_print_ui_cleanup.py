@@ -18,14 +18,14 @@ class TestPrintPanel(unittest.TestCase):
             self.assertIn('id="btn-pos-' + kind + '"', html)
             self.assertIn('id="btn-print-' + kind + '"', html)
             self.assertNotIn('id="btn-design-' + kind + '"', html)
-        for button in ('btn-el-from-lines', 'btn-el-add', 'btn-el-clear'):
+        for button in ('btn-el-from-lines', 'btn-el-add', 'btn-el-clear', 'btn-el-del'):
             self.assertNotIn('id="' + button + '"', html)
         for button in ('btn-mode-elements', 'btn-mode-group', 'btn-pos-save', 'btn-pos-print'):
             self.assertIn('id="' + button + '"', html)
 
     def test_single_mode_still_converts_lines_if_no_elements(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
-        section = js[js.index("if ($('btn-mode-group')) {"):js.index("if ($('btn-el-del')) {")]
+        section = js[js.index("if ($('btn-mode-group')) {"):js.index("['el-type', 'el-rot', 'el-text'")]
         script = """
 let handlers={}, converted=[], renders=0;
 const POS={kind:'pass',elements:[],data:{},groupMode:true};
@@ -37,6 +37,38 @@ handlers['btn-mode-elements'](); handlers['btn-mode-group']();
 console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
 """
         self.assertEqual(json.loads(node(script)), {'converted': ['pass'], 'renders': 1, 'group': True})
+
+    def test_readout_tracks_keyboard_mouse_selection_and_group(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        readout = js[js.index('function updateReadout()'):js.index('function renderPosition(data)')]
+        selected = js[js.index('function selectedElement()'):js.index('function renderElementsCanvas(')]
+        pointer = js[js.index("window.addEventListener('pointermove', (ev) => {"):js.index("window.addEventListener('pointerup', () => { POS.elDrag = null; });")]
+        nudge = js[js.index('function nudgeElement('):js.index('/* ۱.۴۳.۱: کلیدهای مکان‌نما')]
+        script = """
+const readoutNode={textContent:'',classList:{toggle(){}}};
+let pointerMove;
+const POS={data:{kind:'pass'},x:0,y:0,scale:2,groupMode:false,selectedEl:'a',
+ elements:[{id:'a',x_mm:0,y_mm:0,rotation:0},{id:'b',x_mm:4,y_mm:2,rotation:90}]};
+function $(id){return readoutNode}; function signed(n){n=Number(n)||0;return (n>=0?'+':'')+n.toFixed(2)};
+const window={addEventListener:(event,fn)=>{if(event==='pointermove')pointerMove=fn}};
+function renderPosition(){updateReadout()}
+""" + selected + readout + pointer + nudge + """
+nudgeElement('right',false); const keyboard=readoutNode.textContent;
+POS.elDrag={id:'a',startX:0,startY:0,origX:.5,origY:0,groupOrig:null};
+pointerMove({clientX:2,clientY:-2}); const mouse=readoutNode.textContent;
+POS.selectedEl='b'; updateReadout(); const selection=readoutNode.textContent;
+POS.groupMode=true; nudgeElement('up',false); const group=readoutNode.textContent;
+POS.data.kind='witness'; POS.x=3;POS.y=-2;updateReadout();const witness=readoutNode.textContent;
+console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
+"""
+        result = json.loads(node(script))
+        self.assertIn('X = +0.50', result['keyboard'])
+        self.assertIn('X = +1.50', result['mouse'])
+        self.assertIn('Y = +1.00', result['mouse'])
+        self.assertIn('X = +4.00', result['selection'])
+        self.assertIn('Y = +2.50', result['group'])
+        self.assertIn('X = +3.00', result['witness'])
+        self.assertIn('Y = -2.00', result['witness'])
 
     def test_closing_with_unsaved_offset_warns_before_state_reset(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')

@@ -1067,7 +1067,14 @@ async function openPosition(kind) {
 
 function updateReadout() {
   const readout = $('pos-readout');
-  readout.textContent = `X = ${signed(POS.x)} mm    Y = ${signed(POS.y)} mm`;
+  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail');
+  const element = isBox ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
+  if (element) {
+    const label = POS.groupMode ? 'مرجع گروه' : 'المان';
+    readout.textContent = `${label}: X = ${signed(element.x_mm)} mm    Y = ${signed(element.y_mm)} mm`;
+  } else {
+    readout.textContent = `X = ${signed(POS.x)} mm    Y = ${signed(POS.y)} mm`;
+  }
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
 }
 
@@ -1266,9 +1273,6 @@ function renderDesignerPanel() {
     $('el-h').hidden = !isCode;
     if ($('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
   }
-  if ($('pos-readout')) {
-    $('pos-readout').textContent = `المان: X = ${signed(cur.x_mm)} mm    Y = ${signed(cur.y_mm)} mm    زاویه = ${cur.rotation || 0}°`;
-  }
 }
 
 async function refreshElementsPreview() {
@@ -1403,14 +1407,6 @@ if ($('btn-mode-elements')) {
     if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
     else if (POS.data) renderPosition(POS.data);
     toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
-  });
-}
-if ($('btn-el-del')) {
-  $('btn-el-del').addEventListener('click', () => {
-    POS.elements = (POS.elements || []).filter((e) => e.id !== POS.selectedEl);
-    POS.selectedEl = POS.elements.length ? POS.elements[0].id : null;
-    POS.elementsEdited = true;
-    if (POS.data) renderPosition(POS.data);
   });
 }
 ['el-type', 'el-rot', 'el-text', 'el-font', 'el-w', 'el-h'].forEach((id) => {
