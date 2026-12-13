@@ -2796,6 +2796,17 @@ window.addEventListener('keydown', (event) => {
   if (!direction) return;
   event.preventDefault();
   event.stopPropagation();
+  const curEl = (POS.elements && POS.elements.length) ? selectedElement() : null;
+  if (curEl) {
+    const step = event.ctrlKey ? 0.25 : 0.5;
+    if (direction === 'left') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) - step) * 100) / 100;
+    else if (direction === 'right') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) + step) * 100) / 100;
+    else if (direction === 'up') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) + step) * 100) / 100;
+    else if (direction === 'down') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) - step) * 100) / 100;
+    POS.elementsEdited = true;
+    renderPosition(POS.data);
+    return;
+  }
   nudgeLocal(direction, event.ctrlKey);
 }, true);
 

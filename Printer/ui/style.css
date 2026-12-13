@@ -800,7 +800,7 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
   background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);font-family:inherit;font-size:12px}
 .pos-el-editor #el-text{flex:1;min-width:140px}
 .pos-el-editor #el-font,.pos-el-editor #el-w,.pos-el-editor #el-h{width:76px}
-.pos-el-item{position:absolute;transform-origin:center center;cursor:grab;user-select:none;
+.pos-el-item{position:absolute;transform-origin:center center;cursor:grab;user-select:none;pointer-events:auto;
   padding:1px 3px;border:1px dashed transparent;border-radius:2px;color:#000;white-space:pre}
 .pos-el-item.active{border-color:#0d9488;background:rgba(45,212,191,.14)}
 
