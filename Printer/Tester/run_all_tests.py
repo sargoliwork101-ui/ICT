@@ -61,7 +61,8 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_guide_content.py",
          "test_modern_tk.py",
          "test_gui_smoke.py",
-         "test_hidden_about.py"]
+         "test_hidden_about.py",
+         "test_offline_delivery.py"]
 
 def main():
     failed = 0

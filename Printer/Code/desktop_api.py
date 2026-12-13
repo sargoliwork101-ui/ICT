@@ -95,6 +95,8 @@ class DesktopApi:
         self.db_path = str(db_path)
         # ۱.۴۷.۰: اولین اجرا ← دیتابیس خودش ساخته می‌شود؛ اجرای بعدی ← همان استفاده می‌شود
         self.database = db_setup.ensure_database(self.db_path)
+        if not self.database.get("ok"):
+            raise RuntimeError(f"دیتابیس باز نشد ({self.db_path}): {self.database.get('message', 'خطای نامشخص')}")
         self._history = storage.PrintHistory(self.db_path)
         try:
             import backup as _backup_mod

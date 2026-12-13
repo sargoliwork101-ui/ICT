@@ -7,3 +7,7 @@ Printer/dist/
 Printer/admin_recovery.token
 Printer/Backups/
 *.spec.bak
+
+# External offline installers and downloaded build dependencies
+Printer/Packaging/offline_wheels/
+Printer/Packaging/WebView2RuntimeInstallerX64.exe

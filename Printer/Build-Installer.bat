@@ -12,11 +12,20 @@ REM ---------- ۱) اگر exe هنوز ساخته نشده، اول Build-Exe ر
 if not exist "dist\ICTPrinter.exe" (
   echo [اطلاع] فایل dist\ICTPrinter.exe پیدا نشد — اول exe ساخته می‌شود...
   call "Build-Exe.bat"
+  if errorlevel 1 exit /b 1
   if not exist "dist\ICTPrinter.exe" (
     echo [خطا] ساخت exe انجام نشد؛ ساخت اینستالر متوقف شد.
     pause
     exit /b 1
   )
+)
+
+if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
+  echo [ERROR] Offline WebView2 Runtime x64 installer is missing.
+  echo Download the official Evergreen Standalone Installer x64 from Microsoft,
+  echo rename it WebView2RuntimeInstallerX64.exe and place it in Packaging.
+  pause
+  exit /b 1
 )
 
 REM ---------- ۲) پیدا کردن Inno Setup Compiler (ISCC.exe) ----------
