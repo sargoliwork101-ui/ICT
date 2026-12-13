@@ -572,6 +572,14 @@ async function setDatetimeMode(mode) {
   say(data.message, 'ok');
 }
 
+async function openGuideSection(sectionId, token) {
+  await showView('guide');
+  setTimeout(() => {
+    showGuide(sectionId);
+    if (token) toast('راهنمای ' + token, 'ok');
+  }, 150);
+}
+
 function renderPrint() {
   const select = $('printer');
   select.textContent = '';
@@ -614,8 +622,12 @@ function renderPrint() {
     const chip = document.createElement('span');
     chip.className = 'chip-var';
     chip.textContent = name;
-    chip.title = varTooltip(name, 'کلیک = کپی');
-    chip.onclick = () => {
+    chip.title = varTooltip(name, 'کلیک = کپی · Ctrl + کلیک = راهنما');
+    chip.onclick = (ev) => {
+      if (ev && (ev.ctrlKey || ev.metaKey)) {
+        openGuideSection('variables', name);
+        return;
+      }
       if (navigator.clipboard) navigator.clipboard.writeText(name);
       toast('کپی شد: ' + name, 'ok');
     };
