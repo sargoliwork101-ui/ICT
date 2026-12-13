@@ -131,6 +131,49 @@ class TestWitnessDesigner(PositionBase):
         self.assertEqual(result, 'witness')
         self.assertEqual([(e['style'],e['font_px']) for e in fake.print_label.call_args.kwargs['elements']], expected)
 
+    def test_copy_counts_are_independent_and_used_by_all_print_paths(self):
+        other = self.witness.store.save({'code':'W-2','template':'other','copies':4})['sample']
+        self.assertTrue(self.bridge.commit('witness',sample_id=self.sid,copies=3)['ok'])
+        self.assertEqual(self.witness.store.get(self.sid)['copies'],3)
+        self.assertEqual(self.witness.store.get(other['id'])['copies'],4)
+        self.assertEqual(self.witness.store.copy(self.sid)['sample']['copies'],3)
+        fake=mock.Mock(); self.witness.printer_module=fake
+        self.assertTrue(self.witness.print_sheet(self.sid)['ok']); self.assertEqual(fake.print_label.call_count,3)
+        fake.reset_mock(); self.assertTrue(self.bridge.print_current('witness',sample_id=self.sid,copies=2)['ok'])
+        self.assertEqual(fake.print_label.call_count,2);self.assertEqual(self.witness.store.get(self.sid)['copies'],3)
+        fake.reset_mock(); report=os.path.join(os.path.dirname(__file__),'sample_data','witness_sample.txt')
+        result,_=app_core.process_report(report,self.history,'POSTEK','P','F',witness_store=self.witness.store,printer_module=fake)
+        self.assertEqual(result,'witness');self.assertEqual(fake.print_label.call_count,3)
+        self.assertFalse(self.bridge.commit('witness',sample_id=self.sid,copies=0)['ok'])
+
+    def test_pass_fail_copies_apply_to_manual_preview_and_automatic_print(self):
+        fake=mock.Mock(); self.bridge.printer_module=fake;self.main.printer_module=fake
+        for kind, copies in (('pass',3),('fail',2)):
+            self.assertTrue(self.bridge.commit(kind,copies=copies)['ok'])
+            self.assertEqual(self.history.get_kv(kind+'_copies'),str(copies))
+            fake.reset_mock();self.assertTrue(self.main.print_test(kind)['ok']);self.assertEqual(fake.print_label.call_count,copies)
+            fake.reset_mock();self.assertTrue(self.bridge.print_current(kind,copies=4)['ok']);self.assertEqual(fake.print_label.call_count,4)
+            self.assertEqual(self.history.get_kv(kind+'_copies'),str(copies))
+        report=os.path.join(os.path.dirname(__file__),'sample_data','pass_sample.txt')
+        self.assertTrue(os.path.isfile(report))
+        fake.reset_mock();result,_=app_core.process_report(report,self.history,'POSTEK','P','F',printer_module=fake)
+        self.assertEqual(result,'printed');self.assertEqual(fake.print_label.call_count,3)
+        report=os.path.join(os.path.dirname(__file__),'sample_data','fail_sample.txt')
+        fake.reset_mock();result,_=app_core.process_report(report,self.history,'POSTEK','P','F',printer_module=fake)
+        self.assertEqual(result,'printed');self.assertEqual(fake.print_label.call_count,2)
+
+    def test_partial_failure_is_reported_without_repeating_completed_pass(self):
+        import printing
+        self.assertTrue(self.bridge.commit('pass',copies=3)['ok'])
+        fake=mock.Mock(); fake.print_label.side_effect=[None,RuntimeError('paper jam')]
+        report=os.path.join(os.path.dirname(__file__),'sample_data','pass_sample.txt')
+        result,parsed=app_core.process_report(report,self.history,'POSTEK','P','F',printer_module=fake)
+        self.assertIn('1', parsed['print_error']); self.assertEqual(result,'failed'); self.assertEqual(fake.print_label.call_count,2)
+        fake.reset_mock();result,_=app_core.process_report(report,self.history,'POSTEK','P','F',printer_module=fake)
+        self.assertEqual(result,'duplicate');self.assertEqual(fake.print_label.call_count,0)
+        with self.assertRaisesRegex(ValueError,'تعداد'):
+            printing.parse_copies('101')
+
     def test_existing_database_upgrade_preserves_samples(self):
         import sqlite3
         from witness_store import WitnessStore
@@ -139,7 +182,7 @@ class TestWitnessDesigner(PositionBase):
             db.execute("CREATE TABLE witness_samples(id INTEGER PRIMARY KEY, code TEXT, template TEXT, title TEXT, font_px TEXT, offset_x_mm TEXT, offset_y_mm TEXT, part_barcode TEXT, style TEXT, created_at TEXT, updated_at TEXT)")
             db.execute("INSERT INTO witness_samples VALUES(1,'OLD','original','name','','3','2','BC','bold','old','old')")
         store=WitnessStore(path); row=store.get(1)
-        self.assertEqual((row['template'],row['offset_x_mm'],row['elements'],row['render_mode']),('original','3','','text'))
+        self.assertEqual((row['template'],row['offset_x_mm'],row['elements'],row['render_mode'],row['copies']),('original','3','','text',1))
 
     def test_witness_variables_and_multiline_qr_stay_live_after_move(self):
         template='QR{\n{code}\n{barcode}\n}\n{title}'

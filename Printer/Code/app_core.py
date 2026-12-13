@@ -87,7 +87,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
         detail += f" — {sample['title']}"
     if filename:
         detail += f" · فایل {filename}"
-    detail += f" · فونت {data.get('font_px')}px"
+    detail += f" · تعداد {data.get('copies', 1)} · فونت {data.get('font_px')}px"
     try:
         history.record_event(unique_id=code, filename=filename,
                              status=witness_bridge.STATUS, result=witness_bridge.RESULT,
@@ -205,7 +205,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                 label_elements.link_template_elements(chosen_els, template),
                 pass_style if is_pass else fail_style)
             extra_kw["context"] = ctx
-        printer_module.print_label(printer_name, text, box=is_pass,
+        printing.print_copies(printer_module, history.get_kv("pass_copies" if is_pass else "fail_copies", "1"), printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
                                    # ۱.۴۵.۰: سبکِ همان کادر (ضخیم/مورب/زیرخط/خط‌خورده)
@@ -214,6 +214,14 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                    paper_height_mm=paper_height_mm,
                                    **extra_kw)
     except Exception as exc:
+        # جلوگیری از تکرار خودکار نسخه‌هایی که پیش از خطا ارسال شده‌اند.
+        if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
+            try:
+                history.record_printed(uid, parsed["filename"], status, printer_name, user=username)
+            except Exception:
+                parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
+        if isinstance(exc, printing.PartialPrintError) and not parsed.get("print_error"):
+            parsed["print_error"] = str(exc)
         history.record_event(uid, parsed["filename"], status,
                              RESULT_FAILED, printer_name, exc, user=username)
         return RESULT_FAILED, parsed

@@ -333,10 +333,11 @@ class PositionBridge:
 
     # ------------------------------------------------------------ ثبت
     def commit(self, kind, x=None, y=None, sample_id=None, code="", font_px=None,
-               style=None, render_mode=None):
+               style=None, render_mode=None, copies=None):
         """ثبت جایگاه (و اگر داده شود، فونت و سبکِ) همان کادر — فقط برای همان کادر."""
         kind = _kind(kind)
         try:
+            count = printing.parse_copies(copies) if copies is not None else None
             data = self._build(kind, x, y, None, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
@@ -372,7 +373,14 @@ class PositionBridge:
                 if not mode_result.get("ok"):
                     return {"ok": False, "kind": kind, "message": mode_result.get("message", "")}
                 data["sample"] = mode_result.get("sample")
+            if count is not None:
+                copy_result = self.witness.store.update_copies(sample_id, code, count)
+                if not copy_result.get("ok"):
+                    return {"ok": False, "kind": kind, "message": copy_result.get("message", "")}
+                data["sample"] = copy_result["sample"]
             return data
+        if count is not None:
+            self.main.history.set_kv(f"{kind}_copies", str(count))
         if render_mode is not None:
             self.main.history.set_kv(f"{kind}_render_mode", render_mode)
         self.main.history.set_kv(f"offset_{kind}_x_mm", f"{offset_x:g}")
@@ -401,7 +409,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ چاپ بدون ذخیره
     def print_current(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                      font_px=None, style=None, elements=None, render_mode=None):
+                      font_px=None, style=None, elements=None, render_mode=None, copies=None):
         """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
 
         درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
@@ -409,6 +417,7 @@ class PositionBridge:
         """
         kind = _kind(kind)
         try:
+            count = printing.parse_copies(copies) if copies is not None else None
             data = self._build(kind, x, y, template, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
@@ -418,7 +427,7 @@ class PositionBridge:
             # همان «چاپ برگه» ولی با متن/جایگاهِ روی صفحه — و بدون ثبت هیچ تغییری
             result = self.witness.print_sheet(sample_id, code, template=template,
                                               offset=tuple(data["offset"]),
-                                              font_px=font_px, style=data.get("style"), elements=elements, render_mode=render_mode)
+                                              font_px=font_px, style=data.get("style"), elements=elements, render_mode=render_mode, copies=count)
             self._repeat = None
             result.setdefault("kind", kind)
             result["offset"] = list(data["offset"])
@@ -438,7 +447,7 @@ class PositionBridge:
                 import label_elements as _le
                 extra_kw["elements"] = _le.apply_label_style(els, data.get("style"))
                 extra_kw["context"] = _ctx
-            self.printer_module.print_label(
+            printing.print_copies(self.printer_module, count if count is not None else self.main.history.get_kv(f"{kind}_copies", "1"),
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
                 style=data.get("style"),

@@ -251,7 +251,7 @@ closePosition(); console.log(JSON.stringify({hidden:dom['modal-position'].hidden
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = '''
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return {ok:false,message:'failed'}};
@@ -267,7 +267,7 @@ function closePosition(){closes++};
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = """
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'fail'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return null}; function toast(){};
@@ -294,7 +294,7 @@ closePosition();console.log(JSON.stringify(notices));
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = '''
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return {ok:true,message:'saved'}};

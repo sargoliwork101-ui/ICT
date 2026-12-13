@@ -763,6 +763,8 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .wit-sheet-title .box-font input{width:58px;height:28px}
 .pos-font{margin:0 10px 0 auto}
 .pos-font input{width:70px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
+.pos-copies{margin:0;gap:6px;white-space:nowrap}
+.pos-copies input{width:62px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
 
 /* ---------- ۱.۴۵.۰ (مورد ۴): راهنمای کامل داخل برنامه ---------- */
 .guide{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start;

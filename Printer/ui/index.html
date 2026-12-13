@@ -997,6 +997,7 @@
         <h2><span class="guide-num">۴</span>جایگاه و پیش‌نمایش</h2>
         <p class="guide-intro">جای متن روی لیبل با آفست X/Y میلی‌متر تنظیم می‌شود؛ پنجرهٔ پیش‌نمایش همان چیزی را نشان می‌دهد که چاپ می‌شود.</p>
         <ul class="guide-list">
+          <li>تعداد چاپ هر PASS، FAIL و نمونهٔ شاهد در پیش‌نمایش خودش جداگانه از ۱ تا ۱۰۰ تنظیم و با ثبت جایگاه ذخیره می‌شود؛ چاپ همین مقدار موقت را بدون ذخیره به کار می‌برد. پیش‌فرض ۱ است.</li>
           <li>آیکون چشم کنار هر کادر، پنجرهٔ پیش‌نمایش و جایگاهِ همان کادر را باز می‌کند.</li>
           <li>Ctrl+Z در طراح، تغییرات ثبت‌نشدهٔ جایگاه و تنظیمات را برمی‌گرداند؛ در کادرهای متن از بازگردانی خود ویندوز استفاده می‌شود. پس از ثبت یا بستن پیش‌نمایش تاریخچهٔ طراح پاک می‌شود.</li>
           <li>متن را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید: هر بار ۰٫۵ میلی‌متر، با نگه‌داشتن Ctrl هر بار ۰٫۲۵ میلی‌متر.</li>
@@ -1206,6 +1207,8 @@
       <span class="pos-target" id="pos-target">—</span>
       <label class="field inline pos-font"><span>فونت (px)</span>
         <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+      <label class="field inline pos-copies"><span>تعداد چاپ</span>
+        <input id="pos-copies" type="number" min="1" max="100" step="1" value="1" aria-label="تعداد نسخهٔ لیبل"></label>
       <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
                 <button class="style-btn" type="button" data-style="bold" data-target="pos"
                         title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">

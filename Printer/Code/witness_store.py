@@ -220,6 +220,8 @@ class WitnessStore:
                 conn.execute("ALTER TABLE witness_samples ADD COLUMN elements TEXT NOT NULL DEFAULT ''")
             if "render_mode" not in columns:
                 conn.execute("ALTER TABLE witness_samples ADD COLUMN render_mode TEXT NOT NULL DEFAULT 'text'")
+            if "copies" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN copies INTEGER NOT NULL DEFAULT 1")
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -331,6 +333,10 @@ class WitnessStore:
         mode = str(data.get("render_mode", (target or {}).get("render_mode", "text")) or "text").lower()
         if mode not in ("text", "qr", "barcode"):
             return {"ok": False, "message": "نوع چاپ نامعتبر است.", "sample": None}
+        try:
+            copies = printing.parse_copies(data.get("copies", (target or {}).get("copies", 1)))
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
         import label_elements
         elements = label_elements.serialize_elements(data.get("elements", (target or {}).get("elements", "")))
         try:
@@ -359,7 +365,7 @@ class WitnessStore:
                          row["style"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
-                conn.execute("UPDATE witness_samples SET elements=?, render_mode=? WHERE id=?", (elements, mode, sample_id))
+                conn.execute("UPDATE witness_samples SET elements=?, render_mode=?, copies=? WHERE id=?", (elements, mode, copies, sample_id))
         except sqlite3.IntegrityError:
             return {"ok": False, "sample": None,
                     "message": f"کد «{row['code']}» قبلاً ثبت شده است — کدهای شاهد یکتا هستند."}
@@ -494,6 +500,19 @@ class WitnessStore:
                          (render_mode, datetime.now().isoformat(timespec="seconds"), sample["id"]))
         return {"ok": True, "sample": self.get(sample["id"]), "message": "نوع چاپ ذخیره شد."}
 
+    def update_copies(self, sample_id=None, code="", copies=1):
+        try:
+            value = printing.parse_copies(copies)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET copies=?, updated_at=? WHERE id=?",
+                         (value, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "تعداد چاپ ثبت شد."}
+
     def update_elements(self, sample_id=None, code="", elements=None):
         import label_elements
         sample = self.find(sample_id, code)
@@ -524,7 +543,8 @@ class WitnessStore:
                             "part_barcode": "",
                             "style": source.get("style") or "",
                             "elements": source.get("elements") or "",
-                            "render_mode": source.get("render_mode") or "text"})
+                            "render_mode": source.get("render_mode") or "text",
+                            "copies": source.get("copies", 1)})
         if not result.get("ok"):
             return result
         row = result.get("sample") or {}

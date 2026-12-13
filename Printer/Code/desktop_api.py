@@ -422,7 +422,7 @@ class DesktopApi:
 
     @_requires("print")
     def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
-                        font_px=None, style=None, render_mode=None):
+                        font_px=None, style=None, render_mode=None, copies=None):
         """جایگاه (و در صورت ارسال، فونتِ) همان کادر را ذخیره می‌کند.
 
         ۱.۴۳.۱: فونت فقط با مجوز «متن و فونت» ذخیره می‌شود؛ کاربری که این مجوز را
@@ -436,7 +436,8 @@ class DesktopApi:
         if font_permission not in self._permissions():
             render_mode = None
             style = None
-        result = self._position.commit(kind, x, y, sample_id, code, font_px, style, render_mode)
+            copies = None
+        result = self._position.commit(kind, x, y, sample_id, code, font_px, style, render_mode, copies)
         if note and isinstance(result, dict) and result.get("ok"):
             result["message"] = str(result.get("message", "")) + note
         return result
@@ -449,10 +450,10 @@ class DesktopApi:
 
     @_requires("print")
     def position_print(self, kind="pass", x=None, y=None, template=None,
-                       sample_id=None, code="", font_px=None, style=None, elements=None, render_mode=None):
+                       sample_id=None, code="", font_px=None, style=None, elements=None, render_mode=None, copies=None):
         """چاپ با جایگاه/فونت/سبک/المان‌های فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰ / ۱.۶۲.۲)."""
         return self._position.print_current(kind, x, y, template, sample_id, code, font_px,
-                                            style, elements=elements, render_mode=render_mode)
+                                            style, elements=elements, render_mode=render_mode, copies=copies)
 
     @_requires("print")
     def position_preview_elements(self, kind="pass", elements=None, sample_id=None, code=""):

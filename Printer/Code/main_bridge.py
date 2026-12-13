@@ -171,6 +171,7 @@ class MainBridge:
             "templates": self._templates(),
             "fonts": self._fonts(),
             "styles": self._styles(),
+            "copies": {kind: self.history.get_kv(f"{kind}_copies", "1") for kind in ("pass", "fail")},
             "render_modes": {
                 "pass": self.history.get_kv("pass_render_mode", "text") or "text",
                 "fail": self.history.get_kv("fail_render_mode", "text") or "text",
@@ -322,7 +323,7 @@ class MainBridge:
                 extra_kw["elements"] = label_elements.apply_label_style(
                     label_elements.link_template_elements(raw_els, template), style)
                 extra_kw["context"] = ctx
-            self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
+            printing.print_copies(self.printer_module, self.history.get_kv(f"{kind}_copies", "1"), self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,
                                  job_name=f"ICT Printer {status} TEST",
@@ -331,7 +332,7 @@ class MainBridge:
         except Exception as exc:
             return dict(self.state(), ok=False,
                         message=f"چاپ با خطا مواجه شد: {exc}")
-        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px · "
+        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — تعداد {self.history.get_kv(f'{kind}_copies', '1')} · فونت {font}px · "
                                           f"سبک {text_style.label(style)}")
 
     def print_test_text(self, text=None, font=None):

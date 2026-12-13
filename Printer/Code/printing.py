@@ -188,6 +188,29 @@ def normalize_digits(text):
     return raw.translate(_DIGITS).replace("٫", ".")
 
 
+class PartialPrintError(RuntimeError):
+    def __init__(self, completed, total, cause):
+        self.completed = completed
+        self.total = total
+        super().__init__(f"{completed} از {total} نسخه به چاپگر ارسال شد؛ ادامه ناموفق بود: {cause}")
+
+
+def parse_copies(value):
+    raw = normalize_digits(str(value if value is not None else '').strip())
+    if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 100:
+        raise ValueError("تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد")
+    return int(raw)
+
+
+def print_copies(printer_module, copies, *args, **kwargs):
+    count = parse_copies(copies)
+    for index in range(count):
+        try:
+            printer_module.print_label(*args, **kwargs)
+        except Exception as exc:
+            raise PartialPrintError(index, count, exc) from exc
+
+
 def parse_font_px(text):
     """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()

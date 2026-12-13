@@ -159,12 +159,13 @@ def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
         extra["elements"] = elements
     if mode != "text":
         extra["render_mode"] = mode
-    module.print_label(printer_name, text, box=False,
+    printing.print_copies(module, (sample or {}).get("copies", 1), printer_name, text, box=False,
                        offset_x_mm=offset_x, offset_y_mm=offset_y,
                        font_height_px=font, style=style,
                        job_name=f"ICT Printer {STATUS} {(sample or {}).get('code', '')}",
                        **extra, **(paper or {}))
-    return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style}
+    return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style,
+            "copies": printing.parse_copies((sample or {}).get("copies", 1))}
 
 
 class WitnessBridge:
@@ -359,7 +360,7 @@ class WitnessBridge:
 
     # ------------------------------------------------------------ چاپ
     def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None,
-                    style=None, elements=None, render_mode=None):
+                    style=None, elements=None, render_mode=None, copies=None):
         """چاپ برگهٔ همان کد.
 
         `template` / `offset` / `font_px` اختیاری‌اند و «چاپ همین» در پنجرهٔ پیش‌نمایش از
@@ -372,6 +373,11 @@ class WitnessBridge:
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد."}
         sheet = dict(sample)
+        if copies is not None:
+            try:
+                sheet["copies"] = printing.parse_copies(copies)
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
         if template is not None:
             sheet["template"] = template
         if offset is not None:
@@ -412,5 +418,5 @@ class WitnessBridge:
             pass
         return {"ok": True, "font_px": data["font_px"], "style": data.get("style", ""),
                 "message": (f"برگهٔ شاهد «{sample['code']}» به پرینتر «{printer}» "
-                            f"ارسال شد — فونت {data['font_px']}px · "
+                            f"ارسال شد — تعداد {data['copies']} · فونت {data['font_px']}px · "
                             f"سبک {text_style.label(data.get('style'))}")}

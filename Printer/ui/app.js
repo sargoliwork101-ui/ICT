@@ -420,6 +420,7 @@ function applyPrint(data, quiet) {
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
     render_modes: data.render_modes || PRINT.render_modes || { pass: 'text', fail: 'text' },
+    copies: data.copies || PRINT.copies || { pass: 1, fail: 1 },
     recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
     datetime_mode: data.datetime_mode || PRINT.datetime_mode,
     datetime_modes: data.datetime_modes || PRINT.datetime_modes,
@@ -1108,7 +1109,8 @@ function positionDirty() {
   if (!POS.data) return false;
   return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
     Boolean(POS.target && (POS.target.renderMode !== POS.target.savedRenderMode ||
-      styleString(POS.style) !== POS.target.savedStyle || POS.labelFont !== POS.target.font));
+      styleString(POS.style) !== POS.target.savedStyle || POS.labelFont !== POS.target.font ||
+      POS.copies !== POS.target.savedCopies));
 }
 
 async function openPosition(kind) {
@@ -1125,13 +1127,20 @@ async function openPosition(kind) {
     target.key = WITNESS.selected;
     target.code = row.code || '';
     target.sampleId = witnessIdOf(row);
+    target.copies = String(row.copies || 1);
+  } else {
+    target.copies = String((PRINT.copies || {})[kind] || 1);
   }
+  target.savedCopies = target.copies;
+  POS.copies = target.copies;
+  $('pos-copies').value = target.copies;
   target.renderMode = $('mode-' + kind).value || 'text';
   target.savedRenderMode = target.renderMode;
   const permission = kind === 'witness' ? 'witness' : 'templates';
   const canEdit = Boolean((SESSION.can || {})[permission]);
   $('pos-font').dataset.need = permission;
   $('pos-font').disabled = !canEdit;
+  $('pos-copies').disabled = !canEdit;
   document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
@@ -1326,7 +1335,7 @@ function rememberPositionEdit() {
   if (!POS.data) return;
   POS.editRevision = (POS.editRevision || 0) + 1;
   const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
-    selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont,
+    selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont, copies: POS.copies,
     elementsEdited: Boolean(POS.elementsEdited)});
   if (!POS.undo) POS.undo = [];
   if (POS.undo[POS.undo.length - 1] !== snapshot) POS.undo.push(snapshot);
@@ -1339,7 +1348,8 @@ function undoPositionEdit() {
   POS.editRevision = (POS.editRevision || 0) + 1;
   POS.x = state.x; POS.y = state.y;
   POS.elements = state.elements; POS.selectedEl = state.selectedEl;
-  POS.style = state.style; POS.labelFont = state.labelFont;
+  POS.style = state.style; POS.labelFont = state.labelFont; POS.copies = state.copies;
+  if ($('pos-copies')) $('pos-copies').value = POS.copies;
   POS.elementsEdited = state.elementsEdited;
   POS.savedNow = false;
   POS.data.offset = [POS.x, POS.y];
@@ -1600,11 +1610,22 @@ function queuePreview(x, y) {
   })();
 }
 
+function validPositionCopies() {
+  const value = latinDigits(String(POS.copies || '').trim());
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100) {
+    toast('تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد.', 'err');
+    return false;
+  }
+  POS.copies = String(Number(value));
+  return true;
+}
+
 async function commitPosition() {
+  if (!validPositionCopies()) return false;
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
                           target.sampleId, target.code, positionFont(target),
-                          styleString(POS.style), target.renderMode);
+                          styleString(POS.style), target.renderMode, POS.copies);
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -1615,11 +1636,16 @@ async function commitPosition() {
   POS.savedNow = true;
   target.savedRenderMode = target.renderMode;
   target.savedStyle = styleString(POS.style);
+  target.savedCopies = POS.copies;
   $('mode-' + target.kind).value = target.renderMode;
   if (target.kind === 'witness') {
     const row = witnessRowByKey(target.key);
-    if (row) row.render_mode = target.renderMode;
-  } else if (PRINT.render_modes) PRINT.render_modes[target.kind] = target.renderMode;
+    if (row) { row.render_mode = target.renderMode; row.copies = Number(POS.copies); }
+  } else {
+    if (PRINT.render_modes) PRINT.render_modes[target.kind] = target.renderMode;
+    if (!PRINT.copies) PRINT.copies = {};
+    PRINT.copies[target.kind] = POS.copies;
+  }
   applyFontToBox(target, positionFont(target));
   applyStyleToSheet(target, styleString(POS.style));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
@@ -1698,12 +1724,13 @@ function closePosition() {
 }
 
 async function printPositionCurrent() {
+  if (!validPositionCopies()) return;
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
   const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target), styleString(POS.style), liveEls, target.renderMode);
+                          positionFont(target), styleString(POS.style), liveEls, target.renderMode, POS.copies);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -2968,6 +2995,7 @@ $('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
 $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 
 $('btn-pos-save').addEventListener('click', async () => {
+  if (!validPositionCopies()) return;
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
   if (POS.elementsEdited && POS.target && ['pass', 'fail', 'witness'].includes(POS.target.kind)) {
     const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl, POS.target.sampleId, POS.target.code);
@@ -2982,6 +3010,10 @@ $('btn-pos-save').addEventListener('click', async () => {
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
+$('pos-copies').addEventListener('input', () => {
+  rememberPositionEdit();
+  POS.copies = $('pos-copies').value;
+});
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {

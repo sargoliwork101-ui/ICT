@@ -111,6 +111,14 @@ class WatchBase(unittest.TestCase):
         return path
 
 
+class TestPartialCopyFailure(WatchBase):
+    def test_partial_failure_detail_is_visible_without_blind_retry(self):
+        self.bridge._push('failed', {'filename': 'x.txt', 'print_error': '1 of 3 sent'})
+        event = self.bridge._events[-1]
+        self.assertIn('1 of 3 sent', event['message'])
+        self.assertNotIn('دوباره تلاش کنید', event['message'])
+
+
 class TestLifecycle(WatchBase):
     def test_start_watches_folder_and_marks_existing(self):
         status = self.bridge.start()
