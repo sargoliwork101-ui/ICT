@@ -495,7 +495,8 @@ function styleCss(value) {
 function styleGet(prefix) {
   if (prefix === 'pass' || prefix === 'fail') return (PRINT.styles && PRINT.styles[prefix]) || '';
   if (prefix === 'witness') return WITNESS.style || '';
-  return POS.style || '';
+  const selected = !POS.groupMode && selectedElement();
+  return selected && selected.type === 'text' && selected.style_override ? selected.style : (POS.style || '');
 }
 
 function styleSet(prefix, value) {
@@ -506,7 +507,18 @@ function styleSet(prefix, value) {
   } else if (prefix === 'witness') {
     WITNESS.style = clean;
   } else {
-    POS.style = clean;
+    const selected = !POS.groupMode && selectedElement();
+    if (selected && selected.type !== 'text') return;
+    rememberPositionEdit();
+    if (selected && selected.type === 'text') {
+      selected.style = clean;
+      selected.style_override = true;
+      POS.elementsEdited = true;
+    } else {
+      POS.style = clean;
+      (POS.elements || []).forEach((item) => { if (item.type === 'text') item.style_override = false; });
+      if (POS.elements && POS.elements.length) POS.elementsEdited = true;
+    }
   }
   paintStyleButtons(prefix);
   if (prefix === 'witness') updateWitnessSummary();
@@ -1088,7 +1100,7 @@ function positionStyle(target) {
 }
 
 function positionFont(target) {
-  if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
+  if ($('modal-position') && !$('modal-position').hidden) return POS.labelFont;
   return pageFont(target);
 }
 
@@ -1096,7 +1108,7 @@ function positionDirty() {
   if (!POS.data) return false;
   return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
     Boolean(POS.target && (POS.target.renderMode !== POS.target.savedRenderMode ||
-      styleString(POS.style) !== POS.target.savedStyle));
+      styleString(POS.style) !== POS.target.savedStyle || POS.labelFont !== POS.target.font));
 }
 
 async function openPosition(kind) {
@@ -1116,10 +1128,16 @@ async function openPosition(kind) {
   }
   target.renderMode = $('mode-' + kind).value || 'text';
   target.savedRenderMode = target.renderMode;
-  const canEdit = Boolean((SESSION.can || {})[kind === 'witness' ? 'witness' : 'templates']);
+  const permission = kind === 'witness' ? 'witness' : 'templates';
+  const canEdit = Boolean((SESSION.can || {})[permission]);
+  $('pos-font').dataset.need = permission;
+  $('pos-font').disabled = !canEdit;
   document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
+  POS.labelFont = target.font;
+  POS.undo = [];
+  POS.editRevision = (POS.editRevision || 0) + 1;
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
   POS.style = positionStyle(target);
   target.savedStyle = styleString(POS.style);
@@ -1284,7 +1302,7 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.textContent = item.rendered_text || item.text || '';
       const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
-      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(POS.style));
+      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(item.style_override ? item.style : POS.style));
     }
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
@@ -1292,6 +1310,7 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       const groupOrig = POS.groupMode
         ? (POS.elements || []).map((e) => ({ el: e, x: Number(e.x_mm) || 0, y: Number(e.y_mm) || 0 }))
         : null;
+      rememberPositionEdit();
       POS.elDrag = { id: item.id, startX: ev.clientX, startY: ev.clientY,
                      origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0,
                      groupOrig };
@@ -1300,6 +1319,36 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
     });
     lines.appendChild(wrap);
   });
+}
+
+/* تاریخچهٔ محلی فقط تا هنگام بستن یا ثبت پیش‌نمایش اعتبار دارد. */
+function rememberPositionEdit() {
+  if (!POS.data) return;
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
+    selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont,
+    elementsEdited: Boolean(POS.elementsEdited)});
+  if (!POS.undo) POS.undo = [];
+  if (POS.undo[POS.undo.length - 1] !== snapshot) POS.undo.push(snapshot);
+  if (POS.undo.length > 100) POS.undo.shift();
+}
+
+function undoPositionEdit() {
+  if (!POS.undo || !POS.undo.length || !POS.data) return false;
+  const state = JSON.parse(POS.undo.pop());
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  POS.x = state.x; POS.y = state.y;
+  POS.elements = state.elements; POS.selectedEl = state.selectedEl;
+  POS.style = state.style; POS.labelFont = state.labelFont;
+  POS.elementsEdited = state.elementsEdited;
+  POS.savedNow = false;
+  POS.data.offset = [POS.x, POS.y];
+  POS.data.elements = JSON.parse(JSON.stringify(POS.elements));
+  $('pos-font').value = POS.labelFont;
+  renderPosition(POS.data);
+  paintStyleButtons('pos');
+  queuePreview(POS.x, POS.y);
+  return true;
 }
 
 function renderDesignerPanel() {
@@ -1337,6 +1386,15 @@ function renderDesignerPanel() {
     list.appendChild(pill);
   });
   const cur = selectedElement();
+  const fontInput = $('pos-font');
+  const nonTextSelection = Boolean(!POS.groupMode && cur && cur.type !== 'text');
+  const canEdit = Boolean((SESSION.can || {})[POS.kind === 'witness' ? 'witness' : 'templates']);
+  if (fontInput) fontInput.disabled = !canEdit || nonTextSelection;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit || nonTextSelection; });
+  if (fontInput && document.activeElement !== fontInput) {
+    fontInput.value = !POS.groupMode && cur && cur.type === 'text' ? String(cur.font_px || 32) : (POS.labelFont || '');
+  }
+  paintStyleButtons('pos');
   editor.hidden = !cur;
   if (!cur) return;
   if ($('el-type')) $('el-type').value = cur.type || 'text';
@@ -1360,8 +1418,9 @@ function renderDesignerPanel() {
 async function refreshElementsPreview() {
   if (!POS.target || !['pass', 'fail', 'witness'].includes(POS.target.kind)) return;
   POS.elementsEdited = true;
+  const revision = POS.editRevision = (POS.editRevision || 0) + 1;
   const res = await call('position_preview_elements', POS.target.kind, POS.elements || [], POS.target.sampleId, POS.target.code);
-  if (res && res.ok && Array.isArray(res.elements)) {
+  if (revision === POS.editRevision && res && res.ok && Array.isArray(res.elements)) {
     POS.elements = res.elements;
     if (POS.data) renderPosition(POS.data);
   }
@@ -1486,7 +1545,7 @@ if ($('btn-mode-group')) {
 if ($('btn-mode-elements')) {
   $('btn-mode-elements').addEventListener('click', () => {
     POS.groupMode = false;
-    if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
+    if (!POS.elements || !POS.elements.length) { rememberPositionEdit(); splitTemplateToElements(POS.kind); }
     else if (POS.data) renderPosition(POS.data);
     toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
   });
@@ -1498,6 +1557,7 @@ if ($('btn-mode-elements')) {
   node.addEventListener(evName, () => {
     const cur = selectedElement();
     if (!cur) return;
+    if (id !== 'el-text') rememberPositionEdit();
     const numVal = parseFloat(latinDigits(String(node.value || '').trim()));
     if (id === 'el-type') cur.type = node.value;
     else if (id === 'el-rot') cur.rotation = Number.isFinite(numVal) ? numVal : 0;
@@ -1506,6 +1566,7 @@ if ($('btn-mode-elements')) {
     else if (id === 'el-w') { if (Number.isFinite(numVal) && numVal >= 2) cur.w_mm = numVal; }
     else if (id === 'el-h') { if (Number.isFinite(numVal) && numVal >= 2) cur.h_mm = numVal; }
     POS.elementsEdited = true;
+    if (id === 'el-font' && !POS.groupMode) $('pos-font').value = node.value;
     if (POS.data) renderPosition(POS.data);
     if (id === 'el-type' || id === 'el-text') refreshElementsPreview();
   });
@@ -1628,6 +1689,8 @@ function closePosition() {
   POS.data = null;
   POS.pending = null;
   POS.elements = [];
+  POS.undo = [];
+  POS.editRevision = (POS.editRevision || 0) + 1;
   POS.selectedEl = null;
   POS.elementsEdited = false;
   POS.elDrag = null;
@@ -1656,6 +1719,7 @@ function nudgeLocal(direction, fine) {
   const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
                            Math.round((POS.y + dy) * 100) / 100);
   if (next[0] === POS.x && next[1] === POS.y) return;
+  rememberPositionEdit();
   POS.x = next[0];
   POS.y = next[1];
   updateReadout();
@@ -2921,11 +2985,28 @@ $('btn-pos-x').addEventListener('click', closePosition);
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {
-  clearTimeout(posFontTimer);
-  posFontTimer = setTimeout(() => {
-    if (!POS.data) return;
-    queuePreview(POS.x, POS.y);
-  }, 300);
+  if (!POS.data) return;
+  const value = $('pos-font').value.trim();
+  const num = Number(latinDigits(value));
+  if (value && (!Number.isFinite(num) || num < 8 || num > 400)) return;
+  rememberPositionEdit();
+  const cur = !POS.groupMode && selectedElement();
+  if (cur && cur.type !== 'text') return;
+  if (cur && cur.type === 'text') {
+    if (!value) return;
+    cur.font_px = num;
+    POS.elementsEdited = true;
+    renderPosition(POS.data);
+  } else {
+    POS.labelFont = value;
+    if (value && POS.elements && POS.elements.length) {
+      POS.elements.forEach((item) => { if (item.type === 'text') item.font_px = num; });
+      POS.elementsEdited = true;
+      renderPosition(POS.data);
+    }
+    clearTimeout(posFontTimer);
+    posFontTimer = setTimeout(() => queuePreview(POS.x, POS.y), 300);
+  }
 });
 $('pos-font').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
@@ -2934,6 +3015,7 @@ $('modal-position').addEventListener('click', (event) => {
   if (event.target === $('modal-position')) closePosition();
 });
 $('btn-pos-zero').addEventListener('click', () => {
+  rememberPositionEdit();
   POS.x = 0;
   POS.y = 0;
   updateReadout();
@@ -2942,6 +3024,7 @@ $('btn-pos-zero').addEventListener('click', () => {
 $('btn-pos-print').addEventListener('click', printPositionCurrent);
 $('pos-stage').addEventListener('pointerdown', (event) => {
   if (!POS.data) return;
+  rememberPositionEdit();
   POS.drag = { px: event.clientX, py: event.clientY, x: POS.x, y: POS.y };
   try { $('pos-stage').setPointerCapture(event.pointerId); } catch (err) { /* مرورگر قدیمی */ }
   event.preventDefault();
@@ -2988,6 +3071,7 @@ function nudgeElement(direction, fine) {
   const step = fine ? 0.25 : 0.5;
   const dx = direction === 'left' ? -step : (direction === 'right' ? step : 0);
   const dy = direction === 'up' ? step : (direction === 'down' ? -step : 0);
+  rememberPositionEdit();
   targets.forEach((el) => {
     el.x_mm = Math.round(((Number(el.x_mm) || 0) + dx) * 100) / 100;
     el.y_mm = Math.round(((Number(el.y_mm) || 0) + dy) * 100) / 100;
@@ -3002,6 +3086,11 @@ function nudgeElement(direction, fine) {
 window.addEventListener('keydown', (event) => {
   if ($('modal-position').hidden || !POS.data) return;
   const tag = (event.target && event.target.tagName) || '';
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && String(event.key).toLowerCase() === 'z') {
+    const textInput = tag === 'TEXTAREA' || (tag === 'INPUT' && !['number'].includes(event.target.type));
+    if (!textInput && undoPositionEdit()) { event.preventDefault(); event.stopPropagation(); }
+    return;
+  }
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];

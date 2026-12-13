@@ -114,6 +114,23 @@ class TestWitnessDesigner(PositionBase):
             else:
                 self.assertNotEqual(templates_text.render_template(token, ctx, variables=witness_bridge.SHEET_KEYS), token)
 
+    def test_individual_font_and_style_survive_witness_all_print_paths(self):
+        elements = [dict(id='line_1',type='text',text='{title}',font_px=21,style='bold',style_override=True),
+                    dict(id='line_2',type='text',text='{code}',font_px=35,style='italic',style_override=True)]
+        self.bridge.save_elements('witness', elements, None, self.sid, 'W-1')
+        expected = [('bold',21),('italic',35)]
+        preview = self.bridge.preview('witness', sample_id=self.sid, style='underline')
+        self.assertEqual([(e['style'],e['font_px']) for e in preview['elements']], expected)
+        fake = mock.Mock(); self.witness.printer_module = fake
+        self.assertTrue(self.bridge.print_current('witness', sample_id=self.sid, style='underline', elements=elements)['ok'])
+        self.assertEqual([(e['style'],e['font_px']) for e in fake.print_label.call_args.kwargs['elements']], expected)
+        self.assertTrue(self.witness.print_sheet(self.sid)['ok'])
+        self.assertEqual([(e['style'],e['font_px']) for e in fake.print_label.call_args.kwargs['elements']], expected)
+        report=os.path.join(os.path.dirname(__file__),'sample_data','witness_sample.txt')
+        result,_=app_core.process_report(report,self.history,'POSTEK','P','F',witness_store=self.witness.store,printer_module=fake)
+        self.assertEqual(result, 'witness')
+        self.assertEqual([(e['style'],e['font_px']) for e in fake.print_label.call_args.kwargs['elements']], expected)
+
     def test_existing_database_upgrade_preserves_samples(self):
         import sqlite3
         from witness_store import WitnessStore

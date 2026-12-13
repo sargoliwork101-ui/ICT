@@ -56,6 +56,7 @@ def normalize_element(raw, index=1):
         "h_mm": round(max(3.0, _num(item.get("h_mm"), 12.0 if el_type == "qr" else 8.0)), 2),
         "font_px": max(8, min(400, _int(item.get("font_px"), 32))),
         "style": text_style.to_string(item.get("style") or ""),
+        "style_override": item.get("style_override") is True,
         "rotation": rot,
     }
 
@@ -113,7 +114,7 @@ def apply_label_style(elements, style):
         if not isinstance(item, dict):
             continue
         copy = dict(item)
-        if style is not None and str(copy.get("type") or "text").lower() == "text":
+        if style is not None and not copy.get("style_override") and str(copy.get("type") or "text").lower() == "text":
             value = text_style.to_string(style)
             if text_style.to_string(copy.get("style")) != value:
                 copy["style"] = value

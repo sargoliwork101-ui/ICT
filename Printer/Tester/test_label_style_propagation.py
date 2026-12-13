@@ -23,6 +23,18 @@ class TestPreviewStyle(PositionBase):
                 self.assertEqual(data['elements'][0]['style'], style)
                 self.assertEqual(data['elements'][0]['x_mm'], 3)
 
+    def test_individual_styles_survive_preview_and_temporary_print(self):
+        import json
+        elements = [{'id':'line_1','type':'text','text':'one','style':'bold','style_override':True,'font_px':21},
+                    {'id':'line_2','type':'text','text':'two','style':'italic','style_override':True,'font_px':35}]
+        self.history.set_kv('pass_template', 'one\ntwo')
+        self.history.set_kv('pass_elements', json.dumps(elements))
+        data = self.bridge.preview('pass', style='underline')
+        self.assertEqual([(e['style'], e['font_px']) for e in data['elements']], [('bold',21),('italic',35)])
+        fake = mock.Mock(); self.bridge.printer_module = fake
+        self.assertTrue(self.bridge.print_current('pass', style='underline', elements=elements)['ok'])
+        self.assertEqual([e['style'] for e in fake.print_label.call_args.kwargs['elements']], ['bold','italic'])
+
     def test_live_edited_elements_print_current_style(self):
         fake = mock.Mock()
         self.bridge.printer_module = fake
@@ -45,6 +57,16 @@ class TestPanelPrintStyle(MainBridgeBase):
 
 
 class TestAutomaticStyle(TestProcessReport):
+    def test_automatic_report_preserves_individual_styles(self):
+        import json
+        elements = [{'id':'line_1','type':'text','text':'one','style':'bold','style_override':True},
+                    {'id':'line_2','type':'text','text':'two','style':'italic','style_override':True}]
+        fake = mock.Mock()
+        result, _ = app_core.process_report(self.pass_file, self.history, 'PRN', 'one\ntwo', 'FAIL',
+                    pass_elements=json.dumps(elements), pass_style='underline', printer_module=fake)
+        self.assertEqual(result, 'printed')
+        self.assertEqual([e['style'] for e in fake.print_label.call_args.kwargs['elements']], ['bold','italic'])
+
     def test_report_uses_saved_style_not_old_element_style(self):
         fake = mock.Mock()
         result, _ = app_core.process_report(self.pass_file, self.history, 'PRN', 'PASS', 'FAIL',
@@ -57,7 +79,7 @@ class TestPreviewUi(unittest.TestCase):
     def test_live_element_preview_uses_modal_style_not_stale_element_css(self):
         js = (HERE.parent / 'ui' / 'app.js').read_text(encoding='utf-8')
         canvas = js.split('function renderElementsCanvas(', 1)[1].split('function ', 1)[0]
-        self.assertIn('styleCss(POS.style)', canvas)
+        self.assertIn('styleCss(item.style_override ? item.style : POS.style)', canvas)
         self.assertNotIn('item.style_css', canvas)
 
 

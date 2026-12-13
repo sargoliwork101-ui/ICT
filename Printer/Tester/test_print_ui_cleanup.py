@@ -109,7 +109,7 @@ let handlers={}, converted=[], renders=0;
 const POS={kind:'pass',elements:[],data:{},groupMode:true};
 function $(id){return {addEventListener:(name,fn)=>handlers[id]=fn}};
 function splitTemplateToElements(kind){converted.push(kind);POS.elements=[{id:'one'}]};
-function renderPosition(){renders++}; function toast(){};
+function renderPosition(){renders++}; function toast(){}; function rememberPositionEdit(){};
 """ + section + """
 handlers['btn-mode-elements'](); handlers['btn-mode-group']();
 console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
@@ -129,7 +129,7 @@ const POS={data:{kind:'pass'},x:0,y:0,scale:2,groupMode:false,selectedEl:'a',
  elements:[{id:'a',x_mm:0,y_mm:0,rotation:0},{id:'b',x_mm:4,y_mm:2,rotation:90}]};
 function $(id){return readoutNode}; function signed(n){n=Number(n)||0;return (n>=0?'+':'')+n.toFixed(2)};
 const window={addEventListener:(event,fn)=>{if(event==='pointermove')pointerMove=fn}};
-function renderPosition(){updateReadout()}
+function renderPosition(){updateReadout()} function rememberPositionEdit(){}
 """ + selected + readout + pointer + nudge + """
 nudgeElement('right',false); const keyboard=readoutNode.textContent;
 POS.elDrag={id:'a',startX:0,startY:0,origX:.5,origY:0,groupOrig:null};
@@ -147,6 +147,23 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         self.assertIn('Y = +2.50', result['group'])
         self.assertIn('X = +4.00', result['witness'])
         self.assertIn('Y = +2.50', result['witness'])
+
+    def test_designer_undo_restores_individual_geometry_font_and_style(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index('function rememberPositionEdit()'):js.index('function renderDesignerPanel()')]
+        script = r"""
+const font = {value:''}; function $(id) {return font;}
+const POS={data:{offset:[0,0]}, x:0,y:0, elements:[{id:'a',font_px:20,style:'bold',x_mm:1}],
+ selectedEl:'a', style:'', labelFont:'30', elementsEdited:false};
+function renderPosition(){} function paintStyleButtons(){} function queuePreview(){}
+""" + section + r"""
+rememberPositionEdit(); POS.elements[0].font_px=42; POS.elements[0].style='italic'; POS.elements[0].x_mm=9;
+undoPositionEdit(); console.log(JSON.stringify(POS.elements[0]));
+"""
+        item = json.loads(node(script))
+        self.assertEqual((item['font_px'], item['style'], item['x_mm']), (20, 'bold', 1))
+        self.assertIn("String(event.key).toLowerCase() === 'z'", js)
+        self.assertIn("if (!textInput && undoPositionEdit())", js)
 
     def test_variable_section_starts_closed_and_keeps_errors_outside(self):
         class Structure(HTMLParser):
