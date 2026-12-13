@@ -13,6 +13,29 @@ def node(source):
 
 
 class TestPrintPanel(unittest.TestCase):
+    def test_pass_and_fail_use_content_independent_footer_grid(self):
+        import re
+        css = (UI / 'style.css').read_text(encoding='utf-8')
+        css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+        rules = {m.group(1): m.group(2) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', css)}
+        grid = next(body for selector, body in rules.items() if selector.strip() == '.panel .panel-foot .foot-left')
+        self.assertIn('display:grid', grid)
+        for name, row in (('.box-font', '1'), ('.style-group', '1'), ('.offset', '2'), ('.print-mode', '3')):
+            body = next(body for selector, body in rules.items() if selector.strip() == '.panel .panel-foot .foot-left > ' + name)
+            self.assertIn('grid-row:' + row, body)
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        for kind in ('pass', 'fail'):
+            self.assertIn('id="off-' + kind + '"', html)
+            self.assertIn('id="mode-' + kind + '"', html)
+
+    def test_guide_has_no_extra_question_buttons(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("  const vars = $('vars');"):js.index('/* ۱.۴۹.۰: تولتیپ')]
+        self.assertNotIn('chip-var-help', section)
+        self.assertIn('ev.ctrlKey || ev.metaKey', section)
+        self.assertIn("openGuideSection('variables', name)", section)
+        self.assertIn('navigator.clipboard.writeText(name)', section)
+
     def test_eye_remains_and_duplicate_designer_buttons_are_removed(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
         for kind in ('pass', 'fail'):

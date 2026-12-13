@@ -232,6 +232,13 @@ input,select,textarea{outline:0}
   font:11.5px/1.5 Consolas,Vazirmatn,monospace}
 .offset .ico{width:14px;height:14px;color:var(--primary)}
 
+/* ترتیب ثابت در هر دو کادر، مستقل از طول متن جایگاه. */
+.panel .panel-foot .foot-left{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:center}
+.panel .panel-foot .foot-left > .box-font{grid-row:1;grid-column:1}
+.panel .panel-foot .foot-left > .style-group{grid-row:1;grid-column:2}
+.panel .panel-foot .foot-left > .offset{grid-row:2;grid-column:1 / -1;min-width:0;overflow-wrap:anywhere}
+.panel .panel-foot .foot-left > .print-mode{grid-row:3;grid-column:1 / -1}
+
 /* ---------- نوار متغیرها ---------- */
 .vars-card{padding:12px 18px}
 .vars-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -826,7 +833,3 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-mode-badge{font-size:11px;padding:3px 9px;border-radius:999px;
   background:rgba(34,211,238,.12);color:#67e8f9;border:1px solid rgba(34,211,238,.3)}
 .pos-mode-badge.is-elements{background:rgba(250,204,21,.14);color:#fde047;border-color:rgba(250,204,21,.35)}
-
-
-/* پیوند راهنمای مستقل کنار چیپ؛ خود چیپ همچنان کپی می‌کند. */
-.chip-var-help{border:0;background:transparent;color:inherit;cursor:pointer;font-weight:bold;padding:2px 5px} .chip-var-help:focus-visible{outline:2px solid currentColor}

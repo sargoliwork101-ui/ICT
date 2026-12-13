@@ -657,14 +657,6 @@ function renderPrint() {
       toast('کپی شد: ' + name, 'ok');
     };
     vars.appendChild(chip);
-    const help = document.createElement('button');
-    help.type = 'button';
-    help.className = 'chip-var-help';
-    help.textContent = '؟';
-    help.title = 'راهنمای ' + name;
-    help.setAttribute('aria-label', help.title);
-    help.onclick = () => openGuideSection('variables', name);
-    vars.appendChild(help);
   });
   applyPermissions();
 }
