@@ -31,7 +31,8 @@ VARIABLE_TOOLTIPS = {
 # تا ۱۰ (شمارش از ۱، دوسر بسته). ۱.۴۹.۰: پذیرش خط تیره برای {USER-CODE}.
 _VAR_RE = re.compile(
     r"\{([A-Za-z_][A-Za-z0-9_-]*)"
-    r"(?:\s*,\s*([0-9۰-۹٠-٩]*)\s*(?:,\s*([0-9۰-۹٠-٩]*)\s*)?)?\}")
+    r"(?:\s*,\s*(?:(short|compact)|([0-9۰-۹٠-٩]*)\s*(?:,\s*([0-9۰-۹٠-٩]*)\s*)?))?\}",
+    re.IGNORECASE)
 
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -68,6 +69,32 @@ def slice_value(value, start=None, end=None):
     return text[first - 1:last]
 
 
+
+_DATE_PARTS_RE = re.compile(r"^([0-9۰-۹٠-٩]{2,4})([/.-])([0-9۰-۹٠-٩]{2})\2([0-9۰-۹٠-٩]{2,4})$")
+_TIME_RE = re.compile(r"^([0-9۰-۹٠-٩]{2}:[0-9۰-۹٠-٩]{2})(?::[0-9۰-۹٠-٩]{2})?$")
+
+
+def format_datetime_value(key, option, value):
+    """گزینهٔ اختیاری را فقط روی قالب شناخته‌شده و بدون تغییر تقویم اعمال می‌کند."""
+    raw = "" if value is None else str(value)
+    if key == "date":
+        match = _DATE_PARTS_RE.fullmatch(raw)
+        if not match:
+            return raw
+        first, sep, middle, last = match.groups()
+        if len(first) not in (2, 4) or len(last) not in (2, 4) or (len(first) == 4 and len(last) == 4):
+            return raw
+        if option == "compact":
+            return first + middle + last
+        if option == "short":
+            return sep.join((first[-2:] if len(first) == 4 else first, middle,
+                             last[-2:] if len(last) == 4 else last))
+    if key == "time" and option == "short":
+        match = _TIME_RE.fullmatch(raw)
+        return match.group(1) if match else raw
+    return raw
+
+
 def known_variables():
     return list(ALLOWED_VARIABLES)
 
@@ -97,10 +124,15 @@ def render_template(template, context, variables=None):
 
     def _sub(match):
         key = match.group(1).lower()
-        raw_start, raw_end = match.group(2), match.group(3)
+        option, raw_start, raw_end = match.group(2), match.group(3), match.group(4)
         if key not in allowed or key not in ctx:
             return match.group(0)
         value = ctx[key]
+        if option:
+            option = option.lower()
+            if (key, option) not in (("date", "short"), ("date", "compact"), ("time", "short")):
+                return match.group(0)
+            return format_datetime_value(key, option, value)
         if raw_start is None:
             return "" if value is None else str(value)
         try:
