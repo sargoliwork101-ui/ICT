@@ -479,7 +479,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
                                         permissions=(None if _role_value() == "admin"
                                                       else _selected_permissions()),
                                         dedup_parts=_selected_parts(),
-                                        current_user=current_user)
+                                        current_user=current_username)
         if not ok:
             _say(message, ok=False)
             return

@@ -49,7 +49,8 @@ class TestBuildScript(unittest.TestCase):
         text = read(BAT)
         self.assertIn('python -m PyInstaller --noconfirm --clean "Packaging\\ICTPrinter.spec"',
                       text)
-        self.assertIn("dist\\ICTPrinter\\ICTPrinter.exe", text)
+        # ۱.۵۵.۰: خروجی تک‌فایل شد — dist\ICTPrinter.exe به‌جای پوشهٔ dist\ICTPrinter
+        self.assertIn("dist\\ICTPrinter.exe", text)
 
     def test_bat_checks_python_and_installs_pyinstaller(self):
         text = read(BAT)
@@ -60,8 +61,12 @@ class TestBuildScript(unittest.TestCase):
         self.assertIn("chcp 65001", text)
         self.assertIn("ساخت انجام نشد", text)
 
-    def test_bat_warns_about_the_single_folder_output(self):
-        self.assertIn("کل پوشهٔ dist\\ICTPrinter را کپی کنید", read(BAT))
+    def test_bat_reports_the_onefile_output(self):
+        # ۱.۵۵.۰: خروجی تک‌فایل است؛ پیام و دستورِ «کپی کل پوشه» نباید برگردد
+        text = read(BAT)
+        self.assertIn("dist\\ICTPrinter.exe", text)
+        self.assertNotIn("dist\\ICTPrinter\\ICTPrinter.exe", text)
+        self.assertNotIn("کل پوشهٔ dist\\ICTPrinter را کپی کنید", text)
 
 
 class TestSpecFile(unittest.TestCase):
@@ -152,7 +157,9 @@ class TestIconIsApplied(unittest.TestCase):
 class TestFrozenPaths(unittest.TestCase):
     def test_ui_launcher_uses_meipass(self):
         src = read(os.path.join(helpers.CODE_DIR, "ui_launcher.py"))
-        self.assertIn('getattr(sys, "_MEIPASS", os.path.join(HERE, os.pardir))', src)
+        # ۱.۵۵.۲: مسیر با _find_bundle_dir تشخیص داده می‌شود (PyInstaller + Nuitka + اجرای مستقیم)
+        self.assertIn('meipass = getattr(sys, "_MEIPASS", None)', src)
+        self.assertIn("def _find_bundle_dir():", src)
         self.assertIn('UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))', src)
 
     def test_config_bundle_dir_falls_back_to_the_repo(self):

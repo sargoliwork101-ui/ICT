@@ -10,12 +10,12 @@
 
 | ماژول | نسخه فعلی | توضیح |
 |---|---|---|
-| `app.py` | 17.3 (Stable & Debuggable) | نقطه ورود Flask |
-| `database_manager.py` | 17.0 (Modular Database) | Facade دیتابیس |
-| `file_parser.py` | 14.3 | پارسر فایل گزارش ICT |
-| `database_modules/optimizer.py` | 27.6 (High Performance) | بهینه‌ساز آماری — آخرین به‌روزرسانی 2026-02-11 |
-| `static/JS/optimizer.js` | 27.5 | فرانت‌اند بهینه‌ساز |
-| `Installer/setup.iss` | 27.6 | نصاب Inno Setup |
+| `app.py` | 27.22 | نقطه ورود Flask |
+| `database_manager.py` | 27.22 | Facade دیتابیس |
+| `file_parser.py` | 27.22 | پارسر فایل گزارش ICT |
+| `database_modules/optimizer.py` | 27.22 | بهینه‌ساز آماری |
+| `static/JS/optimizer.js` | 27.22 | فرانت‌اند بهینه‌ساز |
+| `Installer/setup.iss` | 27.22 | نصاب Inno Setup |
 | `scan_engine.py` | Refactored | موتور اسکن چندپردازشی |
 | `api_routes.py` | Refactored | Blueprint API |
 | `comparator_engine.py` | — | موتور مقایسه پترن |
@@ -762,3 +762,27 @@
 ## ICT Printer ۱.۶۶.۱۴ — ۲۰۲۶-۱۲-۱۳
 
 ترتیب کنترل‌های چاپ و قانون یکسانی بخش‌های لیبل ثبت شد؛ جزئیات در `Printer/HISTORY.md`.
+
+---
+
+## ۳۷) رفع باگ ذخیرهٔ کاربر پرینتر + به‌روزرسانی تست‌های کهنه + اصلاح اسناد — (۲۰۲۶-۱۲-۱۳)
+
+**درخواست صاحب پروژه:** بعد از ممیزی این جلسه («هیستوری را بخوان و اگر درست بود بیانش کن» + گزارش سه ایراد)، از طریق پنجرهٔ انتخاب تأیید شد: **«هر سه مورد اصلاح شود»** (قانون ۱).
+
+**چه شد:**
+1. **باگ واقعی (کد پرینتر):** `Printer/Code/users_admin.py` — در تابع `save_user` پارامتر `current_user=current_user` به `current_user=current_username` اصلاح شد. متغیر `current_user` تعریف نشده بود و «ذخیرهٔ کاربر» در پنجرهٔ کاربران با `NameError` می‌شکست (روی ویندوز هم همین‌طور). پنج تست قرمز `test_users_admin_window.py` با اصلاح سبز شد.
+2. **تست‌های کهنه به واقعیت رسیدند (کد درست و مستندشده بود، تست عقب مانده بود):**
+   - `Printer/Tester/test_packaging.py`: انتظارات خروجی پوشه‌ای (`dist\ICTPrinter\ICTPrinter.exe` و پیام «کپی کل پوشه») با واقعیت **تک‌فایل** (§۱۰۷ هیستوری پرینتر) هماهنگ شد؛ مسیریابی قدیمی `ui_launcher` با `_find_bundle_dir` (§۱۰۹) جایگزین شد. نام تست به `test_bat_reports_the_onefile_output` تغییر کرد.
+   - `Printer/Tester/test_witness_store.py`: بارکد آزمایشی ۲۰۰کاراکتری با سقف ۲۵۶ِ §۱۱۰ ناسازگار بود؛ حالا از `BARCODE_MAX_LEN + 1` استفاده می‌کند تا برای هر سقفی درست بماند.
+3. **اسناد:** جدول «خلاصه نسخه‌ها» بالای همین فایل که هنوز 17.3/27.6 نشان می‌داد به **27.22** به‌روز شد؛ نام شاخهٔ قدیمی `arena/6dc892d5-ict` در قانون ۱۰ِ هر دو `WORK_RULES.md` (ریشه و Printer) به عبارت پایدار **«شاخهٔ جاریِ کار»** تغییر کرد تا با هر شاخهٔ تازه دوباره کهنه نشود.
+
+**دلیل:** ممیزی نشان داد هیستوری با کد می‌خواند اما مجموعه تست پرینتر ۱۰۰٪ سبز نبود (۳ فایل / ۹ تست) و طبق قانون ۱۲ کامیت/پوش بدون سبز بودن ممنوع بود.
+
+**تست (قانون ۲):** تست‌ها **اول** به‌روز و جداگانه سبز شدند (۷۸ + ۵۲)، **بعد** کد اصلاح شد؛ سپس هر دو مجموعه کامل روی درختِ نهایی اجرا شدند:
+- `python Tester/run_all_tests.py` → **۱۸۵ تست — همه پاس (خروجی صفر)**
+- `python Printer/Tester/run_all_tests.py` → **۶۲ فایل، ۱۶۱۳ تست — همه پاس (خروجی صفر)**
+- نکته محیطی: در سندباکس لینوکسی `segno` و `Pillow` (وابستگی‌های خودِ برنامه) نصب نبودند و ۴ فایل تست را قرمز می‌کردند؛ نصب شدند تا تست‌ها مثل محیط ویندوز اجرا شوند — هیچ تغییری در کد یا تنظیمات مخزن برای این کار لازم نشد.
+
+**نسخه (قانون ۱۰):** نسخهٔ پرینتر **۱.۶۶.۱۴ → ۱.۶۶.۱۵** در هر ۴ فایل نسخه‌دار (`config.py`، `guide_content.py`، `ICTPrinter.iss`، README). نسخهٔ ریشه 27.22 ماند چون فقط سند عوض شد (همان رویهٔ §۱۲/§۱۳/§۳۶).
+
+**فایل‌های درگیر:** `Printer/Code/users_admin.py`، `Printer/Tester/test_packaging.py`، `Printer/Tester/test_witness_store.py`، `WORK_RULES.md`، `Printer/WORK_RULES.md`، `HISTORY.md` (جدول نسخه‌ها + همین بخش)، `Printer/HISTORY.md` (§۱۵۹)، `Printer/Code/config.py`، `Printer/Code/guide_content.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`.
