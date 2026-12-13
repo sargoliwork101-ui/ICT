@@ -87,6 +87,41 @@ class TestLabelElements(unittest.TestCase):
         self.assertEqual(els[2]["text"], "{serial}")
         self.assertEqual(els[2]["rotation"], 270)
 
+    def test_render_elements_image_qr_and_vertical_text(self):
+        els = [
+            {"id": "e1", "type": "qr", "text": "{serial}", "x_mm": -4, "y_mm": 0, "w_mm": 12, "h_mm": 12, "rotation": 0},
+            {"id": "e2", "type": "text", "text": "12/13/26", "x_mm": 6, "y_mm": 0, "font_px": 25, "rotation": 90},
+        ]
+        img = label_elements.render_elements_image(els, {"serial": "1234567890"}, 320, 160, 40.0, 20.0)
+        # QR باید الگوی واقعی (۳۰٪ تا ۷۰٪ سیاه) داشته باشد، نه کادر کاملاً سیاه
+        qr_black = sum(1 for x in range(80, 176) for y in range(32, 128) if img.getpixel((x, y))[0] < 128)
+        ratio = qr_black / (96 * 96)
+        self.assertGreater(ratio, 0.30)
+        self.assertLess(ratio, 0.70)
+        # متن عمودی کنار QR هم باید پیکسل سیاه داشته باشد
+        txt_black = sum(1 for x in range(185, 250) for y in range(20, 140) if img.getpixel((x, y))[0] < 128)
+        self.assertGreater(txt_black, 100)
+
+    def test_render_elements_image_qr_size_and_font_size_change(self):
+        def count_black(img):
+            return sum(1 for p in img.getdata() if p[0] < 128)
+
+        img_qr_small = label_elements.render_elements_image(
+            [{"type": "qr", "text": "123456", "w_mm": 6, "h_mm": 6}], {}, 320, 160, 40.0, 20.0
+        )
+        img_qr_big = label_elements.render_elements_image(
+            [{"type": "qr", "text": "123456", "w_mm": 16, "h_mm": 16}], {}, 320, 160, 40.0, 20.0
+        )
+        self.assertGreater(count_black(img_qr_big), count_black(img_qr_small) * 3)
+
+        img_txt_small = label_elements.render_elements_image(
+            [{"type": "text", "text": "PASS", "font_px": 14}], {}, 320, 160, 40.0, 20.0
+        )
+        img_txt_big = label_elements.render_elements_image(
+            [{"type": "text", "text": "PASS", "font_px": 42}], {}, 320, 160, 40.0, 20.0
+        )
+        self.assertGreater(count_black(img_txt_big), count_black(img_txt_small) * 3)
+
 
 if __name__ == "__main__":
     unittest.main()

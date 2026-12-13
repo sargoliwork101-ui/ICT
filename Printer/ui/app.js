@@ -1256,9 +1256,18 @@ function renderDesignerPanel() {
   if ($('el-rot')) $('el-rot').value = String(cur.rotation || 0);
   if ($('el-text') && $('el-text') !== document.activeElement) $('el-text').value = cur.text || '';
   const isCode = cur.type === 'qr' || cur.type === 'barcode';
-  if ($('el-font')) { $('el-font').hidden = isCode; $('el-font').value = cur.font_px || 32; }
-  if ($('el-w')) { $('el-w').hidden = !isCode; $('el-w').value = cur.w_mm || 12; }
-  if ($('el-h')) { $('el-h').hidden = !isCode; $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8); }
+  if ($('el-font')) {
+    $('el-font').hidden = isCode;
+    if ($('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
+  }
+  if ($('el-w')) {
+    $('el-w').hidden = !isCode;
+    if ($('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
+  }
+  if ($('el-h')) {
+    $('el-h').hidden = !isCode;
+    if ($('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
+  }
   if ($('pos-readout')) {
     $('pos-readout').textContent = `المان: X = ${signed(cur.x_mm)} mm    Y = ${signed(cur.y_mm)} mm    زاویه = ${cur.rotation || 0}°`;
   }
@@ -1416,13 +1425,16 @@ if ($('btn-el-del')) {
   node.addEventListener(evName, () => {
     const cur = selectedElement();
     if (!cur) return;
+    const numVal = parseFloat(toLatinDigits(String(node.value || '').trim()));
     if (id === 'el-type') cur.type = node.value;
-    else if (id === 'el-rot') cur.rotation = Number(node.value) || 0;
+    else if (id === 'el-rot') cur.rotation = Number.isFinite(numVal) ? numVal : 0;
     else if (id === 'el-text') cur.text = node.value;
-    else if (id === 'el-font') cur.font_px = Number(node.value) || 32;
-    else if (id === 'el-w') cur.w_mm = Number(node.value) || 12;
-    else if (id === 'el-h') cur.h_mm = Number(node.value) || 8;
-    refreshElementsPreview();
+    else if (id === 'el-font') { if (Number.isFinite(numVal) && numVal >= 6) cur.font_px = numVal; }
+    else if (id === 'el-w') { if (Number.isFinite(numVal) && numVal >= 2) cur.w_mm = numVal; }
+    else if (id === 'el-h') { if (Number.isFinite(numVal) && numVal >= 2) cur.h_mm = numVal; }
+    POS.elementsEdited = true;
+    if (POS.data) renderPosition(POS.data);
+    if (id === 'el-type' || id === 'el-text') refreshElementsPreview();
   });
 });
 
