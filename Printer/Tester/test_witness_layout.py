@@ -14,7 +14,7 @@ class TestWitnessLayout(unittest.TestCase):
 
     def test_witness_editor_wider_without_changing_users(self):
         self.assertRegex(self.css, r'#view-witness\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
-        self.assertRegex(self.css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+396px')
+        self.assertRegex(self.css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
         self.assertRegex(self.css, r'#view-users,#view-witness\s*\{[^}]*grid-template-columns\s*:\s*1fr')
 
     def test_witness_does_not_repeat_command_chips_or_slice_note(self):

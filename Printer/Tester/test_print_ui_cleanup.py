@@ -30,6 +30,16 @@ class TestPrintPanel(unittest.TestCase):
             self.assertLess(html.index('id="mode-' + kind + '"'), start)
             self.assertGreater(html.index('id="mode-' + kind + '"'), html.index('id="font-' + kind + '"'))
 
+    def test_users_editor_is_forty_percent_and_actions_are_equal(self):
+        css = (UI / 'style.css').read_text(encoding='utf-8')
+        import re
+        self.assertRegex(css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
+        self.assertRegex(css, r'#form\s+\.form-actions\s*\{[^}]*grid-template-columns\s*:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)')
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        section = html[html.index('<form id="form"'):html.index('</form>', html.index('<form id="form"'))]
+        for name in ('btn-save', 'btn-password', 'btn-delete'):
+            self.assertIn('id="' + name + '"', section)
+
     def test_guide_has_no_extra_question_buttons(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("  const vars = $('vars');"):js.index('/* ۱.۴۹.۰: تولتیپ')]
