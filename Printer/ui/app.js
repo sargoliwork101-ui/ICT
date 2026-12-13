@@ -1176,7 +1176,8 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
     const cx = originX + pageW / 2 + (Number(item.x_mm) || 0) * scale;
     const cy = originY + pageH / 2 - (Number(item.y_mm) || 0) * scale;
     const rot = Number(item.rotation) || 0;
-    const wrap = el('div', 'pos-el-item' + (item.id === POS.selectedEl ? ' active' : ''));
+    const cls = 'pos-el-item' + (POS.groupMode ? ' in-group' : (item.id === POS.selectedEl ? ' active' : ''));
+    const wrap = el('div', cls);
     wrap.style.left = cx + 'px';
     wrap.style.top = cy + 'px';
     wrap.style.transform = `translate(-50%, -50%) rotate(${-rot}deg)`;
@@ -1199,8 +1200,12 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       POS.selectedEl = item.id;
+      const groupOrig = POS.groupMode
+        ? (POS.elements || []).map((e) => ({ el: e, x: Number(e.x_mm) || 0, y: Number(e.y_mm) || 0 }))
+        : null;
       POS.elDrag = { id: item.id, startX: ev.clientX, startY: ev.clientY,
-                     origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0 };
+                     origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0,
+                     groupOrig };
       renderDesignerPanel();
       if (POS.data) renderPosition(POS.data);
     });
@@ -1216,16 +1221,20 @@ function renderDesignerPanel() {
   const items = POS.elements || [];
   const isEls = items.length > 0;
   if (clearBtn) clearBtn.hidden = !isEls;
-  const bUni = $('btn-mode-unified');
+  const bGrp = $('btn-mode-group');
   const bEls = $('btn-mode-elements');
   const badge = $('pos-mode-badge');
-  if (bUni) bUni.classList.toggle('is-active', !isEls);
-  if (bEls) bEls.classList.toggle('is-active', isEls);
+  if (bGrp) bGrp.classList.toggle('is-active', Boolean(POS.groupMode) || !isEls);
+  if (bEls) bEls.classList.toggle('is-active', isEls && !POS.groupMode);
   if (badge) {
-    badge.classList.toggle('is-elements', isEls);
-    badge.textContent = isEls
-      ? `حالت: جداگانه (${items.length} المان — هر متن لوکیشن مستقل)`
-      : 'حالت: یکپارچه (همه کنار هم با یک لوکیشن مشترک)';
+    badge.classList.toggle('is-elements', isEls && !POS.groupMode);
+    if (!isEls) {
+      badge.textContent = 'حالت: گروه (یکپارچه با یک لوکیشن)';
+    } else if (POS.groupMode) {
+      badge.textContent = `حالت گروه: همهٔ ${items.length} المان با هم جابه‌جا می‌شوند`;
+    } else {
+      badge.textContent = `حالت تکی: ویرایش هر المان جداگانه (${items.length} المان)`;
+    }
   }
   list.textContent = '';
   const typeFa = { text: 'متن', qr: 'QR', barcode: 'بارکد' };
@@ -1271,8 +1280,15 @@ window.addEventListener('pointermove', (ev) => {
   if (!cur) return;
   const dx = (ev.clientX - POS.elDrag.startX) / POS.scale;
   const dy = -(ev.clientY - POS.elDrag.startY) / POS.scale;
-  cur.x_mm = Math.round((POS.elDrag.origX + dx) * 100) / 100;
-  cur.y_mm = Math.round((POS.elDrag.origY + dy) * 100) / 100;
+  if (POS.elDrag.groupOrig) {
+    POS.elDrag.groupOrig.forEach((g) => {
+      g.el.x_mm = Math.round((g.x + dx) * 100) / 100;
+      g.el.y_mm = Math.round((g.y + dy) * 100) / 100;
+    });
+  } else {
+    cur.x_mm = Math.round((POS.elDrag.origX + dx) * 100) / 100;
+    cur.y_mm = Math.round((POS.elDrag.origY + dy) * 100) / 100;
+  }
   POS.elementsEdited = true;
   if (POS.data) renderPosition(POS.data);
 });
@@ -1362,19 +1378,19 @@ if ($('btn-el-from-lines')) {
     if (!POS.elements || !POS.elements.length) splitTemplateToElements(kind);
   });
 });
-if ($('btn-mode-unified')) {
-  $('btn-mode-unified').addEventListener('click', () => {
-    POS.elements = [];
-    POS.selectedEl = null;
-    POS.elementsEdited = true;
+if ($('btn-mode-group')) {
+  $('btn-mode-group').addEventListener('click', () => {
+    POS.groupMode = true;
     if (POS.data) renderPosition(POS.data);
-    toast('حالت یکپارچه: همهٔ خط‌ها با یک لوکیشن مشترک چاپ می‌شوند', 'ok');
+    toast('حالت گروه: همهٔ المان‌ها با حفظ فاصله با هم جابه‌جا می‌شوند', 'ok');
   });
 }
 if ($('btn-mode-elements')) {
   $('btn-mode-elements').addEventListener('click', () => {
+    POS.groupMode = false;
     if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
-    toast('حالت جداگانه: هر متن/کد لوکیشن مستقل دارد', 'ok');
+    else if (POS.data) renderPosition(POS.data);
+    toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
   });
 }
 if ($('btn-el-clear')) {
@@ -2826,13 +2842,17 @@ document.addEventListener('keydown', async (event) => {
 });
 
 function nudgeElement(direction, fine) {
-  const curEl = (POS.elements && POS.elements.length) ? selectedElement() : null;
-  if (!curEl) return false;
+  const els = (POS.elements && POS.elements.length) ? POS.elements : [];
+  if (!els.length) return false;
+  const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);
+  if (!targets.length) return false;
   const step = fine ? 0.25 : 0.5;
-  if (direction === 'left') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) - step) * 100) / 100;
-  else if (direction === 'right') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) + step) * 100) / 100;
-  else if (direction === 'up') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) + step) * 100) / 100;
-  else if (direction === 'down') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) - step) * 100) / 100;
+  const dx = direction === 'left' ? -step : (direction === 'right' ? step : 0);
+  const dy = direction === 'up' ? step : (direction === 'down' ? -step : 0);
+  targets.forEach((el) => {
+    el.x_mm = Math.round(((Number(el.x_mm) || 0) + dx) * 100) / 100;
+    el.y_mm = Math.round(((Number(el.y_mm) || 0) + dy) * 100) / 100;
+  });
   POS.elementsEdited = true;
   renderPosition(POS.data);
   return true;

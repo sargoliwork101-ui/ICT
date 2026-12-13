@@ -803,6 +803,7 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-el-item{position:absolute;transform-origin:center center;cursor:grab;user-select:none;pointer-events:auto;
   padding:1px 3px;border:1px dashed transparent;border-radius:2px;color:#000;white-space:pre}
 .pos-el-item.active{border-color:#0d9488;background:rgba(45,212,191,.14)}
+.pos-el-item.in-group{border-color:#38bdf8;background:rgba(56,189,248,.10)}
 .pos-mode-switch{display:inline-flex;gap:4px;background:rgba(0,0,0,.22);padding:3px;border-radius:8px}
 .pos-mode-btn.is-active{background:var(--primary-soft,#22d3ee);color:#0b1120;font-weight:700}
 .pos-mode-badge{font-size:11px;padding:3px 9px;border-radius:999px;
