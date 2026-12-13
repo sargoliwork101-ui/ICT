@@ -748,7 +748,8 @@ async function saveTemplates(options) {
   }
   applyPrint(data, quiet);
   if (!quiet) tplState(data.message, data.ok !== false);
-  else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
+  else if (data.ok === false) tplState(data.message || 'ذخیرهٔ خودکار ناموفق بود.', false);
+  else tplState('', true);
   return data.ok !== false;
 }
 

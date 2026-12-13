@@ -70,6 +70,30 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         self.assertIn('X = +3.00', result['witness'])
         self.assertIn('Y = -2.00', result['witness'])
 
+    def test_save_note_removed_but_errors_remain_visible(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        self.assertNotIn('id="print-note"', html)
+        self.assertIn('id="tpl-state"', html)
+
+    def test_autosave_is_silent_on_success_and_reports_failure(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index('async function saveTemplates(options)'):js.index('/* ذخیرهٔ خودکار:')]
+        script = """
+let ok=true, calls=[],saved=0,mark=0,stylesPending=true;
+function fontIsValid(){return true};
+function panelPayload(){return {pass_font_px:'',fail_font_px:''}};
+async function call(){saved++;return {ok,message:ok?'saved':'failed'}};
+function applyPrint(){}; function markSaved(){mark++};function tplState(message,success){calls.push([message,success])};
+""" + section + """
+(async()=>{await saveTemplates({quiet:true});ok=false;await saveTemplates({quiet:true});
+console.log(JSON.stringify({calls,saved,mark}));})();
+"""
+        result = json.loads(node(script))
+        self.assertEqual(result['saved'], 2)
+        self.assertEqual(result['mark'], 1)
+        self.assertFalse(any('خودکار ذخیره شد' in (m or '') for m, _ in result['calls']))
+        self.assertIn(['failed', False], result['calls'])
+
     def test_closing_with_unsaved_offset_warns_before_state_reset(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index('function positionDirty()'):js.index('async function openPosition(')]
