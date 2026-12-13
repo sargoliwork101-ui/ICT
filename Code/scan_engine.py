@@ -7,7 +7,6 @@ import os
 import time
 import threading
 import multiprocessing
-import queue
 from queue import Empty
 from database_manager import ICTDatabase
 from file_parser import parse_ict_file
@@ -194,8 +193,7 @@ def dynamic_worker(file_queue, result_queue, counter_queue, can_shift, pending_l
 
 def orchestrate_scan(tracked_folders):
     """مدیریت ارکستراسیون کارگرها و فرآیند اسکن"""
-    global SCAN_STATUS
-    
+
     PENDING_INCOMPLETE.clear()
     SCAN_STATUS['incomplete_reports'] = []
 
@@ -303,7 +301,6 @@ def orchestrate_scan(tracked_folders):
 
 def start_scan_thread(tracked_folders):
     """شروع اسکن در یک ترد پس‌زمینه"""
-    global SCAN_STATUS
     if SCAN_STATUS['is_scanning']: return False
     
     SCAN_STATUS.update({

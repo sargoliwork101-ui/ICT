@@ -24,7 +24,6 @@ import printing
 import templates_text
 import text_style
 import witness_match
-import witness_store
 
 ENABLED_KEY = "witness_enabled"
 RESULT = "witness"          # نتیجهٔ رویداد در تاریخچه («چاپ شاهد»)

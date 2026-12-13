@@ -226,15 +226,15 @@ def open_users_window(parent, users, current_username, on_changed=None):
     cmb_role.grid(row=0, column=3, sticky="e", padx=(0, 6), pady=5, ipady=3)
 
     _label("کد کاربر", 1, 0)
-    ent_code = _entry(var_code, 1, 1)
+    _entry(var_code, 1, 1)
     tk.Label(grid, text=theme.ui("(همین کد با {USER-CODE} روی لیبل می‌آید)"), bg=_CARD,
              fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=1, column=2, columnspan=2, sticky="e", padx=(10, 6))
 
     _label("رمز عبور", 2, 0)
-    ent_password = _entry(var_password, 2, 1, show="●")
+    _entry(var_password, 2, 1, show="●")
     _label("تکرار رمز", 2, 2)
-    ent_confirm = _entry(var_confirm, 2, 3, show="●")
+    _entry(var_confirm, 2, 3, show="●")
 
     hint = tk.Label(grid, text=theme.ui("برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
                                         "برای «تغییر رمز» فقط رمز و تکرار آن. "
@@ -327,9 +327,6 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return None
         return tree.item(selection[0], "values")[0]
 
-    def _insert_rows(user_list):
-        """ردیف‌ها را در جدول می‌نویسد."""
-        tree.delete(*tree.get_children())
     def _insert_rows(user_list):
         """ردیف‌ها را با ستون‌های تازه (تاریخ شمسی/آخرین ورود/شناسهٔ تکرار) می‌چیند."""
         tree.delete(*tree.get_children())

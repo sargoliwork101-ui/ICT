@@ -5,7 +5,6 @@
 
 import sqlite3
 import os
-import sys
 import logging
 from contextlib import contextmanager
 

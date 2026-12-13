@@ -7,8 +7,9 @@
          محلی قبول می‌شوند؛ درخواست از مبدأ خارجی رد می‌شود (403).
 لایه ۲: /api/delete_db علاوه بر آن، به توکن تصادفی صادرشده در صفحه نیاز دارد.
 
-نکته: همه تعامل با دیتابیس از همان نمونه `app_module.db` انجام می‌شود تا
+نکته: همه تعامل با دیتابیس از همان نمونه `system_routes.db` انجام می‌شود تا
       تست در هر دو حالت (تکی و کشف کامل unittest) به همان فایل دیتابیس اپ وصل شود.
+      (ماژولارسازی ۲۰۲۶-۱۲-۱۳: دیتابیس و مسیرهای سیستمی اکنون در system_routes.)
 """
 import os
 import re
@@ -26,7 +27,7 @@ if "tkinter" not in sys.modules:
 
 _tmp = tempfile.mkdtemp(prefix="ict_sec_test_")
 # همیشه پوشه موقت را اجبار می‌کنیم تا اجرای تکی تست روی دیتابیس واقعی کاربر اثر نگذارد.
-# (تعامل دیتابیسی این تست فقط از طریق app_module.db انجام می‌شود، پس در حالت کتابخانه‌ای بی‌اثر است.)
+# (تعامل دیتابیسی این تست فقط از طریق system_routes.db انجام می‌شود، پس در حالت کتابخانه‌ای بی‌اثر است.)
 os.environ["APPDATA"] = _tmp
 
 TESTER_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -37,9 +38,13 @@ from helpers import make_row, make_report  # noqa: E402
 
 try:
     import app as app_module  # noqa: E402
+    import tracked_folders  # noqa: E402 — ماژولارسازی ۲۰۲۶-۱۲-۱۳ (پوشه‌ها از app.py جدا شد)
+    import system_routes  # noqa: E402 — ماژولارسازی ۲۰۲۶-۱۲-۱۳ (دیتابیس و مسیرهای سیستمی از app.py جدا شد)
     FLASK_AVAILABLE = True
 except ModuleNotFoundError:
     app_module = None
+    tracked_folders = None
+    system_routes = None
     FLASK_AVAILABLE = False
 
 _seed_counter = [100]
@@ -49,13 +54,13 @@ def seed_unique_report(tag):
     _seed_counter[0] += 1
     filename = f"{tag}_{_seed_counter[0]}.txt"
     rows = [make_row("1", "R1", "FAIL", 1.0)]
-    app_module.db.insert_batch_transactions(
+    system_routes.db.insert_batch_transactions(
         [(make_report(filename, "FAIL", "2025-12-09", "10:00:00", rows), rows)])
     return filename
 
 
 def db_count(filename):
-    return app_module.db.get_reports_count({"filename": filename})
+    return system_routes.db.get_reports_count({"filename": filename})
 
 
 def get_csrf_token(client):
@@ -124,12 +129,13 @@ class TestOpenFileRestriction(unittest.TestCase):
     """A8 (27.23): باز کردن فایل فقط برای فایل‌های داخل پوشه‌های ردیابی‌شده."""
 
     def setUp(self):
-        self._saved = list(app_module.TRACKED_FOLDERS)
-        app_module.TRACKED_FOLDERS.clear()
+        # پوشه‌های ردیابی‌شده اکنون در tracked_folders زندگی می‌کنند (همان نمونهٔ مشترک).
+        self._saved = list(tracked_folders.TRACKED_FOLDERS)
+        tracked_folders.TRACKED_FOLDERS.clear()
 
     def tearDown(self):
-        app_module.TRACKED_FOLDERS.clear()
-        app_module.TRACKED_FOLDERS.extend(self._saved)
+        tracked_folders.TRACKED_FOLDERS.clear()
+        tracked_folders.TRACKED_FOLDERS.extend(self._saved)
 
     def test_is_tracked_file_pure_helper(self):
         base = tempfile.mkdtemp(prefix="ict_tracked_")
@@ -142,10 +148,10 @@ class TestOpenFileRestriction(unittest.TestCase):
         evil_file = os.path.join(evil_sibling, "b.txt")
         open(evil_file, "w").close()
 
-        self.assertTrue(app_module.is_tracked_file(inside, [base]))
-        self.assertFalse(app_module.is_tracked_file(evil_file, [base]))
-        self.assertFalse(app_module.is_tracked_file(inside, []))
-        self.assertFalse(app_module.is_tracked_file("", [base]))
+        self.assertTrue(tracked_folders.is_tracked_file(inside, [base]))
+        self.assertFalse(tracked_folders.is_tracked_file(evil_file, [base]))
+        self.assertFalse(tracked_folders.is_tracked_file(inside, []))
+        self.assertFalse(tracked_folders.is_tracked_file("", [base]))
 
     def test_open_file_rejects_outside_tracked_folders(self):
         outside = tempfile.mkdtemp(prefix="ict_outside_")

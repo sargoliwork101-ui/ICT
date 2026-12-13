@@ -32,7 +32,15 @@ class TestProjectFilesExist(unittest.TestCase):
     def test_key_files(self):
         files = [
             "README.md", "HISTORY.md", "WORK_RULES.md", ".gitignore",
-            "Code/app.py", "Code/api_routes.py", "Code/scan_engine.py",
+            # ماژولارسازی ۲۰۲۶-۱۲-۱۳: api_routes پکیج شد و ماژول‌های
+            # app.py به فایل‌های جدا رفتند
+            "Code/app.py", "Code/app_logging.py", "Code/web_security.py",
+            "Code/tracked_folders.py", "Code/system_routes.py",
+            "Code/api_routes/__init__.py", "Code/api_routes/filters.py",
+            "Code/api_routes/reports.py", "Code/api_routes/charts.py",
+            "Code/api_routes/optimizer.py", "Code/api_routes/export.py",
+            "Code/api_routes/compare.py",
+            "Code/scan_engine.py",
             "Code/file_parser.py", "Code/comparator_engine.py",
             "Code/database_manager.py",
             "Code/database_modules/core.py", "Code/database_modules/writer.py",

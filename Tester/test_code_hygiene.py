@@ -8,12 +8,21 @@
 """
 import os
 import re
+import subprocess
+import sys
 import unittest
+
+try:
+    import pyflakes  # noqa: F401
+    _HAS_PYFLAKES = True
+except ImportError:
+    _HAS_PYFLAKES = False
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 RUNTIME_DIRS = [
     os.path.join("Code"),
+    os.path.join("Code", "api_routes"),   # پکیج شده در ماژولارسازی ۲۰۲۶-۱۲-۱۳
     os.path.join("Code", "database_modules"),
     os.path.join("Printer", "Code"),
 ]
@@ -42,18 +51,43 @@ class TestNoBareExcept(unittest.TestCase):
 
 class TestLoggingConfigured(unittest.TestCase):
     def test_app_configures_file_logging(self):
+        # ماژولارسازی ۲۰۲۶-۱۲-۱۳: بلوک لاگ به app_logging.py رفت؛
+        # تست هر دو طرف را می‌سنجد (ماژول + سیم‌کشی اپ).
+        with open(os.path.join(REPO_ROOT, "Code", "app_logging.py"), encoding="utf-8") as fh:
+            mod_src = fh.read()
+        self.assertIn("RotatingFileHandler", mod_src)
         with open(os.path.join(REPO_ROOT, "Code", "app.py"), encoding="utf-8") as fh:
             src = fh.read()
-        self.assertIn("logging", src)
-        self.assertIn("FileHandler", src)
+        self.assertIn("from app_logging import setup_logging", src)
+        self.assertIn("setup_logging()", src)
 
     def test_no_raw_error_string_to_client(self):
         # A10: پیام خطای خام نباید به کلاینت برگردد
-        for rel in (os.path.join("Code", "app.py"),
-                    os.path.join("Code", "api_routes.py")):
+        client_files = [os.path.join("Code", "app.py"),
+                        os.path.join("Code", "system_routes.py")]
+        pkg_dir = os.path.join(REPO_ROOT, "Code", "api_routes")
+        client_files += [os.path.join("Code", "api_routes", n)
+                         for n in sorted(os.listdir(pkg_dir)) if n.endswith(".py")]
+        for rel in client_files:
             with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
                 src = fh.read().replace('"', "'")
             self.assertNotIn("jsonify({'error': str(e)})", src, rel)
+
+
+class TestPyflakesClean(unittest.TestCase):
+    """پاک‌سازی کد مرده (۲۰۲۶-۱۲-۱۳): کد ریشه باید بدون هشدار pyflakes باشد.
+    فقط `Code/` (ریشه) — پرینتر چند import عمدی probe دارد (webview/clr) که
+    مستند و عمداً نگه داشته شده‌اند."""
+
+    @unittest.skipUnless(_HAS_PYFLAKES, "pyflakes نصب نیست")
+    def test_root_code_has_no_pyflakes_warnings(self):
+        result = subprocess.run(
+            [sys.executable, "-m", "pyflakes",
+             os.path.join("Code"), os.path.join("Code", "database_modules")],
+            capture_output=True, text=True, cwd=REPO_ROOT, timeout=60)
+        output = (result.stdout + result.stderr).strip()
+        self.assertEqual(output, "",
+                         "هشدار pyflakes در کد ریشه:\n" + output)
 
 
 if __name__ == "__main__":

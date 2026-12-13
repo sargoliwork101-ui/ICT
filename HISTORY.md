@@ -10,12 +10,12 @@
 
 | ماژول | نسخه فعلی | توضیح |
 |---|---|---|
-| `app.py` | 27.23 | نقطه ورود Flask |
-| `database_manager.py` | 27.23 | Facade دیتابیس |
-| `file_parser.py` | 27.23 | پارسر فایل گزارش ICT |
-| `database_modules/optimizer.py` | 27.23 | بهینه‌ساز آماری |
-| `static/JS/optimizer.js` | 27.23 | فرانت‌اند بهینه‌ساز |
-| `Installer/setup.iss` | 27.23 | نصاب Inno Setup |
+| `app.py` | 27.24 | نقطه ورود Flask |
+| `database_manager.py` | 27.24 | Facade دیتابیس |
+| `file_parser.py` | 27.24 | پارسر فایل گزارش ICT |
+| `database_modules/optimizer.py` | 27.24 | بهینه‌ساز آماری |
+| `static/JS/optimizer.js` | 27.24 | فرانت‌اند بهینه‌ساز |
+| `Installer/setup.iss` | 27.24 | نصاب Inno Setup |
 | `scan_engine.py` | Refactored | موتور اسکن چندپردازشی |
 | `api_routes.py` | Refactored | Blueprint API |
 | `comparator_engine.py` | — | موتور مقایسه پترن |
@@ -829,3 +829,46 @@
 - پرینتر: **۱.۶۶.۱۵ → ۱.۶۶.۱۶** (چون `printing.py`/`desktop_api.py` عوض شدند) — جزئیات در `Printer/HISTORY.md` §۱۶۰.
 
 **فایل‌های درگیر:** `Code/app.py`، `Code/api_routes.py`، `Code/scan_engine.py`، `Code/file_parser.py`، `Code/comparator_engine.py`، `Code/build_exe.py`، `Code/database_modules/{core,writer,analytics,reader,optimizer}.py`، `Code/static/JS/{dashboard,main}.js`، `requirements.txt` (نوشته شد)، `offline-assets/` (حذف)، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_api,test_reader,test_security,test_docs,test_frontend_static,test_code_hygiene}.py`، `Tester/README.md`، نسخهٔ پرینتر در `Printer/HISTORY.md` §۱۶۰.
+
+
+## ۳۹) ماژولارسازی بزرگ: `app.py` از ۳۰۹ به ۵۵ خط + حذف کد مرده — (۲۰۲۶-۱۲-۱۳)
+
+**درخواست صاحب پروژه:** «کد بررسی کن و ماژولارش کن تا جایی که می‌شه، تسترها را آپدیت کن و کدهای اضافی و بیکار را پاک کن؛ فقط قبلش تاریخچه را بخون و بعد از هر تغییر کل تست‌ها را بگیر.» تاریخچه و هر دو `WORK_RULES` قبل از اولین ویرایش خوانده شد؛ بعد از **هر** تغییر هر دو تستر از ریشهٔ مخزن اجرا شد.
+
+### ۱. استخراج ماژول‌ها از `app.py` (لایه‌بندی قانون ۴ دست‌نخورده: app → api_routes/system_routes → database_manager → …)
+
+| فایل جدود | چه چیزی رفت | خطوط |
+|---|---|---|
+| `Code/app_logging.py` | بلوک لاگ A13 (`setup_logging`) | ۲۵ |
+| `Code/web_security.py` | `CSRF_TOKEN`، `csrf_origin_guard` (لایه ۱)، `csrf_token_ok` (لایه ۲)، `init_app` | ۳۸ |
+| `Code/tracked_folders.py` | `TRACKED_FOLDERS`، `is_tracked_file`، `load_saved_path(db)` | ۴۲ |
+| `Code/system_routes.py` | بلپرینت `system` با `url_prefix='/api'`: heartbeat + `monitor_shutdown`، ۵ مسیر اسکن، `open_file`، `delete_db`، `choose_folder_dialog`، `get_active_path` + `db` + `db_lock` | ۱۷۴ |
+| `Code/api_routes/` (پکیج، ۷ فایل) | `api_routes.py` تک‌فایلی → `__init__` (api_bp+db)، `filters`، `reports`، `charts` (۸ مسیر)، `optimizer`، `export` + `compare` (مسیر `api_compare_files` از app.py) | ۲۷۰ |
+
+- `from api_routes import api_bp` برای `app.py` بدون تغییر می‌ماند؛ همهٔ آدرس‌های URL عیناً قبلی‌اند (تست `test_modularity` نگهبانشان است).
+- `app.py` حالا فقط: صفحات (`/` و `/compare`)، سیم‌کشی بلپرینت‌ها/init و `__main__` است — **۵۵ خط**.
+- `test_security` به `tracked_folders`/`system_routes.db` وصل شد؛ `test_frontend_static` فایل‌های کلیدی تازه را می‌سنجد؛ `test_code_hygiene` لاگ را در `app_logging.py`، نگهبان **pyflakes** (ریشه، صفر هشدار) و پکیج `api_routes/` را پوشش می‌دهد.
+
+### ۲. حذف کد مرده (تأیید صریح صاحب پروژه در همین درخواست)
+
+- **ریشه:** `Response`/`sys` (app.py)، `queue` و دو `global SCAN_STATUS` بی‌اثر (scan_engine)، `sys` (database_modules/core)، f-string بدون placeholder و ایمپورت `PIL.Image` (build_exe — حالا `importlib.util.find_spec`)، `hmac`/`secrets`/`urllib.parse`/`os`/`time`/`subprocess`/`logging` که با رفتن مسیرها از app.py بلااستفاده شدند.
+- **پرینتر:** `import os` تکراری (theme)، `ent_code`/`ent_password`/`ent_confirm` (users_admin — خودِ ویجت‌ها با فراخوانی بدون متغیر سر جایشان‌اند)، `def _insert_rows` اول که بلافاصله سایه می‌شد، `import witness_store` بلااستفاده (witness_bridge). جزئیات `Printer/HISTORY.md` §۱۶۱.
+- **عمداً نگه‌داشته شد:** probe های `webview`/`clr` در `Printer/ui_launcher.py` (سنجش وجود وابستگی پیش از اجرا، با `# noqa` مستند) و `PyInstaller` در build_exe.
+
+### ۳. تست‌ها (قوانین ۲ و ۱۲)
+
+- **تستر جدید:** `Tester/test_modularity.py` با **۸ تست** (نازک‌ماندن app.py، پکیج `api_routes/`، وجود ماژول‌های جداشده، ثابت‌ماندن ۱۹ آدرس کلیدی، پاس‌شدن صفحات/API).
+- شمارش: **۱۹۵ → ۲۰۴ تست ریشه** (`Tester/README.md` و `README.md` به‌روز شد).
+- اجرای موازی هر دو تستر بعد از هر تغییر؛ نتیجهٔ پایانی: **ریشه ۲۰۴/۲۰۴**، **پرینتر ۱۶۱۸/۱۶۱۸** (۲ skip محیطی `python-bidi`)؛ `pyflakes Code Code/database_modules` بدون هشدار.
+
+### ۴. محدودیت صادقانه
+
+- `Printer/Code/printing.py` (~۱۴۰۰ خط) و `printer_app.py` (~۲۷۹۰ خط) **عمداً** split نشدند: تست‌ها با `mock.patch.object(printing, ...)` به نمادهای درون‌ماژولی وصل‌اند و تقسیم Tk UI ریسک قوانین ۳/۵ را دارد.
+- ظاهر (قانون ۳) و print=preview (قانون ۱۳) دست‌نخورده؛ `A19`/`MAX_CONTENT_LENGTH`/محدودیت نرخ ورود پرینتر دست‌نخورده.
+
+### نسخه (قانون ۱۰)
+
+- ریشه: **۲۷.۲۳ → ۲۷.۲۴** در `setup.iss`، `app.py`، `database_manager.py`، `optimizer.py`، `file_parser.py`، `optimizer.css`، `help.js`، `optimizer.js`، README (بج + «نسخه فعلی») + جدول هیستوری.
+- پرینتر: **۱.۶۶.۱۶ → ۱.۶۶.۱۷** — جزئیات در `Printer/HISTORY.md` §۱۶۱.
+
+**فایل‌های درگیر:** `Code/app.py`، `Code/app_logging.py`، `Code/web_security.py`، `Code/tracked_folders.py`، `Code/system_routes.py`، `Code/api_routes/{__init__,filters,reports,charts,optimizer,export,compare}.py` (حذف `Code/api_routes.py`)، `Code/{scan_engine,build_exe}.py`، `Code/database_modules/core.py`، `Code/Installer/setup.iss`، `Code/database_manager.py`، `Code/file_parser.py`، `Code/database_modules/optimizer.py`، `Code/static/CSS/optimizer.css`، `Code/static/JS/{help,optimizer}.js`، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_modularity,test_security,test_code_hygiene,test_frontend_static}.py`، `Tester/README.md`، فایل‌های نسخه پرینتر در `Printer/HISTORY.md` §۱۶۱.

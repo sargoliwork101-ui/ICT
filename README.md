@@ -5,7 +5,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-Web%20Framework-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-Database-003B57.svg)](https://www.sqlite.org/)
-[![Version](https://img.shields.io/badge/Version-27.23-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-27.24-green.svg)](#)
 [![Offline](https://img.shields.io/badge/Offline-Ready-orange.svg)](#)
 
 ---
@@ -69,7 +69,7 @@
 
 ### 🔒 امنیت و تست خودکار (از نسخه 27.7)
 - **محافظ CSRF دولایه:** درخواست‌های تغییر‌دهنده فقط از صفحهٔ خود برنامه قبول می‌شوند (چک `Sec-Fetch-Site`/`Origin`/`Referer`)؛ دستور حساس «پاک‌سازی دیتابیس» فقط با توکن تصادفی صادرشده در همان صفحه اجرا می‌شود.
-- **۱۹۵ تست خودکار** بدون نیاز به اینترنت: `python Tester/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
+- **۲۰۴ تست خودکار** بدون نیاز به اینترنت: `python Tester/run_all_tests.py` — شامل تست امنیت، تست API، تست دیتابیس، تست پارسر، تست جریان «گزارش ناقص» و نگهبان اسناد.
 
 ---
 
@@ -129,8 +129,8 @@ ICT/
 ├── Pattern/                       # فایل‌های نمونه پترن برای تست مقایسه
 │   ├── pat1.txt
 │   └── pat2.txt
-├── Tester/                          # تست‌های خودکار برنامه (۱۹۵ تست) + داده نمونه
-├── Printer/                        # اپ جداگانه: چاپ خودکار نتیجهٔ تست ICT (ویندوز، بدون سرور) — نسخهٔ ۱.۶۶.۱۶
+├── Tester/                          # تست‌های خودکار برنامه (۲۰۴ تست) + داده نمونه
+├── Printer/                        # اپ جداگانه: چاپ خودکار نتیجهٔ تست ICT (ویندوز، بدون سرور) — نسخهٔ ۱.۶۶.۱۷
 ├── HISTORY.md                     # تاریخچهٔ همهٔ تغییرات با دلیل
 ├── WORK_RULES.md                  # قوانین الزامی برای مامورهای کدنویس
 └── README.md
@@ -260,7 +260,7 @@ python fix.py
 
 ## 📝 نسخه
 
-- **نسخه فعلی:** 27.23 (یکسان در همه فایل‌های نسخه‌دار برنامه)
+- **نسخه فعلی:** 27.24 (یکسان در همه فایل‌های نسخه‌دار برنامه)
 - **وضعیت:** Stable & Debuggable
 - **امنیت:** محافظ CSRF دولایه فعال است (جزئیات در همین بخوانید «امنیت و تست خودکار»)
 
