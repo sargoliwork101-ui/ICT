@@ -1,0 +1,122 @@
+"""Witness label parity: persistence, preview, manual and automatic printing."""
+import json
+import os
+import unittest
+from pathlib import Path
+from unittest import mock
+from test_position_bridge import PositionBase
+import app_core
+import label_elements
+
+UI = Path(__file__).resolve().parent.parent / 'ui'
+
+class TestWitnessDesigner(PositionBase):
+    def setUp(self):
+        super().setUp()
+        self.sample = self.witness.store.save({'code':'W-1','title':'Board',
+            'template':'{title}\n{code}', 'part_barcode':'SN-2601-0042'})['sample']
+        self.sid = self.sample['id']
+        self.els = [dict(id='line_1', type='text', text='{title}', x_mm=3, y_mm=1),
+                    dict(id='line_2', type='text', text='{code}', x_mm=-2, y_mm=0)]
+
+    def test_save_is_per_witness_survives_form_save_and_copy(self):
+        other = self.witness.store.save({'code':'W-2','template':'other'})['sample']
+        self.assertTrue(self.bridge.save_elements('witness', self.els, None, self.sid, 'W-1')['ok'])
+        row = self.witness.store.get(self.sid)
+        self.assertEqual(label_elements.parse_elements(row['elements'])[0]['x_mm'], 3)
+        self.assertFalse(self.witness.store.get(other['id'])['elements'])
+        self.witness.store.save({'id':self.sid,'code':'W-1','template':'{title}\n{code}'})
+        self.assertTrue(self.witness.store.get(self.sid)['elements'])
+        clone = self.witness.store.copy(self.sid)['sample']
+        self.assertEqual(clone['elements'], self.witness.store.get(self.sid)['elements'])
+
+    def test_preview_and_manual_and_auto_use_same_saved_layout(self):
+        self.assertTrue(self.bridge.save_elements('witness', self.els, None, self.sid, 'W-1')['ok'])
+        preview = self.bridge.preview('witness', sample_id=self.sid)
+        self.assertEqual([(e['rendered_text'],e['x_mm']) for e in preview['elements']], [('Board',3),('W-1',-2)])
+        fake = mock.Mock(); self.witness.printer_module = fake
+        self.assertTrue(self.witness.print_sheet(self.sid)['ok'])
+        manual = fake.print_label.call_args.kwargs['elements']
+        self.assertEqual([(e['text'],e['x_mm']) for e in manual], [('Board',3),('W-1',-2)])
+        fake.reset_mock()
+        report=os.path.join(os.path.dirname(__file__),'sample_data','witness_sample.txt')
+        result,_=app_core.process_report(report,self.history,'POSTEK','PASS','FAIL',witness_store=self.witness.store,printer_module=fake)
+        self.assertEqual(result,'witness')
+        self.assertEqual(fake.print_label.call_args.kwargs['elements'],manual)
+
+    def test_unsaved_preview_print_does_not_write_layout(self):
+        fake=mock.Mock(); self.witness.printer_module=fake
+        self.assertTrue(self.bridge.print_current('witness',sample_id=self.sid,elements=self.els)['ok'])
+        self.assertEqual(fake.print_label.call_args.kwargs['elements'][0]['x_mm'],3)
+        self.assertFalse(self.witness.store.get(self.sid)['elements'])
+
+    def test_render_mode_survives_save_and_is_used_by_manual_auto_preview(self):
+        self.witness.store.save({'id':self.sid,'code':'W-1','title':'Board','template':'{code}',
+                                 'part_barcode':'SN-2601-0042','render_mode':'qr'})
+        self.assertEqual(self.witness.store.get(self.sid)['render_mode'],'qr')
+        self.assertEqual(self.bridge.preview('witness',sample_id=self.sid)['render_mode'],'qr')
+        fake=mock.Mock();self.witness.printer_module=fake
+        self.assertTrue(self.witness.print_sheet(self.sid)['ok'])
+        self.assertEqual(fake.print_label.call_args.kwargs['render_mode'],'qr')
+        fake.reset_mock()
+        report=os.path.join(os.path.dirname(__file__),'sample_data','witness_sample.txt')
+        result,_=app_core.process_report(report,self.history,'POSTEK','P','F',witness_store=self.witness.store,printer_module=fake)
+        self.assertEqual(result,'witness');self.assertEqual(fake.print_label.call_args.kwargs['render_mode'],'qr')
+
+    def test_live_mode_and_elements_are_not_persisted_by_preview_print(self):
+        fake = mock.Mock(); self.witness.printer_module = fake
+        preview = self.bridge.preview('witness', sample_id=self.sid, render_mode='qr')
+        self.assertEqual(preview['render_mode'], 'qr')
+        self.assertTrue(self.bridge.print_current('witness', sample_id=self.sid, render_mode='qr')['ok'])
+        self.assertEqual(fake.print_label.call_args.kwargs['render_mode'], 'qr')
+        self.assertEqual(self.witness.store.get(self.sid)['render_mode'], 'text')
+
+    def test_whole_label_mode_takes_priority_over_saved_elements(self):
+        self.bridge.save_elements('witness', self.els, None, self.sid, 'W-1')
+        self.assertFalse(self.bridge.preview('witness', sample_id=self.sid, render_mode='qr')['elements'])
+        source = (UI.parent / 'Code' / 'printing.py').read_text(encoding='utf8')
+        self.assertIn('parsed_els = _le.parse_elements(elements) if mode == _codes.MODE_TEXT else []', source)
+
+    def test_existing_database_upgrade_preserves_samples(self):
+        import sqlite3
+        from witness_store import WitnessStore
+        path=os.path.join(self.tmp.name,'old.db')
+        with sqlite3.connect(path) as db:
+            db.execute("CREATE TABLE witness_samples(id INTEGER PRIMARY KEY, code TEXT, template TEXT, title TEXT, font_px TEXT, offset_x_mm TEXT, offset_y_mm TEXT, part_barcode TEXT, style TEXT, created_at TEXT, updated_at TEXT)")
+            db.execute("INSERT INTO witness_samples VALUES(1,'OLD','original','name','','3','2','BC','bold','old','old')")
+        store=WitnessStore(path); row=store.get(1)
+        self.assertEqual((row['template'],row['offset_x_mm'],row['elements'],row['render_mode']),('original','3','','text'))
+
+    def test_witness_variables_and_multiline_qr_stay_live_after_move(self):
+        template='QR{\n{code}\n{barcode}\n}\n{title}'
+        self.witness.store.save({'id':self.sid,'code':'W-1','title':'Board','template':template,'part_barcode':'SN-2601-0042'})
+        preview=self.bridge.preview('witness',sample_id=self.sid)
+        self.assertEqual(preview['elements'][0]['rendered_text'],'W-1\nSN-2601-0042')
+        moved=preview['elements'];moved[0]['x_mm']=4
+        self.bridge.save_elements('witness',moved,None,self.sid,'W-1')
+        reopened=self.bridge.preview('witness',sample_id=self.sid)
+        self.assertEqual((reopened['elements'][0]['rendered_text'],reopened['elements'][0]['x_mm']),('W-1\nSN-2601-0042',4))
+        fake=mock.Mock();self.witness.printer_module=fake;self.assertTrue(self.witness.print_sheet(self.sid)['ok'])
+        self.assertEqual((fake.print_label.call_args.kwargs['elements'][0]['text'],fake.print_label.call_args.kwargs['elements'][0]['x_mm']),('W-1\nSN-2601-0042',4))
+
+    def test_gdi_selects_whole_qr_instead_of_elements_or_directives(self):
+        import printing, codes
+        printer = mock.Mock(); printer.GetDefaultPrinter.return_value = 'POSTEK'
+        ui = mock.Mock(); dc = ui.CreateDC.return_value
+        dc.GetDeviceCaps.return_value = 320
+        with mock.patch.object(printing, '_load_win32', return_value=(printer, ui, mock.Mock())), \
+             mock.patch.object(printing, 'create_label_font', return_value=(None, [])), \
+             mock.patch.object(printing, 'debug_log'), \
+             mock.patch.object(codes, 'draw_code_on_dc') as draw_code, \
+             mock.patch.object(label_elements, 'draw_elements_on_dc') as draw_elements:
+            printing.print_label('POSTEK', 'QR{hello}', render_mode='qr', elements=self.els)
+        draw_code.assert_called_once()
+        draw_elements.assert_not_called()
+
+    def test_ui_exposes_witness_designer_and_print_mode(self):
+        html=(UI/'index.html').read_text(encoding='utf8');js=(UI/'app.js').read_text(encoding='utf8')
+        self.assertIn('id="mode-witness"',html)
+        self.assertNotIn("if (POS.kind === 'witness') return false;",js)
+        self.assertNotIn("if (POS.kind === 'witness') wrap.style.pointerEvents = 'none';",js)
+
+if __name__ == '__main__': unittest.main()

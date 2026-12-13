@@ -66,7 +66,7 @@ console.log(JSON.stringify(inputs.map(variableGuideTopic)));
 
     def test_save_sends_selected_reference_and_status_uses_it(self):
         block = self.js[self.js.index("$('btn-pos-save').addEventListener"):self.js.index("$('btn-pos-close').addEventListener")]
-        self.assertRegex(block, r"call\('position_save_elements',\s*POS.target.kind,\s*POS.elements\s*\|\|\s*\[\],\s*POS.selectedEl\)")
+        self.assertRegex(block, r"call\('position_save_elements',\s*POS.target.kind,\s*POS.elements\s*\|\|\s*\[\],\s*POS.selectedEl,\s*POS.target.sampleId,\s*POS.target.code\)")
         self.assertIn('position_references', self.js)
         self.assertIn('المان انتخاب‌شده', self.js)
 

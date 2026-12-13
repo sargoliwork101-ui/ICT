@@ -103,8 +103,8 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         self.assertIn('Y = +1.00', result['mouse'])
         self.assertIn('X = +4.00', result['selection'])
         self.assertIn('Y = +2.50', result['group'])
-        self.assertIn('X = +3.00', result['witness'])
-        self.assertIn('Y = -2.00', result['witness'])
+        self.assertIn('X = +4.00', result['witness'])
+        self.assertIn('Y = +2.50', result['witness'])
 
     def test_variable_section_starts_closed_and_keeps_errors_outside(self):
         class Structure(HTMLParser):

@@ -206,7 +206,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ پیش‌نمایش
     def _build(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-               font_px=None, style=None):
+               font_px=None, style=None, render_mode=None):
         sheet = self._sheet(kind, template, sample_id, code, font_px, style)
         if sheet is None:
             return {"ok": False, "kind": kind, "message": "این کد شاهد پیدا نشد."}
@@ -251,6 +251,10 @@ class PositionBridge:
         rmode = "text"
         if kind in ("pass", "fail"):
             rmode = self.main.history.get_kv(f"{kind}_render_mode", "text") or "text"
+        elif kind == WITNESS_KIND:
+            rmode = render_mode if render_mode is not None else ((sheet["sample"] or {}).get("render_mode") or "text")
+            if rmode not in ("text", "qr", "barcode"):
+                raise ValueError("نوع چاپ نامعتبر است")
         code_svg, code_warn = "", ""
         if rmode in ("qr", "barcode"):
             try:
@@ -274,13 +278,21 @@ class PositionBridge:
                     font_px=font_px_effective, style=sheet["style"])
                 elements_preview = _le.preview_elements(auto_els, _ctx)
         if kind == WITNESS_KIND:
-            # چاپ شاهد، دستورها را پس از جایگزینی متغیرها به المان تبدیل می‌کند.
-            # همان ورودی و ابعاد را برای پیش‌نمایش استفاده می‌کنیم.
             import label_elements as _le
-            if _le.has_directives(text):
-                layout = _le.parse_template_lines(text, page_h_mm=geo["page_h_mm"],
-                                                   font_px=font_px_effective, style=sheet["style"])
-                elements_preview = _le.preview_elements(layout)
+            import witness_bridge as _wb
+            sample = sheet["sample"]
+            source = sample.get("template", "") if template is None else template
+            ctx = self.witness._context(sample)
+            raw_els = sample.get("elements") or ""
+            if raw_els:
+                elements_preview = _wb.preview_layout(sample, ctx, source, style=sheet["style"])
+            elif _le.has_directives(source):
+                raw_auto = _le.parse_template_lines(source, page_h_mm=geo["page_h_mm"],
+                                                    font_px=font_px_effective, style=sheet["style"])
+                elements_preview = _wb.preview_layout(sample, ctx, source, raw_auto, sheet["style"])
+        # Whole-label QR/barcode overrides independent element layout in printing.
+        if rmode in ("qr", "barcode"):
+            elements_preview = []
         data = {
             "ok": True,
             "message": "",
@@ -311,11 +323,11 @@ class PositionBridge:
         return data
 
     def preview(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                font_px=None, style=None):
+                font_px=None, style=None, render_mode=None):
         """چیدمان متن با آفست (x, y) و فونتِ روی صفحه؛ خالی = ذخیره‌شدهٔ همان کادر."""
         self._repeat = None
         try:
-            return self._build(_kind(kind), x, y, template, sample_id, code, font_px, style)
+            return self._build(_kind(kind), x, y, template, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": _kind(kind), "message": f"فونت: {exc}"}
 
@@ -382,7 +394,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ چاپ بدون ذخیره
     def print_current(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                      font_px=None, style=None, elements=None):
+                      font_px=None, style=None, elements=None, render_mode=None):
         """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
 
         درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
@@ -390,7 +402,7 @@ class PositionBridge:
         """
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, template, sample_id, code, font_px, style)
+            data = self._build(kind, x, y, template, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -399,7 +411,7 @@ class PositionBridge:
             # همان «چاپ برگه» ولی با متن/جایگاهِ روی صفحه — و بدون ثبت هیچ تغییری
             result = self.witness.print_sheet(sample_id, code, template=template,
                                               offset=tuple(data["offset"]),
-                                              font_px=font_px, style=data.get("style"))
+                                              font_px=font_px, style=data.get("style"), elements=elements, render_mode=render_mode)
             self._repeat = None
             result.setdefault("kind", kind)
             result["offset"] = list(data["offset"])
@@ -474,11 +486,25 @@ class PositionBridge:
         return data
 
     # ------------------------------------------------------------ طراح چندالمانی (۱.۶۰.۰)
-    def preview_elements(self, kind, elements=None):
+    def preview_elements(self, kind, elements=None, sample_id=None, code=""):
         """پیش‌نمایش زندهٔ المان‌های مستقل بدون ذخیره در دیتابیس."""
         kind = _kind(kind)
+        if kind == WITNESS_KIND:
+            sample = self.witness.find_sample(sample_id, code) if self.witness else None
+            if not sample:
+                return {"ok": False, "kind": kind, "message": "کد شاهد پیدا نشد."}
+            import witness_bridge as _wb
+            # Preserve edited raw text while resolving witness-only variables.
+            import label_elements as _le
+            source = _le.parse_elements(elements or [])
+            ctx = self.witness._context(sample)
+            resolved = [dict(e, text=templates_text.render_template(e["text"], ctx, variables=_wb.SHEET_KEYS)) for e in source]
+            items = _le.preview_elements(resolved)
+            for item, original in zip(items, source):
+                item["text"] = original["text"]
+            return {"ok": True, "kind": kind, "elements": items}
         if kind not in ("pass", "fail"):
-            return {"ok": False, "kind": kind, "message": "طراح چندالمانی برای PASS و FAIL است."}
+            return {"ok": False, "kind": kind, "message": "نوع برگه نامعتبر است."}
         import label_elements as _le
         _st, ctx = self.main._sample_context(kind)
         return {
@@ -487,11 +513,17 @@ class PositionBridge:
             "elements": _le.preview_elements(elements or [], ctx),
         }
 
-    def save_elements(self, kind, elements=None, reference_id=None):
+    def save_elements(self, kind, elements=None, reference_id=None, sample_id=None, code=""):
         """ذخیرهٔ المان‌های مستقل در kv (لیست خالی = بازگشت به حالت ساده)."""
         kind = _kind(kind)
+        if kind == WITNESS_KIND:
+            if not self.witness or not self.witness.enabled:
+                return {"ok": False, "kind": kind, "message": "نمونه‌های شاهد غیرفعال است."}
+            result = self.witness.store.update_elements(sample_id, code, elements)
+            result["kind"] = kind
+            return result
         if kind not in ("pass", "fail"):
-            return {"ok": False, "kind": kind, "message": "طراح چندالمانی برای PASS و FAIL است."}
+            return {"ok": False, "kind": kind, "message": "نوع برگه نامعتبر است."}
         import label_elements as _le
         serialized = _le.serialize_elements(elements or [])
         self.main.history.set_kv(f"{kind}_elements", serialized)

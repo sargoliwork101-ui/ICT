@@ -149,12 +149,12 @@ let args;async function call(...x){args=x;return {ok:true,message:'ok'}};
         args = json.loads(subprocess.check_output(['node','-e',script], text=True))
         self.assertEqual(args[3:5], ['NEW','40'])
 
-    def test_witness_uses_same_canvas_without_moving_individual_elements(self):
+    def test_witness_uses_same_canvas_with_independent_elements(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index('function renderPosition(data)'):js.index('function selectedElement()')]
         self.assertIn("data.kind === 'witness'", section)
         nudge = js[js.index('function nudgeElement('):js.index('/* ۱.۴۳.۱: کلیدهای مکان‌نما')]
-        self.assertIn("POS.kind === 'witness'", nudge)
+        self.assertNotIn("if (POS.kind === 'witness') return false", nudge)
 
 
 if __name__ == '__main__':

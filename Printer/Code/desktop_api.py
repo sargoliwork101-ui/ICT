@@ -417,8 +417,8 @@ class DesktopApi:
     # ============================================================ جایگاه چاپ
     @_requires("print")
     def position_preview(self, kind="pass", x=None, y=None, template=None,
-                         sample_id=None, code="", font_px=None, style=None):
-        return self._position.preview(kind, x, y, template, sample_id, code, font_px, style)
+                         sample_id=None, code="", font_px=None, style=None, render_mode=None):
+        return self._position.preview(kind, x, y, template, sample_id, code, font_px, style, render_mode)
 
     @_requires("print")
     def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
@@ -429,7 +429,8 @@ class DesktopApi:
         ندارد همچنان می‌تواند جایگاه را ثبت کند (فونتش دست‌نخورده می‌ماند).
         """
         note = ""
-        if font_px is not None and "templates" not in self._permissions():
+        font_permission = "witness" if kind == "witness" else "templates"
+        if font_px is not None and font_permission not in self._permissions():
             font_px = None
             note = " (فونت فقط با مجوز «متن و فونت» ذخیره می‌شود)"
         result = self._position.commit(kind, x, y, sample_id, code, font_px, style)
@@ -445,20 +446,28 @@ class DesktopApi:
 
     @_requires("print")
     def position_print(self, kind="pass", x=None, y=None, template=None,
-                       sample_id=None, code="", font_px=None, style=None, elements=None):
+                       sample_id=None, code="", font_px=None, style=None, elements=None, render_mode=None):
         """چاپ با جایگاه/فونت/سبک/المان‌های فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰ / ۱.۶۲.۲)."""
         return self._position.print_current(kind, x, y, template, sample_id, code, font_px,
-                                            style, elements=elements)
+                                            style, elements=elements, render_mode=render_mode)
 
     @_requires("print")
-    def position_preview_elements(self, kind="pass", elements=None):
+    def position_preview_elements(self, kind="pass", elements=None, sample_id=None, code=""):
         """پیش‌نمایش زندهٔ طراح چندالمانی (۱.۶۰.۰)."""
-        return self._position.preview_elements(kind, elements)
+        if str(kind or "").strip().lower() == "witness" and "witness" not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied("witness")}
+        return self._position.preview_elements(kind, elements, sample_id, code)
 
-    @_requires("templates")
-    def position_save_elements(self, kind="pass", elements=None, reference_id=None):
+    @_requires_auth
+    def position_save_elements(self, kind="pass", elements=None, reference_id=None, sample_id=None, code=""):
         """ذخیرهٔ المان‌های مستقل روی لیبل (۱.۶۰.۰)."""
-        return self._position.save_elements(kind, elements, reference_id)
+        is_witness = str(kind or "").strip().lower() == "witness"
+        needed = "witness" if is_witness else "templates"
+        if needed not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied(needed)}
+        if is_witness and "print" not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied("print")}
+        return self._position.save_elements(kind, elements, reference_id, sample_id, code)
 
     # ============================================================ نمونه‌های شاهد
     @_requires("witness")
@@ -478,9 +487,9 @@ class DesktopApi:
         return self._witness.delete(sample_id, code)
 
     @_requires("witness")
-    def witness_print(self, sample_id=None, code="", template=None, font_px=None, style=None):
+    def witness_print(self, sample_id=None, code="", template=None, font_px=None, style=None, render_mode=None):
         return self._witness.print_sheet(sample_id, code, template=template, font_px=font_px,
-                                         style=style)
+                                         style=style, render_mode=render_mode)
 
     @_requires("witness")
     def witness_by_barcode(self, barcode=""):

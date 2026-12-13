@@ -1156,25 +1156,18 @@ class TestSheetFooterTidy148(unittest.TestCase):
             self.assertIn(selector, self.css, selector)
 
     # ---------------------------------------------- ۳) فونت/سبک فقط نمایش
-    def test_witness_font_field_is_read_only(self):
+    def test_witness_font_field_is_editable(self):
         start = self.html.index('id="wit-font"')
         opening = self.html.rindex("<input", 0, start)
         tag = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("readonly", tag, "فونت این صفحه باید فقط نمایش باشد")
+        self.assertNotIn("readonly", tag)
 
-    def test_witness_style_buttons_are_display_only(self):
+    def test_witness_style_buttons_are_editable(self):
         start = self.html.index('id="style-witness"')
         opening = self.html.rindex("<div", 0, start)
         block = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("style-group--readonly", block)
-        self.assertIn('aria-disabled="true"', block)
-        self.assertIn(".style-group--readonly .style-btn{cursor:default}", self.css)
-        # کلیک روی آیکون‌ها فقط راهنما می‌دهد، مقدار را عوض نمی‌کند
-        self.assertIn("if (prefix === 'witness') {", self.js)
-        self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", self.js)
-
-    def test_hint_says_where_the_change_happens(self):
-        self.assertIn("از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود", self.html)
+        self.assertNotIn("style-group--readonly", block)
+        self.assertNotIn('aria-disabled="true"', block)
 
     def test_print_boxes_still_let_you_type_the_font(self):
         # فقط برگهٔ شاهد نمایشی شد؛ کادرهای PASS/FAIL همان ورودیِ قابل‌ویرایش را دارند

@@ -89,6 +89,33 @@ def render_sheet(sample, context):
     return templates_text.render_template(template, context, variables=SHEET_KEYS)
 
 
+def layout_elements(sample, context, template=None, elements=None, style=None):
+    """Resolve linked witness elements without altering their persisted templates."""
+    import label_elements
+    source = sample.get("template", "") if template is None else template
+    raw = sample.get("elements", "") if elements is None else elements
+    linked = label_elements.link_template_elements(raw, source)
+    linked = label_elements.apply_label_style(linked, style)
+    result = []
+    for item in linked:
+        item = dict(item)
+        item["text"] = templates_text.render_template(item["text"], context, variables=SHEET_KEYS)
+        result.append(item)
+    return result
+
+
+def preview_layout(sample, context, template=None, elements=None, style=None):
+    import label_elements
+    source = sample.get("template", "") if template is None else template
+    raw = sample.get("elements", "") if elements is None else elements
+    linked = label_elements.apply_label_style(label_elements.link_template_elements(raw, source), style)
+    resolved = layout_elements(sample, context, template, elements, style)
+    rendered = label_elements.preview_elements(resolved)
+    for item, original in zip(rendered, linked):
+        item["text"] = original["text"]
+    return rendered
+
+
 def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
                 printer_module=None):
     """ارسال برگهٔ همین کد به پرینتر؛ خروجی: متن و فونتِ استفاده‌شده.
@@ -107,11 +134,18 @@ def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
     module = printer_module or printing
     # ۱.۴۵.۰: سبک متن همان برگه (ضخیم/مورب/زیرخط/خط‌خورده) — خالی = ساده
     style = text_style.to_string((sample or {}).get("style"))
+    mode = str((sample or {}).get("render_mode") or "text")
+    elements = layout_elements(sample, context, style=style)
+    extra = {}
+    if elements:
+        extra["elements"] = elements
+    if mode != "text":
+        extra["render_mode"] = mode
     module.print_label(printer_name, text, box=False,
                        offset_x_mm=offset_x, offset_y_mm=offset_y,
                        font_height_px=font, style=style,
                        job_name=f"ICT Printer {STATUS} {(sample or {}).get('code', '')}",
-                       **(paper or {}))
+                       **extra, **(paper or {}))
     return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style}
 
 
@@ -306,7 +340,7 @@ class WitnessBridge:
 
     # ------------------------------------------------------------ چاپ
     def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None,
-                    style=None):
+                    style=None, elements=None, render_mode=None):
         """چاپ برگهٔ همان کد.
 
         `template` / `offset` / `font_px` اختیاری‌اند و «چاپ همین» در پنجرهٔ پیش‌نمایش از
@@ -331,6 +365,13 @@ class WitnessBridge:
             sheet["font_px"] = font_px
         if style is not None:            # ۱.۴۵.۰: سبکِ روی صفحه (بدون ذخیره)
             sheet["style"] = text_style.to_string(style)
+        if elements is not None:
+            import label_elements
+            sheet["elements"] = label_elements.serialize_elements(elements)
+        if render_mode is not None:
+            if render_mode not in ("text", "qr", "barcode"):
+                return {"ok": False, "message": "نوع چاپ نامعتبر است."}
+            sheet["render_mode"] = render_mode
         printer = (self.main.printer or "").strip()
         try:
             data = print_sheet(printer, sheet, self._context(sheet),

@@ -165,7 +165,7 @@ function settingsSignature() {
 function witnessSignature() {
   return JSON.stringify([
     $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
-    $('wit-barcode').value, $('wit-template').value,
+    $('wit-barcode').value, $('wit-template').value, $('mode-witness').value,
     styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
   ]);
 }
@@ -1086,8 +1086,7 @@ function pageFont(target) {
 function positionStyle(target) {
   if ($('modal-position') && !$('modal-position').hidden) return styleString(POS.style);
   if (target.kind === 'witness') {
-    const row = witnessRowByKey(WITNESS.selected);
-    return styleString(row ? row.style : WITNESS.style);
+    return styleString(WITNESS.style);
   }
   return styleGet(target.kind);
 }
@@ -1116,6 +1115,7 @@ async function openPosition(kind) {
     target.key = WITNESS.selected;
     target.code = row.code || '';
     target.sampleId = witnessIdOf(row);
+    target.renderMode = $('mode-witness').value;
   }
   target.template = positionTemplate(target);
   target.font = pageFont(target);
@@ -1128,7 +1128,7 @@ async function openPosition(kind) {
     $('pos-font').value = target.font;
   }
   const data = await call('position_preview', kind, null, null, target.template,
-                          target.sampleId, target.code, positionFont(target), POS.style);
+                          target.sampleId, target.code, positionFont(target), POS.style, target.renderMode);
   if (!data || POS.target !== target) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -1147,7 +1147,7 @@ async function openPosition(kind) {
 
 function updateReadout() {
   const readout = $('pos-readout');
-  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail');
+  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail' || POS.data.kind === 'witness');
   const element = isBox ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
   if (element) {
     const label = POS.groupMode ? 'مرجع گروه' : 'المان';
@@ -1196,7 +1196,7 @@ function renderPosition(data) {
   const lines = $('pos-lines');
   lines.textContent = '';
   const designer = $('pos-designer');
-  if (designer) designer.hidden = !(data.kind === 'pass' || data.kind === 'fail');
+  if (designer) designer.hidden = !(data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness');
   if (Array.isArray(data.elements) && !POS.elementsEdited) {
     POS.elements = data.elements;
     if (POS.elements.length && !POS.elements.find((e) => e.id === POS.selectedEl)) {
@@ -1284,8 +1284,6 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
       wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(POS.style));
     }
-    // شاهد با آفست کلی جابه‌جا می‌شود؛ المان‌های نمایشی مستقل ذخیره نمی‌شوند.
-    if (POS.kind === 'witness') wrap.style.pointerEvents = 'none';
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       POS.selectedEl = item.id;
@@ -1358,9 +1356,9 @@ function renderDesignerPanel() {
 }
 
 async function refreshElementsPreview() {
-  if (!POS.target || (POS.target.kind !== 'pass' && POS.target.kind !== 'fail')) return;
+  if (!POS.target || !['pass', 'fail', 'witness'].includes(POS.target.kind)) return;
   POS.elementsEdited = true;
-  const res = await call('position_preview_elements', POS.target.kind, POS.elements || []);
+  const res = await call('position_preview_elements', POS.target.kind, POS.elements || [], POS.target.sampleId, POS.target.code);
   if (res && res.ok && Array.isArray(res.elements)) {
     POS.elements = res.elements;
     if (POS.data) renderPosition(POS.data);
@@ -1446,8 +1444,8 @@ function splitTemplateUnits(text) {
 }
 
 function splitTemplateToElements(kind) {
-  const tplNode = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
-  const fontNode = kind === 'pass' ? $('font-pass') : $('font-fail');
+  const tplNode = kind === 'witness' ? $('wit-template') : (kind === 'pass' ? $('tpl-pass') : $('tpl-fail'));
+  const fontNode = kind === 'witness' ? $('wit-font') : (kind === 'pass' ? $('font-pass') : $('font-fail'));
   const raw = tplNode ? tplNode.value : '';
   const rawLines = splitTemplateUnits(raw);
   const items = rawLines.length ? rawLines : ['{serial}'];
@@ -1528,7 +1526,7 @@ function queuePreview(x, y) {
         const target = POS.target;
         const data = await call('position_preview', target.kind, pending[0], pending[1],
                                 target.template, target.sampleId, target.code,
-                                positionFont(target), styleString(POS.style));
+                                positionFont(target), styleString(POS.style), target.renderMode);
         if (target !== POS.target || $('modal-position').hidden || POS.pending) continue;
         if (data && data.ok) renderPosition(data);
         else if (data && !data.ok && data.message) say(data.message, 'err');
@@ -1633,7 +1631,7 @@ async function printPositionCurrent() {
   const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target), styleString(POS.style), liveEls);
+                          positionFont(target), styleString(POS.style), liveEls, target.renderMode);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -1881,6 +1879,7 @@ function selectWitness(target) {
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
   $('wit-font').value = row.font_px || '';
+  $('mode-witness').value = row.render_mode || 'text';
   WITNESS.style = styleString(row.style);
   paintStyleButtons('witness');
   WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
@@ -1904,6 +1903,7 @@ function clearWitnessForm() {
   $('wit-code').value = '';
   $('wit-title').value = '';
   $('wit-font').value = '';
+  $('mode-witness').value = 'text';
   WITNESS.style = '';
   paintStyleButtons('witness');
   WITNESS.offset = [0, 0];
@@ -1925,6 +1925,7 @@ async function saveWitness(event, options) {
     code: $('wit-code').value,
     title: $('wit-title').value,
     font_px: $('wit-font').value.trim(),
+    render_mode: $('mode-witness').value,
     style: styleString(WITNESS.style),
     /* جایگاه از پنجرهٔ «پیش‌نمایش و جایگاه» می‌آید؛ همان مقدار ثبت‌شده دوباره فرستاده
        می‌شود تا ذخیرهٔ متن، جایگاه را صفر نکند */
@@ -1958,7 +1959,8 @@ async function printWitness(target) {
   const data = await call('witness_print', witnessIdOf(row), row.code || '',
                           isSelected ? $('wit-template').value : null,
                           isSelected ? $('wit-font').value.trim() : null,
-                          styleString(isSelected ? WITNESS.style : row.style) || null);
+                          styleString(isSelected ? WITNESS.style : row.style),
+                          isSelected && $('mode-witness') ? $('mode-witness').value : (row.render_mode || null));
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -2819,14 +2821,6 @@ $('btn-hist-export').addEventListener('click', exportHistory);
 document.querySelectorAll('.style-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const prefix = btn.dataset.target;
-    /* ۱.۴۸.۰ (درخواست صاحب پروژه): سبکِ برگهٔ شاهد در خودِ صفحه فقط «نمایش» است؛
-       تغییرش در پنجرهٔ «پیش‌نمایش و جایگاه» انجام می‌شود. */
-    if (prefix === 'witness') {
-      if ($('modal-position').hidden) {
-        toast('سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.', 'ok');
-        return;
-      }
-    }
     const flags = styleFlags(styleGet(prefix));
     flags[btn.dataset.style] = !flags[btn.dataset.style];
     styleSet(prefix, flags);
@@ -2848,8 +2842,8 @@ $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 
 $('btn-pos-save').addEventListener('click', async () => {
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
-  if (POS.elementsEdited && POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
-    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl);
+  if (POS.elementsEdited && POS.target && ['pass', 'fail', 'witness'].includes(POS.target.kind)) {
+    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl, POS.target.sampleId, POS.target.code);
     if (!res || !res.ok) {
       toast((res && res.message) || 'ذخیرهٔ المان‌ها ناموفق بود.', 'err');
       return;
@@ -2923,7 +2917,6 @@ document.addEventListener('keydown', async (event) => {
 });
 
 function nudgeElement(direction, fine) {
-  if (POS.kind === 'witness') return false;
   const els = (POS.elements && POS.elements.length) ? POS.elements : [];
   if (!els.length) return false;
   const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);

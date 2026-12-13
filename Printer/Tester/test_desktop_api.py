@@ -617,6 +617,20 @@ class TestWitness(ApiBase):
             self.assertFalse(result["ok"])
             self.assertTrue(result.get("denied"))
 
+    def test_witness_designer_permissions_and_save_without_templates_permission(self):
+        self.store.create_user("sara", "pass1234", "operator", permissions=["print", "witness"])
+        self.login("sara", "pass1234")
+        sample = self.api.witness_save(self.sheet())['sample']
+        items = [{'id':'line_1', 'text':'{code}', 'x_mm':3}]
+        result = self.api.position_save_elements('witness', items, None, sample['id'], sample['code'])
+        self.assertTrue(result['ok'], result.get('message'))
+        self.assertTrue(self.api.position_preview_elements('witness', items, sample['id'], sample['code'])['ok'])
+        self.store.update_user("sara", permissions=["print"])
+        self.login("sara", "pass1234")
+        for kind in ('witness', 'WITNESS'):
+            self.assertTrue(self.api.position_save_elements(kind, items, None, sample['id'], sample['code']).get('denied'))
+            self.assertTrue(self.api.position_preview_elements(kind, items, sample['id'], sample['code']).get('denied'))
+
     def test_app_state_reports_the_switch(self):
         self.login()
         self.assertTrue(self.api.app_state()["witness_enabled"])

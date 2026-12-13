@@ -570,14 +570,19 @@
           <!-- ۱.۵۵.۵: هم‌شکل با نوار پایین کادرهای PASS/FAIL در تب چاپ -->
           <div class="panel-foot" id="wit-meta">
             <div class="foot-left">
-              <div class="panel-font" title="اندازهٔ فونت این برگه — از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود">
+              <div class="panel-font" title="اندازهٔ فونت برگهٔ شاهد">
                 <svg class="ico"><use href="#i-ruler"/></svg>
-                <input id="wit-font" class="num" inputmode="numeric" readonly
-                       placeholder="خودکار" aria-label="اندازهٔ فونت برگهٔ همین کد (فقط نمایش)">
+                <input id="wit-font" class="num" inputmode="numeric"
+                       placeholder="خودکار" aria-label="اندازهٔ فونت برگهٔ همین کد">
                 <span class="unit">px</span>
               </div>
-              <div class="style-group style-group--readonly" id="style-witness" role="group"
-                   aria-label="سبک متن برگهٔ همین کد" aria-disabled="true">
+              <label class="print-mode"><span>نوع چاپ</span>
+                <select id="mode-witness" class="mode-select" data-need="witness" title="حالت چاپ برگهٔ شاهد">
+                  <option value="text">متن</option><option value="qr">QR Code</option><option value="barcode">بارکد 128</option>
+                </select>
+              </label>
+              <div class="style-group" id="style-witness" role="group"
+                   aria-label="سبک متن برگهٔ همین کد">
                 <button class="style-btn" type="button" data-style="bold" data-target="witness"
                         title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
                   <svg class="ico"><use href="#i-bold"/></svg></button>
@@ -1139,6 +1144,9 @@
           <li>بارکد می‌تواند برای چند کد ثبت شود؛ در این حالت کدِ قدیمی‌تر انتخاب می‌شود و همین موضوع در پیام ذخیره گفته می‌شود.</li>
           <li>دکمه‌های هر ردیف آیکونی‌اند: مداد (ویرایش)، کپی (ساخت کد تازه با همین تنظیمات) و پرینتر (چاپ برگهٔ همین کد).</li>
           <li>برای ویرایش، روی خود ردیف کلیک کنید یا آیکون مداد را بزنید؛ جایگاه برگه فقط خواندنی است و از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود.</li>
+          <li>در فرم شاهد فونت، سبک و نوع چاپ (متن، QR یا بارکد) قابل تغییر است؛ با «ذخیره» برای همان شاهد ثبت می‌شود.</li>
+          <li>با آیکون چشم می‌توان در حالت تکی هر المان را جدا و در حالت گروه همه را با هم جابه‌جا کرد؛ «ثبت جایگاه» چیدمان همان شاهد را ذخیره می‌کند و در چاپ خودکار و دستی استفاده می‌شود.</li>
+          <li>نوع چاپ QR یا بارکد کل متن برگه را به یک کد تبدیل می‌کند و چیدمان المان‌ها را موقتاً نادیده می‌گیرد؛ با بازگشت به متن، چیدمان ذخیره‌شده باقی است.</li>
           <li>پس از ذخیرهٔ برگه، سبک و فونتِ ثبت‌شده همان لحظه در خط خلاصه دیده می‌شود.</li>
           <li>اگر برگه‌ای را تغییر دهید و ذخیره نکنید، هنگام رفتن به صفحهٔ دیگر پنجرهٔ «تغییرات ذخیره نشده» باز می‌شود: ذخیره و ادامه، رفتن بدون ذخیره، یا ماندن.</li>
         </ul>
