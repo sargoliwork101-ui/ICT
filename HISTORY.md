@@ -10,12 +10,12 @@
 
 | ماژول | نسخه فعلی | توضیح |
 |---|---|---|
-| `app.py` | 27.22 | نقطه ورود Flask |
-| `database_manager.py` | 27.22 | Facade دیتابیس |
-| `file_parser.py` | 27.22 | پارسر فایل گزارش ICT |
-| `database_modules/optimizer.py` | 27.22 | بهینه‌ساز آماری |
-| `static/JS/optimizer.js` | 27.22 | فرانت‌اند بهینه‌ساز |
-| `Installer/setup.iss` | 27.22 | نصاب Inno Setup |
+| `app.py` | 27.23 | نقطه ورود Flask |
+| `database_manager.py` | 27.23 | Facade دیتابیس |
+| `file_parser.py` | 27.23 | پارسر فایل گزارش ICT |
+| `database_modules/optimizer.py` | 27.23 | بهینه‌ساز آماری |
+| `static/JS/optimizer.js` | 27.23 | فرانت‌اند بهینه‌ساز |
+| `Installer/setup.iss` | 27.23 | نصاب Inno Setup |
 | `scan_engine.py` | Refactored | موتور اسکن چندپردازشی |
 | `api_routes.py` | Refactored | Blueprint API |
 | `comparator_engine.py` | — | موتور مقایسه پترن |
@@ -786,3 +786,46 @@
 **نسخه (قانون ۱۰):** نسخهٔ پرینتر **۱.۶۶.۱۴ → ۱.۶۶.۱۵** در هر ۴ فایل نسخه‌دار (`config.py`، `guide_content.py`، `ICTPrinter.iss`، README). نسخهٔ ریشه 27.22 ماند چون فقط سند عوض شد (همان رویهٔ §۱۲/§۱۳/§۳۶).
 
 **فایل‌های درگیر:** `Printer/Code/users_admin.py`، `Printer/Tester/test_packaging.py`، `Printer/Tester/test_witness_store.py`، `WORK_RULES.md`، `Printer/WORK_RULES.md`، `HISTORY.md` (جدول نسخه‌ها + همین بخش)، `Printer/HISTORY.md` (§۱۵۹)، `Printer/Code/config.py`، `Printer/Code/guide_content.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`.
+
+---
+
+## ۳۸) رفع یافته‌های ممیزی + ۴ ایراد امنیتی/باگ جدید (تأیید «همه باز» صاحب پروژه) — (۲۰۲۶-۱۲-۱۳)
+
+**زمینه:** ممیزی کامل برنامه (گزارش ایرادات) انجام و با صاحب پروژه مطرح شد؛ ایشان گزینهٔ «**همه باز**» را انتخاب کردند: هر ۴ یافتهٔ جدید ممیزی + همه موارد باز A (شامل requirements.txt و logging و محدودسازی open_file)، بدون دست زدن به ظاهر و منطق طراحی‌شده.
+
+### یافته‌های جدید ممیزی (۴ + ۱ مورد پیداشده در حین کار)
+
+1. **`Printer/Code/printing.py` — `FONT_NAME` تعریف‌نشده (نام متغیر غلط):** در fallback مسیر GDI باگ پنهان `NameError` می‌داد؛ چون مسیر PIL زودتر return می‌کرد، تست‌ها سبز بودند. `FONT_NAME` → `PRINT_FONT` (همان ثابت موجود).
+2. **`Printer/Code/desktop_api.py` → `recover_access` بدون توکن:** بازنشانی رمز admin فقط با `set_password` انجام می‌شد و **هیچ توکنی لازم نداشت** (طبق `recover_access_docstring` توکن `admin_recovery.token` باید لازم باشد). حالا `session_bridge.recover` از `recovery_token.verify_token` استفاده می‌کند (مسیر توکن قابل تزریق برای تست؛ پیش‌فرض همان مسیر کنار برنامه).
+3. **`Code/static/JS/dashboard.js` — XSS:** مقادیر `group.type` و `d.device` (حاصلِ محتوای فایل گزارش از `analytics.get_error_breakdown`) بدون escape در modal «جزئیات» می‌نشستند → تابع محلی `escapeCell` + اعمال روی هر دو مقدار.
+4. **`Code/static/JS/main.js` → `showModal` — XSS:** متن `msg` بدون escape به `innerHTML` می‌رفت؛ caller پیام «گزارش ناقص» هم `<br>` عمدی دارد → اول `escapeHtmlLocal(msg)` بعد تبدیل `
+` به `<br>`؛ در caller مقدار `<br>` به `
+` تبدیل شد تا ظاهر قبلی حفظ شود (ظاهر دست‌نخورده).
+5. **(تازه، در حین کار پیدا شد) `Printer/Code/recovery_token.py` → CLI بازیابی خراب بود:** `store.reset_users_to_defaults()` صدا زده می‌شد در حالی که متد واقعی `reset_default_users` است → ابزار بازیابی همیشه `AttributeError` می‌داد. اصلاح شد + تست `test_recovery_token.py`.
+
+### موارد باز A (همه تأیید شدند)
+
+- **A1 — مسیر مردهٔ trend:** route `/api/optimizer/trend` حذف شد (`get_trend_data` هیچ‌جا تعریف نشده بود؛ در TESTING به تست `AttributeError` می‌داد). تست حالا انتظار 404 دارد.
+- **A2 — `sampling_mode=None`:** در `optimizer.py` با `(filters.get('sampling_mode') or 'newest').lower()` بدون پارامتر هم مثل `newest` کار می‌کند.
+- **A8 — محدودسازی `open_file`:** تابع خالص `is_tracked_file` (با `commonpath` در برابر حملهٔ پیشوندی) + رد کردن ۴۰۳ برای هر فایل خارج از پوشه‌های ردیابی‌شده؛ ۳ تست در `test_security.py`.
+- **A10 — پیام خطای خام:** `str(e)` در پاسخ‌های `app.py`/`api_routes.py` با پیام فارسی ثابت + `logger.exception` جایگزین شد؛ تست نگهبان `test_code_hygiene` اضافه شد.
+- **A12 — `requirements.txt`:** فهرست flask (اجرا) + pyinstaller/pillow (ساخت exe) + requests (fix.py) + تست وجود در `test_docs`.
+- **A13 — print به logging:** هر ۱۱ print کد اجرایی ریشه (app/api_routes/scan_engine/core/writer/analytics/file_parser/comparator) به `logging` با `RotatingFileHandler` چرخشی در `%APPDATA%/ICTAnalyzerPro/app.log` (تنظیم یک‌بار در بالای `app.py`، قبل از ایمپورت ماژول‌ها) تبدیل شد. printهای `build_exe.py`/`fix.py` (ابزار CLI) عمداً ماندند.
+- **A14 — استثنای بلعیده‌شده:** هر `except:` برهنه حذف شد (`app.py`، `file_parser.py`، `scan_engine.py`، `analytics.py`، `build_exe.py`) و استثناهای `Exception` بی‌صدا لاگ شدند؛ استثناهای کنترلیِ متوقع (`queue.Empty`، `ValueError` تبدیل تاریخ، `sqlite3.OperationalError` migration، `tk.TclError` ویجت‌ها) به‌عنوان جریان عادی باقی ماندند. تست `test_code_hygiene` نگهبان است.
+- **A15 — تکرار `offline-assets`:** پوشهٔ ریشه `offline-assets/` (بایت‌به‌بایت برابر با `Code/static/offline-assets`) حذف شد؛ فقط منبع `Code/static` می‌ماند (همان چیزی که `fix.py` و تمپلیت‌ها می‌خوانند). README (ساختار + بخش نگهداری) به‌روز شد + تست نگهبان.
+- **A16 — tkinter تنبل:** `import tkinter` از بالای `app.py` حذف و داخل `choose_folder_dialog` آمد (شروع برنامه روی سیستم بدون tkinter هم بالا می‌آید).
+- **A20 — کانکشن باز SQLite:** `get_reports_cursor` به ژنراتور `get_reports_rows` با `with self.get_connection()` تبدیل شد؛ `export_csv` و تست reader به‌روز شدند.
+
+### تست‌ها (قانون ۲ و ۱۲)
+
+- **اول Testerها** به‌روز/نوشته شدند و جداگانه قرمز شدند (هر تست یکی از ایرادهای بالا را می‌گیرد)، **بعد** کد اصلاح شد؛ سپس مجموعهٔ کامل روی درخت نهایی:
+- `python Tester/run_all_tests.py` → **۱۹۵ تست — همه پاس** (قبلاً ۱۸۵ بود؛ +۱۰ تست تازه و ۴۰ تست Flask که در سندباکس skip می‌شدند حالا واقعاً اجرا می‌شوند).
+- **نکتهٔ محیطی صادقانه:** `flask` در سندباکس نصب نبود و تست‌های `test_api`/`test_security` به‌صورت skip شمرده می‌شدند؛ برای اجرای واقعی تست‌ها نصب شد (فقط محیط — تغییری در مخزن لازم نبود).
+- **تست jsdom (law 12.3): اجرا نشد، به این دلیل که هارنس `e2e.js`/`api_server.py` در مخزن وجود ندارد؛** جایگزین: `node --check` روی همه JSها (تست `TestJsSyntax`) + تست‌های ایستای escape.
+
+### نسخه (قانون ۱۰)
+
+- ریشه: **۲۷.۲۲ → ۲۷.۲۳** در همهٔ فایل‌های نسخه‌دار (`setup.iss`، `app.py`، `database_manager.py`، `optimizer.py`، `file_parser.py`، `optimizer.css`، `help.js`، `optimizer.js`، README + جدول هیستوری).
+- پرینتر: **۱.۶۶.۱۵ → ۱.۶۶.۱۶** (چون `printing.py`/`desktop_api.py` عوض شدند) — جزئیات در `Printer/HISTORY.md` §۱۶۰.
+
+**فایل‌های درگیر:** `Code/app.py`، `Code/api_routes.py`، `Code/scan_engine.py`، `Code/file_parser.py`، `Code/comparator_engine.py`، `Code/build_exe.py`، `Code/database_modules/{core,writer,analytics,reader,optimizer}.py`، `Code/static/JS/{dashboard,main}.js`، `requirements.txt` (نوشته شد)، `offline-assets/` (حذف)، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_api,test_reader,test_security,test_docs,test_frontend_static,test_code_hygiene}.py`، `Tester/README.md`، نسخهٔ پرینتر در `Printer/HISTORY.md` §۱۶۰.

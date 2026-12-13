@@ -11,6 +11,9 @@ import queue
 from queue import Empty
 from database_manager import ICTDatabase
 from file_parser import parse_ict_file
+import logging
+
+logger = logging.getLogger(__name__)
 
 # متغیرهای وضعیت اسکن
 SCAN_STATUS = {
@@ -112,8 +115,8 @@ def write_buffer_to_db(buffer, local_db, incomplete_out=None):
     try:
         count = local_db.insert_batch_transactions(buffer, incomplete_out=incomplete_out)
         return count
-    except Exception as e:
-        print(f"Write DB Error: {e}")
+    except Exception:
+        logger.exception("write_buffer_to_db failed")
         return 0
 
 def dedicated_writer_worker(result_queue, counter_queue, pending_list=None):
@@ -141,6 +144,7 @@ def dedicated_writer_worker(result_queue, counter_queue, pending_list=None):
         except Empty:
             continue
         except Exception:
+            logger.exception("dedicated_writer_worker iteration failed")
             continue
 
 def dynamic_worker(file_queue, result_queue, counter_queue, can_shift, pending_list=None):
@@ -166,9 +170,9 @@ def dynamic_worker(file_queue, result_queue, counter_queue, can_shift, pending_l
                     c = write_buffer_to_db(buffer, local_db, incomplete_out=pending_list)
                     counter_queue.put(c)
                     buffer = []
-                    continue 
+                continue 
             except Exception:
-                pass
+                logger.exception("dynamic_worker shift-to-writer failed")
 
         # 2. استراتژی پارس کردن فایل
         try:
@@ -186,7 +190,7 @@ def dynamic_worker(file_queue, result_queue, counter_queue, can_shift, pending_l
                 continue
             break 
         except Exception:
-            pass
+            logger.exception("dynamic_worker parse iteration failed")
 
 def orchestrate_scan(tracked_folders):
     """مدیریت ارکستراسیون کارگرها و فرآیند اسکن"""
@@ -285,7 +289,8 @@ def orchestrate_scan(tracked_folders):
     while not counter_queue.empty():
         try:
             SCAN_STATUS['new_files'] += counter_queue.get_nowait()
-        except: break
+        except Empty:
+            break
 
     if SCAN_STATUS['new_files'] == 0:
         SCAN_STATUS['message'] = 'هیچ فایل جدیدی اضافه نشد (همه تکراری بودند).'

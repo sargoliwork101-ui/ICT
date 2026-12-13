@@ -25,6 +25,10 @@ if HERE not in sys.path:
 import config                      # noqa: E402
 from desktop_api import DesktopApi  # noqa: E402,F401  (همان کلاس؛ برای سازگاری دوباره صادر می‌شود)
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _find_bundle_dir():
     """ریشهٔ داده‌ها (`ui/`, `Assets/`) در هر سه حالت: PyInstaller، Nuitka و اجرای مستقیم."""
     candidates = []
@@ -141,6 +145,7 @@ def build_window(webview, api=None):
         # بستن پنجره = توقف پایش و ثبت خروج (مثل بستن پنجرهٔ Tk)
         window.events.closed += api.shutdown
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     return window
 
@@ -158,19 +163,22 @@ def can_run():
 
 def _report_startup_error(title, detail):
     """ثبت و نمایش خطای راه‌اندازی (در نسخهٔ exe بدون کنسول، کاربر خطا را ببیند)."""
-    print(title, detail)
+    import logging
+    logging.getLogger(__name__).info("%s — %s", title, detail)  # A13: به‌جای print
     try:
         log_dir = os.path.dirname(config.DB_PATH)
         os.makedirs(log_dir, exist_ok=True)
         with open(os.path.join(log_dir, "startup_error.log"), "a", encoding="utf-8") as fh:
             fh.write(f"=== {title} ===\n{detail}\n\n")
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     if sys.platform == "win32" and "--probe" not in sys.argv:
         try:
             import ctypes
             ctypes.windll.user32.MessageBoxW(0, str(detail), str(title), 0x10)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
 
@@ -208,4 +216,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    import applog
+    applog.setup()   # لاگ فایلی (A13) — قبل از شروع برنامه
     sys.exit(main())

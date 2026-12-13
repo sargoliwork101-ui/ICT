@@ -39,6 +39,10 @@ WATCH_LIMIT_MIN = 5
 WATCH_LIMIT_MAX = 100
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def parse_watch_limit(value):
     """«تعداد رویدادهای نمایش» → عدد معتبر (۵ تا ۱۰۰)؛ ارقام فارسی هم پذیرفته می‌شود.
 
@@ -209,6 +213,7 @@ class WatchBridge:
             try:
                 current.stop()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         self._message = "پایش خودکار متوقف است."
         return self.status()

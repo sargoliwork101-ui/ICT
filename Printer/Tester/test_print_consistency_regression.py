@@ -89,5 +89,13 @@ class TestElementFont(unittest.TestCase):
         self.assertIn('Number(POS.x)', canvas)
         self.assertIn('Number(POS.y)', canvas)
 
+class TestPrintingSourceHygiene(unittest.TestCase):
+    def test_no_undefined_font_name_in_printing(self):
+        # باگ پنهان (بازبینی ۲۰۲۶-۱۲-۱۳): FONT_NAME در printing.py هیچ‌جا تعریف نشده بود
+        src = (HERE.parent / 'Code' / 'printing.py').read_text(encoding='utf-8')
+        self.assertNotRegex(src, r'\bFONT_NAME\b')
+        self.assertIn('PRINT_FONT', src)
+
+
 if __name__ == '__main__':
     unittest.main()

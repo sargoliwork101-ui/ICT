@@ -144,13 +144,18 @@ class DatabaseReader:
             cursor.execute(f"SELECT COUNT(*) FROM reports r WHERE {where}", params)
             return cursor.fetchone()[0]
 
-    def get_reports_cursor(self, filters):
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
+    def get_reports_rows(self, filters):
+        """ژنراتور ردیف‌های گزارش برای خروجی CSV — اتصال را خودش می‌بندد (A20).
+
+        جایگزین `get_reports_cursor` شد تا کانکشن SQLite تا پایان خروجی باز نماند.
+        """
         where, params = self._build_filter_sql(filters)
-        cursor.execute(f"SELECT id, filename, report_date, report_time, status, count FROM reports r WHERE {where} ORDER BY report_date DESC", params)
-        return cursor
+        with self.get_connection() as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(f"SELECT id, filename, report_date, report_time, status, count FROM reports r WHERE {where} ORDER BY report_date DESC", params)
+            for row in cursor:
+                yield row
 
     def get_tests_for_report(self, report_id):
         with self.get_connection() as conn:

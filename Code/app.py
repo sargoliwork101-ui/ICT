@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.22
+# Version: 27.23
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
@@ -11,12 +11,33 @@ import secrets
 import threading
 import webbrowser
 import time
-import tkinter as tk
-from tkinter import filedialog
 import subprocess
 import multiprocessing
 import sys
 import urllib.parse
+import logging
+from logging.handlers import RotatingFileHandler
+
+# --- لاگ فایلی برنامه (A13) — قبل از ایمپورت ماژول‌ها تا همه به همان فایل لاگ کنند ---
+def _setup_logging():
+    """لاگ برنامه در %APPDATA%/ICTAnalyzerPro/app.log (چرخشی)؛ فقط یک‌بار تنظیم می‌شود."""
+    log_dir = os.path.join(os.getenv('APPDATA', os.path.expanduser("~")), "ICTAnalyzerPro")
+    try:
+        os.makedirs(log_dir, exist_ok=True)
+    except OSError:
+        return
+    root_logger = logging.getLogger()
+    if any(isinstance(h, RotatingFileHandler) for h in root_logger.handlers):
+        return
+    root_logger.setLevel(logging.INFO)
+    handler = RotatingFileHandler(os.path.join(log_dir, "app.log"),
+                                  maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(name)s | %(message)s"))
+    root_logger.addHandler(handler)
+
+_setup_logging()
+logger = logging.getLogger(__name__)
 
 # --- ایمپورت ماژول‌ها (حالت استاندارد) ---
 # بلوک try-except حذف شد تا اگر خطایی هست، نمایش داده شود
@@ -78,14 +99,34 @@ def heartbeat():
 TRACKED_FOLDERS = []
 db_lock = threading.Lock()
 
+
+def is_tracked_file(filepath, folders=None):
+    """آیا فایل داخل یکی از پوشه‌های ردیابی‌شده است؟ (A8 — منطق خالص و قابل تست)
+
+    با `os.path.commonpath` از حملهٔ پیشوندی جلوگیری می‌شود
+    (مثلاً `/d/reports_evil` در برابر پوشهٔ `/d/reports` پذیرفته نمی‌شود).
+    """
+    folders = TRACKED_FOLDERS if folders is None else folders
+    if not filepath or not folders:
+        return False
+    abs_path = os.path.abspath(filepath)
+    for folder in folders:
+        base = os.path.abspath(folder)
+        try:
+            if os.path.commonpath([abs_path, base]) == base:
+                return True
+        except ValueError:
+            continue  # درایوهای مختلف در ویندوز
+    return False
+
 def load_saved_path():
     try:
         saved_path = db.get_config('last_path')
         if saved_path and os.path.exists(saved_path):
             TRACKED_FOLDERS.clear()
             TRACKED_FOLDERS.append(saved_path)
-    except Exception as e:
-        print(f"Error loading path: {e}")
+    except Exception:
+        logger.exception("load_saved_path failed")
 
 load_saved_path()
 
@@ -94,7 +135,7 @@ load_saved_path()
 # --------------------------------------------------------------
 
 # نسخهٔ برنامه — هماهنگ با هِدر «# Version:» همین فایل و همهٔ فایل‌های نسخه‌دار (قانون ۱۰)
-APP_VERSION = "27.22"
+APP_VERSION = "27.23"
 
 @app.route('/')
 def index():
@@ -127,9 +168,9 @@ def api_compare_files():
         result = comparator_engine.compare_patterns(old_content, new_content, ignored_list)
         return jsonify(result)
         
-    except Exception as e:
-        print(f"Compare Error: {e}") # چاپ خطا برای دیباگ
-        return jsonify({'error': str(e)}), 500
+    except Exception:
+        logger.exception("compare_files failed")
+        return jsonify({'error': 'خطای غیرمنتظره هنگام مقایسه فایل‌ها'}), 500
 
 # --- سایر مسیرهای سیستمی (اسکن، فایل، دیتابیس) ---
 
@@ -210,11 +251,16 @@ def open_file_on_host():
         filepath = data.get('filepath')
         if filepath and os.path.exists(filepath):
             abs_path = os.path.abspath(filepath)
+            # A8: فقط فایل‌های داخل پوشه‌های ردیابی‌شده قابل باز کردن‌اند
+            if not is_tracked_file(abs_path):
+                return jsonify({'error': 'فقط فایل‌های داخل پوشه انتخاب‌شده قابل باز کردن‌اند'}), 403
             if os.name == 'nt': os.startfile(abs_path)
             elif os.name == 'posix': subprocess.call(('open', abs_path))
             return jsonify({'status': 'opened'})
         return jsonify({'error': 'File not found'}), 404
-    except Exception as e: return jsonify({'error': str(e)}), 500
+    except Exception:
+        logger.exception("open_file failed")
+        return jsonify({'error': 'خطای غیرمنتظره هنگام باز کردن فایل'}), 500
 
 @app.route('/api/delete_db', methods=['POST'])
 def delete_database():
@@ -225,11 +271,15 @@ def delete_database():
     try:
         with db_lock: db.clear_all()
         return jsonify({'status': 'cleared'})
-    except Exception as e: return jsonify({'error': str(e)}), 500
+    except Exception:
+        logger.exception("delete_db failed")
+        return jsonify({'error': 'خطای غیرمنتظره هنگام پاک‌سازی دیتابیس'}), 500
 
 @app.route('/api/choose_folder_dialog', methods=['GET'])
 def choose_folder_dialog():
     try:
+        import tkinter as tk          # A16: فقط همین‌جا لازم است — در شروع برنامه بار نمی‌شود
+        from tkinter import filedialog
         root = tk.Tk()
         root.withdraw()
         root.attributes('-topmost', True)
@@ -242,7 +292,9 @@ def choose_folder_dialog():
             db.set_config('last_path', norm_path)
             return jsonify({'path': norm_path, 'folders': TRACKED_FOLDERS})
         return jsonify({'path': None})
-    except: return jsonify({'error': 'Dialog failed'}), 500
+    except Exception:
+        logger.exception("choose_folder_dialog failed")
+        return jsonify({'error': 'Dialog failed'}), 500
 
 @app.route('/api/get_active_path', methods=['GET'])
 def get_active_path():

@@ -4,6 +4,9 @@
 # -------------------------------------------------------------------
 
 from collections import defaultdict, Counter
+import logging
+
+logger = logging.getLogger(__name__)
 
 class DatabaseAnalytics:
     def get_dashboard_stats(self, filters):
@@ -53,7 +56,8 @@ class DatabaseAnalytics:
                     elif v <= 50: found_bin = "20-50%"
                     else: found_bin = ">50%"
                     data_map[found_bin][t_clean] += 1
-                except: pass
+                except Exception:
+                    logger.debug("get_error_dist: value conversion failed", exc_info=True)
             
             total_type_counts = defaultdict(int)
             for b in bin_defs:

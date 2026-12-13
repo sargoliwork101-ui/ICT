@@ -22,6 +22,10 @@ VALID_TYPES = ("text", "qr", "barcode")
 VALID_ROTATIONS = (0, 90, 180, 270)
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _num(value, default=0.0):
     try:
         return float(value)
@@ -165,6 +169,7 @@ def _load_pil_font(size_px, style=None):
             try:
                 return ImageFont.truetype(path, size_px)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
     return ImageFont.load_default()
 

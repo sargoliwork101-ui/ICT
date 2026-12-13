@@ -46,6 +46,10 @@ _LOGIN_FIRST = "برای این کار باید وارد حساب خود شوی�
 _ADMIN_ONLY = "پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است."
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _denied(key):
     return (f"دسترسی «{perms.label(key)}» برای حساب شما فعال نیست. "
             "از ادمین بخواهید در بخش «کاربران» آن را فعال کند.")
@@ -91,8 +95,10 @@ class DesktopApi:
     """درگاه واحد رابط تازه به منطق برنامه."""
 
     def __init__(self, db_path, folder_picker=None, save_picker=None, open_picker=None,
-                 printer_module=None, watcher_factory=None, login_required=None):
+                 printer_module=None, watcher_factory=None, login_required=None,
+                 recovery_token_path=None):
         self.db_path = str(db_path)
+        self._recovery_token_path = recovery_token_path
         # ۱.۴۷.۰: اولین اجرا ← دیتابیس خودش ساخته می‌شود؛ اجرای بعدی ← همان استفاده می‌شود
         self.database = db_setup.ensure_database(self.db_path)
         self._history = storage.PrintHistory(self.db_path)
@@ -102,12 +108,14 @@ class DesktopApi:
             _ab_hrs = int(self._history.get_kv("auto_backup_interval_hours", "24") or 24)
             _backup_mod.ensure_daily_backup(self.db_path, enabled=_ab_on, interval_hours=_ab_hrs)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         self._store = auth.UserStore(self.db_path)
         self._login_required = bool(config.LOGIN_REQUIRED if login_required is None
                                     else login_required)
         self._session = session_bridge.SessionBridge(self.db_path, self._store,
-                                                     self._login_required)
+                                                     self._login_required,
+                                                     recovery_token_path=recovery_token_path)
         self._folder_picker = folder_picker
         self._save_picker = save_picker
         self._open_picker = open_picker
@@ -224,11 +232,15 @@ class DesktopApi:
             self._user["username"], data.get("old", ""), data.get("new", ""),
             data.get("confirm", ""), can_manage_users="manage_users" in self._permissions())
 
-    def recover_access(self):
-        """«رمز ادمین فراموش شده» — قبل از ورود هم در دسترس است (صفحهٔ ورود)."""
+    def recover_access(self, data=None):
+        """«رمز ادمین فراموش شده» — قبل از ورود هم در دسترس است (صفحهٔ ورود).
+
+        ورودی: {"token": "..."} از فایل admin_recovery.token؛ بدون توکن معتبر رد می‌شود.
+        """
+        data = data if isinstance(data, dict) else {}
         if self._user is not None:
             self._close_session(logout=True)
-        return self._session.recover()
+        return self._session.recover(data.get("token"))
 
     def shutdown(self):
         """بستن برنامه: توقف پایش و ثبت خروج (مثل بستن پنجرهٔ Tk)."""
@@ -268,6 +280,7 @@ class DesktopApi:
             try:
                 self._watch.restart()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         message = ("از حالا هر گزارش تازه در زیرپوشه‌های این مسیر هم بررسی و چاپ می‌شود."
                    if value else "از حالا فقط خودِ همین پوشه بررسی می‌شود.")
@@ -367,6 +380,7 @@ class DesktopApi:
             try:
                 self._watch.restart()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         return result
 

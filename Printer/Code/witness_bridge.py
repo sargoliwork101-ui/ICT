@@ -40,6 +40,10 @@ DISABLED_VALUES = ("0", "off", "false", "no", "خاموش")
 
 
 # ---------------------------------------------------------------- کلید کلی
+import logging
+
+logger = logging.getLogger(__name__)
+
 def is_enabled(history):
     """آیا صفحهٔ نمونه‌های شاهد روشن است؟ (پیش‌فرض: روشن)"""
     raw = str(history.get_kv(ENABLED_KEY, "1") or "").strip().lower()
@@ -349,6 +353,7 @@ class WitnessBridge:
                                            printer=printer, detail=detail,
                                            user=getattr(self.main, "username", ""))
         except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         return {"ok": True, "font_px": data["font_px"], "style": data.get("style", ""),
                 "message": (f"برگهٔ شاهد «{sample['code']}» به پرینتر «{printer}» "

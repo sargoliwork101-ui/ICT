@@ -405,6 +405,11 @@ function initStackedErrorChart(dataObj) {
     });
 }
 
+// escape مقادیر آمده از فایل گزارش پیش از قرارگیری در HTML (ایمنی XSS — بازبینی ۲۰۲۶-۱۲-۱۳)
+function escapeCell(v) {
+    return String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
 async function showErrorDetails(binLabel) {
     let q = "";
     if (typeof getFilterQuery === 'function') q = getFilterQuery();
@@ -439,13 +444,13 @@ async function showErrorDetails(binLabel) {
                 htmlContent += `
                 <div style="margin-bottom: 20px; background: rgba(255,255,255,0.03); border-radius: 8px; padding: 15px; border-left: 4px solid ${group.type === 'OTHER' ? '#64748b' : color};">
                     <h4 style="color: var(--text-main); margin: 0 0 10px 0; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:1.1em; font-weight:700;">${group.type}</span>
+                        <span style="font-size:1.1em; font-weight:700;">${escapeCell(group.type)}</span>
                         <span style="font-size:0.85em; background:rgba(255,255,255,0.1); padding:2px 8px; border-radius:4px;">${group.count}</span>
                     </h4>
                     <table style="width:100%; font-size: 0.9em; color: var(--text-muted); border-collapse: collapse;">
                         ${group.top_devices.map(d => `
                             <tr>
-                                <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02);">${d.device}</td>
+                                <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02);">${escapeCell(d.device)}</td>
                                 <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02); text-align:left; color:#f43f5e;">${d.count}</td>
                             </tr>
                         `).join('')}

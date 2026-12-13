@@ -61,6 +61,10 @@ _LOCK_NOTE = "  🔒 فقط ادمین"
 ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class PrinterApp:
     def __init__(self, root, username, role, code=None, permissions=None):
         self.root = root
@@ -82,6 +86,7 @@ class PrinterApp:
         try:
             backup.ensure_daily_backup(config.DB_PATH)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         self.users = auth.UserStore(config.DB_PATH)
         # کدِ چاپیِ همین کاربر (برای {user} روی لیبل) — اگر کد نداشته باشد نام کاربری
@@ -283,6 +288,7 @@ class PrinterApp:
         try:
             self._dedup_parts = self.users.dedup_parts_for(self.username)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         try:
             self.var_user_chip.set(self._user_chip_text())
@@ -406,6 +412,7 @@ class PrinterApp:
         try:
             var_font.trace_add("write", lambda *_a, k=kind: self._refresh_panel_summary(k))
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         return txt
 
@@ -445,6 +452,7 @@ class PrinterApp:
                 try:
                     on_change()
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
 
         for flag, letter, hint in self.STYLE_BUTTONS:
@@ -687,6 +695,7 @@ class PrinterApp:
         try:
             self.users.log_event(self.username, "logout")   # لاگ ورود/خروج (۱.۳۲.۰)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         try:
             self._save_settings()
@@ -813,6 +822,7 @@ class PrinterApp:
                                      detail=("خودش" if user == self.username
                                              else f"توسط {self.username}"))
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             messagebox.showinfo("تغییر رمز",
                             theme.rtl(f"رمز «{user}» با موفقیت عوض شد."), parent=win)
@@ -1531,6 +1541,7 @@ class PrinterApp:
                                        text="خط‌چین خاکستری = لبهٔ فیزیکی لیبل (از درایور)",
                                        anchor="w", fill=_P["MUTED"], font=("Vazirmatn", 8), tags="page")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         # اندازه **ثابت** می‌ماند: canvas_w/h هیچ‌جا در redraw عوض نمی‌شود.
 
@@ -1763,6 +1774,7 @@ class PrinterApp:
                     try:
                         on_saved(state["x"], state["y"], font_value, style_now)
                     except Exception:
+                        logger.debug("exception swallowed (A14)", exc_info=True)
                         pass
                 return
             kind = var_kind.get()
@@ -2052,6 +2064,7 @@ class PrinterApp:
             try:
                 _var.trace_add("write", refresh_sheet_summary)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         refresh_sheet_summary()
 
@@ -2112,6 +2125,7 @@ class PrinterApp:
                 entry_code.focus_set()
                 entry_code.icursor("end")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             set_status(f"کد «{var_code.get()}» برای ویرایش باز شد — "
                        "تغییرها را با «💾 ذخیره» ثبت کنید.", ok=True)
@@ -2209,6 +2223,7 @@ class PrinterApp:
                     result=witness_bridge.RESULT, printer=printer_name, detail=detail,
                     user=self.username)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             message = (f"برگهٔ شاهد «{row_data['code']}» به پرینتر «{printer_name}» "
                        f"ارسال شد — فونت {data['font_px']}px")
@@ -2766,6 +2781,7 @@ def main():
         fonts.register_fonts()
         atexit.register(fonts.unregister_fonts)
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass  # فونت باندل نبود/ثبت نشد ← برنامه با فونت پیش‌فرض اجرا می‌شود
     # حلقهٔ نشست: «خروج» صفحهٔ ورود را دوباره باز می‌کند؛ ضربدر پنجره پایان برنامه است.
     # (۱.۳۴.۰) در حالت بدون ورود (LOGIN_REQUIRED = False) حلقه یک‌بار اجرا و تمام می‌شود.
@@ -2788,4 +2804,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import applog
+    applog.setup()   # لاگ فایلی (A13) — قبل از شروع برنامه
     main()

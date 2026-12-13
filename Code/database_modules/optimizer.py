@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro
 # Module: Database Optimizer (High Performance Edition)
-# Version: 27.22
+# Version: 27.23
 # Description: موتور تحلیل آماری پیشرفته برای بهینه‌سازی حدود تست
 # Author: ICT Analyzer Team
 # Last Updated: 2026-02-11
@@ -222,8 +222,8 @@ class DatabaseOptimizer:
                 iqr_low_mult = self.DEFAULT_IQR_MULT
                 iqr_high_mult = self.DEFAULT_IQR_MULT
 
-            # دریافت متد نمونه‌گیری
-            sampling_mode = filters.get('sampling_mode', 'newest').lower()
+            # دریافت متد نمونه‌گیری (A2: بدون sampling_mode مثل newest رفتار کند)
+            sampling_mode = (filters.get('sampling_mode') or 'newest').lower()
 
             # --- ساخت کوئری ---
             where = ["1=1"]

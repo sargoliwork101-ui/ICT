@@ -19,6 +19,10 @@ RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود ← ه�
 RESULT_WITNESS = "witness"               # ۱.۴۴.۰: برگهٔ نمونهٔ شاهد چاپ شد
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def build_context(parsed, user=None, username=None):
     """مقادیر متغیرهای متن چاپ.
 
@@ -77,6 +81,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
             history.record_event(code, filename, witness_bridge.STATUS,
                                  RESULT_FAILED, printer_name, exc, user=username)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         return RESULT_FAILED, f"چاپ برگهٔ شاهد «{code}» ناموفق بود: {exc}"
 
@@ -93,6 +98,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
                              status=witness_bridge.STATUS, result=witness_bridge.RESULT,
                              printer=printer_name, detail=detail, user=username)
     except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     sample["font_px_used"] = data.get("font_px")
     return RESULT_WITNESS, detail

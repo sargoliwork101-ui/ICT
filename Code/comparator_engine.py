@@ -5,6 +5,9 @@
 
 import io
 import csv
+import logging
+
+logger = logging.getLogger(__name__)
 
 def parse_pattern_content(file_content_str):
     """
@@ -37,8 +40,8 @@ def parse_pattern_content(file_content_str):
                 
                 if 'Device' in item:
                     patterns[item['Device']] = item
-    except Exception as e:
-        print(f"Error parsing pattern: {e}")
+    except Exception:
+        logger.exception("parse_pattern_content failed")
         return None, None
     return patterns, headers
 

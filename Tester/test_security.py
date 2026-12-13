@@ -120,5 +120,47 @@ class TestSecurityGuards(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
 
 
+class TestOpenFileRestriction(unittest.TestCase):
+    """A8 (27.23): باز کردن فایل فقط برای فایل‌های داخل پوشه‌های ردیابی‌شده."""
+
+    def setUp(self):
+        self._saved = list(app_module.TRACKED_FOLDERS)
+        app_module.TRACKED_FOLDERS.clear()
+
+    def tearDown(self):
+        app_module.TRACKED_FOLDERS.clear()
+        app_module.TRACKED_FOLDERS.extend(self._saved)
+
+    def test_is_tracked_file_pure_helper(self):
+        base = tempfile.mkdtemp(prefix="ict_tracked_")
+        inside_dir = os.path.join(base, "sub")
+        os.makedirs(inside_dir, exist_ok=True)
+        inside = os.path.join(inside_dir, "a.txt")
+        open(inside, "w").close()
+        evil_sibling = base + "_evil"
+        os.makedirs(evil_sibling, exist_ok=True)
+        evil_file = os.path.join(evil_sibling, "b.txt")
+        open(evil_file, "w").close()
+
+        self.assertTrue(app_module.is_tracked_file(inside, [base]))
+        self.assertFalse(app_module.is_tracked_file(evil_file, [base]))
+        self.assertFalse(app_module.is_tracked_file(inside, []))
+        self.assertFalse(app_module.is_tracked_file("", [base]))
+
+    def test_open_file_rejects_outside_tracked_folders(self):
+        outside = tempfile.mkdtemp(prefix="ict_outside_")
+        target = os.path.join(outside, "x.txt")
+        open(target, "w").close()
+        client = app_module.app.test_client()
+        resp = client.post("/api/open_file", json={"filepath": target})
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn("پوشه", resp.get_json()["error"])
+
+    def test_open_file_rejects_when_no_folder_tracked(self):
+        client = app_module.app.test_client()
+        resp = client.post("/api/open_file", json={"filepath": __file__})
+        self.assertEqual(resp.status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

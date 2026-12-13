@@ -26,6 +26,10 @@ except Exception:
     PRINT_FONT = "Vazirmatn"
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def debug_log_path():
     """مسیر فایل لاگ دیباگ چاپ (%APPDATA%\\ICTPrinter\\print_debug.log)."""
     try:
@@ -851,6 +855,7 @@ def _create_dc_with_devmode(printer_name, width_mm, height_mm):
             if mismatch:
                 debug_log(mismatch)
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     return cdc, (devmode, level)
 
@@ -911,6 +916,7 @@ def detect_paper_mm(printer_name):
                 try:
                     info = win32print.GetPrinter(handle, level)
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     continue
                 if not isinstance(info, dict):
                     continue
@@ -1119,6 +1125,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             if warn:
                 debug_log(warn)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         # مقایسهٔ ابعاد درایور با تنظیمات (آستانهٔ قدیمی ۴۰۰×۲۰۰ برای لیبل ۱۶×۱۰ مثبت کاذب بود)
         if paper_width_mm is not None and paper_height_mm is not None:
@@ -1132,6 +1139,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                     debug_log(f"ابعاد هم‌خوان — تنظیمات {paper_width_mm:g}×{paper_height_mm:g}mm، "
                               f"درایور {got_mm[0]:.2f}×{got_mm[1]:.2f}mm")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         # ۱.۴۸.۰ (باگ «اندازهٔ فونت کار نمی‌کند»): pywin32 فیلدِ خط‌خورده را با
         # نامِ «strikeOut» می‌شناسد، نه «strikeout»؛ استثنا یعنی font=None و چاپ با
@@ -1183,6 +1191,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             try:
                 hDC.IntersectClipRect((0, 0, page_w, page_h))
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             import label_elements as _le
             parsed_els = _le.parse_elements(elements)
@@ -1196,6 +1205,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                     dpi_x = int(hDC.GetDeviceCaps(LOGPIXELSX) or 0)
                     dpi_y = int(hDC.GetDeviceCaps(LOGPIXELSY) or 0)
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
                 actual_w_mm = (page_w * 25.4 / dpi_x) if dpi_x > 0 else (page_w_mm or 40.0)
                 actual_h_mm = (page_h * 25.4 / dpi_y) if dpi_y > 0 else (page_h_mm or 20.0)
@@ -1203,7 +1213,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                     hDC, parsed_els, context, page_w, page_h,
                     actual_w_mm, actual_h_mm,
                     make_font_fn=lambda px, style=None, escapement=0: create_label_font(
-                        win32ui, FONT_NAME, px, style=style, escapement=escapement),
+                        win32ui, PRINT_FONT, px, style=style, escapement=escapement),
                     offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
                 )
             else:
@@ -1223,6 +1233,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                             hDC.SelectObject(pen)
                             hDC.Rectangle(x1, y1, x2, y2)
                         except Exception:
+                            logger.debug("exception swallowed (A14)", exc_info=True)
                             pass
                     for x, y, line in lay["lines"]:
                         hDC.TextOut(x, y, line)
@@ -1237,6 +1248,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 if obj is not None:
                     obj.DeleteObject()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         hDC.DeleteDC()
     debug_log("JOB پایان یافت (موفق)")
@@ -1259,6 +1271,7 @@ def get_devmode_summary(printer_name):
             try:
                 info = win32print.GetPrinter(handle, level)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
             if not isinstance(info, dict):
                 continue
@@ -1376,6 +1389,7 @@ def set_custom_paper_size(printer_name, width_mm, height_mm):
             try:
                 info = win32print.GetPrinter(handle, level)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
             try:
                 info, _patched = _patch_printer_devmode(info, width_mm, height_mm)
@@ -1385,6 +1399,7 @@ def set_custom_paper_size(printer_name, width_mm, height_mm):
                 win32print.SetPrinter(handle, level, info, 0)
                 return level
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
         raise RuntimeError(
             "درایور این پرینتر اجازهٔ تنظیم اندازهٔ سفارشی را نداد "

@@ -269,6 +269,10 @@ THEME_DEFS = {
 # -------------------------------------------------------------------
 # ابزار رنگ — خالص و قابل تست
 # -------------------------------------------------------------------
+import logging
+
+logger = logging.getLogger(__name__)
+
 def normalize_hex(color):
     """هر قالب رنگ hex («#abc» یا «abcdef») را به «#aabbcc» کوچک تبدیل می‌کند.
 
@@ -743,6 +747,7 @@ def apply_app_icon(window):
             window.iconbitmap(default=path)
             return path
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     return ""
 
@@ -773,6 +778,7 @@ def configure_ttk(style, palette=None):
     try:
         style.theme_use("clam")
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     font = ("Vazirmatn", 9)
     style.configure(".", background=p["CARD"], foreground=p["TEXT"],
@@ -903,6 +909,7 @@ def restyle_widget_tree(widget, palette=None):
             try:
                 value = current_widget.cget(option)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
             if not isinstance(value, str):
                 continue
@@ -915,10 +922,12 @@ def restyle_widget_tree(widget, palette=None):
                     current_widget.configure(**{option: role_map[key]})
                     changed += 1
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
         try:
             stack.extend(current_widget.winfo_children())
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             continue
     return changed
 

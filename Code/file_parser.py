@@ -1,12 +1,15 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.22
+# Version: 27.23
 # Description: Text File Parser (Full Column Extraction: Board, LC)
 # -------------------------------------------------------------------
 
 import os
 import re
+import logging
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 RE_REMOVE_UNITS = re.compile(r'[fvω\s]|ohm', re.IGNORECASE)
 RE_NUM_UNIT = re.compile(r"([0-9\.-]+)([a-z]*)", re.IGNORECASE)
@@ -171,6 +174,9 @@ def parse_ict_file(file_path):
                             "Result": parts[13]
                         }
                         data["rows"].append(row)
-                    except Exception: continue
+                    except Exception:
+                        logger.debug("parse_ict_file: row conversion failed", exc_info=True)
         return data
-    except: return None
+    except Exception:
+        logger.warning("parse_ict_file failed: %s", file_path, exc_info=True)
+        return None

@@ -209,11 +209,23 @@ class TestSession(ApiBase):
         self.assertFalse(result["ok"])
         self.assertTrue(result.get("auth_required"))
 
-    def test_recover_access_is_available_before_login(self):
+    def test_recover_access_requires_token(self):
+        # امنیت (بازبینی ۲۰۲۶-۱۲-۱۳): بازنشانی رمز ادمین بدون توکن ممنوع است
         auth.UserStore(self.db).set_password("admin", "forgotten")
         result = self.api.recover_access()
+        self.assertFalse(result["ok"])
+        self.assertIn("توکن", result.get("message", ""))
+        self.assertTrue(self.api.login("admin", "forgotten")["ok"])  # رمز دست‌نخورده ماند
+
+    def test_recover_access_with_valid_token_resets(self):
+        import recovery_token
+        auth.UserStore(self.db).set_password("admin", "forgotten")
+        token_path = os.path.join(self.tmp.name, "admin_recovery.token")
+        token = recovery_token.ensure_token(token_path)
+        api = self.make_api(recovery_token_path=token_path)
+        result = api.recover_access({"token": token})
         self.assertTrue(result["ok"], result.get("message"))
-        self.assertTrue(self.api.login("admin", "admin")["ok"])
+        self.assertTrue(api.login("admin", "admin")["ok"])
 
     def test_shutdown_stops_watcher_and_logs_out(self):
         self.login()

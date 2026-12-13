@@ -30,10 +30,10 @@ def build():
     # 2. حذف پوشه‌های بیلد قبلی برای تمیزکاری
     if os.path.exists('build'): 
         try: shutil.rmtree('build')
-        except: pass
+        except Exception: pass
     if os.path.exists('dist'): 
         try: shutil.rmtree('dist')
-        except: pass
+        except Exception: pass
 
     # 3. تنظیم آرگومان‌های PyInstaller
     args = [

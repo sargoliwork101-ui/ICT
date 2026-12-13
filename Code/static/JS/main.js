@@ -35,7 +35,7 @@ function showIncompleteStep() {
         if (reports.length === 0) {
             closeModal();
             refreshData();
-            showModal('پایان عملیات', `رسیدگی به گزارش‌های ناقص تمام شد.<br>گزارش‌های ثبت‌شده: ${incompleteWizard.inserted} | تکراری (قبلاً ثبت شده): ${incompleteWizard.duplicates} | رد شده: ${incompleteWizard.discarded}`, 'alert');
+            showModal('پایان عملیات', `رسیدگی به گزارش‌های ناقص تمام شد.\nگزارش‌های ثبت‌شده: ${incompleteWizard.inserted} | تکراری (قبلاً ثبت شده): ${incompleteWizard.duplicates} | رد شده: ${incompleteWizard.discarded}`, 'alert');
             return;
         }
         if (incompleteWizard.index >= reports.length) incompleteWizard.index = reports.length - 1;
@@ -119,7 +119,7 @@ function actOnIncomplete(action, index) {
 function showModal(title, msg, type='alert', callback=null) {
     const modal = document.getElementById('customModal');
     document.getElementById('modalTitle').innerText = title;
-    document.getElementById('modalBody').innerHTML = msg.replace(/\n/g, '<br>');
+    document.getElementById('modalBody').innerHTML = escapeHtmlLocal(msg).replace(/\n/g, '<br>'); // escape اول، تبدیل \n بعد (ایمنی XSS)
     
     const footer = document.getElementById('modalFooter');
     footer.innerHTML = ''; 

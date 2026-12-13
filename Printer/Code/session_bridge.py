@@ -22,18 +22,25 @@ import backup
 import config
 import jalali
 import permissions as perms
+import recovery_token
 
 _LOGIN_FAILED = ("نام کاربری یا رمز عبور اشتباه است — چیدمان کیبورد (فارسی/انگلیسی) "
                  "و Caps Lock را چک کنید.")
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class SessionBridge:
     """نشست کاربر برای رابط تازه: ورود، خروج، تغییر رمز خودِ کاربر و بازیابی دسترسی."""
 
-    def __init__(self, db_path, store, login_required=True):
+    def __init__(self, db_path, store, login_required=True, recovery_token_path=None):
         self.db_path = str(db_path)
         self.store = store
         self.login_required = bool(login_required)
+        # مسیر فایل توکن بازیابی؛ None یعنی مسیر پیش‌فرض (کنار برنامه) — برای تست قابل تزریق است
+        self.recovery_token_path = recovery_token_path
 
     # ------------------------------------------------------------ کمکی
     def _log(self, username, action, actor="", detail=""):
@@ -41,6 +48,7 @@ class SessionBridge:
         try:
             self.store.log_event(username, action, actor=actor, detail=detail)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     def profile(self, username, role=None, last_login=None):
@@ -120,15 +128,22 @@ class SessionBridge:
             if report.get("ok"):
                 return report["path"]
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         shutil.copy2(self.db_path, dest_path)
         return dest_path
 
-    def recover(self):
-        """«رمز ادمین فراموش شده»: پشتیبان خودکار + بازنشانی حساب‌ها به حالت اولیه.
+    def recover(self, token, token_path=None):
+        """«رمز ادمین فراموش شده»: فقط با توکن معتبر `admin_recovery.token`.
 
+        بدون توکنِ درست هیچ بازنشانی‌ای انجام نمی‌شود (امنیت — بازبینی ۲۰۲۶-۱۲-۱۳).
         تاریخچهٔ چاپ و تنظیمات پروژه دست‌نخورده می‌مانند؛ فقط رمزها عوض می‌شوند.
         """
+        path = token_path if token_path is not None else self.recovery_token_path
+        if not recovery_token.verify_token(token, path):
+            return {"ok": False, "backup": "",
+                    "message": "توکن بازیابی نامعتبر است. فایل admin_recovery.token "
+                               "کنار برنامه را وارد کنید."}
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = os.path.abspath(f"{self.db_path}.bak-reset-{stamp}")
         try:

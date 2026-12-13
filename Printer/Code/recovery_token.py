@@ -73,10 +73,10 @@ if __name__ == "__main__":
         sys.exit(1)
     try:
         backup.create_backup(config.DB_PATH)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[هشدار] ساخت پشتیبان ناموفق بود: {exc}")  # CLI — خطا نباید بی‌صدا بلعیده شود
     store = auth.UserStore(config.DB_PATH)
-    store.reset_users_to_defaults()
+    store.reset_default_users()
     new_tok = rotate_token(path)
     print("انجام شد — حساب admin به حالت اولیه (admin/admin) بازنشانی شد.")
     print(f"توکن جدید در {path} ذخیره شد: {new_tok}")

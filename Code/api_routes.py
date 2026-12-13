@@ -7,6 +7,9 @@ from flask import Blueprint, jsonify, request, Response
 from database_manager import ICTDatabase
 import csv
 import io
+import logging
+
+logger = logging.getLogger(__name__)
 
 # ایجاد Blueprint برای جدا کردن مسیرها
 api_bp = Blueprint('api', __name__)
@@ -125,15 +128,9 @@ def optimizer_analyze():
     try:
         results = db.get_optimization_data(filters)
         return jsonify(results)
-    except Exception as e:
-        print(f"Optimizer Error: {e}")
-        return jsonify({'error': str(e)})
-
-@api_bp.route('/optimizer/trend')
-def optimizer_trend():
-    device = request.args.get('device')
-    step = request.args.get('step')
-    return jsonify(db.get_trend_data(device, step))
+    except Exception:
+        logger.exception("optimizer analyze failed")
+        return jsonify({'error': 'خطای غیرمنتظره در تحلیل بهینه‌ساز'})
 
 
 # --- خروجی CSV ---
@@ -142,7 +139,7 @@ def optimizer_trend():
 def export_csv():
     filters = get_filters_from_req()
     def generate():
-        data_iter = db.get_reports_cursor(filters)
+        data_iter = db.get_reports_rows(filters)
         yield '\ufeff'.encode('utf8')
         output = io.StringIO()
         writer = csv.writer(output)

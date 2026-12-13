@@ -22,6 +22,7 @@ sys.path.insert(0, CODE_DIR)
 
 import auth            # noqa: E402
 import config          # noqa: E402
+import recovery_token  # noqa: E402
 import session_bridge  # noqa: E402
 import storage         # noqa: E402
 
@@ -170,23 +171,42 @@ class TestOwnPassword(SessionBase):
 
 
 class TestRecover(SessionBase):
+    def _bridge_with_token(self):
+        """پل بازیابی با فایل توکن واقعی در پوشهٔ موقت تست."""
+        token_path = os.path.join(self.tmp.name, "admin_recovery.token")
+        token = recovery_token.ensure_token(token_path)
+        bridge = session_bridge.SessionBridge(self.db, self.store,
+                                              recovery_token_path=token_path)
+        return bridge, token
+
+    def test_recover_refuses_without_token(self):
+        # امنیت (بازبینی ۲۰۲۶-۱۲-۱۳): بدون توکن، هیچ بازنشانی‌ای نباید انجام شود
+        self.store.set_password("admin", "forgotten")
+        result = self.bridge.recover(None)
+        self.assertFalse(result["ok"])
+        self.assertIn("توکن", result["message"])
+        self.assertEqual(self.store.verify("admin", "forgotten"), "admin")  # رمز دست‌نخورده
+
     def test_recover_resets_passwords_and_keeps_history(self):
+        bridge, token = self._bridge_with_token()
         self.store.set_password("admin", "forgotten")
         self.history.record_event("U1", "f.txt", "PASS", "printed", "PRN")
-        result = self.bridge.recover()
+        result = bridge.recover(token)
         self.assertTrue(result["ok"], result.get("message"))
         self.assertEqual(self.store.verify("admin", "admin"), "admin")
         self.assertEqual(self.store.verify("operator", "operator"), "operator")
         self.assertEqual(len(self.history.history(limit=50)), 1)
 
     def test_recover_makes_a_backup_file(self):
-        result = self.bridge.recover()
+        bridge, token = self._bridge_with_token()
+        result = bridge.recover(token)
         self.assertTrue(result["ok"])
         self.assertTrue(os.path.isfile(result["backup"]), result.get("backup"))
         self.assertNotEqual(os.path.abspath(result["backup"]), os.path.abspath(self.db))
 
     def test_recover_message_mentions_default_accounts(self):
-        result = self.bridge.recover()
+        bridge, token = self._bridge_with_token()
+        result = bridge.recover(token)
         self.assertIn("admin", result["message"])
 
 

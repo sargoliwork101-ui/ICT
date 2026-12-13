@@ -14,6 +14,10 @@ SKIP_DIRS = {"system volume information", "$recycle.bin", "recycler",
              "node_modules", "__pycache__", "windows", "program files"}
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _is_txt(name):
     """فقط گزارش‌های .txt — پسوند بی‌حساس به بزرگ/کوچک‌نویسی."""
     return str(name).lower().endswith(".txt")
@@ -138,6 +142,7 @@ class FolderWatcher:
                     try:
                         self.on_ready(path)
                     except Exception:
+                        logger.debug("exception swallowed (A14)", exc_info=True)
                         pass
             time.sleep(self.interval)
 
@@ -229,6 +234,7 @@ class EventFolderWatcher:
                 try:
                     self.on_ready(path)
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
 
     def _loop_events(self):

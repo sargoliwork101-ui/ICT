@@ -6,7 +6,10 @@
 import sqlite3
 import os
 import sys
+import logging
 from contextlib import contextmanager
+
+logger = logging.getLogger(__name__)
 
 class DatabaseCore:
     def __init__(self, db_name="ict_data.db"):
@@ -15,9 +18,9 @@ class DatabaseCore:
             if not os.path.exists(app_data_dir):
                 os.makedirs(app_data_dir)
             self.db_path = os.path.join(app_data_dir, db_name)
-            print(f"Database Path: {self.db_path}")
-        except Exception as e:
-            print(f"Failed to create AppData dir: {e}")
+            logger.info("Database Path: %s", self.db_path)
+        except Exception:
+            logger.exception("Failed to create AppData dir")
             self.db_path = db_name
             
         self.init_db()
@@ -113,8 +116,8 @@ class DatabaseCore:
             with self.get_connection() as conn:
                 conn.execute("INSERT OR REPLACE INTO app_config (key, value) VALUES (?, ?)", (key, str(value)))
                 conn.commit()
-        except Exception as e:
-            print(f"Error setting config: {e}")
+        except Exception:
+            logger.exception("Error setting config")
 
     def get_config(self, key):
         try:
@@ -122,6 +125,6 @@ class DatabaseCore:
                 cursor = conn.execute("SELECT value FROM app_config WHERE key = ?", (key,))
                 res = cursor.fetchone()
                 return res[0] if res else None
-        except Exception as e:
-            print(f"Error getting config: {e}")
+        except Exception:
+            logger.exception("Error getting config")
             return None

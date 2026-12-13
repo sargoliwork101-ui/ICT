@@ -110,6 +110,32 @@ class TestJsSyntax(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"خطای سینتکس در {f}: {result.stderr}")
 
 
+class TestJsEscapeHygiene(unittest.TestCase):
+    """ایمنی XSS: مقادیر آمده از فایل گزارش باید escape شوند (بازبینی ۲۰۲۶-۱۲-۱۳)."""
+
+    def _read(self, *parts):
+        with open(repo_path(*parts), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_dashboard_escapes_file_sourced_values(self):
+        src = self._read("Code", "static", "JS", "dashboard.js")
+        self.assertIn("function escapeCell", src)
+        self.assertIn("${escapeCell(group.type)}", src)
+        self.assertIn("${escapeCell(d.device)}", src)
+
+    def test_showmodal_escapes_dynamic_messages(self):
+        src = self._read("Code", "static", "JS", "main.js")
+        self.assertIn("escapeHtmlLocal(msg)", src)
+
+
+class TestOfflineAssetsSingleSource(unittest.TestCase):
+    """A15 (27.23): فقط یک منبع offline-assets — نسخهٔ تکراری ریشه حذف شد."""
+
+    def test_root_duplicate_removed(self):
+        self.assertFalse(os.path.exists(repo_path("offline-assets")),
+                         "پوشهٔ تکراری offline-assets در ریشه برگشته است")
+
+
 class TestPatternSamples(unittest.TestCase):
     def test_pattern_files_parse(self):
         for name in ("pat1.txt", "pat2.txt"):

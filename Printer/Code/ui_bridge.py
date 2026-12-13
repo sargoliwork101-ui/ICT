@@ -24,6 +24,10 @@ import users_search
 import users_view
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class UsersBridge:
     """API پنجرهٔ «مدیریت کاربران» برای رابط HTML."""
 
@@ -39,6 +43,7 @@ class UsersBridge:
         try:
             self.store.log_event(username, action, actor=self.current_user or "ui", detail=detail)
         except Exception:          # لاگ نباید عملیات اصلی را بشکند
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     @staticmethod

@@ -17,6 +17,10 @@ FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "
 _LOADED = []
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def register_fonts():
     """فونت‌های باندل‌شده را برای همین پروسس ثبت می‌کند؛ تعداد ثبت‌شده را برمی‌گرداند."""
     if sys.platform != "win32":
@@ -36,6 +40,7 @@ def register_fonts():
                 _LOADED.append(path)
                 added += 1
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
     return added
 
@@ -51,7 +56,9 @@ def unregister_fonts():
             try:
                 gdi32.RemoveFontResourceExW(path, FR_PRIVATE, 0)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         _LOADED.clear()
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass

@@ -67,6 +67,10 @@ _DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567
 
 
 # ---------------------------------------------------------------- توابع خالص
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _digits(text):
     """ارقام فارسی/عربی را به انگلیسی تبدیل می‌کند (ورودی کاربر ممکن است فارسی باشد)."""
     return str(text if text is not None else "").strip().translate(_DIGIT_MAP)
@@ -364,6 +368,7 @@ class SettingsBridge:
             import auth
             auth.UserStore(self.history.db_path)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     def backup_create(self, dest_path):

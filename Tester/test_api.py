@@ -233,21 +233,20 @@ class TestApi(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertIsInstance(resp.get_json(), list)
 
-    def test_optimizer_analyze_without_sampling_documents_known_bug(self):
-        # باگ شناخته‌شده: get_filters_from_req مقدار sampling_mode را None می‌گذارد
-        # و در get_optimization_data فراخوانی None.lower() خطا می‌دهد؛
-        # route خطا را می‌گیرد و {'error': ...} برمی‌گرداند.
-        # وقتی کد اصلی اصلاح شد، این تست باید به‌روز شود.
+    def test_optimizer_analyze_without_sampling_mode_defaults_to_newest(self):
+        # اصلاح A2 (27.23): بدون sampling_mode باید مثل newest کار کند، نه خطای None.lower()
+        seed_unique_report("opt_no_sampling", status="PASS",
+                           rows=[make_row("1", "R1", "PASS", 0.3)])
         resp = self.client.get("/api/optimizer/analyze")
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("error", resp.get_json())
+        body = resp.get_json()
+        self.assertNotIn("error", body)
+        self.assertIsInstance(body, list)
 
-    def test_optimizer_trend_documents_known_bug(self):
-        # باگ شناخته‌شده: db.get_trend_data در هیچ ماژولی تعریف نشده است؛
-        # در حالت TESTING استثنا مستقیم به بیرون پرتاب می‌شود.
-        # وقتی get_trend_data پیاده‌سازی شد، این تست را با رفتار واقعی جایگزین کنید.
-        with self.assertRaises(AttributeError):
-            self.client.get("/api/optimizer/trend?device=R1&step=1")
+    def test_optimizer_trend_route_removed(self):
+        # اصلاح A1 (27.23): مسیر مرده حذف شد — get_trend_data هیچ‌جا تعریف نشده بود
+        resp = self.client.get("/api/optimizer/trend?device=R1&step=1")
+        self.assertEqual(resp.status_code, 404)
 
     # --- مقایسه پترن ---
 
