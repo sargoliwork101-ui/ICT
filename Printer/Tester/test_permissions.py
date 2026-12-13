@@ -23,8 +23,8 @@ CODE_DIR = helpers.CODE_DIR
 
 class TestCatalog(unittest.TestCase):
     def test_catalog_shape(self):
-        self.assertEqual(len(p.CATALOG), 10)
-        self.assertEqual(len(set(p.KEYS)), 10)
+        self.assertEqual(len(p.CATALOG), 11)
+        self.assertEqual(len(set(p.KEYS)), 11)
         for key, label in p.CATALOG:
             self.assertTrue(key.isascii())
             self.assertTrue(label.strip())
