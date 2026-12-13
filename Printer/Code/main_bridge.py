@@ -300,7 +300,8 @@ class MainBridge:
             extra_kw = {"render_mode": rmode} if rmode != "text" else {}
             raw_els = self.history.get_kv(f"{kind}_elements", "") or ""
             if raw_els.strip():
-                extra_kw["elements"] = raw_els
+                import label_elements
+                extra_kw["elements"] = label_elements.link_template_elements(raw_els, template)
                 extra_kw["context"] = ctx
             self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,

@@ -357,3 +357,31 @@ def parse_template_lines(text, page_h_mm=20.0, font_px=32, style=""):
         }, i + 1))
     return out
 
+
+
+def link_template_elements(elements, template):
+    """همگام‌سازی متن خطوط تبدیل‌شده، بدون تغییر هندسه یا المان مستقل."""
+    items = parse_elements(elements)
+    lines = [line.strip() for line in str(template or "").splitlines() if line.strip()]
+    linked = []
+    indexes = set()
+    found_link = False
+    for item in items:
+        match = re.fullmatch(r"line_(\d+)|el_\d+_(\d+)", item["id"])
+        if not match:
+            linked.append(item)
+            continue
+        found_link = True
+        index = int(match.group(1)) - 1 if match.group(1) else int(match.group(2))
+        if index < 0 or index >= len(lines):
+            continue
+        _kind, text, _rotation = parse_line_directive(lines[index])
+        item["text"] = text
+        indexes.add(index)
+        linked.append(item)
+    if found_link:
+        defaults = parse_template_lines(template)
+        for index, item in enumerate(defaults):
+            if index not in indexes:
+                linked.append(item)
+    return linked

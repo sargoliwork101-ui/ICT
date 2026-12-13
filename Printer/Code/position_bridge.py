@@ -263,11 +263,13 @@ class PositionBridge:
             import label_elements as _le
             raw_els = self.main.history.get_kv(f"{kind}_elements", "") or ""
             _st, _ctx = self.main._sample_context(kind)
+            source_template = template if template is not None else self.main._templates()[kind]
             if raw_els.strip():
-                elements_preview = _le.preview_elements(raw_els, _ctx)
-            elif _le.has_directives(sheet["text"]):
+                linked = _le.link_template_elements(raw_els, source_template)
+                elements_preview = _le.preview_elements(linked, _ctx)
+            elif _le.has_directives(source_template):
                 auto_els = _le.parse_template_lines(
-                    sheet["text"], page_h_mm=geo["page_h_mm"],
+                    source_template, page_h_mm=geo["page_h_mm"],
                     font_px=font_px_effective, style=sheet["style"])
                 elements_preview = _le.preview_elements(auto_els, _ctx)
         data = {
