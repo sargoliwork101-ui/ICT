@@ -27,7 +27,8 @@ class TestPrintPanel(unittest.TestCase):
         for kind in ('pass', 'fail'):
             start = html.index('id="style-' + kind + '"')
             self.assertLess(start, html.index('id="off-' + kind + '"', start))
-            self.assertLess(html.index('id="off-' + kind + '"', start), html.index('id="mode-' + kind + '"', start))
+            self.assertLess(html.index('id="mode-' + kind + '"'), start)
+            self.assertGreater(html.index('id="mode-' + kind + '"'), html.index('id="font-' + kind + '"'))
 
     def test_guide_has_no_extra_question_buttons(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')

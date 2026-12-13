@@ -234,6 +234,7 @@ input,select,textarea{outline:0}
 
 /* کنترل‌ها کنار هم و بدون کشیده‌شدن پس‌زمینه؛ در عرض کم به خط بعد می‌روند. */
 .panel .panel-foot .foot-left{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#wit-meta .foot-left{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .panel .panel-foot .foot-left > .style-group{flex:0 0 auto}
 .panel .panel-foot .foot-left > .offset{flex:0 0 auto;max-width:100%;overflow-wrap:anywhere}
 .guide-command-group{display:flex;flex-direction:column;gap:3px}

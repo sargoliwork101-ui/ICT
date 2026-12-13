@@ -246,6 +246,13 @@
             <div class="foot-left">
               <label class="field inline box-font"><span>فونت (px)</span>
                 <input id="font-pass" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+              <label class="print-mode"><span>نوع چاپ</span>
+                <select id="mode-pass" class="mode-select" title="حالت چاپ کادر PASS">
+                  <option value="text">متن</option>
+                  <option value="qr">QR Code</option>
+                  <option value="barcode">بارکد 128</option>
+                </select>
+              </label>
               <!-- ۱.۴۵.۰: سبک متن هر کادر، کنار اندازهٔ فونت -->
               <div class="style-group" id="style-pass" role="group" aria-label="سبک متن کادر PASS">
                 <button class="style-btn" type="button" data-style="bold" data-target="pass"
@@ -262,13 +269,6 @@
                   <svg class="ico"><use href="#i-strike"/></svg></button>
               </div>
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
-              <label class="print-mode"><span>نوع چاپ</span>
-                <select id="mode-pass" class="mode-select" title="حالت چاپ کادر PASS">
-                  <option value="text">متن</option>
-                  <option value="qr">QR Code</option>
-                  <option value="barcode">بارکد 128</option>
-                </select>
-              </label>
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-pass" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض PASS">بازگردانی پیش‌فرض</button>
@@ -294,6 +294,13 @@
             <div class="foot-left">
               <label class="field inline box-font"><span>فونت (px)</span>
                 <input id="font-fail" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+              <label class="print-mode"><span>نوع چاپ</span>
+                <select id="mode-fail" class="mode-select" title="حالت چاپ کادر FAIL">
+                  <option value="text">متن</option>
+                  <option value="qr">QR Code</option>
+                  <option value="barcode">بارکد 128</option>
+                </select>
+              </label>
               <div class="style-group" id="style-fail" role="group" aria-label="سبک متن کادر FAIL">
                 <button class="style-btn" type="button" data-style="bold" data-target="fail"
                         title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
@@ -309,13 +316,6 @@
                   <svg class="ico"><use href="#i-strike"/></svg></button>
               </div>
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
-              <label class="print-mode"><span>نوع چاپ</span>
-                <select id="mode-fail" class="mode-select" title="حالت چاپ کادر FAIL">
-                  <option value="text">متن</option>
-                  <option value="qr">QR Code</option>
-                  <option value="barcode">بارکد 128</option>
-                </select>
-              </label>
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-fail" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض FAIL">بازگردانی پیش‌فرض</button>
