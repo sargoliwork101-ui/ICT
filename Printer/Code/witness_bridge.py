@@ -34,6 +34,24 @@ STATUS = "WITNESS"
 SHEET_KEYS = ("code", "title", "barcode", "serial")
 SHEET_VARIABLES = ("{code}", "{title}", "{serial}", "{barcode}", "{date}", "{time}", "{USER}", "{USER-CODE}")
 
+# هر نمونه کاربرد واقعی در متن شاهد دارد؛ نام‌های هم‌معنی دوباره نمایش داده نمی‌شوند.
+SHEET_COMMANDS = (
+    ("{code}", "کد همین نمونهٔ شاهد"),
+    ("{title}", "عنوان همین نمونهٔ شاهد"),
+    ("{barcode}", "بارکد قطعهٔ ثبت‌شده برای همین شاهد"),
+    ("{date}", "تاریخ چاپ"),
+    ("{time}", "ساعت چاپ"),
+    ("{USER}", "نام کاربری اپراتور"),
+    ("{USER-CODE}", "کد کاربر اپراتور"),
+    ("{barcode,2,10}", "برش بارکد از نویسهٔ دوم تا دهم، شامل هر دو"),
+    ("{date,short}", "تاریخ کوتاه"),
+    ("{date,compact}", "تاریخ بدون جداکننده"),
+    ("{time,short}", "ساعت و دقیقه بدون ثانیه"),
+    ("QR{{barcode}}", "تولید QR از بارکد قطعه"),
+    ("BARCODE{{barcode}}", "بارکد خطی Code 128؛ فقط نویسه‌های ASCII"),
+    ("R{90}", "چرخش متن یا کد همان خط به اندازهٔ ۹۰ درجه"),
+)
+
 OFF_MESSAGE = ("«نمونه‌های شاهد» در «تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
                "برای استفاده دوباره روشنش کنید.")
 DISABLED_VALUES = ("0", "off", "false", "no", "خاموش")
@@ -209,6 +227,7 @@ class WitnessBridge:
             "printer": (self.main.printer or "").strip(),
             "rows": rows, "count": len(rows), "total": self.store.count(), "query": query,
             "variables": list(SHEET_VARIABLES),
+            "commands": [{"token": token, "description": description} for token, description in SHEET_COMMANDS],
             "default_template": default_templates.read(self.main.history)["witness"],
             "font_px": self.main._default_font_px(),
         }

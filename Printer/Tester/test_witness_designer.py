@@ -94,6 +94,26 @@ class TestWitnessDesigner(PositionBase):
                 self.assertEqual(after, 'barcode')
                 self.assertFalse(self.bridge.commit(kind, render_mode='invalid', **kw)['ok'])
 
+    def test_witness_commands_are_unique_and_use_real_witness_values(self):
+        import witness_bridge, templates_text
+        entries = self.witness.list()['commands']
+        tokens = [item['token'] for item in entries]
+        self.assertEqual(len(tokens), len(set(tokens)))
+        for token in ('{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}',
+                      '{USER-CODE}', '{barcode,2,10}', '{date,short}', '{date,compact}',
+                      '{time,short}', 'QR{{barcode}}', 'BARCODE{{barcode}}', 'R{90}'):
+            self.assertIn(token, tokens)
+        self.assertNotIn('{serial}', tokens)  # same part barcode as {barcode}
+        ctx = witness_bridge.sheet_context('W-1', 'Board', user_code='42', username='ali', barcode='AB1234567890')
+        for token in tokens:
+            kind, inner, rotation = label_elements.parse_line_directive(token)
+            if token == 'R{90}':
+                self.assertEqual(rotation, 90)
+            elif kind in ('qr', 'barcode'):
+                self.assertEqual(templates_text.render_template(inner, ctx, variables=witness_bridge.SHEET_KEYS), 'AB1234567890')
+            else:
+                self.assertNotEqual(templates_text.render_template(token, ctx, variables=witness_bridge.SHEET_KEYS), token)
+
     def test_existing_database_upgrade_preserves_samples(self):
         import sqlite3
         from witness_store import WitnessStore

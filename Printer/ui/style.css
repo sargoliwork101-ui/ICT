@@ -259,6 +259,10 @@ input,select,textarea{outline:0}
   transition:background .16s var(--ease),transform .16s var(--ease),box-shadow .16s var(--ease)}
 .chip-var:hover{background:rgba(var(--accent-rgb),.18);transform:translateY(-1px);
   box-shadow:0 0 12px rgba(var(--accent-rgb),.25)}
+.wit-commands{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:var(--radius-md);background:rgba(var(--bg-deep-rgb),.25)}
+.wit-commands .vars-content{padding-top:8px}
+.wit-commands-hint{margin:0 0 8px;font-size:11px}
+.wit-commands .chip-var:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .note{margin:12px 0 0}
 
 /* ---------- نمای کاربران ---------- */

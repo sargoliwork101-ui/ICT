@@ -318,10 +318,10 @@ class TestWitnessLayout145(unittest.TestCase):
         for label in ("'ویرایش');", "'چاپ برگه');", "'کپی');"):
             self.assertNotIn("btn btn-ghost btn-sm', " + label, self.js)
 
-    def test_slice_directive_is_not_repeated_in_witness_form(self):
+    def test_witness_commands_are_in_a_dedicated_section(self):
         section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
         self.assertNotIn('id="wit-slice-note"', section)
-        self.assertNotIn('id="wit-vars"', section)
+        self.assertIn('id="wit-vars"', section)
 
 
 class TestSettingsDriverTab(unittest.TestCase):

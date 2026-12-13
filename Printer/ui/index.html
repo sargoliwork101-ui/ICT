@@ -547,6 +547,13 @@
               </button>
             </div>
           </div>
+          <details class="wit-commands vars-disclosure" open>
+            <summary class="vars-toggle"><span>متغیرها و دستورهای نمونهٔ شاهد</span><svg class="ico"><use href="#i-chevron-down"/></svg></summary>
+            <div class="vars-content">
+              <p class="muted wit-commands-hint">کلیک: کپی · Ctrl + کلیک: راهنما</p>
+              <div class="chips" id="wit-vars" aria-label="متغیرها و دستورهای نمونهٔ شاهد"></div>
+            </div>
+          </details>
           <div class="form-actions wit-actions">
             <button type="submit" class="btn btn-primary" id="btn-wit-save">
               <svg class="ico"><use href="#i-save"/></svg><span>ذخیره</span>
@@ -1077,6 +1084,7 @@
         <p class="guide-intro">هر کد شاهد یک برگهٔ چاپ مستقل دارد: متن، فونت، سبک و جایگاه خودش. مهم‌ترین کارش چاپ خودکار هنگام دیدنِ «بارکد قطعه» در گزارش است.</p>
         <ul class="guide-list">
           <li>در «نمونه‌های شاهد» کد و عنوان را بنویسید و متن برگه را با متغیرهای {code}، {title}، {barcode}، {date}، {time}، {USER} (نام کاربری) و {USER-CODE} (کد کاربر) بسازید.</li>
+          <li>زیر متن شاهد، بخش «متغیرها و دستورهای نمونهٔ شاهد» برای کپی با کلیک و راهنمای مرتبط با Ctrl + کلیک در دسترس است.</li>
           <li>«بارکد قطعه» همان بارکد روی برد است؛ با بارکدخوان در فیلدش بخوانید یا بچسبانید و Enter بزنید.</li>
           <li>هر بار بردی با این بارکد در گزارش بیاید، برگهٔ همین کد خودکار چاپ می‌شود — حتی اگر همان برد چند بار برسد (تکرار برای شاهد بسته نیست).</li>
           <li>بارکد می‌تواند برای چند کد ثبت شود؛ در این حالت کدِ قدیمی‌تر انتخاب می‌شود و همین موضوع در پیام ذخیره گفته می‌شود.</li>

@@ -19,9 +19,10 @@ class TestWitnessLayout(unittest.TestCase):
         self.assertRegex(self.css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
         self.assertRegex(self.css, r'#view-users,#view-witness\s*\{[^}]*grid-template-columns\s*:\s*1fr')
 
-    def test_witness_does_not_repeat_command_chips_or_slice_note(self):
+    def test_witness_has_its_own_command_section(self):
         section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
-        self.assertNotIn('id="wit-vars"', section)
+        self.assertIn('id="wit-vars"', section)
+        self.assertLess(section.index('id="wit-template"'), section.index('id="wit-vars"'))
         self.assertNotIn('id="wit-slice-note"', section)
         self.assertIn('id="wit-template"', section)
         self.assertIn('id="btn-wit-preview"', section)

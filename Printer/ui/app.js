@@ -1786,6 +1786,7 @@ function applyWitness(data) {
   });
   if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
   if (data.variables && data.variables.length) WITNESS.variables = data.variables;
+  if (Array.isArray(data.commands)) renderWitnessCommands(data.commands);
   if (data.default_template) WITNESS.defaultTemplate = data.default_template;
   if (!$('wit-template').value.trim() && WITNESS.defaultTemplate) {
     $('wit-template').value = WITNESS.defaultTemplate;
@@ -1795,6 +1796,53 @@ function applyWitness(data) {
     toast(data.message, data.ok ? 'ok' : 'err');
     say(data.message, data.ok ? 'ok' : 'err');
   }
+}
+
+async function copyWitnessCommand(token) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(token);
+    } else {
+      const previous = document.activeElement;
+      const field = document.createElement('textarea');
+      field.value = token;
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('copy failed');
+      } finally {
+        field.remove();
+        if (previous && previous.focus) previous.focus();
+      }
+    }
+    toast('کپی شد: ' + token, 'ok');
+  } catch (error) {
+    toast('کپی ممکن نشد؛ دستور را دستی انتخاب و کپی کنید.', 'err');
+  }
+}
+
+function renderWitnessCommands(commands) {
+  const container = $('wit-vars');
+  if (!container) return;
+  container.textContent = '';
+  commands.forEach(({token, description}) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip-var';
+    chip.textContent = token;
+    chip.title = description + ' — کلیک: کپی · Ctrl + کلیک: راهنما';
+    chip.setAttribute('aria-label', token + ' — ' + description);
+    chip.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey) {
+        openGuideSection(token === '{code}' || token === '{title}' ? 'witness' : 'variables', token);
+      } else {
+        copyWitnessCommand(token);
+      }
+    });
+    container.appendChild(chip);
+  });
 }
 
 function renderWitness() {
@@ -3190,6 +3238,16 @@ function demoApi() {
   const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
     rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
     variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
+    commands: [
+      ['{code}', 'کد همین نمونهٔ شاهد'], ['{title}', 'عنوان همین نمونهٔ شاهد'],
+      ['{barcode}', 'بارکد قطعهٔ ثبت‌شده برای همین شاهد'], ['{date}', 'تاریخ چاپ'],
+      ['{time}', 'ساعت چاپ'], ['{USER}', 'نام کاربری اپراتور'], ['{USER-CODE}', 'کد کاربر اپراتور'],
+      ['{barcode,2,10}', 'برش بارکد از نویسهٔ دوم تا دهم، شامل هر دو'],
+      ['{date,short}', 'تاریخ کوتاه'], ['{date,compact}', 'تاریخ بدون جداکننده'],
+      ['{time,short}', 'ساعت و دقیقه بدون ثانیه'], ['QR{{barcode}}', 'تولید QR از بارکد قطعه'],
+      ['BARCODE{{barcode}}', 'بارکد خطی Code 128؛ فقط نویسه‌های ASCII'],
+      ['R{90}', 'چرخش متن یا کد همان خط به اندازهٔ ۹۰ درجه'],
+    ].map(([token, description]) => ({token, description})),
     default_template: defaults.witness,
     font_px: 34 });
   return {
