@@ -257,11 +257,16 @@ class PositionBridge:
                 code_warn = str(exc)
         elements_preview = []
         if kind in ("pass", "fail"):
+            import label_elements as _le
             raw_els = self.main.history.get_kv(f"{kind}_elements", "") or ""
+            _st, _ctx = self.main._sample_context(kind)
             if raw_els.strip():
-                import label_elements as _le
-                _st, _ctx = self.main._sample_context(kind)
                 elements_preview = _le.preview_elements(raw_els, _ctx)
+            elif _le.has_directives(sheet["text"]):
+                auto_els = _le.parse_template_lines(
+                    sheet["text"], page_h_mm=geo["page_h_mm"],
+                    font_px=font_px_effective, style=sheet["style"])
+                elements_preview = _le.preview_elements(auto_els, _ctx)
         data = {
             "ok": True,
             "message": "",

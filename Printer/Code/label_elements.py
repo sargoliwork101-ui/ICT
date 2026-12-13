@@ -166,3 +166,81 @@ def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_
                 tx = cx
                 ty = cy + idx * step
             hDC.TextOut(int(tx), int(ty), line)
+
+
+# ------------------------------------------------------------ ۱.۶۲.۰: دستورات متنی QR{...} / BARCODE{...} / R{90}
+import re
+
+_ROT_RE = re.compile(r"\bR\{\s*(-?\d+)\s*\}", re.IGNORECASE)
+_CODE_PREFIX_RE = re.compile(r"\b(QR|BARCODE|BC)\{", re.IGNORECASE)
+
+
+def _extract_braced(text, prefix_re):
+    """محتوای داخل `QR{...}` یا `BARCODE{...}` را با شمارش آکولادهای تو در تو استخراج می‌کند."""
+    match = prefix_re.search(text)
+    if not match:
+        return None, None, text
+    tag = match.group(1).upper()
+    start = match.end()  # درست بعد از '{'
+    depth = 1
+    i = start
+    while i < len(text) and depth > 0:
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+        i += 1
+    if depth != 0:
+        return None, None, text
+    inner = text[start:i - 1].strip()
+    el_type = "qr" if tag == "QR" else "barcode"
+    return el_type, inner, (text[:match.start()] + text[i:]).strip()
+
+
+def has_directives(text):
+    """آیا در متن الگو دستوری مثل QR{...}، BARCODE{...} یا R{90} وجود دارد؟"""
+    s = str(text or "")
+    return bool(_ROT_RE.search(s) or _CODE_PREFIX_RE.search(s))
+
+
+def parse_line_directive(line):
+    """یک خط متن را به `(type, content, rotation)` تجزیه می‌کند."""
+    s = str(line or "").strip()
+    rot = 0
+    rm = _ROT_RE.search(s)
+    if rm:
+        rot = _int(rm.group(1), 0) % 360
+        if rot not in VALID_ROTATIONS:
+            rot = min(VALID_ROTATIONS, key=lambda r: abs(r - rot))
+        s = (s[:rm.start()] + " " + s[rm.end():]).strip()
+    el_type, inner, _rest = _extract_braced(s, _CODE_PREFIX_RE)
+    if el_type:
+        return el_type, inner, rot
+    return "text", s, rot
+
+
+def parse_template_lines(text, page_h_mm=20.0, font_px=32, style=""):
+    """هر خط متن را (با پشتیبانی QR{...}، BARCODE{...} و R{90}) به لیست المان مستقل تبدیل می‌کند."""
+    raw_lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    if not raw_lines:
+        return []
+    n = len(raw_lines)
+    step = min((float(page_h_mm or 20.0) * 0.72) / (n - 1), 6.0) if n > 1 else 0.0
+    start_y = ((n - 1) * step) / 2.0
+    out = []
+    for i, raw in enumerate(raw_lines):
+        el_type, content, rot = parse_line_directive(raw)
+        out.append(normalize_element({
+            "id": f"line_{i + 1}",
+            "type": el_type,
+            "text": content,
+            "x_mm": 0.0,
+            "y_mm": round(start_y - i * step, 2),
+            "w_mm": 12.0 if el_type == "qr" else 18.0,
+            "h_mm": 12.0 if el_type == "qr" else 7.0,
+            "font_px": font_px or 32,
+            "style": style or "",
+            "rotation": rot,
+        }, i + 1))
+    return out
+

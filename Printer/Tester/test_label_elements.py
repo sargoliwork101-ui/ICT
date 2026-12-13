@@ -73,6 +73,20 @@ class TestLabelElements(unittest.TestCase):
         # QR و بارکد عمودی هر دو FillSolidRect داشته‌اند
         self.assertGreater(len(dc.rects), 25)
 
+    def test_directives_qr_barcode_and_rotation(self):
+        tpl = "QR{{serial} - {date}}\nR{90} PASS\nR{270} BARCODE{{serial}}"
+        self.assertTrue(label_elements.has_directives(tpl))
+        els = label_elements.parse_template_lines(tpl)
+        self.assertEqual(len(els), 3)
+        self.assertEqual(els[0]["type"], "qr")
+        self.assertEqual(els[0]["text"], "{serial} - {date}")
+        self.assertEqual(els[1]["type"], "text")
+        self.assertEqual(els[1]["text"], "PASS")
+        self.assertEqual(els[1]["rotation"], 90)
+        self.assertEqual(els[2]["type"], "barcode")
+        self.assertEqual(els[2]["text"], "{serial}")
+        self.assertEqual(els[2]["rotation"], 270)
+
 
 if __name__ == "__main__":
     unittest.main()

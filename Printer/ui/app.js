@@ -1264,6 +1264,34 @@ if ($('btn-el-add')) {
     refreshElementsPreview();
   });
 }
+function parseLineDirectiveJs(line) {
+  let s = String(line || '').trim();
+  let rotation = 0;
+  const rm = s.match(/\bR\{\s*(-?\d+)\s*\}/i);
+  if (rm) {
+    const rawRot = ((Number(rm[1]) || 0) % 360 + 360) % 360;
+    rotation = [0, 90, 180, 270].reduce((a, b) => (Math.abs(b - rawRot) < Math.abs(a - rawRot) ? b : a));
+    s = (s.slice(0, rm.index) + ' ' + s.slice(rm.index + rm[0].length)).trim();
+  }
+  const cm = s.match(/\b(QR|BARCODE|BC)\{/i);
+  if (cm) {
+    const start = cm.index + cm[0].length;
+    let depth = 1;
+    let i = start;
+    while (i < s.length && depth > 0) {
+      if (s[i] === '{') depth += 1;
+      else if (s[i] === '}') depth -= 1;
+      i += 1;
+    }
+    if (depth === 0) {
+      const inner = s.slice(start, i - 1).trim();
+      const type = cm[1].toUpperCase() === 'QR' ? 'qr' : 'barcode';
+      return { type, text: inner, rotation };
+    }
+  }
+  return { type: 'text', text: s, rotation };
+}
+
 function splitTemplateToElements(kind) {
   const tplNode = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const fontNode = kind === 'pass' ? $('font-pass') : $('font-fail');
@@ -1277,18 +1305,21 @@ function splitTemplateToElements(kind) {
   const step = n > 1 ? Math.min(pageH * 0.72 / (n - 1), 6) : 0;
   const startY = ((n - 1) * step) / 2;
   const now = Date.now();
-  POS.elements = items.map((line, i) => ({
-    id: `el_${now}_${i}`,
-    type: 'text',
-    text: line,
-    x_mm: 0,
-    y_mm: Math.round((startY - i * step) * 100) / 100,
-    w_mm: 12,
-    h_mm: 12,
-    font_px: fontPx,
-    style,
-    rotation: 0,
-  }));
+  POS.elements = items.map((line, i) => {
+    const parsed = parseLineDirectiveJs(line);
+    return {
+      id: `el_${now}_${i}`,
+      type: parsed.type,
+      text: parsed.text,
+      x_mm: 0,
+      y_mm: Math.round((startY - i * step) * 100) / 100,
+      w_mm: parsed.type === 'qr' ? 12 : 18,
+      h_mm: parsed.type === 'qr' ? 12 : 7,
+      font_px: fontPx,
+      style,
+      rotation: parsed.rotation,
+    };
+  });
   POS.selectedEl = POS.elements[0].id;
   refreshElementsPreview();
 }

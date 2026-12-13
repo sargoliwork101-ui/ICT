@@ -1170,6 +1170,9 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 pass
             import label_elements as _le
             parsed_els = _le.parse_elements(elements)
+            if not parsed_els and _le.has_directives(text):
+                parsed_els = _le.parse_template_lines(
+                    text, page_h_mm=page_h_mm or 20.0, font_px=font_height_px, style=style)
             if parsed_els:
                 _le.draw_elements_on_dc(
                     hDC, parsed_els, context, page_w, page_h,
