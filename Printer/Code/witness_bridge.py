@@ -196,7 +196,7 @@ class WitnessBridge:
     def sheet_text(self, sample, template=None):
         """متن نهایی برگهٔ همان کد؛ اگر متنی از فرم آمده باشد، همان (چاپ = آنچه می‌بینی)."""
         source = dict(sample or {})
-        if template is not None and str(template).strip():
+        if template is not None:
             source["template"] = template
         return render_sheet(source, self._context(source))
 
@@ -319,7 +319,7 @@ class WitnessBridge:
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد."}
         sheet = dict(sample)
-        if template is not None and str(template).strip():
+        if template is not None:
             sheet["template"] = template
         if offset is not None:
             try:

@@ -273,6 +273,14 @@ class PositionBridge:
                     source_template, page_h_mm=geo["page_h_mm"],
                     font_px=font_px_effective, style=sheet["style"])
                 elements_preview = _le.preview_elements(auto_els, _ctx)
+        if kind == WITNESS_KIND:
+            # چاپ شاهد، دستورها را پس از جایگزینی متغیرها به المان تبدیل می‌کند.
+            # همان ورودی و ابعاد را برای پیش‌نمایش استفاده می‌کنیم.
+            import label_elements as _le
+            if _le.has_directives(text):
+                layout = _le.parse_template_lines(text, page_h_mm=geo["page_h_mm"],
+                                                   font_px=font_px_effective, style=sheet["style"])
+                elements_preview = _le.preview_elements(layout)
         data = {
             "ok": True,
             "message": "",

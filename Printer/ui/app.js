@@ -581,6 +581,10 @@ async function openGuideSection(sectionId, token) {
   }, 150);
 }
 
+// ویرایش‌های ذخیره‌نشده نباید با پاسخ قدیمی پل بازنویسی شوند.
+const pendingPrintFields = new Set();
+let templateSaveChain = Promise.resolve();
+let templateSaveLastOK = true;
 function renderPrint() {
   const select = $('printer');
   select.textContent = '';
@@ -602,7 +606,7 @@ function renderPrint() {
                 ['font-pass', PRINT.fonts.pass], ['font-fail', PRINT.fonts.fail]];
   rows.forEach(([id, value]) => {
     const node = $(id);
-    if (node && node !== document.activeElement) node.value = value || '';
+    if (node && node !== document.activeElement && !pendingPrintFields.has(id)) node.value = value || '';
   });
   /* سبک هر کادر: آیکون‌ها و خطِ خلاصه از همان مقدار ذخیره‌شده پر می‌شوند */
   paintStyleButtons('pass');
@@ -664,7 +668,7 @@ async function loadPrint() {
   const data = await call('print_state');
   if (data) {
     applyPrint(data);
-    markSaved('print');
+    if (!pendingPrintFields.size) markSaved('print');
   }
 }
 
@@ -731,7 +735,7 @@ async function restoreDefaultTemplate(kind) {
     return;
   }
   field.value = data.templates[kind];
-  if (kind !== 'witness') queueTemplateSave();
+  if (kind !== 'witness') { pendingPrintFields.add(ids[kind]); queueTemplateSave(); }
   else toast('متن پیش‌فرض قرار گرفت؛ برای ثبت نمونه ذخیره را بزنید.', 'ok');
 }
 /* END DEFAULT TEMPLATE RESTORE */
@@ -740,6 +744,7 @@ async function restoreDefaultTemplate(kind) {
 });
 
 async function printTest(kind) {
+  if (!(await flushTemplateSaves())) return;
   const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const font = kind === 'pass' ? $('font-pass') : $('font-fail');
   const data = await call('print_test', kind, box.value, font.value.trim(), styleGet(kind));
@@ -761,6 +766,11 @@ async function printTestText() {
 }
 
 async function saveTemplates(options) {
+  const previous = templateSaveChain;
+  let release;
+  templateSaveChain = new Promise((resolve) => { release = resolve; });
+  await previous;
+  try {
   const quiet = options && options.quiet;
   const payload = panelPayload();
   ['pass_font_px', 'fail_font_px'].forEach((key) => {
@@ -769,16 +779,35 @@ async function saveTemplates(options) {
     if (quiet && !fontIsValid(payload[key])) delete payload[key];
   });
   const data = await call('save_templates', payload);
+  templateSaveLastOK = Boolean(data && data.ok !== false);
   if (!data) return false;
   if (data.ok !== false) {
     stylesPending = false;
-    markSaved('print');
+    [['tpl-pass', 'pass_template'], ['tpl-fail', 'fail_template'],
+     ['font-pass', 'pass_font_px'], ['font-fail', 'fail_font_px']].forEach(([id, key]) => {
+      if (Object.prototype.hasOwnProperty.call(payload, key)
+          && (id.startsWith('font-') ? latinDigits($(id).value) : $(id).value) === payload[key]) {
+        pendingPrintFields.delete(id);
+      }
+    });
+    if (!pendingPrintFields.size) markSaved('print');
   }
   applyPrint(data, quiet);
   if (!quiet) tplState(data.message, data.ok !== false);
   else if (data.ok === false) tplState(data.message || 'ذخیرهٔ خودکار ناموفق بود.', false);
   else tplState('', true);
   return data.ok !== false;
+  } finally { release(); }
+}
+
+async function flushTemplateSaves() {
+  if (!SESSION.can || !SESSION.can.templates) return true;
+  if (pendingPrintFields.size) {
+    clearTimeout(templateTimer);
+    return saveTemplates({ quiet: true });
+  }
+  await templateSaveChain;
+  return templateSaveLastOK;
 }
 
 /* ذخیرهٔ خودکار: با هر تغییر (۷۰۰ms بعد از آخرین کلید) تا هیچ متنی گم نشود */
@@ -790,7 +819,7 @@ function queueTemplateSave() {
 
 ['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
   const node = $(id);
-  if (node) node.addEventListener('input', queueTemplateSave);
+  if (node) node.addEventListener('input', () => { pendingPrintFields.add(id); queueTemplateSave(); });
 });
 ['mode-pass', 'mode-fail'].forEach((id) => {
   const node = $(id);
@@ -1054,6 +1083,8 @@ function positionDirty() {
 }
 
 async function openPosition(kind) {
+  // ذخیرهٔ نوبتی را پیش از خواندن حالت چاپ تمام می‌کنیم؛ متن از فرم می‌آید.
+  if (kind !== 'witness' && !(await flushTemplateSaves())) return;
   const target = { kind: kind, key: '', code: '', sampleId: null, template: null };
   if (kind === 'witness') {
     const row = witnessRowByKey(WITNESS.selected);
@@ -1078,7 +1109,7 @@ async function openPosition(kind) {
   }
   const data = await call('position_preview', kind, null, null, target.template,
                           target.sampleId, target.code, positionFont(target), POS.style);
-  if (!data) return;
+  if (!data || POS.target !== target) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
     say(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -1152,7 +1183,7 @@ function renderPosition(data) {
       POS.selectedEl = POS.elements[0].id;
     }
   }
-  if (POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail')) {
+  if (POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
     renderElementsCanvas(lines, originX, originY, pageW, pageH, scale);
     renderDesignerPanel();
   } else {
@@ -1233,6 +1264,8 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
       wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(POS.style));
     }
+    // شاهد با آفست کلی جابه‌جا می‌شود؛ المان‌های نمایشی مستقل ذخیره نمی‌شوند.
+    if (POS.kind === 'witness') wrap.style.pointerEvents = 'none';
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       POS.selectedEl = item.id;
@@ -1476,7 +1509,8 @@ function queuePreview(x, y) {
         const data = await call('position_preview', target.kind, pending[0], pending[1],
                                 target.template, target.sampleId, target.code,
                                 positionFont(target), styleString(POS.style));
-        if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
+        if (target !== POS.target || $('modal-position').hidden || POS.pending) continue;
+        if (data && data.ok) renderPosition(data);
         else if (data && !data.ok && data.message) say(data.message, 'err');
       }
     } finally {
@@ -1918,8 +1952,11 @@ async function printWitness(target) {
     toast('اول یک کد شاهد را انتخاب کنید.', 'err');
     return;
   }
+  const isSelected = row === witnessRowByKey(WITNESS.selected);
   const data = await call('witness_print', witnessIdOf(row), row.code || '',
-                          null, null, styleString(row.style) || null);
+                          isSelected ? $('wit-template').value : null,
+                          isSelected ? $('wit-font').value.trim() : null,
+                          styleString(isSelected ? WITNESS.style : row.style) || null);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -2884,6 +2921,7 @@ document.addEventListener('keydown', async (event) => {
 });
 
 function nudgeElement(direction, fine) {
+  if (POS.kind === 'witness') return false;
   const els = (POS.elements && POS.elements.length) ? POS.elements : [];
   if (!els.length) return false;
   const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);

@@ -120,7 +120,9 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index('async function saveTemplates(options)'):js.index('/* ذخیرهٔ خودکار:')]
         script = """
-let ok=true, calls=[],saved=0,mark=0,stylesPending=true;
+let ok=true, calls=[],saved=0,mark=0,stylesPending=true,templateSaveChain=Promise.resolve(),templateSaveLastOK=true;
+const pendingPrintFields=new Set();
+function $(id){return {value:''}};function latinDigits(value){return value};
 function fontIsValid(){return true};
 function panelPayload(){return {pass_font_px:'',fail_font_px:''}};
 async function call(){saved++;return {ok,message:ok?'saved':'failed'}};

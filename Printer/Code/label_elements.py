@@ -441,9 +441,13 @@ def link_template_elements(elements, template):
             item["id"] = f"line_{index + 1}"
         if index < 0 or index >= len(lines):
             continue
-        kind, text, _rotation = parse_line_directive(lines[index])
-        if legacy:
+        kind, text, rotation = parse_line_directive(lines[index])
+        # نوع انتخاب‌شده در طراح را وقتی محتوا عوض نشده حفظ می‌کنیم؛
+        # دستور صریح یا محتوای تازه اما باید به نوع متن فعلی وفادار باشد.
+        if legacy or kind != "text" or item["text"] != text:
             item["type"] = kind
+        if _ROT_RE.search(lines[index]):
+            item["rotation"] = rotation
         item["text"] = text
         indexes.add(index)
         linked.append(item)

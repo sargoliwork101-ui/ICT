@@ -69,6 +69,7 @@ class TestDefaults(SettingsBase):
         section = js[js.index('async function restoreDefaultTemplate('):js.index('/* END DEFAULT TEMPLATE RESTORE */')]
         script = '''
 let answer=false, queued=0, notify=[];
+const pendingPrintFields = new Set();
 const WITNESS={selected:'w1'};
 const fields={'tpl-pass':{value:'old'},'tpl-fail':{value:'oldF'},'wit-template':{value:'oldW'}};
 function $(id){return fields[id]};
