@@ -3076,6 +3076,33 @@ $('pos-stage').addEventListener('pointermove', (event) => {
 $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
 
+let aboutPreviousFocus = null;
+function closeHiddenAbout() {
+  $('modal-about').hidden = true;
+  if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+  aboutPreviousFocus = null;
+}
+function handleHiddenAboutKey(event) {
+  if (event.key === 'Escape' && !$('modal-about').hidden) {
+    event.preventDefault();
+    $('modal-about').hidden = true;
+    if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+    aboutPreviousFocus = null;
+    return;
+  }
+  if (event.ctrlKey && event.shiftKey && event.altKey && !event.metaKey && !event.repeat && event.code === 'KeyA' && $('modal-about').hidden && !document.querySelector('.modal:not([hidden])')) {
+    event.preventDefault();
+    aboutPreviousFocus = document.activeElement;
+    $('modal-about').hidden = false;
+    $('about-close').focus();
+  }
+}
+document.addEventListener('keydown', handleHiddenAboutKey);
+$('about-close').addEventListener('click', closeHiddenAbout);
+$('modal-about').addEventListener('click', (event) => {
+  if (event.target === $('modal-about')) closeHiddenAbout();
+});
+
 document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
   if (event.key === 'Escape' && !$('modal-folder').hidden) { closeFolderModal(); return; }
