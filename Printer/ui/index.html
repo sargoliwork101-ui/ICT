@@ -262,16 +262,17 @@
                   <svg class="ico"><use href="#i-strike"/></svg></button>
               </div>
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
-              <select id="mode-pass" class="mode-select" title="حالت چاپ کادر PASS">
-                <option value="text">متن</option>
-                <option value="qr">QR Code</option>
-                <option value="barcode">بارکد 128</option>
-              </select>
-              <button class="btn btn-sm btn-ghost" id="btn-design-pass" type="button" title="تبدیل هر خط به المان مستقل (عمودی/افقی/QR/بارکد)">طراح المان‌ها</button>
+              <label class="print-mode"><span>نوع چاپ</span>
+                <select id="mode-pass" class="mode-select" title="حالت چاپ کادر PASS">
+                  <option value="text">متن</option>
+                  <option value="qr">QR Code</option>
+                  <option value="barcode">بارکد 128</option>
+                </select>
+              </label>
             </div>
             <div class="foot-actions">
               <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
-                      title="پیش‌نمایش، فونت و جایگاه کادر PASS" aria-label="پیش‌نمایش و جایگاه کادر PASS">
+                      title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر PASS" aria-label="پیش‌نمایش و طراحی کادر PASS">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
               <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
@@ -307,16 +308,17 @@
                   <svg class="ico"><use href="#i-strike"/></svg></button>
               </div>
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
-              <select id="mode-fail" class="mode-select" title="حالت چاپ کادر FAIL">
-                <option value="text">متن</option>
-                <option value="qr">QR Code</option>
-                <option value="barcode">بارکد 128</option>
-              </select>
-              <button class="btn btn-sm btn-ghost" id="btn-design-fail" type="button" title="تبدیل هر خط به المان مستقل (عمودی/افقی/QR/بارکد)">طراح المان‌ها</button>
+              <label class="print-mode"><span>نوع چاپ</span>
+                <select id="mode-fail" class="mode-select" title="حالت چاپ کادر FAIL">
+                  <option value="text">متن</option>
+                  <option value="qr">QR Code</option>
+                  <option value="barcode">بارکد 128</option>
+                </select>
+              </label>
             </div>
             <div class="foot-actions">
               <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
-                      title="پیش‌نمایش، فونت و جایگاه کادر FAIL" aria-label="پیش‌نمایش و جایگاه کادر FAIL">
+                      title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر FAIL" aria-label="پیش‌نمایش و طراحی کادر FAIL">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
               <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
@@ -334,7 +336,7 @@
           <span class="muted">متغیرها و دستورات — کلیک = کپی · Ctrl + کلیک = رفتن به راهنما:</span>
           <div class="chips" id="vars"></div>
         </div>
-        <p class="muted note" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود (کلید میانبر: Ctrl+S).</p>
+        <p class="muted note" id="print-note">تغییرات کادرها خودکار ذخیره می‌شوند؛ برای ذخیرهٔ دستی Ctrl+S را بزنید.</p>
         <p class="muted note" id="tpl-state"></p>
         <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
              فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->

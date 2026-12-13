@@ -1409,14 +1409,6 @@ if ($('btn-el-from-lines')) {
     }
   });
 }
-['pass', 'fail'].forEach((kind) => {
-  const btn = $('btn-design-' + kind);
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    await openPosition(kind);
-    if (!POS.elements || !POS.elements.length) splitTemplateToElements(kind);
-  });
-});
 if ($('btn-mode-group')) {
   $('btn-mode-group').addEventListener('click', () => {
     POS.groupMode = true;
@@ -1572,6 +1564,7 @@ function applyWitnessOffsets(offset) {
 }
 
 function closePosition() {
+  const unsaved = (positionDirty() || POS.elementsEdited) && !POS.savedNow;
   $('modal-position').hidden = true;
   POS.data = null;
   POS.pending = null;
@@ -1579,7 +1572,7 @@ function closePosition() {
   POS.selectedEl = null;
   POS.elementsEdited = false;
   POS.elDrag = null;
-  if (positionDirty() && !POS.savedNow) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
+  if (unsaved) toast('تغییرات پیش‌نمایش ثبت نشد — بدون ذخیره بسته شد.', 'err');
 }
 
 async function printPositionCurrent() {
@@ -2815,7 +2808,11 @@ $('btn-pos-save').addEventListener('click', async () => {
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
   if (POS.elementsEdited && POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
     const res = await call('position_save_elements', POS.target.kind, POS.elements || []);
-    if (res && res.message) toast(res.message, res.ok ? 'ok' : 'err');
+    if (!res || !res.ok) {
+      toast((res && res.message) || 'ذخیرهٔ المان‌ها ناموفق بود.', 'err');
+      return;
+    }
+    if (res.message) toast(res.message, 'ok');
     POS.elementsEdited = false;
   }
   if (await commitPosition()) closePosition();

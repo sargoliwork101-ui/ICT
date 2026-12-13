@@ -1,0 +1,99 @@
+"""Regression tests for print panel controls and position save/close behavior."""
+import json
+import subprocess
+import unittest
+from pathlib import Path
+
+UI = Path(__file__).resolve().parent.parent / 'ui'
+
+
+def node(source):
+    return subprocess.check_output(['node', '-e', source], text=True).strip()
+
+
+class TestPrintPanel(unittest.TestCase):
+    def test_eye_remains_and_duplicate_designer_buttons_are_removed(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        for kind in ('pass', 'fail'):
+            self.assertIn('id="btn-pos-' + kind + '"', html)
+            self.assertIn('id="btn-print-' + kind + '"', html)
+            self.assertNotIn('id="btn-design-' + kind + '"', html)
+        self.assertIn('id="btn-el-from-lines"', html)
+
+    def test_closing_with_unsaved_offset_warns_before_state_reset(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index('function positionDirty()'):js.index('async function openPosition(')]
+        section += js[js.index('function closePosition()'):js.index('async function printPositionCurrent(')]
+        script = '''
+const POS = {data:{}, x:3, y:0, saved:[0,0], savedNow:false};
+const dom = {'modal-position':{hidden:false}};
+let notices=[];
+function $(id){return dom[id]}; function toast(message){notices.push(message)};
+''' + section + '''
+closePosition(); console.log(JSON.stringify({hidden:dom['modal-position'].hidden,notices}));
+'''
+        result = json.loads(node(script))
+        self.assertTrue(result['hidden'])
+        self.assertEqual(len(result['notices']), 1)
+
+    def test_save_failure_keeps_editor_open_and_does_not_commit(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
+        script = '''
+let handler, commits=0, closes=0;
+const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
+function $(id){return {addEventListener:(type,fn)=>handler=fn}};
+async function call(){return {ok:false,message:'failed'}};
+function toast(){}; async function commitPosition(){commits++;return true};
+function closePosition(){closes++};
+''' + section + '''
+(async()=>{await handler();console.log(JSON.stringify({commits,closes,edited:POS.elementsEdited}))})();
+'''
+        result = json.loads(node(script))
+        self.assertEqual(result, {'commits': 0, 'closes': 0, 'edited': True})
+
+    def test_no_response_keeps_editor_open(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
+        script = """
+let handler, commits=0, closes=0;
+const POS={elementsEdited:true,target:{kind:'fail'},elements:[{text:'a'}]};
+function $(id){return {addEventListener:(type,fn)=>handler=fn}};
+async function call(){return null}; function toast(){};
+async function commitPosition(){commits++;return true}; function closePosition(){closes++};
+""" + section + """
+(async()=>{await handler();console.log(JSON.stringify({commits,closes,edited:POS.elementsEdited}))})();
+"""
+        self.assertEqual(json.loads(node(script)), {'commits': 0, 'closes': 0, 'edited': True})
+
+    def test_unsaved_elements_warn_even_if_offset_unchanged(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index('function positionDirty()'):js.index('async function openPosition(')]
+        section += js[js.index('function closePosition()'):js.index('async function printPositionCurrent(')]
+        script = """
+const POS={data:{},x:0,y:0,saved:[0,0],savedNow:false,elementsEdited:true};
+const dom={'modal-position':{hidden:false}};let notices=[];
+function $(id){return dom[id]};function toast(message){notices.push(message)};
+""" + section + """
+closePosition();console.log(JSON.stringify(notices));
+"""
+        self.assertEqual(len(json.loads(node(script))), 1)
+
+    def test_successful_save_still_commits_and_closes(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
+        script = '''
+let handler, commits=0, closes=0;
+const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
+function $(id){return {addEventListener:(type,fn)=>handler=fn}};
+async function call(){return {ok:true,message:'saved'}};
+function toast(){}; async function commitPosition(){commits++;return true};
+function closePosition(){closes++};
+''' + section + '''
+(async()=>{await handler();console.log(JSON.stringify({commits,closes,edited:POS.elementsEdited}))})();
+'''
+        self.assertEqual(json.loads(node(script)), {'commits': 1, 'closes': 1, 'edited': False})
+
+
+if __name__ == '__main__':
+    unittest.main()
