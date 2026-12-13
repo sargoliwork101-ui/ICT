@@ -94,6 +94,20 @@ class TestWitnessAutoPrint(unittest.TestCase):
         self.assertEqual(parsed["witness_code"], "W-100")
         self.assertEqual(parsed["unique_id"], "SN-2601-0042")
 
+    def test_spaced_barcode_in_table_cell_prints_correct_witness_every_time(self):
+        barcode = "L20251210 15:12 67099 0263 H2"
+        self.store.save({"code": "W-SPACED", "template": "MATCH {code}",
+                         "part_barcode": barcode})
+        with open(self.log, 'w', encoding='utf-8') as fh:
+            fh.write("Serial Number: \nDate: 01/05/26\nTime: 08:00:00\nStatus: PASS\n"
+                     "Step\tMeasured\tResult\n1\t" + barcode + "\tPASS\n")
+        fake = FakePrinterModule()
+        first, data = self.run_once(fake)
+        second, _ = self.run_once(fake)
+        self.assertEqual((first, second), ('witness', 'witness'))
+        self.assertEqual(data['witness_code'], 'W-SPACED')
+        self.assertEqual([call['text'] for call in fake.calls], ['MATCH W-SPACED'] * 2)
+
     def test_duplicate_barcode_prints_every_time(self):
         fake = FakePrinterModule()
         first, _ = self.run_once(fake)

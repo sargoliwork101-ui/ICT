@@ -63,12 +63,16 @@ def header_values(text):
 def body_tokens(text):
     """توکن‌های کل متن به شکل مقایسه (برای بارکدی که داخل ردیف‌ها نوشته شده)."""
     tokens = set()
-    for chunk in str(text or "").split():
-        token = witness_store.normalize_barcode(chunk)
-        if len(token) >= MIN_TOKEN_LEN:
-            tokens.add(token)
-        if len(tokens) >= MAX_TOKENS:
-            break
+    for line in str(text or "").splitlines():
+        # خانهٔ کامل TSV را نیز نگه داریم: بارکد ممکن است درون خودش فاصله داشته باشد.
+        # تطبیق همچنان دقیق است، نه جست‌وجوی زیررشته در کل گزارش.
+        chunks = line.split("\t") + line.split()
+        for chunk in chunks:
+            token = witness_store.normalize_barcode(chunk)
+            if len(token) >= MIN_TOKEN_LEN:
+                tokens.add(token)
+            if len(tokens) >= MAX_TOKENS:
+                return tokens
     return tokens
 
 
@@ -99,7 +103,7 @@ def find_match(text, parsed, samples):
             sample_id = int((sample or {}).get("id") or 0)
         except (TypeError, ValueError):
             sample_id = 0
-        key = (rank, str((sample or {}).get("code") or ""), sample_id)
+        key = (rank, sample_id, str((sample or {}).get("code") or ""))
         if best is None or key < best[0]:
             best = (key, sample, how)
     if best is None:
