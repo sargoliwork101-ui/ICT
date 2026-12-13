@@ -3105,7 +3105,8 @@ function demoApi() {
                     as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
                     jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
-                              '{USER}', '{USER-CODE}', '{barcode}'], can, user };
+                              '{user}', '{user-code}', '{barcode}', 'QR{{serial}}', 'BARCODE{{serial}}',
+                              'R{90}', '{serial,1,5}', '{date,short}', '{date,compact}', '{time,short}'], can, user };
   const events = [
     { id: 1, result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',

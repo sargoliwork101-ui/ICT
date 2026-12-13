@@ -186,8 +186,9 @@ class MainBridge:
             "offsets": self._offsets(),
             "position_references": self._position_references(self._templates()),
             # همان شکلِ {serial} + دستورات QR/بارکد/چرخش/برش (۱.۶۳.۰)
-            "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES] + [
-                "QR{{serial}}", "BARCODE{{serial}}", "R{90}", "{serial:5}", "{serial:-4}",
+            "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES
+                          if name not in ("username", "user_code")] + [
+                "QR{{serial}}", "BARCODE{{serial}}", "R{90}", "{serial,1,5}",
                 "{date,short}", "{date,compact}", "{time,short}",
             ],
             "user": {"username": self.username, "role": self.role, "code": self.code},
