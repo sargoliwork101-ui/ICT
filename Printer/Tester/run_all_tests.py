@@ -53,6 +53,7 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_ui_look.py",
          "test_print_ui_cleanup.py",
          "test_witness_layout.py",
+         "test_witness_designer.py",
          "test_live_preview_regressions.py",
          "test_help_and_position_status.py",
          "test_text_style.py",
@@ -60,7 +61,12 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_guide_content.py",
          "test_recovery_token.py",
          "test_modern_tk.py",
-         "test_gui_smoke.py"]
+         "test_gui_smoke.py",
+         "test_hidden_about.py",
+         "test_offline_delivery.py",
+         "test_display_scale.py",
+         "test_selected_font_ui.py",
+         "test_watch_job_queue.py"]
 
 def main():
     failed = 0

@@ -215,6 +215,13 @@ class WitnessStore:
             _ensure_id_column(conn)
             _ensure_barcode_column(conn)
             _ensure_style_column(conn)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+            if "elements" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN elements TEXT NOT NULL DEFAULT ''")
+            if "render_mode" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN render_mode TEXT NOT NULL DEFAULT 'text'")
+            if "copies" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN copies INTEGER NOT NULL DEFAULT 1")
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -323,6 +330,15 @@ class WitnessStore:
         target = self.find(row["id"], reference)
         if target is not None:
             row["id"] = int(target["id"])
+        mode = str(data.get("render_mode", (target or {}).get("render_mode", "text")) or "text").lower()
+        if mode not in ("text", "qr", "barcode"):
+            return {"ok": False, "message": "نوع چاپ نامعتبر است.", "sample": None}
+        try:
+            copies = printing.parse_copies(data.get("copies", (target or {}).get("copies", 1)))
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
+        import label_elements
+        elements = label_elements.serialize_elements(data.get("elements", (target or {}).get("elements", "")))
         try:
             with _connect(self.db_path) as conn:
                 if row["id"]:
@@ -349,6 +365,7 @@ class WitnessStore:
                          row["style"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
+                conn.execute("UPDATE witness_samples SET elements=?, render_mode=?, copies=? WHERE id=?", (elements, mode, copies, sample_id))
         except sqlite3.IntegrityError:
             return {"ok": False, "sample": None,
                     "message": f"کد «{row['code']}» قبلاً ثبت شده است — کدهای شاهد یکتا هستند."}
@@ -472,6 +489,40 @@ class WitnessStore:
             number += 1
         raise ValueError("کد آزادی برای کپی پیدا نشد — چند کد را پاک کنید.")
 
+    def update_render_mode(self, sample_id=None, code="", render_mode=None):
+        if render_mode not in ("text", "qr", "barcode"):
+            return {"ok": False, "message": "نوع چاپ نامعتبر است."}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET render_mode=?, updated_at=? WHERE id=?",
+                         (render_mode, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "نوع چاپ ذخیره شد."}
+
+    def update_copies(self, sample_id=None, code="", copies=1):
+        try:
+            value = printing.parse_copies(copies)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET copies=?, updated_at=? WHERE id=?",
+                         (value, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "تعداد چاپ ثبت شد."}
+
+    def update_elements(self, sample_id=None, code="", elements=None):
+        import label_elements
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        serialized = label_elements.serialize_elements(elements or [])
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET elements=? WHERE id=?", (serialized, sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "چیدمان شاهد ذخیره شد."}
+
     def copy(self, sample_id=None, code="", new_code=None):
         """۱.۴۳.۰: یک کد شاهد را با همهٔ جزئیاتش کپی می‌کند (مبدأ دست نمی‌خورد)."""
         source = self.find(sample_id, code)
@@ -489,7 +540,11 @@ class WitnessStore:
                             "font_px": source.get("font_px") or "",
                             "offset_x_mm": source.get("offset_x_mm") or "0",
                             "offset_y_mm": source.get("offset_y_mm") or "0",
-                            "part_barcode": ""})
+                            "part_barcode": "",
+                            "style": source.get("style") or "",
+                            "elements": source.get("elements") or "",
+                            "render_mode": source.get("render_mode") or "text",
+                            "copies": source.get("copies", 1)})
         if not result.get("ok"):
             return result
         row = result.get("sample") or {}

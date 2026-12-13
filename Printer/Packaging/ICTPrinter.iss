@@ -4,7 +4,7 @@
 ; Version: 1.54.2
 ; -------------------------------------------------------------------
 #define MyAppName "ICT Printer"
-#define MyAppVersion "1.66.17"
+#define MyAppVersion "1.66.35"
 #define MyAppExeName "ICTPrinter.exe"
 #define MyAppPublisher "ICT Production"
 
@@ -23,6 +23,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
@@ -33,10 +34,35 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 
 [Files]
 Source: "..\dist\ICTPrinter.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "WebView2RuntimeInstallerX64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent; Check: CanLaunchApp
+
+[Code]
+var RuntimeInstallSucceeded: Boolean;
+
+function CanLaunchApp: Boolean;
+begin
+  Result := RuntimeInstallSucceeded;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var ResultCode: Integer;
+begin
+  if CurStep = ssPostInstall then begin
+    ResultCode := -1;
+    RuntimeInstallSucceeded := Exec(ExpandConstant('{tmp}\WebView2RuntimeInstallerX64.exe'),
+      '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if RuntimeInstallSucceeded then RuntimeInstallSucceeded := (ResultCode = 0);
+    if not RuntimeInstallSucceeded then begin
+      Log('WebView2 installer failed or reported nonzero exit code: ' + IntToStr(ResultCode));
+      if not WizardSilent then
+        MsgBox('WebView2 installation did not report success. The runtime may already be installed, or require administrator permission. Verify it before starting ICT Printer.', mbError, MB_OK);
+    end;
+  end;
+end;

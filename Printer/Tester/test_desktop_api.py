@@ -518,6 +518,16 @@ class TestPositionAndDriver(ApiBase):
         self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "")
         self.assertIn("مجوز", result["message"])
 
+    def test_render_mode_requires_edit_permission_to_persist(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator", permissions=["print"])
+        self.login("nina", "pass1234")
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, "bold", "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "text")
+        self.assertEqual(self.api._history.get_kv("pass_style", ""), "")
+        self.login()
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "qr")
+
     def test_position_print_needs_the_print_permission(self):
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
                                             permissions=["history"])
@@ -628,6 +638,20 @@ class TestWitness(ApiBase):
             result = call()
             self.assertFalse(result["ok"])
             self.assertTrue(result.get("denied"))
+
+    def test_witness_designer_permissions_and_save_without_templates_permission(self):
+        self.store.create_user("sara", "pass1234", "operator", permissions=["print", "witness"])
+        self.login("sara", "pass1234")
+        sample = self.api.witness_save(self.sheet())['sample']
+        items = [{'id':'line_1', 'text':'{code}', 'x_mm':3}]
+        result = self.api.position_save_elements('witness', items, None, sample['id'], sample['code'])
+        self.assertTrue(result['ok'], result.get('message'))
+        self.assertTrue(self.api.position_preview_elements('witness', items, sample['id'], sample['code'])['ok'])
+        self.store.update_user("sara", permissions=["print"])
+        self.login("sara", "pass1234")
+        for kind in ('witness', 'WITNESS'):
+            self.assertTrue(self.api.position_save_elements(kind, items, None, sample['id'], sample['code']).get('denied'))
+            self.assertTrue(self.api.position_preview_elements(kind, items, sample['id'], sample['code']).get('denied'))
 
     def test_app_state_reports_the_switch(self):
         self.login()

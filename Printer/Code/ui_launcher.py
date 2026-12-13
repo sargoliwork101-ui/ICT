@@ -23,6 +23,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import config                      # noqa: E402
+import fonts                       # noqa: E402
 from desktop_api import DesktopApi  # noqa: E402,F401  (همان کلاس؛ برای سازگاری دوباره صادر می‌شود)
 
 import logging
@@ -201,6 +202,7 @@ def main(argv=None):
     if sys.platform != "win32":
         print("این پنجره برای WebView2 ویندوز ساخته شده است؛ روی این سیستم تست نشد.")
     try:
+        fonts.register_fonts()
         if sys.platform == "win32":
             import clr  # noqa: F401  (اگر pythonnet/clr خطایی داشت، خطای واقعی نمایش داده شود)
         build_window(webview, api=create_api(login_required="--no-login" not in argv))
@@ -212,6 +214,8 @@ def main(argv=None):
         _report_startup_error("ICT Printer — پنجره باز نشد",
                               f"{exc}\n\n{traceback.format_exc()}")
         return 1
+    finally:
+        fonts.unregister_fonts()
     return 0
 
 

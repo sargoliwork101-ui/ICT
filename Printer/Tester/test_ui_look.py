@@ -291,8 +291,7 @@ class TestWitnessLayout145(unittest.TestCase):
         self.assertNotIn("$('wit-y')", self.js)
 
     def test_offset_is_a_read_only_line_next_to_the_text_box(self):
-        # ۱.۴۹.۰: بج «جایگاه: —» از صفحهٔ برگهٔ شاهد برداشته شد — جایگاه فقط در پنجرهٔ «پیش‌نمایش و جایگاه» است
-        self.assertNotIn('id="off-wit"', self.html)
+        self.assertIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-left"', block)
@@ -319,10 +318,10 @@ class TestWitnessLayout145(unittest.TestCase):
         for label in ("'ویرایش');", "'چاپ برگه');", "'کپی');"):
             self.assertNotIn("btn btn-ghost btn-sm', " + label, self.js)
 
-    def test_slice_directive_is_not_repeated_in_witness_form(self):
+    def test_witness_commands_are_in_a_dedicated_section(self):
         section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
         self.assertNotIn('id="wit-slice-note"', section)
-        self.assertNotIn('id="wit-vars"', section)
+        self.assertIn('id="wit-vars"', section)
 
 
 class TestSettingsDriverTab(unittest.TestCase):
@@ -489,17 +488,9 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
             self.assertIn('href="#i-eye"', block, f"{element} آیکون چشم ندارد")
             self.assertNotIn('href="#i-target"', block, f"{element} هنوز آیکون هدف دارد")
 
-    def test_each_box_has_its_font_field_next_to_it(self):
-        # PASS/FAIL: فیلد فونت داخل پاورقی همان کادر (کنار خود متن و دکمه‌ها)
-        for kind in ("pass", "fail"):
-            foot = self.html[self.html.index(f'id="off-{kind}"'):]
-            head = self.html.rindex('class="panel-foot"', 0, self.html.index(f'id="off-{kind}"'))
-            self.assertIn(f'id="font-{kind}"', self.html)
-            self.assertIn('class="field inline box-font"', self.html[head:])
-        # شاهد: فونت کنار عنوان «متن برگهٔ همین کد»
-        sheet = self.html[self.html.index('class="group-title wit-sheet-title"'):]
-        self.assertIn('id="wit-font"', sheet[:900])
-        # مودال پیش‌نمایش هم فونت همان کادر را دارد
+    def test_font_editor_is_in_preview(self):
+        for element in ("font-pass", "font-fail", "wit-font"):
+            self.assertRegex(self.html, rf'id="{element}" type="hidden"')
         modal = self.html[self.html.index('id="modal-position"'):]
         self.assertIn('id="pos-font"', modal[:900])
 
@@ -542,13 +533,12 @@ class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
         self.css = read("style.css")
 
     # ---------- ۱) خطِ آفست/فونت زیر هر کادر ----------
-    def test_every_box_has_a_summary_line_under_it(self):
-        # ۱.۴۸.۰: خطِ خلاصهٔ برگهٔ شاهد حذف شد (جایگاهش ردیفِ «فونت/سبک/جایگاه» است)
-        for element in ("sum-pass", "sum-fail"):
-            self.assertIn(f'id="{element}"', self.html, element)
-            self.assertIn("class=\"panel-summary\"",
-                          self.html[self.html.index(f'id="{element}"') - 60:
-                                    self.html.index(f'id="{element}"') + 10], element)
+    def test_every_box_has_a_summary_beside_its_offset(self):
+        for kind in ("pass", "fail"):
+            start = self.html.index('class="card panel panel--' + kind + '"')
+            foot = self.html[self.html.index('class="foot-left"', start):self.html.index('class="foot-actions"', start)]
+            self.assertIn('id="off-' + kind + '"', foot)
+            self.assertIn('class="offset panel-summary" id="sum-' + kind + '"', foot)
         self.assertIn(".panel-summary", self.css)
 
     def test_summary_is_built_from_offset_and_font(self):
@@ -675,15 +665,10 @@ class TestTextStyleIcons145(unittest.TestCase):
         for key in ("bold", "italic", "underline", "strike"):
             self.assertIn('<symbol id="i-%s"' % key, self.html)
 
-    def test_every_group_sits_beside_its_own_font_field(self):
-        for prefix, font_id in (("pass", "font-pass"), ("fail", "font-fail"),
-                                ("witness", "wit-font"), ("pos", "pos-font")):
-            self.assertIn('id="style-%s"' % prefix, self.html)
-            font_at = self.html.index('id="%s"' % font_id)
-            group_at = self.html.index('id="style-%s"' % prefix)
-            # گروه بعد از فیلد فونت و در همان بلوکِ پاصفحه است (نه جای دیگر صفحه)
-            self.assertGreater(group_at, font_at, prefix)
-            self.assertLess(group_at - font_at, 1200, prefix)
+    def test_style_group_sits_in_preview(self):
+        for prefix in ("pass", "fail", "witness"):
+            self.assertNotIn('id="style-%s"' % prefix, self.html)
+        self.assertGreater(self.html.index('id="style-pos"'), self.html.index('id="modal-position"'))
 
     def test_buttons_have_data_attributes_and_persian_labels(self):
         for key in ("bold", "italic", "underline", "strike"):
@@ -692,7 +677,7 @@ class TestTextStyleIcons145(unittest.TestCase):
         self.assertIn('aria-label="مورب"', self.html)
         self.assertIn('aria-label="زیرخط"', self.html)
         self.assertIn('aria-label="خط‌خورده"', self.html)
-        self.assertEqual(self.html.count('class="style-btn"'), 16)   # ۴ گروه × ۴ آیکون
+        self.assertEqual(self.html.count('class="style-btn"'), 4)
 
     def test_toggle_wiring(self):
         self.assertIn("document.querySelectorAll('.style-btn')", self.js)
@@ -1120,7 +1105,7 @@ class TestSheetFooterTidy148(unittest.TestCase):
     def test_offset_is_written_only_once_on_the_witness_page(self):
         start = self.html.index('id="view-witness"')
         block = self.html[start:self.html.index('id="view-settings"')]
-        self.assertEqual(block.count('id="off-wit"'), 0, "بج جایگاه در برگهٔ شاهد برداشته شده")
+        self.assertEqual(block.count('id="off-wit"'), 1)
         self.assertNotIn('id="wit-sum"', block, "خطِ تکراری آفست باید رفته باشد")
 
     def test_no_offset_prefix_in_the_summary_anywhere(self):
@@ -1140,9 +1125,9 @@ class TestSheetFooterTidy148(unittest.TestCase):
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
         self.assertIn('id="wit-font"', block)
-        self.assertIn('id="style-witness"', block)
-        self.assertNotIn('id="off-wit"', block)
-        self.assertLess(block.index('id="wit-font"'), block.index('id="style-witness"'))
+        self.assertNotIn('id="style-witness"', block)
+        self.assertIn('id="off-wit"', block)
+        self.assertIn('id="sum-wit"', block)
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('id="wit-meta"')
@@ -1156,33 +1141,25 @@ class TestSheetFooterTidy148(unittest.TestCase):
             self.assertIn(selector, self.css, selector)
 
     # ---------------------------------------------- ۳) فونت/سبک فقط نمایش
-    def test_witness_font_field_is_read_only(self):
+    def test_witness_font_field_is_internal_state(self):
         start = self.html.index('id="wit-font"')
         opening = self.html.rindex("<input", 0, start)
         tag = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("readonly", tag, "فونت این صفحه باید فقط نمایش باشد")
+        self.assertIn('type="hidden"', tag)
 
-    def test_witness_style_buttons_are_display_only(self):
-        start = self.html.index('id="style-witness"')
+    def test_preview_style_buttons_are_editable(self):
+        start = self.html.index('id="style-pos"')
         opening = self.html.rindex("<div", 0, start)
         block = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("style-group--readonly", block)
-        self.assertIn('aria-disabled="true"', block)
-        self.assertIn(".style-group--readonly .style-btn{cursor:default}", self.css)
-        # کلیک روی آیکون‌ها فقط راهنما می‌دهد، مقدار را عوض نمی‌کند
-        self.assertIn("if (prefix === 'witness') {", self.js)
-        self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", self.js)
+        self.assertNotIn("style-group--readonly", block)
+        self.assertNotIn('aria-disabled="true"', block)
 
-    def test_hint_says_where_the_change_happens(self):
-        self.assertIn("از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود", self.html)
-
-    def test_print_boxes_still_let_you_type_the_font(self):
-        # فقط برگهٔ شاهد نمایشی شد؛ کادرهای PASS/FAIL همان ورودیِ قابل‌ویرایش را دارند
+    def test_print_boxes_keep_hidden_font_state(self):
         for element in ("font-pass", "font-fail"):
             start = self.html.index(f'id="{element}"')
             opening = self.html.rindex("<input", 0, start)
             tag = self.html[opening:self.html.index(">", opening)]
-            self.assertNotIn("readonly", tag, element)
+            self.assertIn('type="hidden"', tag, element)
 
 
 if __name__ == "__main__":

@@ -219,5 +219,24 @@ class TestEventFolderWatcher(unittest.TestCase):
         self.assertTrue(w._stop.is_set())
 
 
+class TestEventWatcherFinalPoll(unittest.TestCase):
+    def test_last_stability_poll_dispatches_newly_ready_file(self):
+        from unittest import mock
+        import ctypes
+        fired = []
+        watcher = EventFolderWatcher('C:/reports', on_ready=fired.append,
+                                     settle_interval=0, settle_cycles=1)
+        watcher._inner = mock.Mock()
+        watcher._inner.poll_once.side_effect = [[], ['C:/reports/late.txt']]
+        kernel = mock.Mock()
+        kernel.FindFirstChangeNotificationW.return_value = 123
+        kernel.WaitForSingleObject.return_value = watcher.WAIT_OBJECT_0
+        kernel.FindNextChangeNotification.side_effect = lambda _handle: watcher._stop.set()
+        with mock.patch.object(ctypes, 'windll', mock.Mock(kernel32=kernel), create=True):
+            watcher._loop_events()
+        self.assertEqual(fired, ['C:/reports/late.txt'])
+        kernel.FindCloseChangeNotification.assert_called_once_with(123)
+
+
 if __name__ == "__main__":
     unittest.main()

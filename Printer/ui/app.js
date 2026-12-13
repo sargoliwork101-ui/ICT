@@ -51,6 +51,7 @@ let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 offset: [0, 0], style: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
+let PREVIEW_ZOOM = 100;
 /* ۱.۴۶.۰: «تغییرات ذخیره نشده» — امضای فرم در لحظهٔ آخرین ذخیره/بارگذاری.
    null یعنی این بخش هنوز بارگذاری نشده؛ در آن حالت هشدار الکی نمی‌دهیم. */
 const DIRTY = { settings: null, witness: null };
@@ -158,14 +159,14 @@ function settingsSignature() {
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
     $('set-watch-limit').value.trim(), true,
     $('set-stats-period').value,
-    SETTINGS ? SETTINGS.theme : '',
+    SETTINGS ? SETTINGS.theme : '', $('set-ui-zoom').value, $('set-preview-zoom').value,
   ]);
 }
 
 function witnessSignature() {
   return JSON.stringify([
     $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
-    $('wit-barcode').value, $('wit-template').value,
+    $('wit-barcode').value, $('wit-template').value, $('mode-witness').value,
     styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
   ]);
 }
@@ -261,10 +262,6 @@ function applyPermissions() {
     const need = node.dataset.need;
     node.disabled = need === 'backup' ? !canBackup : !can[need];
   });
-  /* ۱.۴۵.۰: سبکِ کادر PASS/FAIL هم مثل متن و فونتِ همان کادر مجوز «قالب‌ها» می‌خواهد
-     (چون با همان ذخیرهٔ خودکار رفت‌وآمد می‌کند) */
-  document.querySelectorAll('.style-btn[data-target="pass"], .style-btn[data-target="fail"]')
-    .forEach((node) => { node.disabled = !can.templates; });
 }
 
 function renderMe() {
@@ -306,6 +303,7 @@ function showApp(state) {
 }
 
 async function enterApp(state) {
+  applyDisplayZoom(state.ui_zoom, state.preview_zoom);
   applyTheme(state.theme_css);
   showApp(state);
   await loadPrint();
@@ -424,6 +422,7 @@ function applyPrint(data, quiet) {
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
     render_modes: data.render_modes || PRINT.render_modes || { pass: 'text', fail: 'text' },
+    copies: data.copies || PRINT.copies || { pass: 1, fail: 1 },
     recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
     datetime_mode: data.datetime_mode || PRINT.datetime_mode,
     datetime_modes: data.datetime_modes || PRINT.datetime_modes,
@@ -499,7 +498,8 @@ function styleCss(value) {
 function styleGet(prefix) {
   if (prefix === 'pass' || prefix === 'fail') return (PRINT.styles && PRINT.styles[prefix]) || '';
   if (prefix === 'witness') return WITNESS.style || '';
-  return POS.style || '';
+  const selected = !POS.groupMode && selectedElement();
+  return selected && selected.type === 'text' && selected.style_override ? selected.style : (POS.style || '');
 }
 
 function styleSet(prefix, value) {
@@ -510,7 +510,18 @@ function styleSet(prefix, value) {
   } else if (prefix === 'witness') {
     WITNESS.style = clean;
   } else {
-    POS.style = clean;
+    const selected = !POS.groupMode && selectedElement();
+    if (selected && selected.type !== 'text') return;
+    rememberPositionEdit();
+    if (selected && selected.type === 'text') {
+      selected.style = clean;
+      selected.style_override = true;
+      POS.elementsEdited = true;
+    } else {
+      POS.style = clean;
+      (POS.elements || []).forEach((item) => { if (item.type === 'text') item.style_override = false; });
+      if (POS.elements && POS.elements.length) POS.elementsEdited = true;
+    }
   }
   paintStyleButtons(prefix);
   if (prefix === 'witness') updateWitnessSummary();
@@ -1086,20 +1097,22 @@ function pageFont(target) {
 function positionStyle(target) {
   if ($('modal-position') && !$('modal-position').hidden) return styleString(POS.style);
   if (target.kind === 'witness') {
-    const row = witnessRowByKey(WITNESS.selected);
-    return styleString(row ? row.style : WITNESS.style);
+    return styleString(WITNESS.style);
   }
   return styleGet(target.kind);
 }
 
 function positionFont(target) {
-  if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
+  if ($('modal-position') && !$('modal-position').hidden) return POS.labelFont;
   return pageFont(target);
 }
 
 function positionDirty() {
   if (!POS.data) return false;
-  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
+  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
+    Boolean(POS.target && (POS.target.renderMode !== POS.target.savedRenderMode ||
+      styleString(POS.style) !== POS.target.savedStyle || POS.labelFont !== POS.target.font ||
+      POS.copies !== POS.target.savedCopies));
 }
 
 async function openPosition(kind) {
@@ -1116,11 +1129,30 @@ async function openPosition(kind) {
     target.key = WITNESS.selected;
     target.code = row.code || '';
     target.sampleId = witnessIdOf(row);
+    target.copies = String(row.copies || 1);
+  } else {
+    target.copies = String((PRINT.copies || {})[kind] || 1);
   }
+  target.savedCopies = target.copies;
+  POS.copies = target.copies;
+  $('pos-copies').value = target.copies;
+  target.renderMode = $('mode-' + kind).value || 'text';
+  target.savedRenderMode = target.renderMode;
+  const permission = kind === 'witness' ? 'witness' : 'templates';
+  const canEdit = Boolean((SESSION.can || {})[permission]);
+  $('pos-font').dataset.need = permission;
+  $('pos-font').disabled = !canEdit;
+  $('pos-copies').disabled = !canEdit;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
+  POS.labelFont = target.font;
+  POS.undo = [];
+  POS.fontFieldTarget = null;
+  POS.editRevision = (POS.editRevision || 0) + 1;
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
   POS.style = positionStyle(target);
+  target.savedStyle = styleString(POS.style);
   paintStyleButtons('pos');
   POS.target = target;
   POS.savedNow = false;
@@ -1128,7 +1160,7 @@ async function openPosition(kind) {
     $('pos-font').value = target.font;
   }
   const data = await call('position_preview', kind, null, null, target.template,
-                          target.sampleId, target.code, positionFont(target), POS.style);
+                          target.sampleId, target.code, positionFont(target), POS.style, target.renderMode);
   if (!data || POS.target !== target) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -1147,8 +1179,8 @@ async function openPosition(kind) {
 
 function updateReadout() {
   const readout = $('pos-readout');
-  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail');
-  const element = isBox ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
+  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail' || POS.data.kind === 'witness');
+  const element = isBox && (POS.data.render_mode || 'text') === 'text' ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
   if (element) {
     const label = POS.groupMode ? 'مرجع گروه' : 'المان';
     readout.textContent = `${label}: X = ${signed(element.x_mm)} mm    Y = ${signed(element.y_mm)} mm`;
@@ -1158,6 +1190,26 @@ function updateReadout() {
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
 }
 
+function fitPreviewScale(width, height, availableWidth, availableHeight) {
+  if (!(width > 0 && height > 0 && availableWidth > 0 && availableHeight > 0)) return 1;
+  return Math.min(availableWidth / width, availableHeight / height);
+}
+function previewPointerScale() {
+  const stage = $('pos-stage');
+  const rectWidth = stage.getBoundingClientRect().width;
+  const ratio = stage.offsetWidth && rectWidth ? rectWidth / stage.offsetWidth : 1;
+  return POS.scale * ratio;
+}
+function applyDisplayZoom(uiZoom, previewZoom) {
+  const value = Number(uiZoom);
+  const preview = Number(previewZoom);
+  document.documentElement.style.zoom = (Number.isFinite(value) && value >= 75 && value <= 150 ? value : 100) + '%';
+  PREVIEW_ZOOM = Number.isFinite(preview) && preview >= 50 && preview <= 200 ? preview : 100;
+  if (POS.data && !$('modal-position').hidden) {
+    renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }
+}
+
 function renderPosition(data) {
   POS.data = data;
   POS.x = data.offset[0];
@@ -1165,9 +1217,11 @@ function renderPosition(data) {
 
   const stage = $('pos-stage');
   const holder = $('pos-canvas');
-  const availW = Math.max(260, holder.clientWidth - 40);
-  const availH = 320;
-  const scale = Math.min(availW / data.canvas_w_mm, availH / data.canvas_h_mm);
+  const availW = Math.max(1, (holder.clientWidth || 300) - 40);
+  const stageRatio = holder.offsetWidth && holder.getBoundingClientRect().width
+    ? holder.getBoundingClientRect().width / holder.offsetWidth : 1;
+  const availH = Math.max(120, Math.min(480, window.innerHeight / stageRatio * 0.38));
+  const scale = fitPreviewScale(data.canvas_w_mm, data.canvas_h_mm, availW, availH) * PREVIEW_ZOOM / 100;
   POS.scale = scale;
   const width = data.canvas_w_mm * scale;
   const height = data.canvas_h_mm * scale;
@@ -1196,14 +1250,14 @@ function renderPosition(data) {
   const lines = $('pos-lines');
   lines.textContent = '';
   const designer = $('pos-designer');
-  if (designer) designer.hidden = !(data.kind === 'pass' || data.kind === 'fail');
-  if (Array.isArray(data.elements) && !POS.elementsEdited) {
+  if (designer) designer.hidden = (data.render_mode || 'text') !== 'text' || !(data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness');
+  if ((data.render_mode || 'text') === 'text' && Array.isArray(data.elements) && !POS.elementsEdited) {
     POS.elements = data.elements;
     if (POS.elements.length && !POS.elements.find((e) => e.id === POS.selectedEl)) {
       POS.selectedEl = POS.elements[0].id;
     }
   }
-  if (POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
+  if ((data.render_mode || 'text') === 'text' && POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
     renderElementsCanvas(lines, originX, originY, pageW, pageH, scale);
     renderDesignerPanel();
   } else {
@@ -1282,16 +1336,15 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.textContent = item.rendered_text || item.text || '';
       const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
-      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(POS.style));
+      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(item.style_override ? item.style : POS.style));
     }
-    // شاهد با آفست کلی جابه‌جا می‌شود؛ المان‌های نمایشی مستقل ذخیره نمی‌شوند.
-    if (POS.kind === 'witness') wrap.style.pointerEvents = 'none';
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       POS.selectedEl = item.id;
       const groupOrig = POS.groupMode
         ? (POS.elements || []).map((e) => ({ el: e, x: Number(e.x_mm) || 0, y: Number(e.y_mm) || 0 }))
         : null;
+      rememberPositionEdit();
       POS.elDrag = { id: item.id, startX: ev.clientX, startY: ev.clientY,
                      origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0,
                      groupOrig };
@@ -1300,6 +1353,38 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
     });
     lines.appendChild(wrap);
   });
+}
+
+/* تاریخچهٔ محلی فقط تا هنگام بستن یا ثبت پیش‌نمایش اعتبار دارد. */
+function rememberPositionEdit() {
+  if (!POS.data) return;
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
+    selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont, copies: POS.copies,
+    elementsEdited: Boolean(POS.elementsEdited)});
+  if (!POS.undo) POS.undo = [];
+  if (POS.undo[POS.undo.length - 1] !== snapshot) POS.undo.push(snapshot);
+  if (POS.undo.length > 100) POS.undo.shift();
+}
+
+function undoPositionEdit() {
+  if (!POS.undo || !POS.undo.length || !POS.data) return false;
+  const state = JSON.parse(POS.undo.pop());
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  POS.x = state.x; POS.y = state.y;
+  POS.elements = state.elements; POS.selectedEl = state.selectedEl;
+  POS.style = state.style; POS.labelFont = state.labelFont; POS.copies = state.copies;
+  if ($('pos-copies')) $('pos-copies').value = POS.copies;
+  POS.elementsEdited = state.elementsEdited;
+  POS.savedNow = false;
+  POS.data.offset = [POS.x, POS.y];
+  POS.data.elements = JSON.parse(JSON.stringify(POS.elements));
+  $('pos-font').value = POS.labelFont;
+  POS.fontFieldTarget = null;
+  renderPosition(POS.data);
+  paintStyleButtons('pos');
+  queuePreview(POS.x, POS.y);
+  return true;
 }
 
 function renderDesignerPanel() {
@@ -1337,31 +1422,46 @@ function renderDesignerPanel() {
     list.appendChild(pill);
   });
   const cur = selectedElement();
+  // یک رندر عادی نباید ورودیِ در حال تایپ را پاک کند؛ اما انتخاب خط یا
+  // تغییر حالت گروه/تکی حتی قبل از خروج فوکوس باید کادرها را همگام کند.
+  const fieldTarget = !POS.groupMode && cur ? `element:${cur.id}` : 'group';
+  const selectionChanged = POS.fontFieldTarget !== fieldTarget;
+  POS.fontFieldTarget = fieldTarget;
+  const fontInput = $('pos-font');
+  const nonTextSelection = Boolean(!POS.groupMode && cur && cur.type !== 'text');
+  const canEdit = Boolean((SESSION.can || {})[POS.kind === 'witness' ? 'witness' : 'templates']);
+  if (fontInput) fontInput.disabled = !canEdit || nonTextSelection;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit || nonTextSelection; });
+  if (fontInput && (selectionChanged || document.activeElement !== fontInput)) {
+    fontInput.value = !POS.groupMode && cur && cur.type === 'text' ? String(cur.font_px || 32) : (POS.labelFont || '');
+  }
+  paintStyleButtons('pos');
   editor.hidden = !cur;
   if (!cur) return;
   if ($('el-type')) $('el-type').value = cur.type || 'text';
   if ($('el-rot')) $('el-rot').value = String(cur.rotation || 0);
-  if ($('el-text') && $('el-text') !== document.activeElement) $('el-text').value = cur.text || '';
+  if ($('el-text') && (selectionChanged || $('el-text') !== document.activeElement)) $('el-text').value = cur.text || '';
   const isCode = cur.type === 'qr' || cur.type === 'barcode';
   if ($('el-font')) {
     $('el-font').hidden = isCode;
-    if ($('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
+    if (selectionChanged || $('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
   }
   if ($('el-w')) {
     $('el-w').hidden = !isCode;
-    if ($('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
+    if (selectionChanged || $('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
   }
   if ($('el-h')) {
     $('el-h').hidden = !isCode;
-    if ($('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
+    if (selectionChanged || $('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
   }
 }
 
 async function refreshElementsPreview() {
-  if (!POS.target || (POS.target.kind !== 'pass' && POS.target.kind !== 'fail')) return;
+  if (!POS.target || !['pass', 'fail', 'witness'].includes(POS.target.kind)) return;
   POS.elementsEdited = true;
-  const res = await call('position_preview_elements', POS.target.kind, POS.elements || []);
-  if (res && res.ok && Array.isArray(res.elements)) {
+  const revision = POS.editRevision = (POS.editRevision || 0) + 1;
+  const res = await call('position_preview_elements', POS.target.kind, POS.elements || [], POS.target.sampleId, POS.target.code);
+  if (revision === POS.editRevision && res && res.ok && Array.isArray(res.elements)) {
     POS.elements = res.elements;
     if (POS.data) renderPosition(POS.data);
   }
@@ -1371,8 +1471,8 @@ window.addEventListener('pointermove', (ev) => {
   if (!POS.elDrag || !POS.scale) return;
   const cur = (POS.elements || []).find((e) => e.id === POS.elDrag.id);
   if (!cur) return;
-  const dx = (ev.clientX - POS.elDrag.startX) / POS.scale;
-  const dy = -(ev.clientY - POS.elDrag.startY) / POS.scale;
+  const dx = (ev.clientX - POS.elDrag.startX) / previewPointerScale();
+  const dy = -(ev.clientY - POS.elDrag.startY) / previewPointerScale();
   if (POS.elDrag.groupOrig) {
     POS.elDrag.groupOrig.forEach((g) => {
       g.el.x_mm = Math.round((g.x + dx) * 100) / 100;
@@ -1446,8 +1546,8 @@ function splitTemplateUnits(text) {
 }
 
 function splitTemplateToElements(kind) {
-  const tplNode = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
-  const fontNode = kind === 'pass' ? $('font-pass') : $('font-fail');
+  const tplNode = kind === 'witness' ? $('wit-template') : (kind === 'pass' ? $('tpl-pass') : $('tpl-fail'));
+  const fontNode = kind === 'witness' ? $('wit-font') : (kind === 'pass' ? $('font-pass') : $('font-fail'));
   const raw = tplNode ? tplNode.value : '';
   const rawLines = splitTemplateUnits(raw);
   const items = rawLines.length ? rawLines : ['{serial}'];
@@ -1486,7 +1586,7 @@ if ($('btn-mode-group')) {
 if ($('btn-mode-elements')) {
   $('btn-mode-elements').addEventListener('click', () => {
     POS.groupMode = false;
-    if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
+    if (!POS.elements || !POS.elements.length) { rememberPositionEdit(); splitTemplateToElements(POS.kind); }
     else if (POS.data) renderPosition(POS.data);
     toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
   });
@@ -1498,6 +1598,7 @@ if ($('btn-mode-elements')) {
   node.addEventListener(evName, () => {
     const cur = selectedElement();
     if (!cur) return;
+    if (id !== 'el-text') rememberPositionEdit();
     const numVal = parseFloat(latinDigits(String(node.value || '').trim()));
     if (id === 'el-type') cur.type = node.value;
     else if (id === 'el-rot') cur.rotation = Number.isFinite(numVal) ? numVal : 0;
@@ -1506,6 +1607,7 @@ if ($('btn-mode-elements')) {
     else if (id === 'el-w') { if (Number.isFinite(numVal) && numVal >= 2) cur.w_mm = numVal; }
     else if (id === 'el-h') { if (Number.isFinite(numVal) && numVal >= 2) cur.h_mm = numVal; }
     POS.elementsEdited = true;
+    if (id === 'el-font' && !POS.groupMode) $('pos-font').value = node.value;
     if (POS.data) renderPosition(POS.data);
     if (id === 'el-type' || id === 'el-text') refreshElementsPreview();
   });
@@ -1528,7 +1630,7 @@ function queuePreview(x, y) {
         const target = POS.target;
         const data = await call('position_preview', target.kind, pending[0], pending[1],
                                 target.template, target.sampleId, target.code,
-                                positionFont(target), styleString(POS.style));
+                                positionFont(target), styleString(POS.style), target.renderMode);
         if (target !== POS.target || $('modal-position').hidden || POS.pending) continue;
         if (data && data.ok) renderPosition(data);
         else if (data && !data.ok && data.message) say(data.message, 'err');
@@ -1539,11 +1641,22 @@ function queuePreview(x, y) {
   })();
 }
 
+function validPositionCopies() {
+  const value = latinDigits(String(POS.copies || '').trim());
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100) {
+    toast('تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد.', 'err');
+    return false;
+  }
+  POS.copies = String(Number(value));
+  return true;
+}
+
 async function commitPosition() {
+  if (!validPositionCopies()) return false;
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
                           target.sampleId, target.code, positionFont(target),
-                          styleString(POS.style));
+                          styleString(POS.style), target.renderMode, POS.copies);
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -1552,6 +1665,18 @@ async function commitPosition() {
   }
   POS.saved = data.offset.slice();
   POS.savedNow = true;
+  target.savedRenderMode = target.renderMode;
+  target.savedStyle = styleString(POS.style);
+  target.savedCopies = POS.copies;
+  $('mode-' + target.kind).value = target.renderMode;
+  if (target.kind === 'witness') {
+    const row = witnessRowByKey(target.key);
+    if (row) { row.render_mode = target.renderMode; row.copies = Number(POS.copies); }
+  } else {
+    if (PRINT.render_modes) PRINT.render_modes[target.kind] = target.renderMode;
+    if (!PRINT.copies) PRINT.copies = {};
+    PRINT.copies[target.kind] = POS.copies;
+  }
   applyFontToBox(target, positionFont(target));
   applyStyleToSheet(target, styleString(POS.style));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
@@ -1582,7 +1707,7 @@ function applyFontToBox(target, font) {
   queueTemplateSave();
 }
 
-/* سبکِ ثبت‌شدهٔ مودال، همان لحظه روی آیکون‌های خود کادر می‌نشیند */
+/* سبک ثبت‌شده در حالت و خلاصهٔ همان کادر به‌روز می‌شود. */
 function applyStyleToSheet(target, style) {
   if (target.kind === 'witness') {
     WITNESS.style = styleString(style);
@@ -1621,6 +1746,8 @@ function closePosition() {
   POS.data = null;
   POS.pending = null;
   POS.elements = [];
+  POS.undo = [];
+  POS.editRevision = (POS.editRevision || 0) + 1;
   POS.selectedEl = null;
   POS.elementsEdited = false;
   POS.elDrag = null;
@@ -1628,12 +1755,13 @@ function closePosition() {
 }
 
 async function printPositionCurrent() {
+  if (!validPositionCopies()) return;
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
   const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target), styleString(POS.style), liveEls);
+                          positionFont(target), styleString(POS.style), liveEls, target.renderMode, POS.copies);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -1649,6 +1777,7 @@ function nudgeLocal(direction, fine) {
   const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
                            Math.round((POS.y + dy) * 100) / 100);
   if (next[0] === POS.x && next[1] === POS.y) return;
+  rememberPositionEdit();
   POS.x = next[0];
   POS.y = next[1];
   updateReadout();
@@ -1675,9 +1804,17 @@ function normalizeBarcode(value) {
   return cleanBarcode(value).split(' ').join('').toUpperCase();
 }
 
-/* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
+/* نمایش آفست کلی و فونت و سبک شاهد انتخاب‌شده، بدون تغییر چیدمان. */
 function updateWitnessSummary() {
-  paintStyleButtons('witness');
+  const off = $('off-wit');
+  if (off) {
+    const xy = WITNESS.offset || [0, 0];
+    off.textContent = `جایگاه (آفست کلی): X=${xy[0]}mm Y=${xy[1]}mm`;
+    off.title = 'آفست کلی برگهٔ شاهد';
+  }
+  const summary = $('sum-wit');
+  const font = $('wit-font');
+  if (summary) summary.textContent = summaryText(font ? font.value : '', WITNESS.style);
 }
 
 function setWitnessOffset(x, y) {
@@ -1771,6 +1908,7 @@ function applyWitness(data) {
   });
   if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
   if (data.variables && data.variables.length) WITNESS.variables = data.variables;
+  if (Array.isArray(data.commands)) renderWitnessCommands(data.commands);
   if (data.default_template) WITNESS.defaultTemplate = data.default_template;
   if (!$('wit-template').value.trim() && WITNESS.defaultTemplate) {
     $('wit-template').value = WITNESS.defaultTemplate;
@@ -1780,6 +1918,53 @@ function applyWitness(data) {
     toast(data.message, data.ok ? 'ok' : 'err');
     say(data.message, data.ok ? 'ok' : 'err');
   }
+}
+
+async function copyWitnessCommand(token) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(token);
+    } else {
+      const previous = document.activeElement;
+      const field = document.createElement('textarea');
+      field.value = token;
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('copy failed');
+      } finally {
+        field.remove();
+        if (previous && previous.focus) previous.focus();
+      }
+    }
+    toast('کپی شد: ' + token, 'ok');
+  } catch (error) {
+    toast('کپی ممکن نشد؛ دستور را دستی انتخاب و کپی کنید.', 'err');
+  }
+}
+
+function renderWitnessCommands(commands) {
+  const container = $('wit-vars');
+  if (!container) return;
+  container.textContent = '';
+  commands.forEach(({token, description}) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip-var';
+    chip.textContent = token;
+    chip.title = description + ' — کلیک: کپی · Ctrl + کلیک: راهنما';
+    chip.setAttribute('aria-label', token + ' — ' + description);
+    chip.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey) {
+        openGuideSection(token === '{code}' || token === '{title}' ? 'witness' : 'variables', token);
+      } else {
+        copyWitnessCommand(token);
+      }
+    });
+    container.appendChild(chip);
+  });
 }
 
 function renderWitness() {
@@ -1881,6 +2066,7 @@ function selectWitness(target) {
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
   $('wit-font').value = row.font_px || '';
+  $('mode-witness').value = row.render_mode || 'text';
   WITNESS.style = styleString(row.style);
   paintStyleButtons('witness');
   WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
@@ -1904,6 +2090,7 @@ function clearWitnessForm() {
   $('wit-code').value = '';
   $('wit-title').value = '';
   $('wit-font').value = '';
+  $('mode-witness').value = 'text';
   WITNESS.style = '';
   paintStyleButtons('witness');
   WITNESS.offset = [0, 0];
@@ -1925,6 +2112,7 @@ async function saveWitness(event, options) {
     code: $('wit-code').value,
     title: $('wit-title').value,
     font_px: $('wit-font').value.trim(),
+    render_mode: $('mode-witness').value,
     style: styleString(WITNESS.style),
     /* جایگاه از پنجرهٔ «پیش‌نمایش و جایگاه» می‌آید؛ همان مقدار ثبت‌شده دوباره فرستاده
        می‌شود تا ذخیرهٔ متن، جایگاه را صفر نکند */
@@ -1958,7 +2146,8 @@ async function printWitness(target) {
   const data = await call('witness_print', witnessIdOf(row), row.code || '',
                           isSelected ? $('wit-template').value : null,
                           isSelected ? $('wit-font').value.trim() : null,
-                          styleString(isSelected ? WITNESS.style : row.style) || null);
+                          styleString(isSelected ? WITNESS.style : row.style),
+                          isSelected && $('mode-witness') ? $('mode-witness').value : (row.render_mode || null));
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -2041,6 +2230,9 @@ function applySettings(data) {
   SETTINGS = data;
   $('settings-version').textContent = 'نسخه: ' + data.version;
   $('set-font').value = data.font_px;
+  $('set-ui-zoom').value = data.ui_zoom == null ? 100 : data.ui_zoom;
+  $('set-preview-zoom').value = data.preview_zoom == null ? 100 : data.preview_zoom;
+  applyDisplayZoom(data.ui_zoom, data.preview_zoom);
   $('set-test-text').value = data.test_text || '';
   ['pass', 'fail', 'witness'].forEach((kind) => {
     $('set-default-' + kind).value = (data.default_templates || {})[kind] || '';
@@ -2128,6 +2320,8 @@ function bumpFont(delta) {
 async function saveSettings(options) {
   const opts = (options && options.quiet) ? options : {};
   const data = await call('settings_save', {
+    ui_zoom: $('set-ui-zoom').value.trim(),
+    preview_zoom: $('set-preview-zoom').value.trim(),
     font_px: $('set-font').value.trim(),
     test_text: $('set-test-text').value,
     default_templates: { pass: $('set-default-pass').value, fail: $('set-default-fail').value,
@@ -2813,20 +3007,10 @@ $('btn-hist-clear').addEventListener('click', async () => {
 });
 $('btn-hist-export').addEventListener('click', exportHistory);
 
-/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
-   هر گروه beside فونتِ خودش: pass/fail روی صفحهٔ چاپ، witness در فرم برگه،
-   و pos داخل مودال «پیش‌نمایش و جایگاه». */
+/* آیکون‌های سبک متن در پنجرهٔ پیش‌نمایش. */
 document.querySelectorAll('.style-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const prefix = btn.dataset.target;
-    /* ۱.۴۸.۰ (درخواست صاحب پروژه): سبکِ برگهٔ شاهد در خودِ صفحه فقط «نمایش» است؛
-       تغییرش در پنجرهٔ «پیش‌نمایش و جایگاه» انجام می‌شود. */
-    if (prefix === 'witness') {
-      if ($('modal-position').hidden) {
-        toast('سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.', 'ok');
-        return;
-      }
-    }
     const flags = styleFlags(styleGet(prefix));
     flags[btn.dataset.style] = !flags[btn.dataset.style];
     styleSet(prefix, flags);
@@ -2847,9 +3031,10 @@ $('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
 $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 
 $('btn-pos-save').addEventListener('click', async () => {
+  if (!validPositionCopies()) return;
   // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
-  if (POS.elementsEdited && POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
-    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl);
+  if (POS.elementsEdited && POS.target && ['pass', 'fail', 'witness'].includes(POS.target.kind)) {
+    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl, POS.target.sampleId, POS.target.code);
     if (!res || !res.ok) {
       toast((res && res.message) || 'ذخیرهٔ المان‌ها ناموفق بود.', 'err');
       return;
@@ -2861,14 +3046,35 @@ $('btn-pos-save').addEventListener('click', async () => {
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
+$('pos-copies').addEventListener('input', () => {
+  rememberPositionEdit();
+  POS.copies = $('pos-copies').value;
+});
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {
-  clearTimeout(posFontTimer);
-  posFontTimer = setTimeout(() => {
-    if (!POS.data) return;
-    queuePreview(POS.x, POS.y);
-  }, 300);
+  if (!POS.data) return;
+  const value = $('pos-font').value.trim();
+  const num = Number(latinDigits(value));
+  if (value && (!Number.isFinite(num) || num < 8 || num > 400)) return;
+  rememberPositionEdit();
+  const cur = !POS.groupMode && selectedElement();
+  if (cur && cur.type !== 'text') return;
+  if (cur && cur.type === 'text') {
+    if (!value) return;
+    cur.font_px = num;
+    POS.elementsEdited = true;
+    renderPosition(POS.data);
+  } else {
+    POS.labelFont = value;
+    if (value && POS.elements && POS.elements.length) {
+      POS.elements.forEach((item) => { if (item.type === 'text') item.font_px = num; });
+      POS.elementsEdited = true;
+      renderPosition(POS.data);
+    }
+    clearTimeout(posFontTimer);
+    posFontTimer = setTimeout(() => queuePreview(POS.x, POS.y), 300);
+  }
 });
 $('pos-font').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
@@ -2877,6 +3083,7 @@ $('modal-position').addEventListener('click', (event) => {
   if (event.target === $('modal-position')) closePosition();
 });
 $('btn-pos-zero').addEventListener('click', () => {
+  rememberPositionEdit();
   POS.x = 0;
   POS.y = 0;
   updateReadout();
@@ -2885,14 +3092,15 @@ $('btn-pos-zero').addEventListener('click', () => {
 $('btn-pos-print').addEventListener('click', printPositionCurrent);
 $('pos-stage').addEventListener('pointerdown', (event) => {
   if (!POS.data) return;
+  rememberPositionEdit();
   POS.drag = { px: event.clientX, py: event.clientY, x: POS.x, y: POS.y };
   try { $('pos-stage').setPointerCapture(event.pointerId); } catch (err) { /* مرورگر قدیمی */ }
   event.preventDefault();
 });
 $('pos-stage').addEventListener('pointermove', (event) => {
   if (!POS.drag) return;
-  const dx = (event.clientX - POS.drag.px) / POS.scale;
-  const dy = (event.clientY - POS.drag.py) / POS.scale;
+  const dx = (event.clientX - POS.drag.px) / previewPointerScale();
+  const dy = (event.clientY - POS.drag.py) / previewPointerScale();
   let next = clampToRoom(POS.drag.x + dx, POS.drag.y - dy);
   next = clampToRoom(Math.round(next[0] * 2) / 2, Math.round(next[1] * 2) / 2);   // اسنپ نیم‌میلی‌متری
   if (next[0] === POS.x && next[1] === POS.y) return;
@@ -2903,6 +3111,33 @@ $('pos-stage').addEventListener('pointermove', (event) => {
 });
 $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
+
+let aboutPreviousFocus = null;
+function closeHiddenAbout() {
+  $('modal-about').hidden = true;
+  if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+  aboutPreviousFocus = null;
+}
+function handleHiddenAboutKey(event) {
+  if (event.key === 'Escape' && !$('modal-about').hidden) {
+    event.preventDefault();
+    $('modal-about').hidden = true;
+    if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+    aboutPreviousFocus = null;
+    return;
+  }
+  if (event.ctrlKey && event.shiftKey && event.altKey && !event.metaKey && !event.repeat && event.code === 'KeyA' && $('modal-about').hidden && !document.querySelector('.modal:not([hidden])')) {
+    event.preventDefault();
+    aboutPreviousFocus = document.activeElement;
+    $('modal-about').hidden = false;
+    $('about-close').focus();
+  }
+}
+document.addEventListener('keydown', handleHiddenAboutKey);
+$('about-close').addEventListener('click', closeHiddenAbout);
+$('modal-about').addEventListener('click', (event) => {
+  if (event.target === $('modal-about')) closeHiddenAbout();
+});
 
 document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
@@ -2923,7 +3158,7 @@ document.addEventListener('keydown', async (event) => {
 });
 
 function nudgeElement(direction, fine) {
-  if (POS.kind === 'witness') return false;
+  if (POS.data && (POS.data.render_mode || 'text') !== 'text') return false;
   const els = (POS.elements && POS.elements.length) ? POS.elements : [];
   if (!els.length) return false;
   const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);
@@ -2931,6 +3166,7 @@ function nudgeElement(direction, fine) {
   const step = fine ? 0.25 : 0.5;
   const dx = direction === 'left' ? -step : (direction === 'right' ? step : 0);
   const dy = direction === 'up' ? step : (direction === 'down' ? -step : 0);
+  rememberPositionEdit();
   targets.forEach((el) => {
     el.x_mm = Math.round(((Number(el.x_mm) || 0) + dx) * 100) / 100;
     el.y_mm = Math.round(((Number(el.y_mm) || 0) + dy) * 100) / 100;
@@ -2945,6 +3181,11 @@ function nudgeElement(direction, fine) {
 window.addEventListener('keydown', (event) => {
   if ($('modal-position').hidden || !POS.data) return;
   const tag = (event.target && event.target.tagName) || '';
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && String(event.key).toLowerCase() === 'z') {
+    const textInput = tag === 'TEXTAREA' || (tag === 'INPUT' && !['number'].includes(event.target.type));
+    if (!textInput && undoPositionEdit()) { event.preventDefault(); event.stopPropagation(); }
+    return;
+  }
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];
@@ -3096,7 +3337,8 @@ function demoApi() {
                     as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
                     jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
-                              '{USER}', '{USER-CODE}', '{barcode}'], can, user };
+                              '{user}', '{user-code}', '{barcode}', 'QR{{serial}}', 'BARCODE{{serial}}',
+                              'R{90}', '{serial,1,5}', '{date,short}', '{date,compact}', '{time,short}'], can, user };
   const events = [
     { id: 1, result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
@@ -3142,10 +3384,12 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
+  let demoUiZoom = 100, demoPreviewZoom = 100;
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
     default_templates: Object.assign({}, defaults),
+    ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -3180,6 +3424,16 @@ function demoApi() {
   const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
     rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
     variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
+    commands: [
+      ['{code}', 'کد همین نمونهٔ شاهد'], ['{title}', 'عنوان همین نمونهٔ شاهد'],
+      ['{barcode}', 'بارکد قطعهٔ ثبت‌شده برای همین شاهد'], ['{date}', 'تاریخ چاپ'],
+      ['{time}', 'ساعت چاپ'], ['{USER}', 'نام کاربری اپراتور'], ['{USER-CODE}', 'کد کاربر اپراتور'],
+      ['{barcode,2,10}', 'برش بارکد از نویسهٔ دوم تا دهم، شامل هر دو'],
+      ['{date,short}', 'تاریخ کوتاه'], ['{date,compact}', 'تاریخ بدون جداکننده'],
+      ['{time,short}', 'ساعت و دقیقه بدون ثانیه'], ['QR{{barcode}}', 'تولید QR از بارکد قطعه'],
+      ['BARCODE{{barcode}}', 'بارکد خطی Code 128؛ فقط نویسه‌های ASCII'],
+      ['R{90}', 'چرخش متن یا کد همان خط به اندازهٔ ۹۰ درجه'],
+    ].map(([token, description]) => ({token, description})),
     default_template: defaults.witness,
     font_px: 34 });
   return {
@@ -3232,7 +3486,8 @@ function demoApi() {
     export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
     settings_state: settings,
     default_templates_state: () => ({ok:true, templates:Object.assign({}, defaults)}),
-    settings_save: (payload) => { defaults = Object.assign({}, payload.default_templates || defaults);
+    settings_save: (payload) => { demoUiZoom = Number(payload.ui_zoom) || 100; demoPreviewZoom = Number(payload.preview_zoom) || 100;
+      defaults = Object.assign({}, payload.default_templates || defaults);
       return Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }); },
     settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
       message: 'حداقل 60 × 50 — فعلی 60 × 50 (حرکت 10 میلی‌متر هر طرف)' }),
@@ -3318,6 +3573,7 @@ async function boot() {
     const state = await call('app_state');
     if (!state) return;
     applyTheme(state.theme_css);
+    applyDisplayZoom(state.ui_zoom, state.preview_zoom);
     if (state.authenticated) await enterApp(state);
     else showLogin(state);
     return;
@@ -3331,3 +3587,13 @@ async function boot() {
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener('pywebviewready', boot);
 setTimeout(boot, 400);
+
+// بازچینی محلی پیش‌نمایش بدون ذخیره یا تغییر هندسهٔ چاپ.
+let resizePreviewTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizePreviewTimer);
+  resizePreviewTimer = setTimeout(() => {
+    if (POS.data && !$('modal-position').hidden && !POS.drag && !POS.elDrag)
+      renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }, 100);
+});

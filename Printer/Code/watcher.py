@@ -256,7 +256,7 @@ class EventFolderWatcher:
                             break
                         time.sleep(self.settle_interval)
                         self._emit(self._inner.poll_once())
-                    self._inner.poll_once()   # ثبت نهایی (idempotent)
+                    self._emit(self._inner.poll_once())  # آخرین پایش هم ممکن است فایل آماده داشته باشد
                     k32.FindNextChangeNotification(handle)
                 # WAIT_TIMEOUT / خطا ← دوباره منتظر می‌مانیم
         finally:

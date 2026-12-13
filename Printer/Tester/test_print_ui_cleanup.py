@@ -13,22 +13,74 @@ def node(source):
 
 
 class TestPrintPanel(unittest.TestCase):
-    def test_both_panels_keep_compact_style_and_position_side_by_side(self):
-        css = (UI / 'style.css').read_text(encoding='utf-8')
-        import re
-        rules = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
-        selectors = {m.group(1).strip(): m.group(2) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', rules)}
-        group = selectors['.panel .panel-foot .foot-left']
-        self.assertIn('display:flex', group)
-        self.assertIn('flex-wrap:wrap', group)
-        for item in ('.style-group', '.offset'):
-            self.assertIn('flex:0 0 auto', selectors['.panel .panel-foot .foot-left > ' + item])
+    def test_both_panels_keep_compact_position(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
         for kind in ('pass', 'fail'):
-            start = html.index('id="style-' + kind + '"')
-            self.assertLess(start, html.index('id="off-' + kind + '"', start))
-            self.assertLess(html.index('id="mode-' + kind + '"'), start)
-            self.assertGreater(html.index('id="mode-' + kind + '"'), html.index('id="font-' + kind + '"'))
+            self.assertIn('id="off-' + kind + '"', html)
+            self.assertIn('id="btn-pos-' + kind + '"', html)
+
+    def test_font_is_editable_only_in_preview_for_every_label(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        import re
+        for field in ('font-pass', 'font-fail', 'wit-font'):
+            tag = re.search(r'<input\b[^>]*id="' + field + r'"[^>]*>', html).group()
+            self.assertRegex(tag, r'type="hidden"')
+        tag = re.search(r'<input\b[^>]*id="pos-font"[^>]*>', html).group()
+        self.assertNotIn('type="hidden"', tag)
+        self.assertIn('id="btn-pos-pass"', html)
+        self.assertIn('id="btn-pos-fail"', html)
+        self.assertIn('id="btn-wit-preview"', html)
+
+    def test_whole_label_mode_state_is_preserved_without_visible_control(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        import re
+        for kind in ('pass', 'fail', 'witness'):
+            self.assertRegex(html, r'<input\s+id="mode-' + kind + r'"\s+type="hidden"')
+        modal = html[html.index('id="modal-position"'):]
+        self.assertNotIn('id="pos-mode"', modal)
+        self.assertIn('id="btn-wit-preview"', html)
+
+    def test_whole_label_mode_selector_removed_but_element_type_remains(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        self.assertNotIn('id="pos-mode"', html)
+        self.assertNotIn("$('pos-mode')", js)
+        self.assertIn('id="el-type"', html)
+        self.assertIn("target.renderMode = $('mode-' + kind).value || 'text'", js)
+        self.assertIn('target.renderMode);', js)
+
+    def test_style_controls_exist_only_inside_preview(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        before, modal = html.split('id="modal-position"', 1)
+        for kind in ('pass', 'fail', 'witness'):
+            self.assertNotIn('data-target="' + kind + '"', before)
+        for style in ('bold', 'italic', 'underline', 'strike'):
+            self.assertIn('data-style="' + style + '" data-target="pos"', modal)
+        for button in ('btn-pos-pass', 'btn-pos-fail', 'btn-wit-preview'):
+            self.assertIn('id="' + button + '"', before)
+
+    def test_summary_shares_position_row_and_preview_is_sixty_percent(self):
+        import re
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        css = (UI / 'style.css').read_text(encoding='utf-8')
+        for kind in ('pass', 'fail'):
+            panel = html[html.index('class="card panel panel--' + kind + '"'):]
+            foot = panel[panel.index('class="foot-left"'):panel.index('class="foot-actions"')]
+            self.assertIn('id="off-' + kind + '"', foot)
+            self.assertIn('class="offset panel-summary" id="sum-' + kind + '"', foot)
+            self.assertNotIn('<p class="panel-summary"', panel[:panel.index('</section>')])
+        self.assertRegex(css, r'#modal-position\s+\.pos-modal\s*\{[^}]*width\s*:\s*min\(60vw,\s*100%\)')
+        self.assertRegex(css, r'@media\s*\(max-width:\s*700px\)\s*\{\s*#modal-position\s+\.pos-modal\s*\{[^}]*width\s*:\s*100%')
+
+    def test_users_editor_is_forty_percent_and_actions_are_equal(self):
+        css = (UI / 'style.css').read_text(encoding='utf-8')
+        import re
+        self.assertRegex(css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
+        self.assertRegex(css, r'#form\s+\.form-actions\s*\{[^}]*grid-template-columns\s*:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)')
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        section = html[html.index('<form id="form"'):html.index('</form>', html.index('<form id="form"'))]
+        for name in ('btn-save', 'btn-password', 'btn-delete'):
+            self.assertIn('id="' + name + '"', section)
 
     def test_guide_has_no_extra_question_buttons(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
@@ -57,7 +109,7 @@ let handlers={}, converted=[], renders=0;
 const POS={kind:'pass',elements:[],data:{},groupMode:true};
 function $(id){return {addEventListener:(name,fn)=>handlers[id]=fn}};
 function splitTemplateToElements(kind){converted.push(kind);POS.elements=[{id:'one'}]};
-function renderPosition(){renders++}; function toast(){};
+function renderPosition(){renders++}; function toast(){}; function rememberPositionEdit(){};
 """ + section + """
 handlers['btn-mode-elements'](); handlers['btn-mode-group']();
 console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
@@ -71,13 +123,13 @@ console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
         pointer = js[js.index("window.addEventListener('pointermove', (ev) => {"):js.index("window.addEventListener('pointerup', () => { POS.elDrag = null; });")]
         nudge = js[js.index('function nudgeElement('):js.index('/* ۱.۴۳.۱: کلیدهای مکان‌نما')]
         script = """
-const readoutNode={textContent:'',classList:{toggle(){}}};
+const readoutNode={textContent:'',offsetWidth:100,getBoundingClientRect(){return {width:100}},classList:{toggle(){}}};
 let pointerMove;
 const POS={data:{kind:'pass'},x:0,y:0,scale:2,groupMode:false,selectedEl:'a',
  elements:[{id:'a',x_mm:0,y_mm:0,rotation:0},{id:'b',x_mm:4,y_mm:2,rotation:90}]};
 function $(id){return readoutNode}; function signed(n){n=Number(n)||0;return (n>=0?'+':'')+n.toFixed(2)};
 const window={addEventListener:(event,fn)=>{if(event==='pointermove')pointerMove=fn}};
-function renderPosition(){updateReadout()}
+function renderPosition(){updateReadout()} function rememberPositionEdit(){}
 """ + selected + readout + pointer + nudge + """
 nudgeElement('right',false); const keyboard=readoutNode.textContent;
 POS.elDrag={id:'a',startX:0,startY:0,origX:.5,origY:0,groupOrig:null};
@@ -93,8 +145,25 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         self.assertIn('Y = +1.00', result['mouse'])
         self.assertIn('X = +4.00', result['selection'])
         self.assertIn('Y = +2.50', result['group'])
-        self.assertIn('X = +3.00', result['witness'])
-        self.assertIn('Y = -2.00', result['witness'])
+        self.assertIn('X = +4.00', result['witness'])
+        self.assertIn('Y = +2.50', result['witness'])
+
+    def test_designer_undo_restores_individual_geometry_font_and_style(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index('function rememberPositionEdit()'):js.index('function renderDesignerPanel()')]
+        script = r"""
+const font = {value:''}; function $(id) {return font;}
+const POS={data:{offset:[0,0]}, x:0,y:0, elements:[{id:'a',font_px:20,style:'bold',x_mm:1}],
+ selectedEl:'a', style:'', labelFont:'30', elementsEdited:false};
+function renderPosition(){} function paintStyleButtons(){} function queuePreview(){}
+""" + section + r"""
+rememberPositionEdit(); POS.elements[0].font_px=42; POS.elements[0].style='italic'; POS.elements[0].x_mm=9;
+undoPositionEdit(); console.log(JSON.stringify(POS.elements[0]));
+"""
+        item = json.loads(node(script))
+        self.assertEqual((item['font_px'], item['style'], item['x_mm']), (20, 'bold', 1))
+        self.assertIn("String(event.key).toLowerCase() === 'z'", js)
+        self.assertIn("if (!textInput && undoPositionEdit())", js)
 
     def test_variable_section_starts_closed_and_keeps_errors_outside(self):
         class Structure(HTMLParser):
@@ -182,7 +251,7 @@ closePosition(); console.log(JSON.stringify({hidden:dom['modal-position'].hidden
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = '''
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return {ok:false,message:'failed'}};
@@ -198,7 +267,7 @@ function closePosition(){closes++};
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = """
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'fail'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return null}; function toast(){};
@@ -225,7 +294,7 @@ closePosition();console.log(JSON.stringify(notices));
         js = (UI / 'app.js').read_text(encoding='utf-8')
         section = js[js.index("$('btn-pos-save').addEventListener"):js.index("$('btn-pos-close').addEventListener")]
         script = '''
-let handler, commits=0, closes=0;
+let handler, commits=0, closes=0; function validPositionCopies(){return true;}
 const POS={elementsEdited:true,target:{kind:'pass'},elements:[{text:'a'}]};
 function $(id){return {addEventListener:(type,fn)=>handler=fn}};
 async function call(){return {ok:true,message:'saved'}};

@@ -18,7 +18,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo --- نسخهٔ برنامه ---
-python "Code\printer_app.py" --version
+python -c "import sys; sys.path.insert(0, r'Code'); import config; print(config.APP_VERSION)"
 echo.
 
 REM ---------- ۲) حالت آفلاین (اگر پوشهٔ offline_wheels پر باشد) ----------
@@ -28,45 +28,64 @@ if exist "Packaging\offline_wheels\*.whl" (
   set "PIP_EXTRA=--no-index --find-links=Packaging\offline_wheels"
 )
 
-REM ---------- ۳) PyInstaller هست؟ اگر نه نصب کن ----------
+REM ---------- ۳) بررسی و نصب وابستگی‌های ساخت و چاپ ----------
 python -c "import PyInstaller" >nul 2>nul
 if errorlevel 1 (
-  echo [اطلاع] PyInstaller نصب نیست - همین حالا نصب می‌شود...
-  if "%PIP_EXTRA%"=="" python -m pip install --upgrade pip >nul
+  echo [اطلاع] PyInstaller نصب نیست - نصب می‌شود...
   python -m pip install pyinstaller %PIP_EXTRA%
-  if errorlevel 1 (
-    echo.
-    echo [خطا] نصب PyInstaller انجام نشد.
-    echo برای ساخت کاملاً آفلاین، یک‌بار Packaging\Download-Offline-Deps.bat را روی سیستم دارای اینترنت اجرا کنید.
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 goto :dependency_error
 )
+python -c "import PyInstaller" >nul 2>nul
+if errorlevel 1 goto :dependency_error
 
-REM ---------- ۴) پیش‌نیاز QR Code (segno) هست؟ اگر نه نصب کن ----------
 python -c "import segno" >nul 2>nul
 if errorlevel 1 (
-  echo [اطلاع] segno نصب نیست - همین حالا نصب می‌شود...
+  echo [اطلاع] segno نصب نیست - نصب می‌شود...
   python -m pip install segno %PIP_EXTRA%
-  if errorlevel 1 (
-    echo.
-    echo [خطا] نصب segno انجام نشد.
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 goto :dependency_error
 )
+python -c "import segno" >nul 2>nul
+if errorlevel 1 goto :dependency_error
 
-REM ---------- ۴) وابستگی‌های رابط تازه و چاپ ویندوز ----------
-echo --- بررسی pywebview (رابط تازهٔ WebView2) ---
 python -c "import webview" >nul 2>nul
 if errorlevel 1 (
-  echo [اطلاع] pywebview نصب نیست - نصب می‌شود...
+  echo [اطلاع] pywebview نصب نیست - وابستگی‌های رابط نصب می‌شوند...
   python -m pip install %PIP_EXTRA% -r "requirements-ui.txt"
+  if errorlevel 1 goto :dependency_error
 )
-python -c "import win32print" >nul 2>nul
+python -c "import webview" >nul 2>nul
+if errorlevel 1 goto :dependency_error
+
+REM Pillow باید مستقل از pywebview بررسی شود؛ طراح لیبل و چاپ به آن نیاز دارند.
+python -c "from PIL import Image, ImageDraw, ImageFont, ImageWin" >nul 2>nul
 if errorlevel 1 (
-  echo [اطلاع] pywin32 نصب نیست - نصب می‌شود...
+  echo [اطلاع] Pillow نصب نیست یا ناقص است - نصب می‌شود...
+  python -m pip install pillow %PIP_EXTRA%
+  if errorlevel 1 goto :dependency_error
+)
+python -c "from PIL import Image, ImageDraw, ImageFont, ImageWin" >nul 2>nul
+if errorlevel 1 goto :dependency_error
+
+python -c "import win32print, win32ui, win32con, win32api, pywintypes" >nul 2>nul
+if errorlevel 1 (
+  echo [اطلاع] pywin32 نصب نیست یا ناقص است - نصب می‌شود...
   python -m pip install %PIP_EXTRA% pywin32
+  if errorlevel 1 goto :dependency_error
+)
+python -c "import win32print, win32ui, win32con, win32api, pywintypes" >nul 2>nul
+if errorlevel 1 goto :dependency_error
+
+REM WebView2 به pythonnet/clr نیاز دارد؛ خرابی آن را قبل از بسته‌بندی گزارش کن.
+python -c "import clr" >nul 2>nul
+if errorlevel 1 (
+  echo [اطلاع] pythonnet/clr در دسترس نیست - نصب pythonnet بررسی می‌شود...
+  python -m pip install pythonnet %PIP_EXTRA%
+  if errorlevel 1 goto :dependency_error
+)
+python -c "import clr" >nul 2>nul
+if errorlevel 1 (
+  echo [خطا] pythonnet/clr اجرا نشد؛ نصب .NET را بررسی کنید.
+  goto :dependency_error
 )
 
 REM ---------- ۴) آیکون ----------
@@ -85,6 +104,12 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if not exist "dist\ICTPrinter.exe" (
+  echo [خطا] فایل خروجی dist\ICTPrinter.exe پیدا نشد.
+  pause
+  exit /b 1
+)
+
 echo.
 echo ============================================================
 echo  آماده شد (تک‌فایل باینری):  dist\ICTPrinter.exe
@@ -96,3 +121,10 @@ if exist "dist" start "" "dist"
 pause
 endlocal
 exit /b 0
+
+:dependency_error
+echo.
+echo [خطا] نصب یا بررسی وابستگی‌ها انجام نشد؛ ساخت متوقف شد.
+echo خروجی خطا را بررسی کنید. برای ساخت آفلاین از Packaging\Download-Offline-Deps.bat استفاده کنید.
+pause
+exit /b 1

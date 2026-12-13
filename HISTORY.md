@@ -785,7 +785,7 @@
 
 **نسخه (قانون ۱۰):** نسخهٔ پرینتر **۱.۶۶.۱۴ → ۱.۶۶.۱۵** در هر ۴ فایل نسخه‌دار (`config.py`، `guide_content.py`، `ICTPrinter.iss`، README). نسخهٔ ریشه 27.22 ماند چون فقط سند عوض شد (همان رویهٔ §۱۲/§۱۳/§۳۶).
 
-**فایل‌های درگیر:** `Printer/Code/users_admin.py`، `Printer/Tester/test_packaging.py`، `Printer/Tester/test_witness_store.py`، `WORK_RULES.md`، `Printer/WORK_RULES.md`، `HISTORY.md` (جدول نسخه‌ها + همین بخش)، `Printer/HISTORY.md` (§۱۵۹)، `Printer/Code/config.py`، `Printer/Code/guide_content.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`.
+**فایل‌های درگیر:** `Printer/Code/users_admin.py`، `Printer/Tester/test_packaging.py`، `Printer/Tester/test_witness_store.py`، `WORK_RULES.md`، `Printer/WORK_RULES.md`، `HISTORY.md` (جدول نسخه‌ها + همین بخش)، `Printer/HISTORY.md` (§۱۷۹)، `Printer/Code/config.py`، `Printer/Code/guide_content.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`.
 
 ---
 
@@ -826,9 +826,9 @@
 ### نسخه (قانون ۱۰)
 
 - ریشه: **۲۷.۲۲ → ۲۷.۲۳** در همهٔ فایل‌های نسخه‌دار (`setup.iss`، `app.py`، `database_manager.py`، `optimizer.py`، `file_parser.py`، `optimizer.css`، `help.js`، `optimizer.js`، README + جدول هیستوری).
-- پرینتر: **۱.۶۶.۱۵ → ۱.۶۶.۱۶** (چون `printing.py`/`desktop_api.py` عوض شدند) — جزئیات در `Printer/HISTORY.md` §۱۶۰.
+- پرینتر: **۱.۶۶.۱۵ → ۱.۶۶.۱۶** (چون `printing.py`/`desktop_api.py` عوض شدند) — جزئیات در `Printer/HISTORY.md` §۱۸۰.
 
-**فایل‌های درگیر:** `Code/app.py`، `Code/api_routes.py`، `Code/scan_engine.py`، `Code/file_parser.py`، `Code/comparator_engine.py`، `Code/build_exe.py`، `Code/database_modules/{core,writer,analytics,reader,optimizer}.py`، `Code/static/JS/{dashboard,main}.js`، `requirements.txt` (نوشته شد)، `offline-assets/` (حذف)، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_api,test_reader,test_security,test_docs,test_frontend_static,test_code_hygiene}.py`، `Tester/README.md`، نسخهٔ پرینتر در `Printer/HISTORY.md` §۱۶۰.
+**فایل‌های درگیر:** `Code/app.py`، `Code/api_routes.py`، `Code/scan_engine.py`، `Code/file_parser.py`، `Code/comparator_engine.py`، `Code/build_exe.py`، `Code/database_modules/{core,writer,analytics,reader,optimizer}.py`، `Code/static/JS/{dashboard,main}.js`، `requirements.txt` (نوشته شد)، `offline-assets/` (حذف)، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_api,test_reader,test_security,test_docs,test_frontend_static,test_code_hygiene}.py`، `Tester/README.md`، نسخهٔ پرینتر در `Printer/HISTORY.md` §۱۸۰.
 
 
 ## ۳۹) ماژولارسازی بزرگ: `app.py` از ۳۰۹ به ۵۵ خط + حذف کد مرده — (۲۰۲۶-۱۲-۱۳)
@@ -852,7 +852,7 @@
 ### ۲. حذف کد مرده (تأیید صریح صاحب پروژه در همین درخواست)
 
 - **ریشه:** `Response`/`sys` (app.py)، `queue` و دو `global SCAN_STATUS` بی‌اثر (scan_engine)، `sys` (database_modules/core)، f-string بدون placeholder و ایمپورت `PIL.Image` (build_exe — حالا `importlib.util.find_spec`)، `hmac`/`secrets`/`urllib.parse`/`os`/`time`/`subprocess`/`logging` که با رفتن مسیرها از app.py بلااستفاده شدند.
-- **پرینتر:** `import os` تکراری (theme)، `ent_code`/`ent_password`/`ent_confirm` (users_admin — خودِ ویجت‌ها با فراخوانی بدون متغیر سر جایشان‌اند)، `def _insert_rows` اول که بلافاصله سایه می‌شد، `import witness_store` بلااستفاده (witness_bridge). جزئیات `Printer/HISTORY.md` §۱۶۱.
+- **پرینتر:** `import os` تکراری (theme)، `ent_code`/`ent_password`/`ent_confirm` (users_admin — خودِ ویجت‌ها با فراخوانی بدون متغیر سر جایشان‌اند)، `def _insert_rows` اول که بلافاصله سایه می‌شد، `import witness_store` بلااستفاده (witness_bridge). جزئیات `Printer/HISTORY.md` §۱۸۱.
 - **عمداً نگه‌داشته شد:** probe های `webview`/`clr` در `Printer/ui_launcher.py` (سنجش وجود وابستگی پیش از اجرا، با `# noqa` مستند) و `PyInstaller` در build_exe.
 
 ### ۳. تست‌ها (قوانین ۲ و ۱۲)
@@ -869,6 +869,108 @@
 ### نسخه (قانون ۱۰)
 
 - ریشه: **۲۷.۲۳ → ۲۷.۲۴** در `setup.iss`، `app.py`، `database_manager.py`، `optimizer.py`، `file_parser.py`، `optimizer.css`، `help.js`، `optimizer.js`، README (بج + «نسخه فعلی») + جدول هیستوری.
-- پرینتر: **۱.۶۶.۱۶ → ۱.۶۶.۱۷** — جزئیات در `Printer/HISTORY.md` §۱۶۱.
+- پرینتر: **۱.۶۶.۱۶ → ۱.۶۶.۱۷** — جزئیات در `Printer/HISTORY.md` §۱۸۱.
 
-**فایل‌های درگیر:** `Code/app.py`، `Code/app_logging.py`، `Code/web_security.py`، `Code/tracked_folders.py`، `Code/system_routes.py`، `Code/api_routes/{__init__,filters,reports,charts,optimizer,export,compare}.py` (حذف `Code/api_routes.py`)، `Code/{scan_engine,build_exe}.py`، `Code/database_modules/core.py`، `Code/Installer/setup.iss`، `Code/database_manager.py`، `Code/file_parser.py`، `Code/database_modules/optimizer.py`، `Code/static/CSS/optimizer.css`، `Code/static/JS/{help,optimizer}.js`، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_modularity,test_security,test_code_hygiene,test_frontend_static}.py`، `Tester/README.md`، فایل‌های نسخه پرینتر در `Printer/HISTORY.md` §۱۶۱.
+**فایل‌های درگیر:** `Code/app.py`، `Code/app_logging.py`، `Code/web_security.py`، `Code/tracked_folders.py`، `Code/system_routes.py`، `Code/api_routes/{__init__,filters,reports,charts,optimizer,export,compare}.py` (حذف `Code/api_routes.py`)، `Code/{scan_engine,build_exe}.py`، `Code/database_modules/core.py`، `Code/Installer/setup.iss`، `Code/database_manager.py`، `Code/file_parser.py`، `Code/database_modules/optimizer.py`، `Code/static/CSS/optimizer.css`، `Code/static/JS/{help,optimizer}.js`، `README.md`، `HISTORY.md` (جدول + همین بخش)، `Tester/{test_modularity,test_security,test_code_hygiene,test_frontend_static}.py`، `Tester/README.md`، فایل‌های نسخه پرینتر در `Printer/HISTORY.md` §۱۸۱.
+
+## ICT Printer ۱.۶۶.۱۵ — ۲۰۲۶-۱۲-۱۳
+
+عرض فرم کاربران و چیدمان دکمه‌ها اصلاح شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۱۶ — ۲۰۲۶-۱۲-۱۳
+
+طراحی و نوع چاپ شاهد با ذخیرهٔ مستقل و استفاده در چاپ دستی و خودکار یکسان شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۱۷ — ۲۰۲۶-۱۲-۱۳
+
+ورودی تکراری فونت بیرون پیش‌نمایش حذف شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۱۸ — ۲۰۲۶-۱۲-۱۳
+
+انتخاب نوع چاپ به پیش‌نمایش منتقل شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۱۹ — ۲۰۲۶-۱۲-۱۳
+
+دکمه‌های تکراری سبک متن بیرون پیش‌نمایش حذف شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۰ — ۲۰۲۶-۱۲-۱۳
+
+خلاصهٔ فونت کنار جایگاه و عرض پیش‌نمایش ۶۰٪ شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۱ — ۲۰۲۶-۱۲-۱۳
+
+انتخاب نوع چاپ کل لیبل از بالای پیش‌نمایش حذف شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۲ — ۲۰۲۶-۱۲-۱۳
+
+جایگاه کلی، فونت و سبک زیر متن شاهد نمایش داده می‌شود؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۳ — ۲۰۲۶-۱۲-۱۳
+
+چیپ‌های تکراری و نمونه‌های برش غیرقابل‌اجرا اصلاح شدند؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۴ — ۲۰۲۶-۱۲-۱۳
+
+بررسی وابستگی‌های ساخت exe و راهنمای خروجی تک‌فایل اصلاح شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۵ — ۲۰۲۶-۱۲-۱۳
+
+بخش متغیرها و دستورهای قابل کپی برای نمونهٔ شاهد اضافه شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۶ — ۲۰۲۶-۱۲-۱۳
+
+فونت و سبک مستقل المان و بازگردانی تغییرات ثبت‌نشدهٔ طراح اضافه شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۷ — ۲۰۲۶-۱۲-۱۳
+
+تعداد چاپ مستقل برای PASS، FAIL و هر شاهد اضافه شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۲۸ — ۲۰۲۶-۱۲-۱۳
+
+پنجرهٔ مخفی دوزبانه برای معرفی سازنده اضافه شد.
+
+## ICT Printer ۱.۶۶.۲۹ — ۲۰۲۶-۱۲-۱۳
+
+فایل ساخت یکجای EXE و نصاب با WebView2 آفلاین و بررسی ورود اولیه اضافه شد؛ جزئیات در `Printer/HISTORY.md`.
+
+## ICT Printer ۱.۶۶.۳۰ — ۲۰۲۶-۱۲-۱۳
+
+مسیر و ثبت فونت همراه EXE و نصاب برای رابط و چاپ اصلاح شد.
+
+## ICT Printer ۱.۶۶.۳۱ — ۲۰۲۶-۱۲-۱۳
+
+زوم مستقل رابط و پیش‌نمایش و حفظ نسبت لیبل در پنجره اضافه شد.
+
+## ICT Printer ۱.۶۶.۳۲ — ۲۰۲۶-۱۲-۱۳
+
+نمایش اندازهٔ فونت هنگام انتخاب خط دیگر در طراح اصلاح شد.
+
+## ICT Printer ۱.۶۶.۳۳ — ۲۰۲۶-۱۲-۱۳
+
+رفع نادیده‌ماندن فایل آماده در آخرین بررسی پایش فعلی؛ روش جدید پایش هنوز اجرا نشده است.
+
+## ICT Printer ۱.۶۶.۳۴ — ۲۰۲۶-۱۲-۱۳
+
+زیرساخت مستقل صف پایدار ساخته شد، اما هنوز به پایش و چاپ وصل نشده است.
+
+
+## ۴۰) ادغام شاخهٔ `arena/4d01ee30-ict` (۲۰ کامیت پرینتر) — (۲۰۲۶-۱۲-۱۳)
+
+**درخواست صاحب پروژه:** «خودت را به این شاخه برسان و اگر ایرادی دارد اصلاحش کن» همراه لینک `tree/arena/4d01ee30-ict`.
+
+**زمینه:** جلسه به شاخهٔ خودش (`arena/c9c23296-ict`) وابسته است؛ دو شاخه از پایهٔ مشترک `af46e66` جدا شده بودند — آن شاخه ۲۰ کامیت کار پرینتر (طراح لیبل/شاهد، زوم نمایش، فونت باندل‌شده، صف پایش، ساخت آفلاین، پنجرهٔ About مخفی) و این جلسه ۳ کامیت (رفع ممیزی «همه باز» + ماژولارسازی). چون ریچ‌شدن به آن شاخه بدون ترک شاخهٔ جلسه ممکن نبود، **ادغام در همین شاخه انجام شد.**
+
+### ایرادهایی که سر راه پیدا و اصلاح شد
+1. **کلون محلی هم‌تراز نبود:** HEAD روی پایهٔ قدیمی `af46e66` بود و همهٔ کارها به‌صورت تغییرات commit‌نشده روی درخت مانده بود → `git reset --mixed bc92bb9` بدون دست‌زدن به فایل‌ها؛ درخت تمیز و هم‌تراز با ریموت شد.
+2. **۷ تعارض ادغام حل شد:** ۴ فایل نسخه‌ای (`config.py`، `guide_content.py`، `ICTPrinter.iss`، README پرینتر — سمت ۱.۶۶.۳۴ گرفته شد چون تغییرِ این شاخه فقط شمارهٔ نسخه بود)؛ `test_packaging.py` (هر دو سمتِ تست‌ها نگه داشته شدند)؛ دو تاریخچه (هر دو زنجیره حفظ شد؛ بخش‌های این جلسه بازشماره شدند: `Printer/HISTORY` §۱۵۹/۱۶۰/۱۶۱ → **§۱۷۹/۱۸۰/۱۸۱** و ارجاع‌های همین فایل هم‌سان شد).
+3. **وابستگی‌های نصب‌نشدهٔ سندباکس:** `flask` و `pyflakes` (ریشه) و `segno` (QR پرینتر — داخل `Printer/requirements-ui.txt`ِ همان شاخه اعلام شده) نصب شدند؛ بدون آن‌ها ۴۸ تست ریشه skip و ۱۱ تست پرینتر قرمز می‌شد (ایراد محیط، نه کد).
+
+### نتیجه (قانون ۱۲ — بعد از ادغام و بعد از نصب وابستگی‌ها)
+- ریشه: **۲۰۴/۲۰۴ پاس** · پرینتر: **۱۶۷۱/۱۶۷۱ پاس** (۶۹ فایل؛ ۲ skip محیطی `python-bidi`).
+- `pyflakes Code Code/database_modules`: بدون هشدار.
+
+### نسخه (قانون ۱۰)
+- ریشه: بدون تغییر — **۲۷.۲۴** (کد Analyzer در این ادغام دست‌نخورده).
+- پرینتر: **۱.۶۶.۳۴ → ۱.۶۶.۳۵** (ادغام نسبت به هر دو خط، کد پرینتر را عوض کرد) در `config.py`، `guide_content.py`، `applog.py`، `ICTPrinter.iss` و README.
+
+**فایل‌های درگیر:** تعارض‌ها: `HISTORY.md`، `Printer/HISTORY.md`، `Printer/Code/{config,guide_content}.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`، `Printer/Tester/test_packaging.py`؛ همسان‌سازی نسخه: `Printer/Code/applog.py`، `README.md`؛ به‌علاوهٔ همهٔ فایل‌های ادغام‌شده از آن شاخه (۲۰ کامیت پرینتر شامل `watch_job_queue.py`، `Build-All.bat`، `requirements-ui.txt`، تست‌های تازهٔ پرینتر و...).

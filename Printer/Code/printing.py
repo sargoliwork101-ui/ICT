@@ -192,6 +192,29 @@ def normalize_digits(text):
     return raw.translate(_DIGITS).replace("٫", ".")
 
 
+class PartialPrintError(RuntimeError):
+    def __init__(self, completed, total, cause):
+        self.completed = completed
+        self.total = total
+        super().__init__(f"{completed} از {total} نسخه به چاپگر ارسال شد؛ ادامه ناموفق بود: {cause}")
+
+
+def parse_copies(value):
+    raw = normalize_digits(str(value if value is not None else '').strip())
+    if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 100:
+        raise ValueError("تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد")
+    return int(raw)
+
+
+def print_copies(printer_module, copies, *args, **kwargs):
+    count = parse_copies(copies)
+    for index in range(count):
+        try:
+            printer_module.print_label(*args, **kwargs)
+        except Exception as exc:
+            raise PartialPrintError(index, count, exc) from exc
+
+
 def parse_font_px(text):
     """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
@@ -1194,8 +1217,10 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             import label_elements as _le
-            parsed_els = _le.parse_elements(elements)
-            if not parsed_els and _le.has_directives(text):
+            import codes as _codes
+            mode = _codes.normalize_mode(render_mode)
+            parsed_els = _le.parse_elements(elements) if mode == _codes.MODE_TEXT else []
+            if mode == _codes.MODE_TEXT and not parsed_els and _le.has_directives(text):
                 parsed_els = _le.parse_template_lines(
                     text, page_h_mm=page_h_mm or 20.0, font_px=font_height_px, style=style)
             if parsed_els:

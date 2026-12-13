@@ -290,7 +290,11 @@ class WatchBridge:
         elif result == app_core.RESULT_DUPLICATE:
             message, ok = f"تکراری — چاپ نشد: {filename}", None
         elif result == app_core.RESULT_FAILED:
-            message, ok = f"چاپ ناموفق: {filename} — دوباره تلاش کنید", False
+            detail = parsed.get("print_error") or (parsed.get("detail") if parsed.get("witness_code") else "")
+            message = f"چاپ ناموفق: {filename} — {detail}" if detail else f"چاپ ناموفق: {filename} — دوباره تلاش کنید"
+            if detail:
+                message += " — قبل از تلاش دوباره تعداد نسخه‌های ارسال‌شده را بررسی کنید"
+            ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
             message, ok = (f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", None)
         else:
