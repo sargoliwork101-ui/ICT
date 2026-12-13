@@ -750,6 +750,31 @@ def build_custom_devmode(info, width_mm, height_mm):
     return dm
 
 
+def _patch_printer_devmode(info, width_mm, height_mm):
+    """آماده‌سازی DEVMODE واقعی pywin32 یا دیکشنری سازگار برای SetPrinter."""
+    if not isinstance(info, dict):
+        raise ValueError("اطلاعات پرینتر قابل خواندن نیست")
+    result = dict(info)
+    current = info.get("pDevMode")
+    if isinstance(current, dict) and current:
+        patched = build_custom_devmode(current, width_mm, height_mm)
+        result["pDevMode"] = patched
+    elif current is not None and all(hasattr(current, field) for field in
+                                     ("PaperSize", "PaperWidth", "PaperLength", "Fields")):
+        values = build_custom_devmode({"Fields": current.Fields}, width_mm, height_mm)
+        for field in ("PaperSize", "PaperWidth", "Fields"):
+            setattr(current, field, values[field])
+        current.PaperLength = values["PaperHeight"]
+        patched = current
+        result["pDevMode"] = current
+    elif any(k in info for k, _, _ in _DM_FIELDS):
+        patched = build_custom_devmode(info, width_mm, height_mm)
+        result.update(patched)
+    else:
+        raise ValueError("درایور اطلاعات DEVMODE قابل استفاده ارائه نکرد")
+    return result, patched
+
+
 def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
     """DEVMODE کاربر را می‌گیرد، ابعاد لیبل را در آن می‌نشاند و آن را **روی خود درایور**
     ذخیره می‌کند؛ سپس هیچ بافری لازم نیست و DC عادی ساخته می‌شود.
@@ -763,8 +788,7 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
     DEVMODE خوانده، اصلاح و با `SetPrinter` روی سطح ۸/۹/۲ نوشته می‌شود — دقیقاً
     همان کاری که `set_custom_paper_size` می‌کند و ثابت شده کار می‌کند.
 
-    خروجی: (devmode_dict, 0) — فراخواننده نیازی به نگه‌داشتن بافر ندارد.
-    روی خطا RuntimeError — فراخواننده به CreatePrinterDC برمی‌گردد.
+    خروجی: (devmode, level). در خطا RuntimeError برمی‌گردد تا اندازهٔ اشتباه چاپ نشود.
     """
     if sys.platform != "win32":
         raise RuntimeError("DEVMODE صریح فقط روی ویندوز در دسترس است")
@@ -787,19 +811,11 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
             except Exception as exc:
                 last_error = exc
                 continue
-            if not isinstance(info, dict):
+            try:
+                info, patched = _patch_printer_devmode(info, w, h)
+            except (ValueError, TypeError, AttributeError) as exc:
+                last_error = exc
                 continue
-            current = info.get("pDevMode")
-            source = current if isinstance(current, dict) and current else info
-            if not (isinstance(current, dict) and current) and \
-                    not any(k in info for k, _, _ in _DM_FIELDS):
-                continue
-            patched = build_custom_devmode(source, w, h)
-            info = dict(info)
-            if isinstance(current, dict) and current:
-                info["pDevMode"] = patched
-            else:
-                info.update(patched)
             try:
                 win32print.SetPrinter(handle, level, info, 0)
                 debug_log(f"DEVMODE اعمال شد (pywin32، سطح {level}) — لیبل {w:g}×{h:g}mm")
@@ -807,7 +823,7 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
             except Exception as exc:
                 last_error = exc
                 continue
-        raise RuntimeError(f"ذخیرهٔ DEVMODE روی درایور ناموفق بود: {last_error}")
+        raise RuntimeError(f"ذخیرهٔ DEVMODE روی درایور ناموفق بود: {last_error or 'درایور اطلاعات کافی نداد'}")
     finally:
         win32print.ClosePrinter(handle)
 
@@ -1361,17 +1377,9 @@ def set_custom_paper_size(printer_name, width_mm, height_mm):
                 info = win32print.GetPrinter(handle, level)
             except Exception:
                 continue
-            if not isinstance(info, dict):
-                continue
-            dm = info.get("pDevMode")
-            if isinstance(dm, dict) and dm:
-                patched = build_user_devmode(dm, width_mm, height_mm)
-                info = dict(info)
-                info["pDevMode"] = patched
-            elif any(k in info for k, _, _ in _DM_FIELDS):
-                patched = build_user_devmode(info, width_mm, height_mm)
-                info = patched
-            else:
+            try:
+                info, _patched = _patch_printer_devmode(info, width_mm, height_mm)
+            except (ValueError, TypeError, AttributeError):
                 continue
             try:
                 win32print.SetPrinter(handle, level, info, 0)
