@@ -334,23 +334,31 @@
       </div>
 
       <section class="card vars-card">
-        <div class="vars-head">
-          <span class="muted">متغیرها و دستورات — کلیک = کپی · Ctrl + کلیک = رفتن به راهنما:</span>
-          <div class="chips" id="vars"></div>
-        </div>
-        <p class="muted note" id="tpl-state"></p>
-        <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
-             فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
-        <div class="dt-mode" id="dt-mode">
-          <span class="dt-mode-label">تاریخ و ساعت روی لیبل:</span>
-          <div class="seg" id="dt-mode-seg" role="group" aria-label="حالت تاریخ و ساعت">
-            <button class="seg-btn" type="button" data-dt="as_is" data-need="templates"
-                    aria-pressed="false">مثل حالا (میلادی)</button>
-            <button class="seg-btn" type="button" data-dt="jalali" data-need="templates"
-                    aria-pressed="false">شمسی و فارسی (Vazirmatn)</button>
+        <details class="vars-disclosure" id="print-variable-details">
+          <summary class="vars-toggle">
+            <span>متغیرها، دستورات و تاریخ و ساعت</span>
+            <svg class="ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </summary>
+          <div class="vars-content">
+            <div class="vars-head">
+              <span class="muted">متغیرها و دستورات — کلیک = کپی · Ctrl + کلیک = رفتن به راهنما:</span>
+              <div class="chips" id="vars"></div>
+            </div>
+            <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
+                 فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
+            <div class="dt-mode" id="dt-mode">
+              <span class="dt-mode-label">تاریخ و ساعت روی لیبل:</span>
+              <div class="seg" id="dt-mode-seg" role="group" aria-label="حالت تاریخ و ساعت">
+                <button class="seg-btn" type="button" data-dt="as_is" data-need="templates"
+                        aria-pressed="false">مثل حالا (میلادی)</button>
+                <button class="seg-btn" type="button" data-dt="jalali" data-need="templates"
+                        aria-pressed="false">شمسی و فارسی (Vazirmatn)</button>
+              </div>
+              <span class="dt-mode-hint" id="dt-mode-hint"></span>
+            </div>
           </div>
-          <span class="dt-mode-hint" id="dt-mode-hint"></span>
-        </div>
+        </details>
+        <p class="muted note" id="tpl-state"></p>
       </section>
     </main>
 
@@ -1016,7 +1024,7 @@
           <li>متن و فونت هر کادر خودکار ذخیره می‌شود و با «ذخیره» هم می‌توانید ثبتش کنید.</li>
           <li>دکمهٔ 🖨 «چاپ تست» همان چیزی را چاپ می‌کند که روی صفحه می‌بینید — بدون نیاز به ذخیرهٔ قبلی (قاعدهٔ «چاپ = آنچه می‌بینی»).</li>
           <li>زیر هر کادر یک خط خلاصه هست: جایگاه، اندازهٔ فونت و سبکِ همان کادر.</li>
-          <li>زیر کارت متغیرها «تاریخ و ساعت روی لیبل» دو حالت دارد: «مثل حالا (میلادی)» همان چیزی است که در گزارش آمده (01/05/26 · 07:28:43) و «شمسی و فارسی (Vazirmatn)» تاریخ شمسی با ارقام فارسی می‌نویسد (۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳).</li>
+          <li>در بخش بازشوندهٔ «متغیرها، دستورات و تاریخ و ساعت»، گزینهٔ «تاریخ و ساعت روی لیبل» دو حالت دارد: «مثل حالا (میلادی)» همان چیزی است که در گزارش آمده (01/05/26 · 07:28:43) و «شمسی و فارسی (Vazirmatn)» تاریخ شمسی با ارقام فارسی می‌نویسد (۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳).</li>
           <li>حالت تاریخ و ساعت روی چاپ خودکار هم اثر دارد، ولی شناسهٔ «تکراری» با تاریخ اصلی گزارش ساخته می‌شود — پس عوض‌کردن حالت باعث چاپ دوبارهٔ کارت‌های تکراری نمی‌شود.</li>
           <li>دو کادر مستقل‌اند: عوض‌کردن فونت PASS، فونت FAIL را تغییر نمی‌دهد.</li>
         </ul>

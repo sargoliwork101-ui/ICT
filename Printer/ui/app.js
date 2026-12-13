@@ -623,7 +623,7 @@ function renderPrint() {
     const chip = document.createElement('span');
     chip.className = 'chip-var';
     chip.textContent = name;
-    chip.title = varTooltip(name, 'کلیک = کپی · Ctrl + کلیک = راهنما');
+    chip.title = varTooltip(name);
     chip.onclick = (ev) => {
       if (ev && (ev.ctrlKey || ev.metaKey)) {
         openGuideSection('variables', name);

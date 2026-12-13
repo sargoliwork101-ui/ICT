@@ -3,6 +3,7 @@ import json
 import subprocess
 import unittest
 from pathlib import Path
+from html.parser import HTMLParser
 
 UI = Path(__file__).resolve().parent.parent / 'ui'
 
@@ -69,6 +70,46 @@ console.log(JSON.stringify({keyboard,mouse,selection,group,witness}));
         self.assertIn('Y = +2.50', result['group'])
         self.assertIn('X = +3.00', result['witness'])
         self.assertIn('Y = -2.00', result['witness'])
+
+    def test_variable_section_starts_closed_and_keeps_errors_outside(self):
+        class Structure(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.details = None
+                self.inside = {}
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if attrs.get('id') == 'print-variable-details':
+                    self.details = (tag, attrs)
+                if attrs.get('id') in ('vars', 'dt-mode', 'tpl-state'):
+                    self.inside[attrs['id']] = 'print-variable-details' in self.stack
+                if tag not in ('input', 'use', 'path', 'rect', 'circle', 'meta', 'link', 'br', 'hr'):
+                    self.stack.append(attrs.get('id') or tag)
+
+            def handle_startendtag(self, tag, attrs):
+                pass
+
+            def handle_endtag(self, tag):
+                if self.stack and tag not in ('use', 'input'):
+                    self.stack.pop()
+
+        parser = Structure()
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        start = html.index('<section class="card vars-card">')
+        parser.feed(html[start:html.index('</section>', start) + len('</section>')])
+        self.assertEqual(parser.details[0], 'details')
+        self.assertNotIn('open', parser.details[1])
+        self.assertEqual(parser.inside, {'vars': True, 'tpl-state': False, 'dt-mode': True})
+
+    def test_print_variable_tooltips_do_not_repeat_instructions(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("  const vars = $('vars');"):js.index('/* ۱.۴۹.۰: تولتیپ')]
+        self.assertIn('chip.title = varTooltip(name);', section)
+        self.assertIn('navigator.clipboard.writeText(name)', section)
+        self.assertIn("openGuideSection('variables', name)", section)
+        self.assertNotIn("کلیک = کپی", section)
 
     def test_save_note_removed_but_errors_remain_visible(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
