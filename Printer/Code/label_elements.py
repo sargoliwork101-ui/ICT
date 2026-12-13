@@ -332,9 +332,39 @@ def parse_line_directive(line):
     return "text", s, rot
 
 
+def _template_units(text):
+    """خطوط مستقل؛ خط‌های درون QR یا بارکد جزئی از همان دستور هستند."""
+    lines = str(text or "").splitlines()
+    result = []
+    physical_index = 0
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip():
+            i += 1
+            continue
+        start = physical_index
+        unit = line
+        end = i
+        if _CODE_PREFIX_RE.search(line):
+            while _extract_braced(unit, _CODE_PREFIX_RE)[0] is None and end + 1 < len(lines):
+                end += 1
+                unit += "\n" + lines[end]
+            if _extract_braced(unit, _CODE_PREFIX_RE)[0] is None:
+                end, unit = i, line
+        physical_index += sum(bool(part.strip()) for part in lines[i:end + 1])
+        result.append((unit.strip(), start))
+        i = end + 1
+    return result
+
+
+def split_template_units(text):
+    return [unit for unit, _ in _template_units(text)]
+
+
 def parse_template_lines(text, page_h_mm=20.0, font_px=32, style=""):
     """هر خط متن را (با پشتیبانی QR{...}، BARCODE{...} و R{90}) به لیست المان مستقل تبدیل می‌کند."""
-    raw_lines = [ln.strip() for ln in str(text or "").splitlines() if ln.strip()]
+    raw_lines = split_template_units(text)
     if not raw_lines:
         return []
     n = len(raw_lines)
@@ -362,7 +392,16 @@ def parse_template_lines(text, page_h_mm=20.0, font_px=32, style=""):
 def link_template_elements(elements, template):
     """همگام‌سازی متن خطوط تبدیل‌شده، بدون تغییر هندسه یا المان مستقل."""
     items = parse_elements(elements)
-    lines = [line.strip() for line in str(template or "").splitlines() if line.strip()]
+    units = _template_units(template)
+    lines = [unit for unit, _ in units]
+    physical_count = sum(bool(line.strip()) for line in str(template or "").splitlines())
+    positions = {start: index for index, (_, start) in enumerate(units)}
+    linked_indexes = []
+    for item in items:
+        match = re.fullmatch(r"line_(\d+)|el_\d+_(\d+)", item["id"])
+        if match:
+            linked_indexes.append(int(match.group(1)) - 1 if match.group(1) else int(match.group(2)))
+    legacy = (physical_count > len(lines) and sorted(linked_indexes) == list(range(physical_count)))
     linked = []
     indexes = set()
     found_link = False
@@ -373,9 +412,16 @@ def link_template_elements(elements, template):
             continue
         found_link = True
         index = int(match.group(1)) - 1 if match.group(1) else int(match.group(2))
+        if legacy:
+            if index not in positions:
+                continue
+            index = positions[index]
+            item["id"] = f"line_{index + 1}"
         if index < 0 or index >= len(lines):
             continue
-        _kind, text, _rotation = parse_line_directive(lines[index])
+        kind, text, _rotation = parse_line_directive(lines[index])
+        if legacy:
+            item["type"] = kind
         item["text"] = text
         indexes.add(index)
         linked.append(item)

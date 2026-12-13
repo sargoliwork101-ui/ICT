@@ -1341,11 +1341,41 @@ function parseLineDirectiveJs(line) {
   return { type: 'text', text: s, rotation };
 }
 
+function splitTemplateUnits(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const result = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].trim()) continue;
+    let unit = lines[i];
+    const match = unit.match(/\b(?:QR|BARCODE|BC)\{/i);
+    if (match) {
+      let depth = 1;
+      let lineIndex = i;
+      let charIndex = match.index + match[0].length;
+      while (depth > 0 && lineIndex < lines.length) {
+        const line = lines[lineIndex];
+        while (charIndex < line.length && depth > 0) {
+          if (line[charIndex] === '{') depth += 1;
+          else if (line[charIndex] === '}') depth -= 1;
+          charIndex += 1;
+        }
+        if (depth > 0) { lineIndex += 1; charIndex = 0; }
+      }
+      if (depth === 0) {
+        unit = lines.slice(i, lineIndex + 1).join('\n');
+        i = lineIndex;
+      }
+    }
+    result.push(unit.trim());
+  }
+  return result;
+}
+
 function splitTemplateToElements(kind) {
   const tplNode = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const fontNode = kind === 'pass' ? $('font-pass') : $('font-fail');
   const raw = tplNode ? tplNode.value : '';
-  const rawLines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const rawLines = splitTemplateUnits(raw);
   const items = rawLines.length ? rawLines : ['{serial}'];
   const pageH = (POS.data && POS.data.page_h_mm) ? POS.data.page_h_mm : 20;
   const fontPx = Number(latinDigits(fontNode ? fontNode.value : '')) || 32;
