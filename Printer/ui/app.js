@@ -1425,7 +1425,7 @@ if ($('btn-el-del')) {
   node.addEventListener(evName, () => {
     const cur = selectedElement();
     if (!cur) return;
-    const numVal = parseFloat(toLatinDigits(String(node.value || '').trim()));
+    const numVal = parseFloat(latinDigits(String(node.value || '').trim()));
     if (id === 'el-type') cur.type = node.value;
     else if (id === 'el-rot') cur.rotation = Number.isFinite(numVal) ? numVal : 0;
     else if (id === 'el-text') cur.text = node.value;
