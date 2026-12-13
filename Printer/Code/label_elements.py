@@ -121,8 +121,8 @@ def preview_elements(elements, context=None):
 
 
 def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_h_mm,
-                        make_font_fn=None):
-    """رسم همهٔ المان‌های مستقل روی DC پرینتر ویندوز (GDI)."""
+                        make_font_fn=None, offset_x_mm=0.0, offset_y_mm=0.0):
+    """رسم همهٔ المان‌های مستقل روی DC پرینتر ویندوز (GDI) با اعمال آفست گروهی (X, Y)."""
     items = parse_elements(elements)
     px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
     px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0
@@ -131,8 +131,8 @@ def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_
         rendered = render_element_text(el["text"], context)
         if not rendered.strip():
             continue
-        cx = int(round(page_w / 2.0 + el["x_mm"] * px_per_mm_x))
-        cy = int(round(page_h / 2.0 - el["y_mm"] * px_per_mm_y))
+        cx = int(round(page_w / 2.0 + (el["x_mm"] + float(offset_x_mm or 0.0)) * px_per_mm_x))
+        cy = int(round(page_h / 2.0 - (el["y_mm"] + float(offset_y_mm or 0.0)) * px_per_mm_y))
         rot = el["rotation"]
 
         if el["type"] in ("qr", "barcode"):

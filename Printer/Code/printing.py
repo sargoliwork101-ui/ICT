@@ -1179,6 +1179,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                     page_w_mm or 40.0, page_h_mm or 20.0,
                     make_font_fn=lambda px, style=None, escapement=0: create_label_font(
                         win32ui, FONT_NAME, px, style=style, escapement=escapement),
+                    offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
                 )
             else:
                 import codes as _codes
