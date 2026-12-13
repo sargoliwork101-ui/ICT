@@ -1264,6 +1264,49 @@ if ($('btn-el-add')) {
     refreshElementsPreview();
   });
 }
+function splitTemplateToElements(kind) {
+  const tplNode = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
+  const fontNode = kind === 'pass' ? $('font-pass') : $('font-fail');
+  const raw = tplNode ? tplNode.value : '';
+  const rawLines = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const items = rawLines.length ? rawLines : ['{serial}'];
+  const pageH = (POS.data && POS.data.page_h_mm) ? POS.data.page_h_mm : 20;
+  const fontPx = Number(latinDigits(fontNode ? fontNode.value : '')) || 32;
+  const style = styleGet(kind) || '';
+  const n = items.length;
+  const step = n > 1 ? Math.min(pageH * 0.72 / (n - 1), 6) : 0;
+  const startY = ((n - 1) * step) / 2;
+  const now = Date.now();
+  POS.elements = items.map((line, i) => ({
+    id: `el_${now}_${i}`,
+    type: 'text',
+    text: line,
+    x_mm: 0,
+    y_mm: Math.round((startY - i * step) * 100) / 100,
+    w_mm: 12,
+    h_mm: 12,
+    font_px: fontPx,
+    style,
+    rotation: 0,
+  }));
+  POS.selectedEl = POS.elements[0].id;
+  refreshElementsPreview();
+}
+if ($('btn-el-from-lines')) {
+  $('btn-el-from-lines').addEventListener('click', () => {
+    if (POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
+      splitTemplateToElements(POS.target.kind);
+    }
+  });
+}
+['pass', 'fail'].forEach((kind) => {
+  const btn = $('btn-design-' + kind);
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    await openPosition(kind);
+    if (!POS.elements || !POS.elements.length) splitTemplateToElements(kind);
+  });
+});
 if ($('btn-el-clear')) {
   $('btn-el-clear').addEventListener('click', () => {
     POS.elements = [];
