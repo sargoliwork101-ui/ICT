@@ -368,7 +368,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ چاپ بدون ذخیره
     def print_current(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                      font_px=None, style=None):
+                      font_px=None, style=None, elements=None):
         """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
 
         درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
@@ -399,7 +399,7 @@ class PositionBridge:
         try:
             rmode = data.get("render_mode") or "text"
             extra_kw = {"render_mode": rmode} if rmode != "text" else {}
-            els = data.get("elements") or []
+            els = elements if elements is not None else (data.get("elements") or [])
             if els:
                 _st, _ctx = self.main._sample_context(kind)
                 extra_kw["elements"] = els

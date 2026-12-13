@@ -1488,9 +1488,10 @@ function closePosition() {
 async function printPositionCurrent() {
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
+  const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target), styleString(POS.style));
+                          positionFont(target), styleString(POS.style), liveEls);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -2785,6 +2786,19 @@ document.addEventListener('keydown', async (event) => {
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
 });
 
+function nudgeElement(direction, fine) {
+  const curEl = (POS.elements && POS.elements.length) ? selectedElement() : null;
+  if (!curEl) return false;
+  const step = fine ? 0.25 : 0.5;
+  if (direction === 'left') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) - step) * 100) / 100;
+  else if (direction === 'right') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) + step) * 100) / 100;
+  else if (direction === 'up') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) + step) * 100) / 100;
+  else if (direction === 'down') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) - step) * 100) / 100;
+  POS.elementsEdited = true;
+  renderPosition(POS.data);
+  return true;
+}
+
 /* ۱.۴۳.۱: کلیدهای مکان‌نما در فاز capture گرفته می‌شوند تا هیچ عنصری آن‌ها را
    نبلعد و «بین دکمه‌ها/صفحه» جابه‌جا نشوند؛ هدفِ فوکوس هم مهم نیست. */
 window.addEventListener('keydown', (event) => {
@@ -2796,17 +2810,7 @@ window.addEventListener('keydown', (event) => {
   if (!direction) return;
   event.preventDefault();
   event.stopPropagation();
-  const curEl = (POS.elements && POS.elements.length) ? selectedElement() : null;
-  if (curEl) {
-    const step = event.ctrlKey ? 0.25 : 0.5;
-    if (direction === 'left') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) - step) * 100) / 100;
-    else if (direction === 'right') curEl.x_mm = Math.round(((Number(curEl.x_mm) || 0) + step) * 100) / 100;
-    else if (direction === 'up') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) + step) * 100) / 100;
-    else if (direction === 'down') curEl.y_mm = Math.round(((Number(curEl.y_mm) || 0) - step) * 100) / 100;
-    POS.elementsEdited = true;
-    renderPosition(POS.data);
-    return;
-  }
+  if (nudgeElement(direction, event.ctrlKey)) return;
   nudgeLocal(direction, event.ctrlKey);
 }, true);
 

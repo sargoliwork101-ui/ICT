@@ -440,10 +440,10 @@ class DesktopApi:
 
     @_requires("print")
     def position_print(self, kind="pass", x=None, y=None, template=None,
-                       sample_id=None, code="", font_px=None, style=None):
-        """چاپ با جایگاه/فونت/سبکِ فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰)."""
+                       sample_id=None, code="", font_px=None, style=None, elements=None):
+        """چاپ با جایگاه/فونت/سبک/المان‌های فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰ / ۱.۶۲.۲)."""
         return self._position.print_current(kind, x, y, template, sample_id, code, font_px,
-                                            style)
+                                            style, elements=elements)
 
     @_requires("print")
     def position_preview_elements(self, kind="pass", elements=None):
