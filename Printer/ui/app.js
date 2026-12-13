@@ -512,7 +512,7 @@ function styleSet(prefix, value) {
   }
   paintStyleButtons(prefix);
   if (prefix === 'witness') updateWitnessSummary();
-  else if (prefix === 'pos') { if (POS.data) queuePreview(POS.x, POS.y); }
+  else if (prefix === 'pos') { if (POS.data) { renderPosition(POS.data); queuePreview(POS.x, POS.y); } }
   else { stylesPending = true; updatePanelSummaries(); queueTemplateSave(); }
 }
 
@@ -1195,7 +1195,7 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.textContent = item.rendered_text || item.text || '';
       const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
-      if (item.style_css) wrap.setAttribute('style', wrap.getAttribute('style') + ';' + item.style_css);
+      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(POS.style));
     }
     wrap.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();

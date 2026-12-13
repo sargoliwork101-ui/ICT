@@ -99,6 +99,28 @@ def render_element_text(template, context=None):
         return str(template or "")
 
 
+def apply_label_style(elements, style):
+    """سبک کادر را روی همهٔ متن‌ها اعمال می‌کند، بدون دست‌کاری دادهٔ اصلی."""
+    if isinstance(elements, str):
+        try:
+            elements = json.loads(elements)
+        except (ValueError, TypeError):
+            return []
+    if not isinstance(elements, (list, tuple)):
+        return []
+    result = []
+    for item in elements:
+        if not isinstance(item, dict):
+            continue
+        copy = dict(item)
+        if style is not None and str(copy.get("type") or "text").lower() == "text":
+            value = text_style.to_string(style)
+            if text_style.to_string(copy.get("style")) != value:
+                copy["style"] = value
+        result.append(copy)
+    return result
+
+
 def preview_elements(elements, context=None):
     """المان‌ها را همراه با متن جایگذاری‌شده و SVG آمادهٔ نمایش در UI برمی‌گرداند."""
     items = parse_elements(elements)

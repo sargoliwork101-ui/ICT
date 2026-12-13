@@ -266,7 +266,8 @@ class PositionBridge:
             source_template = template if template is not None else self.main._templates()[kind]
             if raw_els.strip():
                 linked = _le.link_template_elements(raw_els, source_template)
-                elements_preview = _le.preview_elements(linked, _ctx)
+                elements_preview = _le.preview_elements(
+                    _le.apply_label_style(linked, sheet["style"]), _ctx)
             elif _le.has_directives(source_template):
                 auto_els = _le.parse_template_lines(
                     source_template, page_h_mm=geo["page_h_mm"],
@@ -407,7 +408,8 @@ class PositionBridge:
             els = elements if elements is not None else (data.get("elements") or [])
             if els:
                 _st, _ctx = self.main._sample_context(kind)
-                extra_kw["elements"] = els
+                import label_elements as _le
+                extra_kw["elements"] = _le.apply_label_style(els, data.get("style"))
                 extra_kw["context"] = _ctx
             self.printer_module.print_label(
                 printer, self._sample_text(kind, template), box=(kind == "pass"),

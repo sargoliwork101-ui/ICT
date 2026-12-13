@@ -201,7 +201,9 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         extra_kw = {"render_mode": chosen_mode} if chosen_mode and chosen_mode != "text" else {}
         if chosen_els:
             import label_elements
-            extra_kw["elements"] = label_elements.link_template_elements(chosen_els, template)
+            extra_kw["elements"] = label_elements.apply_label_style(
+                label_elements.link_template_elements(chosen_els, template),
+                pass_style if is_pass else fail_style)
             extra_kw["context"] = ctx
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
