@@ -25,6 +25,7 @@ import auth
 import backup
 import config
 import db_setup
+import default_templates
 import driver_bridge
 import history_bridge
 import logs_bridge
@@ -350,6 +351,10 @@ class DesktopApi:
         return self._history_bridge.export_csv(path)
 
     # ============================================================ تنظیمات
+    @_requires_auth
+    def default_templates_state(self):
+        return {"ok": True, "templates": default_templates.read(self._history)}
+
     @_requires("settings")
     def settings_state(self):
         return self._settings.state()

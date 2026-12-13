@@ -18,6 +18,7 @@ import os
 
 import backup
 import config
+import default_templates
 import jalali
 import printing
 import storage
@@ -187,6 +188,7 @@ class SettingsBridge:
             "printer": (self.main.printer or "").strip(),
             "font_px": font_px,
             "test_text": test_text,
+            "default_templates": default_templates.read(history),
             "paper": {"w": paper_w, "h": paper_h, "saved": saved, "detected": detected},
             "canvas": {"w": history.get_kv("preview_canvas_w_mm", ""),
                        "h": history.get_kv("preview_canvas_h_mm", "")},
@@ -236,6 +238,12 @@ class SettingsBridge:
         if not isinstance(payload, dict):
             return {"ok": False, "message": "اطلاعات تنظیمات نامعتبر است."}
         history = self.history
+        new_defaults = None
+        if "default_templates" in payload:
+            try:
+                new_defaults = default_templates.validate(payload["default_templates"])
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
 
         try:
             font_px = printing.parse_font_px(_digits(payload.get("font_px")))
@@ -296,6 +304,9 @@ class SettingsBridge:
             except (ValueError, OSError) as exc:
                 return {"ok": False, "message": f"ذخیرهٔ تم ناموفق بود: {exc}"}
 
+        if new_defaults is not None:
+            for kind, value in new_defaults.items():
+                history.set_kv("default_template_" + kind, value)
         history.set_kv("print_font_px", str(font_px))
         history.set_kv("test_print_text", text)
         history.set_kv("preview_canvas_w_mm", canvas[0])

@@ -153,6 +153,7 @@ function closeConfirm(result) {
 function settingsSignature() {
   return JSON.stringify([
     $('set-font').value.trim(), $('set-test-text').value,
+    $('set-default-pass').value, $('set-default-fail').value, $('set-default-witness').value,
     $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
     $('set-watch-limit').value.trim(), true,
@@ -710,6 +711,33 @@ function tplState(message, ok) {
   }
   if (message) say(message, ok === false ? 'err' : 'ok');
 }
+
+async function restoreDefaultTemplate(kind) {
+  const ids = { pass: 'tpl-pass', fail: 'tpl-fail', witness: 'wit-template' };
+  const field = $(ids[kind]);
+  if (!field) return;
+  const before = field.value;
+  const selected = WITNESS.selected;
+  const data = await call('default_templates_state');
+  if (!data || !data.ok || !data.templates || typeof data.templates[kind] !== 'string') {
+    toast('خواندن متن پیش‌فرض ممکن نشد.', 'err');
+    return;
+  }
+  const accepted = await askConfirm('متن فعلی این کادر با متن پیش‌فرض جایگزین شود؟',
+    { title: 'بازگردانی متن پیش‌فرض', okLabel: 'جایگزین کن', cancelLabel: 'انصراف' });
+  if (!accepted) return;
+  if (field.value !== before || (kind === 'witness' && WITNESS.selected !== selected)) {
+    toast('متن یا نمونه تغییر کرده است؛ دوباره تلاش کنید.', 'err');
+    return;
+  }
+  field.value = data.templates[kind];
+  if (kind !== 'witness') queueTemplateSave();
+  else toast('متن پیش‌فرض قرار گرفت؛ برای ثبت نمونه ذخیره را بزنید.', 'ok');
+}
+/* END DEFAULT TEMPLATE RESTORE */
+['pass', 'fail', 'witness'].forEach((kind) => {
+  $('btn-default-' + kind).addEventListener('click', () => restoreDefaultTemplate(kind));
+});
 
 async function printTest(kind) {
   const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
@@ -1975,6 +2003,9 @@ function applySettings(data) {
   $('settings-version').textContent = 'نسخه: ' + data.version;
   $('set-font').value = data.font_px;
   $('set-test-text').value = data.test_text || '';
+  ['pass', 'fail', 'witness'].forEach((kind) => {
+    $('set-default-' + kind).value = (data.default_templates || {})[kind] || '';
+  });
   $('set-paper-w').value = data.paper.w;
   $('set-paper-h').value = data.paper.h;
   $('set-canvas-w').value = data.canvas.w;
@@ -2060,6 +2091,8 @@ async function saveSettings(options) {
   const data = await call('settings_save', {
     font_px: $('set-font').value.trim(),
     test_text: $('set-test-text').value,
+    default_templates: { pass: $('set-default-pass').value, fail: $('set-default-fail').value,
+                         witness: $('set-default-witness').value },
     paper_w_mm: $('set-paper-w').value.trim(),
     paper_h_mm: $('set-paper-h').value.trim(),
     canvas_w_mm: $('set-canvas-w').value.trim(),
@@ -3069,7 +3102,10 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
+  let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
+    fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
+    default_templates: Object.assign({}, defaults),
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -3104,7 +3140,7 @@ function demoApi() {
   const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
     rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
     variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
-    default_template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}',
+    default_template: defaults.witness,
     font_px: 34 });
   return {
     app_state: () => Object.assign({}, state),
@@ -3124,7 +3160,11 @@ function demoApi() {
     pick_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     set_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     open_folder: () => Object.assign({}, print, { message: 'پوشه باز شد.' }),
-    save_templates: () => Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' }),
+    save_templates: (payload) => {
+      if (payload.pass_template !== undefined) print.templates.pass = payload.pass_template;
+      if (payload.fail_template !== undefined) print.templates.fail = payload.fail_template;
+      return Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' });
+    },
     set_datetime_mode: (mode) => {
       const chosen = mode === 'jalali' ? 'jalali' : 'as_is';
       return Object.assign({}, print, { datetime_mode: chosen,
@@ -3151,7 +3191,9 @@ function demoApi() {
     history_stats: () => ({ ok: true, stats }),
     export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
     settings_state: settings,
-    settings_save: () => Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }),
+    default_templates_state: () => ({ok:true, templates:Object.assign({}, defaults)}),
+    settings_save: (payload) => { defaults = Object.assign({}, payload.default_templates || defaults);
+      return Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }); },
     settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
       message: 'حداقل 60 × 50 — فعلی 60 × 50 (حرکت 10 میلی‌متر هر طرف)' }),
     backup_create: () => ({ ok: true, message: 'پشتیبان ساخته شد.', path: 'D:/backups/ict_printer_backup.db',

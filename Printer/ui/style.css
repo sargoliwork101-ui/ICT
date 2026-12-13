@@ -567,6 +567,8 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .test-text{width:100%;min-height:120px;padding:12px 14px;resize:vertical;border-radius:var(--radius-md);
   border:1px solid var(--line-strong);background:rgba(var(--bg-deep-rgb),.45);color:var(--text);
   font-size:13.5px;line-height:1.9}
+.default-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:14px}
+.default-templates .test-text{direction:ltr;text-align:left}
 .test-text:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12)}
 #backup-db{display:inline-block;direction:ltr;overflow-wrap:anywhere}
 

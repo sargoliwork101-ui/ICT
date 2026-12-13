@@ -18,6 +18,7 @@
 from datetime import datetime
 
 import datetime_text
+import default_templates
 import jalali
 import printing
 import templates_text
@@ -174,7 +175,7 @@ class WitnessBridge:
             "printer": (self.main.printer or "").strip(),
             "rows": rows, "count": len(rows), "total": self.store.count(), "query": query,
             "variables": list(SHEET_VARIABLES),
-            "default_template": witness_store.default_template(),
+            "default_template": default_templates.read(self.main.history)["witness"],
             "font_px": self.main._default_font_px(),
         }
 

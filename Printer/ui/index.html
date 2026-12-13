@@ -271,6 +271,7 @@
               </label>
             </div>
             <div class="foot-actions">
+              <button class="btn btn-sm btn-ghost" id="btn-default-pass" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض PASS">بازگردانی پیش‌فرض</button>
               <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
                       title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر PASS" aria-label="پیش‌نمایش و طراحی کادر PASS">
                 <svg class="ico"><use href="#i-eye"/></svg>
@@ -317,6 +318,7 @@
               </label>
             </div>
             <div class="foot-actions">
+              <button class="btn btn-sm btn-ghost" id="btn-default-fail" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض FAIL">بازگردانی پیش‌فرض</button>
               <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
                       title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر FAIL" aria-label="پیش‌نمایش و طراحی کادر FAIL">
                 <svg class="ico"><use href="#i-eye"/></svg>
@@ -583,6 +585,7 @@
               </div>
             </div>
             <div class="foot-actions">
+              <button class="btn btn-sm btn-ghost" id="btn-default-witness" data-need="witness" type="button" title="بازگردانی متن پیش‌فرض نمونهٔ شاهد">بازگردانی پیش‌فرض</button>
               <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
                       title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
                 <svg class="ico"><use href="#i-eye"/></svg>
@@ -711,6 +714,13 @@
         </div>
         <div class="card-body">
           <textarea id="set-test-text" class="test-text" spellcheck="false"></textarea>
+          <h3 class="group-title">متن پیش‌فرض کادرها</h3>
+          <p class="muted note">این متن‌ها فقط با دکمهٔ بازگردانی جایگزین متن فعلی می‌شوند؛ نمونه‌های ذخیره‌شده تغییر نمی‌کنند.</p>
+          <div class="default-templates">
+            <label class="field"><span>پیش‌فرض PASS</span><textarea id="set-default-pass" class="test-text" spellcheck="false"></textarea></label>
+            <label class="field"><span>پیش‌فرض FAIL</span><textarea id="set-default-fail" class="test-text" spellcheck="false"></textarea></label>
+            <label class="field"><span>پیش‌فرض نمونهٔ شاهد</span><textarea id="set-default-witness" class="test-text" spellcheck="false"></textarea></label>
+          </div>
           <div class="panel-foot">
             <button class="btn btn-ghost" id="btn-set-test-print" data-need="print" type="button">
               <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین متن</span>
