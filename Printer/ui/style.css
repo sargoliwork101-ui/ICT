@@ -258,7 +258,7 @@ input,select,textarea{outline:0}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
 /* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
-#view-witness{display:grid;grid-template-columns:minmax(0,1fr) 396px;
+#view-witness{display:grid;grid-template-columns:minmax(0,1fr) 480px;
   grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
 #view-witness>.page-head,#view-witness>.toolbar{grid-column:1/-1}
 #view-witness>.page-head{padding-bottom:4px}
@@ -381,7 +381,8 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 @media (max-width:1180px){
   .app{grid-template-columns:228px minmax(0,1fr)}
   .content{padding:0 18px}
-  #view-users,#view-witness{grid-template-columns:minmax(0,1fr) 352px}
+  #view-users{grid-template-columns:minmax(0,1fr) 352px}
+  #view-witness{grid-template-columns:minmax(0,1fr) 420px}
 }
 @media (max-width:1020px){
   .row-2,.panels{grid-template-columns:1fr}
@@ -660,14 +661,17 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-actions .btn{height:40px;justify-content:center;padding:0 6px}
 
 /* دکمه‌های فرم شاهد: همه هم‌اندازه (درخواست صاحب پروژه ۱.۴۳.۰) */
-.wit-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.wit-actions .btn{height:44px;justify-content:center;padding:0 6px}
+.wit-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wit-actions .btn{height:44px;width:100%;min-width:0;justify-content:center;padding:0 6px}
 .wit-sheet-title{flex-wrap:wrap}
 .wit-sheet-title .btn-icon{width:34px;height:30px;margin-inline-start:auto}
 
 /* ---------- فونت هر کادر کنار خودش + فونت/گامِ مودال (۱.۴۳.۱) ---------- */
 .foot-left{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .foot-actions{display:flex;align-items:center;gap:8px}
+/* فرم شاهد خودش حاشیه دارد؛ کنترل‌های زیر متن از فضای کامل آن استفاده کنند. */
+#wit-meta{padding:0;gap:10px}
+#wit-meta .foot-left{flex:1 1 175px}
 
 /* ۱.۴۴.۰: خطِ زیر هر کادر — «آفست و سایز فونت» همان کادر، همیشه دیده شود */
 .panel-summary{margin:0 16px 16px;padding:5px 10px;border-radius:8px;
