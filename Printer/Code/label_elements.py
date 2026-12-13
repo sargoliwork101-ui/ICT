@@ -127,8 +127,8 @@ def _load_pil_font(size_px, style=None):
     size_px = max(8, int(round(size_px or 24)))
     is_bold = bool(style and "bold" in str(style).lower())
     candidates = []
-    # فونت محلی Vazirmatn در ui/fonts
-    ui_fonts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "fonts")
+    # فونت محلی Vazirmatn همراه برنامه
+    ui_fonts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Assets", "fonts")
     if is_bold:
         candidates.append(os.path.join(ui_fonts, "Vazirmatn-Bold.ttf"))
     candidates.extend([
@@ -187,7 +187,8 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
             code_img = small.resize((w_px, h_px), Image.Resampling.NEAREST).convert("RGB")
             if rot:
                 code_img = code_img.rotate(rot, expand=True, fillcolor=(255, 255, 255))
-            canvas.paste(code_img, (cx - code_img.width // 2, cy - code_img.height // 2))
+            canvas.paste(code_img, (cx - code_img.width // 2, cy - code_img.height // 2),
+                         code_img.convert("L").point(lambda pixel: 255 - pixel))
             continue
 
         font = _load_pil_font(el["font_px"], style=el["style"])
@@ -200,6 +201,20 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
         td = ImageDraw.Draw(txt_img)
         td.multiline_text((pad - bbox[0], pad - bbox[1]), rendered, fill=(0, 0, 0, 255),
                           font=font, align="center")
+        flags = text_style.normalize(el["style"])
+        line_width = max(1, round(el["font_px"] / 18))
+        if flags["underline"]:
+            y = min(txt_img.height - 1, pad + th + 1)
+            td.line((pad, y, pad + tw, y), fill=(0, 0, 0, 255), width=line_width)
+        if flags["strike"]:
+            y = pad + th // 2
+            td.line((pad, y, pad + tw, y), fill=(0, 0, 0, 255), width=line_width)
+        if flags["italic"]:
+            shear = 0.2
+            extra = int(round(txt_img.height * shear))
+            txt_img = txt_img.transform(
+                (txt_img.width + extra, txt_img.height), Image.Transform.AFFINE,
+                (1, shear, -extra, 0, 1, 0), resample=Image.Resampling.BICUBIC)
         if rot:
             txt_img = txt_img.rotate(rot, expand=True)
         canvas.paste(txt_img, (cx - txt_img.width // 2, cy - txt_img.height // 2), txt_img)
@@ -210,7 +225,7 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
 def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_h_mm,
                         make_font_fn=None, offset_x_mm=0.0, offset_y_mm=0.0):
     """رسم همهٔ المان‌ها به صورت یک تصویر واحد روی DC پرینتر ویندوز (۱۰۰٪ تضمینی و بدون خطای فونت چرخیده)."""
-    try:
+    if hasattr(hDC, "GetHandleOutput"):
         from PIL import ImageWin
         img = render_elements_image(
             elements, context, page_w, page_h, page_w_mm, page_h_mm,
@@ -219,10 +234,8 @@ def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_
         dib = ImageWin.Dib(img)
         dib.draw(hDC.GetHandleOutput(), (0, 0, int(page_w), int(page_h)))
         return
-    except Exception:
-        pass
 
-    # Fallback به GDI مستقیم در صورت نبود PIL/ImageWin
+    # مسیر GDI برای DCهای فاقد دستهٔ تصویری (از جمله تست‌های شبیه‌سازی‌شده)
     items = parse_elements(elements)
     px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
     px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0

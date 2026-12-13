@@ -301,7 +301,7 @@ class MainBridge:
             raw_els = self.history.get_kv(f"{kind}_elements", "") or ""
             if raw_els.strip():
                 extra_kw["elements"] = raw_els
-                extra_kw["context"] = context
+                extra_kw["context"] = ctx
             self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,

@@ -1062,9 +1062,9 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             try:
                 hDC, devmode_keepalive = _create_dc_with_devmode(printer_name, paper_width_mm, paper_height_mm)
                 debug_log(f"CreateDC با DEVMODE صریح موفق — صفحه {paper_width_mm}×{paper_height_mm}mm (روش Word/Chromium)")
-            except Exception:
-                debug_log("DEVMODE صریح ناموفق بود — برگشت به CreatePrinterDC:\n" + traceback.format_exc())
-                hDC = None
+            except Exception as exc:
+                debug_log("تنظیم ابعاد کاغذ ناموفق بود:\n" + traceback.format_exc())
+                raise RuntimeError(f"تنظیم ابعاد لیبل در درایور ناموفق بود: {exc}") from exc
         if hDC is None:
             hDC = win32ui.CreateDC()
             hDC.CreatePrinterDC(printer_name)

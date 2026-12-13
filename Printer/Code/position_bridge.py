@@ -98,17 +98,18 @@ class PositionBridge:
         using_driver_area = False
         if caps:
             try:
-                dpi = (caps.get("dpi") or (203, 203))[0] or 203
+                dpi_x, dpi_y = caps.get("dpi") or (203, 203)
+                dpi_x, dpi_y = dpi_x or 203, dpi_y or 203
                 printable_px = caps["printable_px"]
                 dev_w = max(1, int(printable_px[0]))
                 dev_h = max(1, int(printable_px[1]))
-                page_w_mm = max(2.0, printable_px[0] / dpi * 25.4)
-                page_h_mm = max(2.0, printable_px[1] / dpi * 25.4)
+                page_w_mm = max(2.0, printable_px[0] / dpi_x * 25.4)
+                page_h_mm = max(2.0, printable_px[1] / dpi_y * 25.4)
                 physical = {
-                    "x_mm": round(-caps["physical_offset_px"][0] / dpi * 25.4, 2),
-                    "y_mm": round(-caps["physical_offset_px"][1] / dpi * 25.4, 2),
-                    "w_mm": round(caps["physical_px"][0] / dpi * 25.4, 2),
-                    "h_mm": round(caps["physical_px"][1] / dpi * 25.4, 2),
+                    "x_mm": round(-caps["physical_offset_px"][0] / dpi_x * 25.4, 2),
+                    "y_mm": round(-caps["physical_offset_px"][1] / dpi_y * 25.4, 2),
+                    "w_mm": round(caps["physical_px"][0] / dpi_x * 25.4, 2),
+                    "h_mm": round(caps["physical_px"][1] / dpi_y * 25.4, 2),
                 }
                 using_driver_area = True
             except Exception:
@@ -150,10 +151,11 @@ class PositionBridge:
         else:
             x0 = y0 = box_w = 0.0
         box_h = float(measured.get("text_block_height") or measured.get("font_height") or 0)
+        dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
         return printing.offset_room_for_text(
             geo["paper_w_mm"], geo["paper_h_mm"], geo["canvas_w_mm"], geo["canvas_h_mm"],
-            text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
-            text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
+            text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm_y,
+            text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm_y)
 
     def _font_override(self, font_px):
         """فونتِ روی صفحهٔ کاربر → عدد معتبر؛ خالی = «خودکار» (None)؛ نامعتبر = استثنا."""
@@ -229,17 +231,18 @@ class PositionBridge:
         offset_x, offset_y = printing.clamp_offset_to_room(offset_x, offset_y, room)
 
         dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
+        dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
         args = (text, box, geo["dev_w"], geo["dev_h"])
         kwargs = {"font_height": font_px_effective,
                   "offset_x_px": int(round(offset_x * dev_per_mm)),
-                  "offset_y_px": -int(round(offset_y * dev_per_mm))}      # +Y = بالا
+                  "offset_y_px": -int(round(offset_y * dev_per_mm_y))}      # +Y = بالا
         raw = printing.measure_layout(*args, clamp=False, **kwargs)
         printed = printing.measure_layout(*args, clamp=True, **kwargs)
         off_page = (raw["lines"] != printed["lines"]) or bool(
             raw["off_left"] or raw["off_right"] or raw["off_top"] or raw["off_bottom"])
         lines = [{
             "x_mm": round(px / dev_per_mm, 3),
-            "y_mm": round(py / dev_per_mm, 3),
+            "y_mm": round(py / dev_per_mm_y, 3),
             "w_mm": round(pw / dev_per_mm, 3),
             "text": line_text,
             # داخل ناحیهٔ چاپ (لیبل) است؟ بیرون از آن روی کاغذ بریده می‌شود
@@ -279,14 +282,14 @@ class PositionBridge:
             "code_svg": code_svg,
             "code_warn": code_warn,
             "elements": elements_preview,
-            "font_mm": round(raw["font_height"] / dev_per_mm, 3),
+            "font_mm": round(raw["font_height"] / dev_per_mm_y, 3),
             "font_px": font_px_effective,
             # ۱.۴۵.۰: سبک متن — هم رشته و هم CSS آمادهٔ رابط
             "style": sheet["style"],
             "style_flags": text_style.normalize(sheet["style"]),
             "style_css": text_style.to_css(sheet["style"]),
             "style_text": text_style.label(sheet["style"]),
-            "line_step_mm": round(raw["line_step"] / dev_per_mm, 3),
+            "line_step_mm": round(raw["line_step"] / dev_per_mm_y, 3),
             "off_page": off_page,
             **geo,
         }

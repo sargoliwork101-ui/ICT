@@ -1173,8 +1173,8 @@ function selectedElement() {
 
 function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
   (POS.elements || []).forEach((item) => {
-    const cx = originX + pageW / 2 + (Number(item.x_mm) || 0) * scale;
-    const cy = originY + pageH / 2 - (Number(item.y_mm) || 0) * scale;
+    const cx = originX + pageW / 2 + ((Number(item.x_mm) || 0) + (Number(POS.x) || 0)) * scale;
+    const cy = originY + pageH / 2 - ((Number(item.y_mm) || 0) + (Number(POS.y) || 0)) * scale;
     const rot = Number(item.rotation) || 0;
     const cls = 'pos-el-item' + (POS.groupMode ? ' in-group' : (item.id === POS.selectedEl ? ' active' : ''));
     const wrap = el('div', cls);
@@ -1193,7 +1193,7 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       wrap.appendChild(img);
     } else {
       wrap.textContent = item.rendered_text || item.text || '';
-      const pxPerMm = POS.data && POS.data.page_w_mm ? (POS.data.dev_w || 320) / POS.data.page_w_mm : 8;
+      const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
       wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
       if (item.style_css) wrap.setAttribute('style', wrap.getAttribute('style') + ';' + item.style_css);
     }
