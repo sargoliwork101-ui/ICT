@@ -94,6 +94,26 @@ class TestContentCoversTheFeatures(unittest.TestCase):
     def setUp(self):
         self.all_text = squeeze(guide_content.full_text())
 
+    def test_print_commands_are_grouped_explained_and_examples_are_real(self):
+        import templates_text
+        items = guide_content.section('variables')['items']
+        for token in ('{serial}', '{barcode}', '{date}', '{time}', '{status}', '{filename}',
+                      '{id}', '{user}', '{username}', '{user-code}', '{user_code}',
+                      '{date,short}', '{date,compact}', '{time,short}',
+                      'QR{{serial}}', 'BARCODE{{serial}}', 'R{90}', '{barcode,2,4}'):
+            matching = [item for item in items if token in item and 'مثال' in item]
+            self.assertTrue(matching, token)
+        self.assertEqual(templates_text.render_template('{barcode,2,4}', {'barcode':'ABCDE'}), 'BCD')
+        self.assertEqual(templates_text.render_template('{serial:5}', {'serial':'ABCDE'}), '{serial:5}')
+        self.assertTrue(any('{serial:5}' in item and 'پشتیبانی نمی' in item for item in items))
+        html = read_ui('index.html')
+        self.assertIn('aria-label="دستورهای چاپ"', html)
+        with open(os.path.join(CODE_DIR, '..', 'GUIDE_POSTEK-C168-300S.html'), encoding='utf-8') as fh:
+            manual = fh.read()
+        self.assertIn('id="print-commands"', manual)
+        for token in ('{date,compact}', 'QR{{serial}}', '{barcode,2,4}'):
+            self.assertIn(token, manual)
+
     def test_text_style_is_explained(self):
         section = guide_content.section("style")
         joined = squeeze(" ".join(section["items"]))

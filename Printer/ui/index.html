@@ -984,8 +984,11 @@
         <button class="guide-tab" type="button" data-guide="print" aria-pressed="false">۲. صفحهٔ چاپ — متن کادر PASS و FAIL</button>
         <button class="guide-tab" type="button" data-guide="style" aria-pressed="false">۳. اندازهٔ فونت و سبک متن (ضخیم، مورب، زیرخط، خط‌خورده)</button>
         <button class="guide-tab" type="button" data-guide="position" aria-pressed="false">۴. جایگاه و پیش‌نمایش</button>
-        <button class="guide-tab" type="button" data-guide="variables" aria-pressed="false">متغیرها و دستورها</button>
-        <button class="guide-tab" type="button" data-guide="barcode" aria-pressed="false">۵. دستور برش بارکد در متن</button>
+        <div class="guide-command-group" role="group" aria-label="دستورهای چاپ">
+          <b>دستورهای چاپ</b>
+          <button class="guide-tab" type="button" data-guide="variables" aria-pressed="false">متغیرها و دستورها</button>
+          <button class="guide-tab" type="button" data-guide="barcode" aria-pressed="false">برش بارکد در متن</button>
+        </div>
         <button class="guide-tab" type="button" data-guide="watch" aria-pressed="false">۶. پایش خودکار پوشه و رویدادها</button>
         <button class="guide-tab" type="button" data-guide="results" aria-pressed="false">۷. معنای نتیجه‌ها (و «ناموفق» یعنی چه)</button>
         <button class="guide-tab" type="button" data-guide="witness" aria-pressed="false">۸. نمونه‌های شاهد و «بارکد قطعه»</button>
@@ -1057,17 +1060,31 @@
       </section>
 
       <section class="guide-section" id="guide-variables" data-guide="variables" hidden>
-        <h2>متغیرها، QR Code، بارکد 128 و چرخش متن</h2>
-        <p class="guide-intro">در کادرهای PASS و FAIL می‌توانید از متغیرها و دستورات زیر استفاده کنید. روی هر چیپ در صفحهٔ چاپ کلیک کنید تا کپی شود، یا با Ctrl + کلیک مستقیم همین‌جا بیایید.</p>
+        <h2>دستورهای چاپ و متغیرها</h2>
+        <p class="guide-intro">راهنمای دستورهای چاپ، متغیرها و مثال‌های هر کدام برای متن لیبل؛ کلیک روی چیپ کپی می‌کند و Ctrl + کلیک راهنمای مربوط را باز می‌کند.</p>
         <ul class="guide-list">
-          <li data-guide-topic="basic">متغیرهای اصلی گزارش: {serial} (سریال/بارکد برد)، {barcode} (معادل سریال)، {date} (تاریخ تست)، {time} (ساعت تست)، {status} (PASS یا FAIL)، {filename} (نام فایل گزارش)، {id} (شناسهٔ یکتا).</li>
-          <li data-guide-topic="date">قالب کوتاه تاریخ و ساعت: {date,short} سال چهاررقمی را دو رقمی می‌کند؛ {date,compact} جداکننده‌های تاریخ را حذف می‌کند؛ {time,short} ثانیه را حذف می‌کند. برای مثال QR{{date,compact} {time,short}}. کوتاه‌سازی سال/ساعت بخشی از اطلاعات را حذف می‌کند.</li>
-          <li data-guide-topic="user">متغیرهای کاربر: {user} و {user-code} و {user_code} (کد کاربر)، {username} (نام کاربری).</li>
-          <li data-guide-topic="qr">ساخت QR Code در هر خط: QR{...} — هر متن یا متغیری داخل آکولاد بنویسید به QR تبدیل می‌شود. مثال: QR{{serial}} یا ترکیبی: QR{{serial} - {date}} (پشتیبانی کامل از متن فارسی و انگلیسی).</li>
-          <li data-guide-topic="barcode">ساخت بارکد 1D (Code 128) در هر خط: BARCODE{...} یا BC{...} — مثال: BARCODE{{serial}} (مخصوص حروف/اعداد انگلیسی و نمادهای ASCII).</li>
-          <li data-guide-topic="rotation">چرخاندن متن یا بارکد (عمودی/افقی): R{زاویه} در همان خط (مقادیر ۰، ۹۰، ۱۸۰، ۲۷۰). مثال متن عمودی: R{90} {date} · مثال بارکد عمودی: R{90} BARCODE{{serial}}.</li>
-          <li>مثال کامل ترکیبی روی یک لیبل (۳ خط مستقل): خط ۱: QR{{serial}} · خط ۲: R{90} {date} · خط ۳: PASS - {serial} — با آیکون چشم، «پیش‌نمایش و جایگاه» را باز کنید؛ سپس با انتخاب «تکی» هر خط را جدا جابه‌جا کنید.</li>
-          <li data-guide-topic="slice">برش سریع بخشی از سریال: {serial:5} (۵ کاراکتر اول) و {serial:-4} (۴ کاراکتر آخر) — برای برش دقیق بازه‌ای بخش «دستور برش بارکد در متن» را ببینید.</li>
+          <li data-guide-topic="basic">{serial} — سریال ثبت‌شده در گزارش. مثال: اگر سریال ABCDE باشد، {serial} مقدار ABCDE را می‌نویسد.</li>
+          <li data-guide-topic="basic">{barcode} — همان سریال گزارش در چاپ PASS/FAIL. مثال: {barcode} برای سریال ABCDE مقدار ABCDE می‌دهد؛ در برگهٔ شاهد بارکد قطعه است.</li>
+          <li data-guide-topic="date">{date} — تاریخ گزارش با حالت تاریخ انتخاب‌شده. مثال: {date} می‌تواند 2026/12/13 باشد.</li>
+          <li data-guide-topic="date">{time} — ساعت گزارش. مثال: {time} می‌تواند 15:12:30 باشد.</li>
+          <li data-guide-topic="basic">{status} — وضعیت گزارش. مثال: {status} مقدار PASS یا FAIL است.</li>
+          <li data-guide-topic="basic">{filename} — نام فایل گزارش. مثال: {filename} می‌تواند report.txt باشد.</li>
+          <li data-guide-topic="basic">{id} — شناسهٔ گزارش برای تشخیص تکرار طبق تنظیمات. مثال: ID: {id}.</li>
+          <li data-guide-topic="user">{user} — نام کاربری اپراتور واردشده. مثال: {user} می‌تواند ali باشد.</li>
+          <li data-guide-topic="user">{username} — نام کاربری اپراتور مانند {user}. مثال: {username} می‌تواند ali باشد.</li>
+          <li data-guide-topic="user">{user-code} — کد کاربر تعریف‌شده در کاربران. مثال: {user-code} می‌تواند A12 باشد.</li>
+          <li data-guide-topic="user">{user_code} — شکل دیگر کد کاربر. مثال: {user_code} همان مقدار {user-code} است.</li>
+          <li data-guide-topic="date">{date,short} — سال چهاررقمی را در تاریخ قابل‌شناسایی دو رقمی می‌کند. مثال: 2026/12/13 به 26/12/13 تبدیل می‌شود.</li>
+          <li data-guide-topic="date">{date,compact} — جداکننده‌های تاریخ قابل‌شناسایی را حذف می‌کند. مثال: 2026/12/13 به 20261213 تبدیل می‌شود.</li>
+          <li data-guide-topic="date">{time,short} — ثانیه را از ساعت قابل‌شناسایی حذف می‌کند. مثال: 15:12:30 به 15:12 تبدیل می‌شود.</li>
+          <li data-guide-topic="qr">QR{...} — محتوا را به QR تبدیل می‌کند. مثال: QR{{serial}}؛ آکولاد متغیر و آکولاد دستور هر دو لازم‌اند. QR چندخطی نیز پشتیبانی می‌شود.</li>
+          <li data-guide-topic="barcode">BARCODE{...} یا BC{...} — بارکد Code 128 می‌سازد. مثال: BARCODE{{serial}}؛ محتوا باید قابل نمایش در Code 128 و ASCII باشد.</li>
+          <li data-guide-topic="rotation">R{90} — المان همان خط را می‌چرخاند؛ زاویه‌های ۰، ۹۰، ۱۸۰ و ۲۷۰ پشتیبانی می‌شوند. مثال: R{90} {date} یا R{90} BARCODE{{serial}}.</li>
+          <li data-guide-topic="slice">{barcode,2,4} — برش کاراکتری از جایگاه ۲ تا ۴، با شمارش از ۱ و شامل دو سر. مثال: ABCDE به BCD تبدیل می‌شود؛ {barcode,3} از کاراکتر سوم تا انتهاست.</li>
+          <li data-guide-topic="slice">برش با ویرگول برای متغیرهای مجاز دیگر هم قابل استفاده است. مثال: {serial,1,5} پنج کاراکتر اول سریال را می‌دهد.</li>
+          <li data-guide-topic="slice">صورت‌های {serial:5} و {serial:-4} در قالب‌خوان فعلی پشتیبانی نمی‌شوند و عیناً باقی می‌مانند؛ مثال جایگزین برای پنج کاراکتر اول: {serial,1,5}.</li>
+          <li data-guide-topic="basic">در برگهٔ شاهد، {code} کد شاهد و {title} عنوان آن است. مثال: {code} و {title} فقط در قالب شاهد مقدار می‌گیرند.</li>
+          <li data-guide-topic="qr">مثال ترکیبی سه خط: QR{{serial}} در خط اول، R{90} {date} در خط دوم و PASS - {serial} در خط سوم؛ با دکمهٔ چشم پیش‌نمایش را ببینید.</li>
         </ul>
       </section>
 

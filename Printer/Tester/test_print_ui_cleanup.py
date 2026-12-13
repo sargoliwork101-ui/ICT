@@ -13,20 +13,21 @@ def node(source):
 
 
 class TestPrintPanel(unittest.TestCase):
-    def test_pass_and_fail_use_content_independent_footer_grid(self):
-        import re
+    def test_both_panels_keep_compact_style_and_position_side_by_side(self):
         css = (UI / 'style.css').read_text(encoding='utf-8')
-        css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
-        rules = {m.group(1): m.group(2) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', css)}
-        grid = next(body for selector, body in rules.items() if selector.strip() == '.panel .panel-foot .foot-left')
-        self.assertIn('display:grid', grid)
-        for name, row in (('.box-font', '1'), ('.style-group', '1'), ('.offset', '2'), ('.print-mode', '3')):
-            body = next(body for selector, body in rules.items() if selector.strip() == '.panel .panel-foot .foot-left > ' + name)
-            self.assertIn('grid-row:' + row, body)
+        import re
+        rules = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+        selectors = {m.group(1).strip(): m.group(2) for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', rules)}
+        group = selectors['.panel .panel-foot .foot-left']
+        self.assertIn('display:flex', group)
+        self.assertIn('flex-wrap:wrap', group)
+        for item in ('.style-group', '.offset'):
+            self.assertIn('flex:0 0 auto', selectors['.panel .panel-foot .foot-left > ' + item])
         html = (UI / 'index.html').read_text(encoding='utf-8')
         for kind in ('pass', 'fail'):
-            self.assertIn('id="off-' + kind + '"', html)
-            self.assertIn('id="mode-' + kind + '"', html)
+            start = html.index('id="style-' + kind + '"')
+            self.assertLess(start, html.index('id="off-' + kind + '"', start))
+            self.assertLess(html.index('id="off-' + kind + '"', start), html.index('id="mode-' + kind + '"', start))
 
     def test_guide_has_no_extra_question_buttons(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')

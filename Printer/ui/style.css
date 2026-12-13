@@ -232,12 +232,13 @@ input,select,textarea{outline:0}
   font:11.5px/1.5 Consolas,Vazirmatn,monospace}
 .offset .ico{width:14px;height:14px;color:var(--primary)}
 
-/* ترتیب ثابت در هر دو کادر، مستقل از طول متن جایگاه. */
-.panel .panel-foot .foot-left{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:center}
-.panel .panel-foot .foot-left > .box-font{grid-row:1;grid-column:1}
-.panel .panel-foot .foot-left > .style-group{grid-row:1;grid-column:2}
-.panel .panel-foot .foot-left > .offset{grid-row:2;grid-column:1 / -1;min-width:0;overflow-wrap:anywhere}
-.panel .panel-foot .foot-left > .print-mode{grid-row:3;grid-column:1 / -1}
+/* کنترل‌ها کنار هم و بدون کشیده‌شدن پس‌زمینه؛ در عرض کم به خط بعد می‌روند. */
+.panel .panel-foot .foot-left{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.panel .panel-foot .foot-left > .style-group{flex:0 0 auto}
+.panel .panel-foot .foot-left > .offset{flex:0 0 auto;max-width:100%;overflow-wrap:anywhere}
+.guide-command-group{display:flex;flex-direction:column;gap:3px}
+.guide-command-group > b{color:var(--muted);font-size:11px;padding:8px 10px 2px}
+@media(max-width:900px){.guide-command-group{flex-direction:row;flex-wrap:wrap;align-items:center}}
 
 /* ---------- نوار متغیرها ---------- */
 .vars-card{padding:12px 18px}
