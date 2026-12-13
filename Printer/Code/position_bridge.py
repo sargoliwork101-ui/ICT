@@ -250,11 +250,11 @@ class PositionBridge:
         } for px, py, line_text, pw in raw["lines"]]
         rmode = "text"
         if kind in ("pass", "fail"):
-            rmode = self.main.history.get_kv(f"{kind}_render_mode", "text") or "text"
+            rmode = render_mode if render_mode is not None else (self.main.history.get_kv(f"{kind}_render_mode", "text") or "text")
         elif kind == WITNESS_KIND:
             rmode = render_mode if render_mode is not None else ((sheet["sample"] or {}).get("render_mode") or "text")
-            if rmode not in ("text", "qr", "barcode"):
-                raise ValueError("نوع چاپ نامعتبر است")
+        if rmode not in ("text", "qr", "barcode"):
+            raise ValueError("نوع چاپ نامعتبر است")
         code_svg, code_warn = "", ""
         if rmode in ("qr", "barcode"):
             try:
@@ -333,11 +333,11 @@ class PositionBridge:
 
     # ------------------------------------------------------------ ثبت
     def commit(self, kind, x=None, y=None, sample_id=None, code="", font_px=None,
-               style=None):
+               style=None, render_mode=None):
         """ثبت جایگاه (و اگر داده شود، فونت و سبکِ) همان کادر — فقط برای همان کادر."""
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, None, sample_id, code, font_px, style)
+            data = self._build(kind, x, y, None, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -367,7 +367,14 @@ class PositionBridge:
                 data["sample"] = font_result.get("sample") or data["sample"]
                 data["font_saved"] = True
                 data["message"] = f"{data['message']} · {font_result.get('message', '')}".strip(" ·")
+            if render_mode is not None:
+                mode_result = self.witness.store.update_render_mode(sample_id, code, render_mode)
+                if not mode_result.get("ok"):
+                    return {"ok": False, "kind": kind, "message": mode_result.get("message", "")}
+                data["sample"] = mode_result.get("sample")
             return data
+        if render_mode is not None:
+            self.main.history.set_kv(f"{kind}_render_mode", render_mode)
         self.main.history.set_kv(f"offset_{kind}_x_mm", f"{offset_x:g}")
         self.main.history.set_kv(f"offset_{kind}_y_mm", f"{offset_y:g}")
         self._repeat = None

@@ -422,7 +422,7 @@ class DesktopApi:
 
     @_requires("print")
     def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
-                        font_px=None, style=None):
+                        font_px=None, style=None, render_mode=None):
         """جایگاه (و در صورت ارسال، فونتِ) همان کادر را ذخیره می‌کند.
 
         ۱.۴۳.۱: فونت فقط با مجوز «متن و فونت» ذخیره می‌شود؛ کاربری که این مجوز را
@@ -433,7 +433,9 @@ class DesktopApi:
         if font_px is not None and font_permission not in self._permissions():
             font_px = None
             note = " (فونت فقط با مجوز «متن و فونت» ذخیره می‌شود)"
-        result = self._position.commit(kind, x, y, sample_id, code, font_px, style)
+        if render_mode is not None and font_permission not in self._permissions():
+            render_mode = None
+        result = self._position.commit(kind, x, y, sample_id, code, font_px, style, render_mode)
         if note and isinstance(result, dict) and result.get("ok"):
             result["message"] = str(result.get("message", "")) + note
         return result

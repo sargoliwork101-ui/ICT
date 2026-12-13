@@ -77,6 +77,23 @@ class TestWitnessDesigner(PositionBase):
         source = (UI.parent / 'Code' / 'printing.py').read_text(encoding='utf8')
         self.assertIn('parsed_els = _le.parse_elements(elements) if mode == _codes.MODE_TEXT else []', source)
 
+    def test_live_mode_preview_print_and_commit_all_label_kinds(self):
+        for kind in ('pass', 'fail', 'witness'):
+            with self.subTest(kind=kind):
+                kw = {'sample_id': self.sid} if kind == 'witness' else {}
+                fake = mock.Mock()
+                self.bridge.printer_module = fake
+                self.witness.printer_module = fake
+                self.assertEqual(self.bridge.preview(kind, render_mode='qr', **kw)['render_mode'], 'qr')
+                self.assertTrue(self.bridge.print_current(kind, render_mode='qr', **kw)['ok'])
+                self.assertEqual(fake.print_label.call_args.kwargs['render_mode'], 'qr')
+                before = self.witness.store.get(self.sid)['render_mode'] if kind == 'witness' else self.history.get_kv(kind + '_render_mode', 'text')
+                self.assertEqual(before, 'text')
+                self.assertTrue(self.bridge.commit(kind, render_mode='barcode', **kw)['ok'])
+                after = self.witness.store.get(self.sid)['render_mode'] if kind == 'witness' else self.history.get_kv(kind + '_render_mode', 'text')
+                self.assertEqual(after, 'barcode')
+                self.assertFalse(self.bridge.commit(kind, render_mode='invalid', **kw)['ok'])
+
     def test_existing_database_upgrade_preserves_samples(self):
         import sqlite3
         from witness_store import WitnessStore

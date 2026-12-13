@@ -42,6 +42,15 @@ class TestPrintPanel(unittest.TestCase):
         self.assertIn('id="btn-pos-fail"', html)
         self.assertIn('id="btn-wit-preview"', html)
 
+    def test_print_mode_control_is_only_in_preview(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        import re
+        for kind in ('pass', 'fail', 'witness'):
+            self.assertRegex(html, r'<input\s+id="mode-' + kind + r'"\s+type="hidden"')
+        modal = html[html.index('id="modal-position"'):]
+        self.assertIn('id="pos-mode"', modal)
+        self.assertIn('id="btn-wit-preview"', html)
+
     def test_users_editor_is_forty_percent_and_actions_are_equal(self):
         css = (UI / 'style.css').read_text(encoding='utf-8')
         import re

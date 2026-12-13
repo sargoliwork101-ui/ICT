@@ -506,6 +506,15 @@ class TestPositionAndDriver(ApiBase):
         self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "")
         self.assertIn("مجوز", result["message"])
 
+    def test_render_mode_requires_edit_permission_to_persist(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator", permissions=["print"])
+        self.login("nina", "pass1234")
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "text")
+        self.login()
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "qr")
+
     def test_position_print_needs_the_print_permission(self):
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
                                             permissions=["history"])

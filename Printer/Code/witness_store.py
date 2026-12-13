@@ -483,6 +483,17 @@ class WitnessStore:
             number += 1
         raise ValueError("کد آزادی برای کپی پیدا نشد — چند کد را پاک کنید.")
 
+    def update_render_mode(self, sample_id=None, code="", render_mode=None):
+        if render_mode not in ("text", "qr", "barcode"):
+            return {"ok": False, "message": "نوع چاپ نامعتبر است."}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET render_mode=?, updated_at=? WHERE id=?",
+                         (render_mode, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "نوع چاپ ذخیره شد."}
+
     def update_elements(self, sample_id=None, code="", elements=None):
         import label_elements
         sample = self.find(sample_id, code)

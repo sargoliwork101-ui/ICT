@@ -1098,7 +1098,8 @@ function positionFont(target) {
 
 function positionDirty() {
   if (!POS.data) return false;
-  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
+  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
+    Boolean(POS.target && POS.target.renderMode !== POS.target.savedRenderMode);
 }
 
 async function openPosition(kind) {
@@ -1115,8 +1116,11 @@ async function openPosition(kind) {
     target.key = WITNESS.selected;
     target.code = row.code || '';
     target.sampleId = witnessIdOf(row);
-    target.renderMode = $('mode-witness').value;
   }
+  target.renderMode = $('mode-' + kind).value || 'text';
+  target.savedRenderMode = target.renderMode;
+  $('pos-mode').value = target.renderMode;
+  $('pos-mode').disabled = !(SESSION.can || {})[kind === 'witness' ? 'witness' : 'templates'];
   target.template = positionTemplate(target);
   target.font = pageFont(target);
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
@@ -1148,7 +1152,7 @@ async function openPosition(kind) {
 function updateReadout() {
   const readout = $('pos-readout');
   const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail' || POS.data.kind === 'witness');
-  const element = isBox ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
+  const element = isBox && (POS.data.render_mode || 'text') === 'text' ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
   if (element) {
     const label = POS.groupMode ? 'مرجع گروه' : 'المان';
     readout.textContent = `${label}: X = ${signed(element.x_mm)} mm    Y = ${signed(element.y_mm)} mm`;
@@ -1196,14 +1200,14 @@ function renderPosition(data) {
   const lines = $('pos-lines');
   lines.textContent = '';
   const designer = $('pos-designer');
-  if (designer) designer.hidden = !(data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness');
-  if (Array.isArray(data.elements) && !POS.elementsEdited) {
+  if (designer) designer.hidden = (data.render_mode || 'text') !== 'text' || !(data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness');
+  if ((data.render_mode || 'text') === 'text' && Array.isArray(data.elements) && !POS.elementsEdited) {
     POS.elements = data.elements;
     if (POS.elements.length && !POS.elements.find((e) => e.id === POS.selectedEl)) {
       POS.selectedEl = POS.elements[0].id;
     }
   }
-  if (POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
+  if ((data.render_mode || 'text') === 'text' && POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
     renderElementsCanvas(lines, originX, originY, pageW, pageH, scale);
     renderDesignerPanel();
   } else {
@@ -1541,7 +1545,7 @@ async function commitPosition() {
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
                           target.sampleId, target.code, positionFont(target),
-                          styleString(POS.style));
+                          styleString(POS.style), target.renderMode);
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -1550,6 +1554,12 @@ async function commitPosition() {
   }
   POS.saved = data.offset.slice();
   POS.savedNow = true;
+  target.savedRenderMode = target.renderMode;
+  $('mode-' + target.kind).value = target.renderMode;
+  if (target.kind === 'witness') {
+    const row = witnessRowByKey(target.key);
+    if (row) row.render_mode = target.renderMode;
+  } else if (PRINT.render_modes) PRINT.render_modes[target.kind] = target.renderMode;
   applyFontToBox(target, positionFont(target));
   applyStyleToSheet(target, styleString(POS.style));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
@@ -2855,6 +2865,11 @@ $('btn-pos-save').addEventListener('click', async () => {
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
+$('pos-mode').addEventListener('change', () => {
+  if (!POS.target || !POS.data) return;
+  POS.target.renderMode = $('pos-mode').value;
+  queuePreview(POS.x, POS.y);
+});
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {
@@ -2917,6 +2932,7 @@ document.addEventListener('keydown', async (event) => {
 });
 
 function nudgeElement(direction, fine) {
+  if (POS.data && (POS.data.render_mode || 'text') !== 'text') return false;
   const els = (POS.elements && POS.elements.length) ? POS.elements : [];
   if (!els.length) return false;
   const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);

@@ -245,13 +245,7 @@
           <div class="panel-foot">
             <div class="foot-left">
               <input id="font-pass" type="hidden">
-              <label class="print-mode"><span>نوع چاپ</span>
-                <select id="mode-pass" class="mode-select" title="حالت چاپ کادر PASS">
-                  <option value="text">متن</option>
-                  <option value="qr">QR Code</option>
-                  <option value="barcode">بارکد 128</option>
-                </select>
-              </label>
+              <input id="mode-pass" type="hidden" value="text">
               <!-- سبک متن هر کادر -->
               <div class="style-group" id="style-pass" role="group" aria-label="سبک متن کادر PASS">
                 <button class="style-btn" type="button" data-style="bold" data-target="pass"
@@ -292,13 +286,7 @@
           <div class="panel-foot">
             <div class="foot-left">
               <input id="font-fail" type="hidden">
-              <label class="print-mode"><span>نوع چاپ</span>
-                <select id="mode-fail" class="mode-select" title="حالت چاپ کادر FAIL">
-                  <option value="text">متن</option>
-                  <option value="qr">QR Code</option>
-                  <option value="barcode">بارکد 128</option>
-                </select>
-              </label>
+              <input id="mode-fail" type="hidden" value="text">
               <div class="style-group" id="style-fail" role="group" aria-label="سبک متن کادر FAIL">
                 <button class="style-btn" type="button" data-style="bold" data-target="fail"
                         title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
@@ -569,11 +557,7 @@
           <div class="panel-foot" id="wit-meta">
             <div class="foot-left">
               <input id="wit-font" type="hidden">
-              <label class="print-mode"><span>نوع چاپ</span>
-                <select id="mode-witness" class="mode-select" data-need="witness" title="حالت چاپ برگهٔ شاهد">
-                  <option value="text">متن</option><option value="qr">QR Code</option><option value="barcode">بارکد 128</option>
-                </select>
-              </label>
+              <input id="mode-witness" type="hidden" value="text">
               <div class="style-group" id="style-witness" role="group"
                    aria-label="سبک متن برگهٔ همین کد">
                 <button class="style-btn" type="button" data-style="bold" data-target="witness"
@@ -1137,7 +1121,7 @@
           <li>بارکد می‌تواند برای چند کد ثبت شود؛ در این حالت کدِ قدیمی‌تر انتخاب می‌شود و همین موضوع در پیام ذخیره گفته می‌شود.</li>
           <li>دکمه‌های هر ردیف آیکونی‌اند: مداد (ویرایش)، کپی (ساخت کد تازه با همین تنظیمات) و پرینتر (چاپ برگهٔ همین کد).</li>
           <li>برای ویرایش، روی خود ردیف کلیک کنید یا آیکون مداد را بزنید؛ جایگاه برگه فقط خواندنی است و از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود.</li>
-          <li>فونت شاهد در پنجرهٔ پیش‌نمایش تغییر می‌کند؛ سبک و نوع چاپ در فرم شاهد هم قابل تغییر است.</li>
+          <li>فونت و نوع چاپ در پنجرهٔ پیش‌نمایش تغییر می‌کنند؛ سبک در فرم شاهد هم قابل تغییر است.</li>
           <li>با آیکون چشم می‌توان در حالت تکی هر المان را جدا و در حالت گروه همه را با هم جابه‌جا کرد؛ «ثبت جایگاه» چیدمان همان شاهد را ذخیره می‌کند و در چاپ خودکار و دستی استفاده می‌شود.</li>
           <li>نوع چاپ QR یا بارکد کل متن برگه را به یک کد تبدیل می‌کند و چیدمان المان‌ها را موقتاً نادیده می‌گیرد؛ با بازگشت به متن، چیدمان ذخیره‌شده باقی است.</li>
           <li>پس از ذخیرهٔ برگه، سبک و فونتِ ثبت‌شده همان لحظه در خط خلاصه دیده می‌شود.</li>
@@ -1251,6 +1235,11 @@
       <span class="pos-target" id="pos-target">—</span>
       <label class="field inline pos-font"><span>فونت (px)</span>
         <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+      <label class="print-mode"><span>نوع چاپ</span>
+        <select id="pos-mode" class="mode-select" aria-label="نوع چاپ">
+          <option value="text">متن</option><option value="qr">QR Code</option><option value="barcode">بارکد 128</option>
+        </select>
+      </label>
       <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
                 <button class="style-btn" type="button" data-style="bold" data-target="pos"
                         title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
