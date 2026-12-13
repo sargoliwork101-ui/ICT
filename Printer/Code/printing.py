@@ -1174,9 +1174,18 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 parsed_els = _le.parse_template_lines(
                     text, page_h_mm=page_h_mm or 20.0, font_px=font_height_px, style=style)
             if parsed_els:
+                dpi_x = 0
+                dpi_y = 0
+                try:
+                    dpi_x = int(hDC.GetDeviceCaps(LOGPIXELSX) or 0)
+                    dpi_y = int(hDC.GetDeviceCaps(LOGPIXELSY) or 0)
+                except Exception:
+                    pass
+                actual_w_mm = (page_w * 25.4 / dpi_x) if dpi_x > 0 else (page_w_mm or 40.0)
+                actual_h_mm = (page_h * 25.4 / dpi_y) if dpi_y > 0 else (page_h_mm or 20.0)
                 _le.draw_elements_on_dc(
                     hDC, parsed_els, context, page_w, page_h,
-                    page_w_mm or 40.0, page_h_mm or 20.0,
+                    actual_w_mm, actual_h_mm,
                     make_font_fn=lambda px, style=None, escapement=0: create_label_font(
                         win32ui, FONT_NAME, px, style=style, escapement=escapement),
                     offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
