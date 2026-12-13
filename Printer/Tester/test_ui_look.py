@@ -489,17 +489,9 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
             self.assertIn('href="#i-eye"', block, f"{element} آیکون چشم ندارد")
             self.assertNotIn('href="#i-target"', block, f"{element} هنوز آیکون هدف دارد")
 
-    def test_each_box_has_its_font_field_next_to_it(self):
-        # PASS/FAIL: فیلد فونت داخل پاورقی همان کادر (کنار خود متن و دکمه‌ها)
-        for kind in ("pass", "fail"):
-            foot = self.html[self.html.index(f'id="off-{kind}"'):]
-            head = self.html.rindex('class="panel-foot"', 0, self.html.index(f'id="off-{kind}"'))
-            self.assertIn(f'id="font-{kind}"', self.html)
-            self.assertIn('class="field inline box-font"', self.html[head:])
-        # شاهد: فونت کنار عنوان «متن برگهٔ همین کد»
-        sheet = self.html[self.html.index('class="group-title wit-sheet-title"'):]
-        self.assertIn('id="wit-font"', sheet[:900])
-        # مودال پیش‌نمایش هم فونت همان کادر را دارد
+    def test_font_editor_is_in_preview(self):
+        for element in ("font-pass", "font-fail", "wit-font"):
+            self.assertRegex(self.html, rf'id="{element}" type="hidden"')
         modal = self.html[self.html.index('id="modal-position"'):]
         self.assertIn('id="pos-font"', modal[:900])
 
@@ -1156,11 +1148,11 @@ class TestSheetFooterTidy148(unittest.TestCase):
             self.assertIn(selector, self.css, selector)
 
     # ---------------------------------------------- ۳) فونت/سبک فقط نمایش
-    def test_witness_font_field_is_editable(self):
+    def test_witness_font_field_is_internal_state(self):
         start = self.html.index('id="wit-font"')
         opening = self.html.rindex("<input", 0, start)
         tag = self.html[opening:self.html.index(">", opening)]
-        self.assertNotIn("readonly", tag)
+        self.assertIn('type="hidden"', tag)
 
     def test_witness_style_buttons_are_editable(self):
         start = self.html.index('id="style-witness"')
@@ -1169,13 +1161,12 @@ class TestSheetFooterTidy148(unittest.TestCase):
         self.assertNotIn("style-group--readonly", block)
         self.assertNotIn('aria-disabled="true"', block)
 
-    def test_print_boxes_still_let_you_type_the_font(self):
-        # فقط برگهٔ شاهد نمایشی شد؛ کادرهای PASS/FAIL همان ورودیِ قابل‌ویرایش را دارند
+    def test_print_boxes_keep_hidden_font_state(self):
         for element in ("font-pass", "font-fail"):
             start = self.html.index(f'id="{element}"')
             opening = self.html.rindex("<input", 0, start)
             tag = self.html[opening:self.html.index(">", opening)]
-            self.assertNotIn("readonly", tag, element)
+            self.assertIn('type="hidden"', tag, element)
 
 
 if __name__ == "__main__":

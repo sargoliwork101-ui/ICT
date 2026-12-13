@@ -30,6 +30,18 @@ class TestPrintPanel(unittest.TestCase):
             self.assertLess(html.index('id="mode-' + kind + '"'), start)
             self.assertGreater(html.index('id="mode-' + kind + '"'), html.index('id="font-' + kind + '"'))
 
+    def test_font_is_editable_only_in_preview_for_every_label(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        import re
+        for field in ('font-pass', 'font-fail', 'wit-font'):
+            tag = re.search(r'<input\b[^>]*id="' + field + r'"[^>]*>', html).group()
+            self.assertRegex(tag, r'type="hidden"')
+        tag = re.search(r'<input\b[^>]*id="pos-font"[^>]*>', html).group()
+        self.assertNotIn('type="hidden"', tag)
+        self.assertIn('id="btn-pos-pass"', html)
+        self.assertIn('id="btn-pos-fail"', html)
+        self.assertIn('id="btn-wit-preview"', html)
+
     def test_users_editor_is_forty_percent_and_actions_are_equal(self):
         css = (UI / 'style.css').read_text(encoding='utf-8')
         import re
