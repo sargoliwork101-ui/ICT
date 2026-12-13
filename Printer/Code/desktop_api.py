@@ -199,6 +199,8 @@ class DesktopApi:
             "user": dict(user) if user else None,
             # فقط مجوزهای واقعیِ کاربر (کلیدِ نبوده = False) — همان منطق `can()` در Tk
             "can": {key: True for key in perms.KEYS if key in self._permissions()} if user else {},
+            "ui_zoom": settings_bridge.display_zoom(self._history, "ui_zoom", 75, 150),
+            "preview_zoom": settings_bridge.display_zoom(self._history, "preview_zoom", 50, 200),
             "theme": theme.current_name(),
             "theme_css": settings_bridge.theme_css(theme.current_name()),
             # کلید کلی «نمونه‌های شاهد» — تب فقط وقتی روشن باشد دیده می‌شود (۱.۴۲.۰)

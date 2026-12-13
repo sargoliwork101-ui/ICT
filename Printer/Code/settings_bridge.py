@@ -142,6 +142,20 @@ def theme_swatches(name):
     return [palette[key] for key in _SWATCH_KEYS]
 
 
+def parse_display_zoom(value, minimum, maximum):
+    raw = _digits(value).strip()
+    if not raw.isascii() or not raw.isdigit() or not minimum <= int(raw) <= maximum:
+        raise ValueError(f"مقدار زوم باید عدد صحیح بین {minimum} و {maximum} باشد")
+    return int(raw)
+
+
+def display_zoom(history, key, minimum, maximum):
+    try:
+        return parse_display_zoom(history.get_kv(key, "100"), minimum, maximum)
+    except (ValueError, TypeError):
+        return 100
+
+
 class SettingsBridge:
     """تنظیمات برنامه برای رابط تازه."""
 
@@ -192,6 +206,8 @@ class SettingsBridge:
             "paper": {"w": paper_w, "h": paper_h, "saved": saved, "detected": detected},
             "canvas": {"w": history.get_kv("preview_canvas_w_mm", ""),
                        "h": history.get_kv("preview_canvas_h_mm", "")},
+            "ui_zoom": display_zoom(history, "ui_zoom", 75, 150),
+            "preview_zoom": display_zoom(history, "preview_zoom", 50, 200),
             "theme": current,
             "themes": [{"name": name, "label": theme.theme_label(name),
                         "swatches": theme_swatches(name), "css": theme_css(name)}
@@ -238,6 +254,13 @@ class SettingsBridge:
         if not isinstance(payload, dict):
             return {"ok": False, "message": "اطلاعات تنظیمات نامعتبر است."}
         history = self.history
+        zoom_values = {}
+        try:
+            for key, low, high in (("ui_zoom", 75, 150), ("preview_zoom", 50, 200)):
+                if key in payload:
+                    zoom_values[key] = parse_display_zoom(payload[key], low, high)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
         new_defaults = None
         if "default_templates" in payload:
             try:
@@ -307,6 +330,8 @@ class SettingsBridge:
         if new_defaults is not None:
             for kind, value in new_defaults.items():
                 history.set_kv("default_template_" + kind, value)
+        for key, value in zoom_values.items():
+            history.set_kv(key, str(value))
         history.set_kv("print_font_px", str(font_px))
         history.set_kv("test_print_text", text)
         history.set_kv("preview_canvas_w_mm", canvas[0])

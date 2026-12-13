@@ -4,7 +4,7 @@
 ; Version: 1.54.2
 ; -------------------------------------------------------------------
 #define MyAppName "ICT Printer"
-#define MyAppVersion "1.66.30"
+#define MyAppVersion "1.66.31"
 #define MyAppExeName "ICTPrinter.exe"
 #define MyAppPublisher "ICT Production"
 

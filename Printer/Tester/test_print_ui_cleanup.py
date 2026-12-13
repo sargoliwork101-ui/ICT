@@ -123,7 +123,7 @@ console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
         pointer = js[js.index("window.addEventListener('pointermove', (ev) => {"):js.index("window.addEventListener('pointerup', () => { POS.elDrag = null; });")]
         nudge = js[js.index('function nudgeElement('):js.index('/* ۱.۴۳.۱: کلیدهای مکان‌نما')]
         script = """
-const readoutNode={textContent:'',classList:{toggle(){}}};
+const readoutNode={textContent:'',offsetWidth:100,getBoundingClientRect(){return {width:100}},classList:{toggle(){}}};
 let pointerMove;
 const POS={data:{kind:'pass'},x:0,y:0,scale:2,groupMode:false,selectedEl:'a',
  elements:[{id:'a',x_mm:0,y_mm:0,rotation:0},{id:'b',x_mm:4,y_mm:2,rotation:90}]};

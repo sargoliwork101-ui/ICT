@@ -51,6 +51,7 @@ let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 offset: [0, 0], style: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
+let PREVIEW_ZOOM = 100;
 /* ۱.۴۶.۰: «تغییرات ذخیره نشده» — امضای فرم در لحظهٔ آخرین ذخیره/بارگذاری.
    null یعنی این بخش هنوز بارگذاری نشده؛ در آن حالت هشدار الکی نمی‌دهیم. */
 const DIRTY = { settings: null, witness: null };
@@ -158,7 +159,7 @@ function settingsSignature() {
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
     $('set-watch-limit').value.trim(), true,
     $('set-stats-period').value,
-    SETTINGS ? SETTINGS.theme : '',
+    SETTINGS ? SETTINGS.theme : '', $('set-ui-zoom').value, $('set-preview-zoom').value,
   ]);
 }
 
@@ -302,6 +303,7 @@ function showApp(state) {
 }
 
 async function enterApp(state) {
+  applyDisplayZoom(state.ui_zoom, state.preview_zoom);
   applyTheme(state.theme_css);
   showApp(state);
   await loadPrint();
@@ -1187,6 +1189,26 @@ function updateReadout() {
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
 }
 
+function fitPreviewScale(width, height, availableWidth, availableHeight) {
+  if (!(width > 0 && height > 0 && availableWidth > 0 && availableHeight > 0)) return 1;
+  return Math.min(availableWidth / width, availableHeight / height);
+}
+function previewPointerScale() {
+  const stage = $('pos-stage');
+  const rectWidth = stage.getBoundingClientRect().width;
+  const ratio = stage.offsetWidth && rectWidth ? rectWidth / stage.offsetWidth : 1;
+  return POS.scale * ratio;
+}
+function applyDisplayZoom(uiZoom, previewZoom) {
+  const value = Number(uiZoom);
+  const preview = Number(previewZoom);
+  document.documentElement.style.zoom = (Number.isFinite(value) && value >= 75 && value <= 150 ? value : 100) + '%';
+  PREVIEW_ZOOM = Number.isFinite(preview) && preview >= 50 && preview <= 200 ? preview : 100;
+  if (POS.data && !$('modal-position').hidden) {
+    renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }
+}
+
 function renderPosition(data) {
   POS.data = data;
   POS.x = data.offset[0];
@@ -1194,9 +1216,11 @@ function renderPosition(data) {
 
   const stage = $('pos-stage');
   const holder = $('pos-canvas');
-  const availW = Math.max(260, holder.clientWidth - 40);
-  const availH = 320;
-  const scale = Math.min(availW / data.canvas_w_mm, availH / data.canvas_h_mm);
+  const availW = Math.max(1, (holder.clientWidth || 300) - 40);
+  const stageRatio = holder.offsetWidth && holder.getBoundingClientRect().width
+    ? holder.getBoundingClientRect().width / holder.offsetWidth : 1;
+  const availH = Math.max(120, Math.min(480, window.innerHeight / stageRatio * 0.38));
+  const scale = fitPreviewScale(data.canvas_w_mm, data.canvas_h_mm, availW, availH) * PREVIEW_ZOOM / 100;
   POS.scale = scale;
   const width = data.canvas_w_mm * scale;
   const height = data.canvas_h_mm * scale;
@@ -1440,8 +1464,8 @@ window.addEventListener('pointermove', (ev) => {
   if (!POS.elDrag || !POS.scale) return;
   const cur = (POS.elements || []).find((e) => e.id === POS.elDrag.id);
   if (!cur) return;
-  const dx = (ev.clientX - POS.elDrag.startX) / POS.scale;
-  const dy = -(ev.clientY - POS.elDrag.startY) / POS.scale;
+  const dx = (ev.clientX - POS.elDrag.startX) / previewPointerScale();
+  const dy = -(ev.clientY - POS.elDrag.startY) / previewPointerScale();
   if (POS.elDrag.groupOrig) {
     POS.elDrag.groupOrig.forEach((g) => {
       g.el.x_mm = Math.round((g.x + dx) * 100) / 100;
@@ -2199,6 +2223,9 @@ function applySettings(data) {
   SETTINGS = data;
   $('settings-version').textContent = 'نسخه: ' + data.version;
   $('set-font').value = data.font_px;
+  $('set-ui-zoom').value = data.ui_zoom == null ? 100 : data.ui_zoom;
+  $('set-preview-zoom').value = data.preview_zoom == null ? 100 : data.preview_zoom;
+  applyDisplayZoom(data.ui_zoom, data.preview_zoom);
   $('set-test-text').value = data.test_text || '';
   ['pass', 'fail', 'witness'].forEach((kind) => {
     $('set-default-' + kind).value = (data.default_templates || {})[kind] || '';
@@ -2286,6 +2313,8 @@ function bumpFont(delta) {
 async function saveSettings(options) {
   const opts = (options && options.quiet) ? options : {};
   const data = await call('settings_save', {
+    ui_zoom: $('set-ui-zoom').value.trim(),
+    preview_zoom: $('set-preview-zoom').value.trim(),
     font_px: $('set-font').value.trim(),
     test_text: $('set-test-text').value,
     default_templates: { pass: $('set-default-pass').value, fail: $('set-default-fail').value,
@@ -3063,8 +3092,8 @@ $('pos-stage').addEventListener('pointerdown', (event) => {
 });
 $('pos-stage').addEventListener('pointermove', (event) => {
   if (!POS.drag) return;
-  const dx = (event.clientX - POS.drag.px) / POS.scale;
-  const dy = (event.clientY - POS.drag.py) / POS.scale;
+  const dx = (event.clientX - POS.drag.px) / previewPointerScale();
+  const dy = (event.clientY - POS.drag.py) / previewPointerScale();
   let next = clampToRoom(POS.drag.x + dx, POS.drag.y - dy);
   next = clampToRoom(Math.round(next[0] * 2) / 2, Math.round(next[1] * 2) / 2);   // اسنپ نیم‌میلی‌متری
   if (next[0] === POS.x && next[1] === POS.y) return;
@@ -3348,10 +3377,12 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
+  let demoUiZoom = 100, demoPreviewZoom = 100;
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
     default_templates: Object.assign({}, defaults),
+    ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -3448,7 +3479,8 @@ function demoApi() {
     export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
     settings_state: settings,
     default_templates_state: () => ({ok:true, templates:Object.assign({}, defaults)}),
-    settings_save: (payload) => { defaults = Object.assign({}, payload.default_templates || defaults);
+    settings_save: (payload) => { demoUiZoom = Number(payload.ui_zoom) || 100; demoPreviewZoom = Number(payload.preview_zoom) || 100;
+      defaults = Object.assign({}, payload.default_templates || defaults);
       return Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }); },
     settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
       message: 'حداقل 60 × 50 — فعلی 60 × 50 (حرکت 10 میلی‌متر هر طرف)' }),
@@ -3534,6 +3566,7 @@ async function boot() {
     const state = await call('app_state');
     if (!state) return;
     applyTheme(state.theme_css);
+    applyDisplayZoom(state.ui_zoom, state.preview_zoom);
     if (state.authenticated) await enterApp(state);
     else showLogin(state);
     return;
@@ -3547,3 +3580,13 @@ async function boot() {
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener('pywebviewready', boot);
 setTimeout(boot, 400);
+
+// بازچینی محلی پیش‌نمایش بدون ذخیره یا تغییر هندسهٔ چاپ.
+let resizePreviewTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizePreviewTimer);
+  resizePreviewTimer = setTimeout(() => {
+    if (POS.data && !$('modal-position').hidden && !POS.drag && !POS.elDrag)
+      renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }, 100);
+});
