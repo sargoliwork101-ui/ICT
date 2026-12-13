@@ -4,7 +4,7 @@
 چون PyInstaller و ویندوز در محیط تست نیست، خودِ exe ساخته نمی‌شود؛ ولی همهٔ
 قطعه‌های لازم بررسی می‌شوند:
   - `Build-Exe.bat` هست و دقیقاً همین spec را اجرا می‌کند (با نصب PyInstaller)
-  - `Packaging/ICTPrinter.spec` رابط و فونت‌ها و آیکون را بسته‌بندی می‌کند
+  - `Packaging/ICTPrinter.spec` رابط و فونت‌ها و آیکون را در تک‌فایل بسته‌بندی می‌کند
   - `Assets/ICTPrinter.ico` یک فایل ico واقعی با همهٔ اندازه‌های ویندوز است
   - برنامه هم همان آیکون را روی پنجره‌های Tk می‌گذارد
   - مسیر فایل‌ها در حالت exe (`sys._MEIPASS`) درست حل می‌شود
@@ -49,7 +49,7 @@ class TestBuildScript(unittest.TestCase):
         text = read(BAT)
         self.assertIn('python -m PyInstaller --noconfirm --clean "Packaging\\ICTPrinter.spec"',
                       text)
-        self.assertIn("dist\\ICTPrinter\\ICTPrinter.exe", text)
+        self.assertIn("dist\\ICTPrinter.exe", text)
 
     def test_bat_checks_python_and_installs_pyinstaller(self):
         text = read(BAT)
@@ -60,8 +60,37 @@ class TestBuildScript(unittest.TestCase):
         self.assertIn("chcp 65001", text)
         self.assertIn("ساخت انجام نشد", text)
 
-    def test_bat_warns_about_the_single_folder_output(self):
-        self.assertIn("کل پوشهٔ dist\\ICTPrinter را کپی کنید", read(BAT))
+    def test_bat_describes_single_file_output(self):
+        self.assertIn("تک‌فایل", read(BAT))
+        self.assertIn("dist\\ICTPrinter.exe", read(BAT))
+
+    def test_all_build_dependencies_are_verified_and_fail_closed(self):
+        text = read(BAT)
+        for command in ('import PyInstaller', 'import segno', 'import webview',
+                        'from PIL import Image, ImageDraw, ImageFont, ImageWin',
+                        'import win32print, win32ui, win32con, win32api, pywintypes', 'import clr'):
+            self.assertIn(command, text)
+        self.assertIn('python -m pip install pillow %PIP_EXTRA%', text)
+        self.assertIn('python -m pip install %PIP_EXTRA% -r "requirements-ui.txt"', text)
+        self.assertIn('python -m pip install %PIP_EXTRA% pywin32', text)
+        self.assertIn('python -m pip install pythonnet %PIP_EXTRA%', text)
+        import re
+        for package in ('pyinstaller %PIP_EXTRA%', 'segno %PIP_EXTRA%',
+                        '%PIP_EXTRA% -r "requirements-ui.txt"', 'pillow %PIP_EXTRA%',
+                        '%PIP_EXTRA% pywin32', 'pythonnet %PIP_EXTRA%'):
+            self.assertRegex(text, re.escape('python -m pip install ' + package)
+                             + r'\s+if errorlevel 1 goto :dependency_error')
+        self.assertGreaterEqual(text.count('goto :dependency_error'), 8)
+        self.assertIn(':dependency_error', text)
+        self.assertIn('if not exist "dist\\ICTPrinter.exe"', text)
+
+    def test_spec_is_single_file_with_webview2_and_image_modules(self):
+        spec = read(SPEC)
+        self.assertIn('"webview.platforms.edgechromium"', spec)
+        self.assertIn('"PIL.ImageWin"', spec)
+        self.assertNotIn('COLLECT(', spec)
+        self.assertIn('a.binaries,', spec)
+        self.assertIn('a.datas,', spec)
 
 
 class TestSpecFile(unittest.TestCase):
@@ -85,6 +114,30 @@ class TestSpecFile(unittest.TestCase):
         self.assertIn("icon=ICON", self.spec)
         self.assertIn("console=False", self.spec)
         self.assertIn('name="ICTPrinter"', self.spec)
+
+    def test_spec_collects_real_app_assets_in_single_file(self):
+        captured = {}
+        def analysis(scripts, **kwargs):
+            captured['analysis'] = (scripts, kwargs)
+            return type('BuildAnalysis', (), {'pure': [], 'scripts': [], 'binaries': [], 'datas': []})()
+        def exe(*args, **kwargs):
+            captured['exe'] = (args, kwargs)
+            return object()
+        namespace = {'SPECPATH': os.path.dirname(SPEC), 'Analysis': analysis,
+                     'PYZ': lambda pure: object(), 'EXE': exe}
+        exec(compile(self.spec, SPEC, 'exec'), namespace)
+        scripts, options = captured['analysis']
+        self.assertTrue(os.path.isfile(scripts[0]))
+        self.assertEqual(os.path.basename(scripts[0]), 'ui_launcher.py')
+        self.assertEqual({dest for _, dest in options['datas']}, {'ui', 'Assets'})
+        for source, _ in options['datas']:
+            self.assertTrue(os.path.isdir(source), source)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'ui', 'index.html')))
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'Assets', 'fonts', 'Vazirmatn-Regular.ttf')))
+        self.assertIn('webview.platforms.edgechromium', options['hiddenimports'])
+        self.assertIn('PIL.ImageWin', options['hiddenimports'])
+        self.assertFalse(captured['exe'][1]['console'])
+        self.assertEqual(captured['exe'][1]['name'], 'ICTPrinter')
 
     def test_heavy_modules_are_excluded(self):
         for name in ("matplotlib", "numpy", "pandas"):
@@ -152,7 +205,8 @@ class TestIconIsApplied(unittest.TestCase):
 class TestFrozenPaths(unittest.TestCase):
     def test_ui_launcher_uses_meipass(self):
         src = read(os.path.join(helpers.CODE_DIR, "ui_launcher.py"))
-        self.assertIn('getattr(sys, "_MEIPASS", os.path.join(HERE, os.pardir))', src)
+        self.assertIn('getattr(sys, "_MEIPASS", None)', src)
+        self.assertIn('def _find_bundle_dir():', src)
         self.assertIn('UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))', src)
 
     def test_config_bundle_dir_falls_back_to_the_repo(self):

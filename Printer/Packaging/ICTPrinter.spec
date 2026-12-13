@@ -4,7 +4,7 @@
 # Module: فایل ساخت exe با PyInstaller (نسخهٔ ۱.۴۸.۰)
 # Version: 1.48.0
 # -------------------------------------------------------------------
-"""ساخت «ICT Printer.exe» — یک پوشهٔ خودکفا با آیکون و رابط وب.
+"""ساخت «ICTPrinter.exe» — تک‌فایل با آیکون و رابط وب.
 
 اجرا از ریشهٔ پوشهٔ Printer:
     pyinstaller --noconfirm --clean Packaging/ICTPrinter.spec
@@ -18,7 +18,7 @@
   - ماژول‌های ویندوزی چاپ (`win32print`, `win32ui`) به‌عنوان hidden import
   - بدون کنسول سیاه (`console=False`) و با آیکون `Assets/ICTPrinter.ico`
 
-خروجی: `dist/ICTPrinter/ICTPrinter.exe` — همین پوشه را کامل کپی کنید.
+خروجی: `dist/ICTPrinter.exe` — فایل اجرایی تک‌فایل است.
 """
 import os
 
@@ -30,9 +30,9 @@ ICON = os.path.join(ASSETS, "ICTPrinter.ico")
 
 # ماژول‌هایی که PyInstaller از روی import پیدا نمی‌کند (بارگذاری در زمان اجرا)
 HIDDEN = [
-    "webview", "webview.platforms.winforms", "clr",            # پنجرهٔ WebView2
+    "webview", "webview.platforms.winforms", "webview.platforms.edgechromium", "clr",            # پنجرهٔ WebView2
     "win32print", "win32ui", "win32con", "win32api", "pywintypes",
-    "PIL", "PIL.Image",                                        # آیکون/تصویر ویندوز
+    "PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "PIL.ImageWin",                                        # آیکون/تصویر ویندوز
     "segno",                                                   # تولید QR Code
 ]
 
