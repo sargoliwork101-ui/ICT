@@ -12,6 +12,7 @@
   - x_mm مثبت = راست · y_mm مثبت = بالا (هماهنگ با کل برنامه)
 """
 import json
+import os
 
 import codes
 import templates_text
@@ -120,9 +121,108 @@ def preview_elements(elements, context=None):
     return out
 
 
+def _load_pil_font(size_px, style=None):
+    """بارگذاری فونت TrueType برای رندر یکپارچهٔ لیبل (ویندوز و لینوکس)."""
+    from PIL import ImageFont
+    size_px = max(8, int(round(size_px or 24)))
+    is_bold = bool(style and "bold" in str(style).lower())
+    candidates = []
+    # فونت محلی Vazirmatn در ui/fonts
+    ui_fonts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "fonts")
+    if is_bold:
+        candidates.append(os.path.join(ui_fonts, "Vazirmatn-Bold.ttf"))
+    candidates.extend([
+        os.path.join(ui_fonts, "Vazirmatn-Regular.ttf"),
+        os.path.join(ui_fonts, "Vazirmatn-Medium.ttf"),
+        r"C:\Windows\Fonts\tahomabd.ttf" if is_bold else r"C:\Windows\Fonts\tahoma.ttf",
+        r"C:\Windows\Fonts\arialbd.ttf" if is_bold else r"C:\Windows\Fonts\arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if is_bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ])
+    for path in candidates:
+        if path and os.path.isfile(path):
+            try:
+                return ImageFont.truetype(path, size_px)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_mm,
+                          offset_x_mm=0.0, offset_y_mm=0.0):
+    """رندر همهٔ المان‌ها (متن افقی/عمودی + QR + بارکد) روی یک تصویر واحد (WYSIWYG ۱۰۰٪)."""
+    from PIL import Image, ImageDraw
+    page_w = max(16, int(round(page_w)))
+    page_h = max(16, int(round(page_h)))
+    canvas = Image.new("RGB", (page_w, page_h), (255, 255, 255))
+    items = parse_elements(elements)
+    px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
+    px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0
+
+    for el in items:
+        rendered = render_element_text(el["text"], context)
+        if not rendered.strip():
+            continue
+        cx = int(round(page_w / 2.0 + (el["x_mm"] + float(offset_x_mm or 0.0)) * px_per_mm_x))
+        cy = int(round(page_h / 2.0 - (el["y_mm"] + float(offset_y_mm or 0.0)) * px_per_mm_y))
+        rot = int(el["rotation"]) % 360
+
+        if el["type"] in ("qr", "barcode"):
+            w_px = max(8, int(round(el["w_mm"] * px_per_mm_x)))
+            h_px = max(8, int(round(el["h_mm"] * px_per_mm_y)))
+            if el["type"] == "qr":
+                mat = codes.qr_matrix(rendered)
+            else:
+                mods = codes.code128_modules(rendered)
+                mat = [mods] if mods else None
+            if not mat:
+                continue
+            rows = len(mat)
+            cols = len(mat[0])
+            small = Image.new("1", (cols, rows), 1)
+            px = small.load()
+            for r, row in enumerate(mat):
+                for c, val in enumerate(row):
+                    if val:
+                        px[c, r] = 0
+            code_img = small.resize((w_px, h_px), Image.Resampling.NEAREST).convert("RGB")
+            if rot:
+                code_img = code_img.rotate(rot, expand=True, fillcolor=(255, 255, 255))
+            canvas.paste(code_img, (cx - code_img.width // 2, cy - code_img.height // 2))
+            continue
+
+        font = _load_pil_font(el["font_px"], style=el["style"])
+        probe = ImageDraw.Draw(canvas)
+        bbox = probe.multiline_textbbox((0, 0), rendered, font=font, align="center")
+        tw = max(1, bbox[2] - bbox[0])
+        th = max(1, bbox[3] - bbox[1])
+        pad = 4
+        txt_img = Image.new("RGBA", (tw + pad * 2, th + pad * 2), (255, 255, 255, 0))
+        td = ImageDraw.Draw(txt_img)
+        td.multiline_text((pad - bbox[0], pad - bbox[1]), rendered, fill=(0, 0, 0, 255),
+                          font=font, align="center")
+        if rot:
+            txt_img = txt_img.rotate(rot, expand=True)
+        canvas.paste(txt_img, (cx - txt_img.width // 2, cy - txt_img.height // 2), txt_img)
+
+    return canvas
+
+
 def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_h_mm,
                         make_font_fn=None, offset_x_mm=0.0, offset_y_mm=0.0):
-    """رسم همهٔ المان‌های مستقل روی DC پرینتر ویندوز (GDI) با اعمال آفست گروهی (X, Y)."""
+    """رسم همهٔ المان‌ها به صورت یک تصویر واحد روی DC پرینتر ویندوز (۱۰۰٪ تضمینی و بدون خطای فونت چرخیده)."""
+    try:
+        from PIL import ImageWin
+        img = render_elements_image(
+            elements, context, page_w, page_h, page_w_mm, page_h_mm,
+            offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
+        )
+        dib = ImageWin.Dib(img)
+        dib.draw(hDC.GetHandleOutput(), (0, 0, int(page_w), int(page_h)))
+        return
+    except Exception:
+        pass
+
+    # Fallback به GDI مستقیم در صورت نبود PIL/ImageWin
     items = parse_elements(elements)
     px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
     px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0
