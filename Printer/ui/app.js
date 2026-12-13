@@ -1214,7 +1214,19 @@ function renderDesignerPanel() {
   const clearBtn = $('btn-el-clear');
   if (!list || !editor) return;
   const items = POS.elements || [];
-  if (clearBtn) clearBtn.hidden = items.length === 0;
+  const isEls = items.length > 0;
+  if (clearBtn) clearBtn.hidden = !isEls;
+  const bUni = $('btn-mode-unified');
+  const bEls = $('btn-mode-elements');
+  const badge = $('pos-mode-badge');
+  if (bUni) bUni.classList.toggle('is-active', !isEls);
+  if (bEls) bEls.classList.toggle('is-active', isEls);
+  if (badge) {
+    badge.classList.toggle('is-elements', isEls);
+    badge.textContent = isEls
+      ? `حالت: جداگانه (${items.length} المان — هر متن لوکیشن مستقل)`
+      : 'حالت: یکپارچه (همه کنار هم با یک لوکیشن مشترک)';
+  }
   list.textContent = '';
   const typeFa = { text: 'متن', qr: 'QR', barcode: 'بارکد' };
   items.forEach((item, idx) => {
@@ -1350,6 +1362,21 @@ if ($('btn-el-from-lines')) {
     if (!POS.elements || !POS.elements.length) splitTemplateToElements(kind);
   });
 });
+if ($('btn-mode-unified')) {
+  $('btn-mode-unified').addEventListener('click', () => {
+    POS.elements = [];
+    POS.selectedEl = null;
+    POS.elementsEdited = true;
+    if (POS.data) renderPosition(POS.data);
+    toast('حالت یکپارچه: همهٔ خط‌ها با یک لوکیشن مشترک چاپ می‌شوند', 'ok');
+  });
+}
+if ($('btn-mode-elements')) {
+  $('btn-mode-elements').addEventListener('click', () => {
+    if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
+    toast('حالت جداگانه: هر متن/کد لوکیشن مستقل دارد', 'ok');
+  });
+}
 if ($('btn-el-clear')) {
   $('btn-el-clear').addEventListener('click', () => {
     POS.elements = [];

@@ -1228,10 +1228,16 @@
           <div class="pos-lines" id="pos-lines"></div>
         </div>
       </div>
-      <!-- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) -->
+      <!-- ۱.۶۳.۱: انتخاب شفاف بین «یک لوکیشن مشترک» و «لوکیشن جداگانه برای هر متن/المان» -->
       <div class="pos-designer" id="pos-designer" hidden>
         <div class="pos-designer-bar">
-          <span class="muted">المان‌های مستقل (عمودی / افقی / QR / بارکد):</span>
+          <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-unified" type="button"
+                    title="همهٔ خط‌ها کنار هم و با یک لوکیشن مشترک (X, Y) چاپ می‌شوند">یکپارچه (یک لوکیشن)</button>
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
+                    title="هر خط/QR/بارکد جداگانه لوکیشن X و Y خودش را می‌گیرد">جداگانه (هر متن یک لوکیشن)</button>
+          </div>
+          <span class="pos-mode-badge" id="pos-mode-badge">حالت: یکپارچه (یک لوکیشن مشترک)</span>
           <div class="pos-designer-btns">
             <button class="btn btn-sm" id="btn-el-from-lines" type="button" title="هر خط متن کادر را یک المان جدا می‌کند">تبدیل خطوط به المان</button>
             <button class="btn btn-sm" id="btn-el-add" type="button">+ افزودن المان</button>
