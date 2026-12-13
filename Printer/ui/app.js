@@ -1116,9 +1116,7 @@ async function openPosition(kind) {
   }
   target.renderMode = $('mode-' + kind).value || 'text';
   target.savedRenderMode = target.renderMode;
-  $('pos-mode').value = target.renderMode;
   const canEdit = Boolean((SESSION.can || {})[kind === 'witness' ? 'witness' : 'templates']);
-  $('pos-mode').disabled = !canEdit;
   document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
@@ -2864,11 +2862,6 @@ $('btn-pos-save').addEventListener('click', async () => {
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
-$('pos-mode').addEventListener('change', () => {
-  if (!POS.target || !POS.data) return;
-  POS.target.renderMode = $('pos-mode').value;
-  queuePreview(POS.x, POS.y);
-});
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {

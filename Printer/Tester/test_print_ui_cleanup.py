@@ -31,14 +31,23 @@ class TestPrintPanel(unittest.TestCase):
         self.assertIn('id="btn-pos-fail"', html)
         self.assertIn('id="btn-wit-preview"', html)
 
-    def test_print_mode_control_is_only_in_preview(self):
+    def test_whole_label_mode_state_is_preserved_without_visible_control(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
         import re
         for kind in ('pass', 'fail', 'witness'):
             self.assertRegex(html, r'<input\s+id="mode-' + kind + r'"\s+type="hidden"')
         modal = html[html.index('id="modal-position"'):]
-        self.assertIn('id="pos-mode"', modal)
+        self.assertNotIn('id="pos-mode"', modal)
         self.assertIn('id="btn-wit-preview"', html)
+
+    def test_whole_label_mode_selector_removed_but_element_type_remains(self):
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        self.assertNotIn('id="pos-mode"', html)
+        self.assertNotIn("$('pos-mode')", js)
+        self.assertIn('id="el-type"', html)
+        self.assertIn("target.renderMode = $('mode-' + kind).value || 'text'", js)
+        self.assertIn('target.renderMode);', js)
 
     def test_style_controls_exist_only_inside_preview(self):
         html = (UI / 'index.html').read_text(encoding='utf-8')
