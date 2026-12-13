@@ -1216,11 +1216,9 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
 function renderDesignerPanel() {
   const list = $('pos-el-list');
   const editor = $('pos-el-editor');
-  const clearBtn = $('btn-el-clear');
   if (!list || !editor) return;
   const items = POS.elements || [];
   const isEls = items.length > 0;
-  if (clearBtn) clearBtn.hidden = !isEls;
   const bGrp = $('btn-mode-group');
   const bEls = $('btn-mode-elements');
   const badge = $('pos-mode-badge');
@@ -1303,16 +1301,6 @@ window.addEventListener('pointermove', (ev) => {
 });
 window.addEventListener('pointerup', () => { POS.elDrag = null; });
 
-if ($('btn-el-add')) {
-  $('btn-el-add').addEventListener('click', () => {
-    if (!POS.elements) POS.elements = [];
-    const id = 'el_' + Date.now();
-    POS.elements.push({ id, type: 'text', text: '{serial}', x_mm: 0, y_mm: 0,
-                        w_mm: 12, h_mm: 12, font_px: 32, style: '', rotation: 0 });
-    POS.selectedEl = id;
-    refreshElementsPreview();
-  });
-}
 function parseLineDirectiveJs(line) {
   let s = String(line || '').trim();
   let rotation = 0;
@@ -1402,13 +1390,6 @@ function splitTemplateToElements(kind) {
   POS.selectedEl = POS.elements[0].id;
   refreshElementsPreview();
 }
-if ($('btn-el-from-lines')) {
-  $('btn-el-from-lines').addEventListener('click', () => {
-    if (POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
-      splitTemplateToElements(POS.target.kind);
-    }
-  });
-}
 if ($('btn-mode-group')) {
   $('btn-mode-group').addEventListener('click', () => {
     POS.groupMode = true;
@@ -1422,14 +1403,6 @@ if ($('btn-mode-elements')) {
     if (!POS.elements || !POS.elements.length) splitTemplateToElements(POS.kind);
     else if (POS.data) renderPosition(POS.data);
     toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
-  });
-}
-if ($('btn-el-clear')) {
-  $('btn-el-clear').addEventListener('click', () => {
-    POS.elements = [];
-    POS.selectedEl = null;
-    POS.elementsEdited = true;
-    if (POS.data) renderPosition(POS.data);
   });
 }
 if ($('btn-el-del')) {

@@ -18,7 +18,25 @@ class TestPrintPanel(unittest.TestCase):
             self.assertIn('id="btn-pos-' + kind + '"', html)
             self.assertIn('id="btn-print-' + kind + '"', html)
             self.assertNotIn('id="btn-design-' + kind + '"', html)
-        self.assertIn('id="btn-el-from-lines"', html)
+        for button in ('btn-el-from-lines', 'btn-el-add', 'btn-el-clear'):
+            self.assertNotIn('id="' + button + '"', html)
+        for button in ('btn-mode-elements', 'btn-mode-group', 'btn-pos-save', 'btn-pos-print'):
+            self.assertIn('id="' + button + '"', html)
+
+    def test_single_mode_still_converts_lines_if_no_elements(self):
+        js = (UI / 'app.js').read_text(encoding='utf-8')
+        section = js[js.index("if ($('btn-mode-group')) {"):js.index("if ($('btn-el-del')) {")]
+        script = """
+let handlers={}, converted=[], renders=0;
+const POS={kind:'pass',elements:[],data:{},groupMode:true};
+function $(id){return {addEventListener:(name,fn)=>handlers[id]=fn}};
+function splitTemplateToElements(kind){converted.push(kind);POS.elements=[{id:'one'}]};
+function renderPosition(){renders++}; function toast(){};
+""" + section + """
+handlers['btn-mode-elements'](); handlers['btn-mode-group']();
+console.log(JSON.stringify({converted,renders,group:POS.groupMode}));
+"""
+        self.assertEqual(json.loads(node(script)), {'converted': ['pass'], 'renders': 1, 'group': True})
 
     def test_closing_with_unsaved_offset_warns_before_state_reset(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')
