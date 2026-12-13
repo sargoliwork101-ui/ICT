@@ -220,5 +220,35 @@ class TestFrozenPaths(unittest.TestCase):
         self.assertIn("Printer/dist/", ignore)
 
 
+class TestBundledFontsForExe(unittest.TestCase):
+    def test_frozen_font_directory_is_inside_meipass(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as bundle:
+            script = ('import sys; sys._MEIPASS=sys.argv[1]; sys.path.insert(0,sys.argv[2]); '
+                      'import fonts; print(fonts.FONT_DIR)')
+            output = subprocess.check_output([sys.executable, '-c', script, bundle, helpers.CODE_DIR], text=True).strip()
+            self.assertEqual(os.path.normpath(output), os.path.join(bundle, 'Assets', 'fonts'))
+
+    def test_webview_launcher_registers_fonts_for_printing_and_cleans_up(self):
+        from unittest import mock
+        import ui_launcher, fonts
+        webview = mock.Mock()
+        with mock.patch.dict(sys.modules, {'webview': webview}), \
+             mock.patch.object(ui_launcher, 'INDEX_PATH', __file__), \
+             mock.patch.object(ui_launcher, 'create_api'), \
+             mock.patch.object(ui_launcher, 'build_window'), \
+             mock.patch.object(fonts, 'register_fonts') as register, \
+             mock.patch.object(fonts, 'unregister_fonts') as unregister:
+            self.assertEqual(ui_launcher.main([]), 0)
+            register.assert_called_once_with()
+            unregister.assert_called_once_with()
+            webview.start.assert_called_once()
+
+    def test_all_three_font_files_and_license_are_in_bundled_assets(self):
+        for filename in ('Vazirmatn-Regular.ttf', 'Vazirmatn-Medium.ttf', 'Vazirmatn-Bold.ttf', 'OFL.txt'):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, 'Assets', 'fonts', filename)))
+        self.assertIn('(ASSETS, "Assets")', read(SPEC))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -5,7 +5,7 @@
 ۱. روی **سیستم ساخت ویندوز ۶۴ بیتی** Python 64-bit با pip و Inno Setup 6 را نصب کنید. برای نصب خودکار وابستگی‌های ساخت، اینترنت لازم است؛ روش ساخت آفلاین در پایین است.
 ۲. از [صفحهٔ رسمی Microsoft WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) نسخهٔ **Evergreen Standalone Installer x64** را دانلود کنید، نه Bootstrapper کوچک آنلاین. نام آن را `WebView2RuntimeInstallerX64.exe` بگذارید و در `Printer/Packaging/` قرار دهید. این فایل خارجی در مخزن نیست و باید خودتان از مایکروسافت تهیه کنید.
 ۳. `Printer/Build-All.bat` را اجرا کنید. ابتدا EXE را از سورس فعلی می‌سازد، سپس اینستالر را می‌سازد. خطای هر مرحله ساخت را متوقف می‌کند. خروجی‌ها در `Printer/dist/` هستند:
-   - `ICTPrinter.exe`: برنامهٔ تک‌فایل با کد، رابط، فونت و کتابخانه‌های Python بسته‌بندی‌شده.
+   - `ICTPrinter.exe`: برنامهٔ تک‌فایل با کد، رابط، فونت‌های Vazirmatn (Regular، Medium، Bold و مجوز OFL) و کتابخانه‌های Python بسته‌بندی‌شده. فونت‌ها برای رابط و چاپ به‌صورت خصوصی به کار می‌روند و نصب سیستمی لازم ندارند.
    - `ICTPrinter-Setup-<version>.exe`: نصاب همراه فایل نصب آفلاین WebView2 x64.
    - `WebView2RuntimeInstallerX64.exe`: برای نصب جداگانهٔ Runtime در صورت استفاده از EXE بدون نصاب.
 

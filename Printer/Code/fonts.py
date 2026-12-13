@@ -13,7 +13,8 @@ import sys
 UI_FONT = "Vazirmatn"
 _FONT_FILES = ("Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf", "Vazirmatn-Medium.ttf")
 FR_PRIVATE = 0x10
-FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "Assets", "fonts")
+_BUNDLE_ROOT = getattr(sys, "_MEIPASS", os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir)))
+FONT_DIR = os.path.join(_BUNDLE_ROOT, "Assets", "fonts")
 _LOADED = []
 
 
