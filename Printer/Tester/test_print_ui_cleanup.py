@@ -50,6 +50,19 @@ class TestPrintPanel(unittest.TestCase):
         for button in ('btn-pos-pass', 'btn-pos-fail', 'btn-wit-preview'):
             self.assertIn('id="' + button + '"', before)
 
+    def test_summary_shares_position_row_and_preview_is_sixty_percent(self):
+        import re
+        html = (UI / 'index.html').read_text(encoding='utf-8')
+        css = (UI / 'style.css').read_text(encoding='utf-8')
+        for kind in ('pass', 'fail'):
+            panel = html[html.index('class="card panel panel--' + kind + '"'):]
+            foot = panel[panel.index('class="foot-left"'):panel.index('class="foot-actions"')]
+            self.assertIn('id="off-' + kind + '"', foot)
+            self.assertIn('class="offset panel-summary" id="sum-' + kind + '"', foot)
+            self.assertNotIn('<p class="panel-summary"', panel[:panel.index('</section>')])
+        self.assertRegex(css, r'#modal-position\s+\.pos-modal\s*\{[^}]*width\s*:\s*min\(60vw,\s*100%\)')
+        self.assertRegex(css, r'@media\s*\(max-width:\s*700px\)\s*\{\s*#modal-position\s+\.pos-modal\s*\{[^}]*width\s*:\s*100%')
+
     def test_users_editor_is_forty_percent_and_actions_are_equal(self):
         css = (UI / 'style.css').read_text(encoding='utf-8')
         import re

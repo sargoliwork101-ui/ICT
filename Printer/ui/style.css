@@ -660,8 +660,9 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .confirm-actions .btn{flex:1}
 
 /* ---------- پیش‌نمایش و جایگاه به‌صورت مودال + کادر/کد (۱.۴۳.۰) ---------- */
-#modal-position .pos-modal{width:min(680px,100%);max-height:calc(100vh - 48px);
+#modal-position .pos-modal{width:min(60vw,100%);max-height:calc(100vh - 48px);
   display:flex;flex-direction:column;overflow:hidden}
+@media (max-width:700px){#modal-position .pos-modal{width:100%}}
 #modal-position .pos-body{overflow:auto}
 #modal-position .card-head{flex-wrap:wrap;gap:8px}
 #modal-position .print-mode{flex:0 0 auto}
@@ -685,11 +686,8 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 #wit-meta{padding:0;gap:10px}
 #wit-meta .foot-left{flex:1 1 175px}
 
-/* ۱.۴۴.۰: خطِ زیر هر کادر — «آفست و سایز فونت» همان کادر، همیشه دیده شود */
-.panel-summary{margin:0 16px 16px;padding:5px 10px;border-radius:8px;
-  background:rgba(var(--bg-deep-rgb),.45);border:1px dashed var(--line-strong);
-  color:var(--muted);font-size:11.5px;line-height:1.9;direction:ltr;text-align:left;
-  font-variant-numeric:tabular-nums;unicode-bidi:plaintext}
+/* خلاصهٔ فونت و سبک، هم‌رنگ جایگاه و در همان ردیف. */
+.panel-summary{font-variant-numeric:tabular-nums;unicode-bidi:plaintext}
 /* ---------- ۱.۴۸.۰: دسته‌بندی پاورقی برگهٔ شاهد ----------
    سه چیزِ خواندنی (فونت / سبک / جایگاه) در یک ردیفِ مرتب، دکمه‌ها در ردیفِ خودشان،
    و جایگاه فقط یک‌بار نوشته می‌شود («دوجا X و Y را می‌نویسی، یکی‌اش کن»). */

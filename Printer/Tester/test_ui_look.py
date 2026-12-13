@@ -534,13 +534,12 @@ class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
         self.css = read("style.css")
 
     # ---------- ۱) خطِ آفست/فونت زیر هر کادر ----------
-    def test_every_box_has_a_summary_line_under_it(self):
-        # ۱.۴۸.۰: خطِ خلاصهٔ برگهٔ شاهد حذف شد (جایگاهش ردیفِ «فونت/سبک/جایگاه» است)
-        for element in ("sum-pass", "sum-fail"):
-            self.assertIn(f'id="{element}"', self.html, element)
-            self.assertIn("class=\"panel-summary\"",
-                          self.html[self.html.index(f'id="{element}"') - 60:
-                                    self.html.index(f'id="{element}"') + 10], element)
+    def test_every_box_has_a_summary_beside_its_offset(self):
+        for kind in ("pass", "fail"):
+            start = self.html.index('class="card panel panel--' + kind + '"')
+            foot = self.html[self.html.index('class="foot-left"', start):self.html.index('class="foot-actions"', start)]
+            self.assertIn('id="off-' + kind + '"', foot)
+            self.assertIn('class="offset panel-summary" id="sum-' + kind + '"', foot)
         self.assertIn(".panel-summary", self.css)
 
     def test_summary_is_built_from_offset_and_font(self):

@@ -248,6 +248,7 @@
               <input id="mode-pass" type="hidden" value="text">
 
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
+              <span class="offset panel-summary" id="sum-pass">فونت: — · سبک: —</span>
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-pass" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض PASS">بازگردانی پیش‌فرض</button>
@@ -261,7 +262,7 @@
               </button>
             </div>
           </div>
-          <p class="panel-summary" id="sum-pass">آفست: — · فونت: —</p>
+
         </section>
 
         <section class="card panel panel--fail">
@@ -274,6 +275,7 @@
               <input id="font-fail" type="hidden">
               <input id="mode-fail" type="hidden" value="text">
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
+              <span class="offset panel-summary" id="sum-fail">فونت: — · سبک: —</span>
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-fail" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض FAIL">بازگردانی پیش‌فرض</button>
@@ -287,7 +289,7 @@
               </button>
             </div>
           </div>
-          <p class="panel-summary" id="sum-fail">آفست: — · فونت: —</p>
+
         </section>
       </div>
 
@@ -960,7 +962,7 @@
           <li>مقدار {USER} همان «نام کاربری» اپراتور واردشده و مقدار {USER-CODE} همان «کد کاربر» است که در صفحهٔ کاربران تعیین می‌شود.</li>
           <li>متن و فونت هر کادر خودکار ذخیره می‌شود و با «ذخیره» هم می‌توانید ثبتش کنید.</li>
           <li>دکمهٔ 🖨 «چاپ تست» همان چیزی را چاپ می‌کند که روی صفحه می‌بینید — بدون نیاز به ذخیرهٔ قبلی (قاعدهٔ «چاپ = آنچه می‌بینی»).</li>
-          <li>زیر هر کادر یک خط خلاصه هست: جایگاه، اندازهٔ فونت و سبکِ همان کادر.</li>
+          <li>در ردیف زیر هر کادر، جایگاه و خلاصهٔ فونت و سبک کنار هم دیده می‌شوند.</li>
           <li>در بخش بازشوندهٔ «متغیرها، دستورات و تاریخ و ساعت»، گزینهٔ «تاریخ و ساعت روی لیبل» دو حالت دارد: «مثل حالا (میلادی)» همان چیزی است که در گزارش آمده (01/05/26 · 07:28:43) و «شمسی و فارسی (Vazirmatn)» تاریخ شمسی با ارقام فارسی می‌نویسد (۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳).</li>
           <li>حالت تاریخ و ساعت روی چاپ خودکار هم اثر دارد، ولی شناسهٔ «تکراری» با تاریخ اصلی گزارش ساخته می‌شود — پس عوض‌کردن حالت باعث چاپ دوبارهٔ کارت‌های تکراری نمی‌شود.</li>
           <li>دو کادر مستقل‌اند: عوض‌کردن فونت PASS، فونت FAIL را تغییر نمی‌دهد.</li>
@@ -977,7 +979,7 @@
           <li>دکمهٔ روشن رنگی می‌شود؛ برای خاموش‌کردن همان دکمه را دوباره بزنید.</li>
           <li>سبکِ هر کادر جداست: سبک PASS با FAIL، و سبک هر کد شاهد با بقیه فرق می‌کند.</li>
           <li>چهار آیکون در پنجرهٔ «پیش‌نمایش و جایگاه» هستند؛ هر تغییری همان‌جا در پیش‌نمایش دیده می‌شود و با «ثبت جایگاه» ذخیره می‌شود.</li>
-          <li>خط خلاصهٔ زیر کادر سبک را با واژه می‌نویسد: «ساده»، «ضخیم»، «ضخیم، مورب»…</li>
+          <li>خلاصهٔ کنار جایگاه، سبک را با واژه می‌نویسد: «ساده»، «ضخیم»، «ضخیم، مورب»…</li>
         </ul>
       </section>
 
