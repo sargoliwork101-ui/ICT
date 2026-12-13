@@ -170,9 +170,9 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
             w_px = max(8, int(round(el["w_mm"] * px_per_mm_x)))
             h_px = max(8, int(round(el["h_mm"] * px_per_mm_y)))
             if el["type"] == "qr":
-                mat = codes.qr_matrix(rendered)
+                mat, _warn = codes.qr_matrix(rendered)
             else:
-                mods = codes.code128_modules(rendered)
+                mods, _warn = codes.code128_modules(rendered)
                 mat = [mods] if mods else None
             if not mat:
                 continue
