@@ -258,7 +258,7 @@ input,select,textarea{outline:0}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
 /* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
-#view-witness{display:grid;grid-template-columns:minmax(0,1fr) 480px;
+#view-witness{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
   grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
 #view-witness>.page-head,#view-witness>.toolbar{grid-column:1/-1}
 #view-witness>.page-head{padding-bottom:4px}
@@ -382,7 +382,6 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
   .app{grid-template-columns:228px minmax(0,1fr)}
   .content{padding:0 18px}
   #view-users{grid-template-columns:minmax(0,1fr) 352px}
-  #view-witness{grid-template-columns:minmax(0,1fr) 420px}
 }
 @media (max-width:1020px){
   .row-2,.panels{grid-template-columns:1fr}

@@ -1735,23 +1735,6 @@ function resetBarcodeHint() {
     + 'Enter همان کد شاهد را باز می‌کند.';
 }
 
-function renderWitnessVars(variables) {
-  const box = $('wit-vars');
-  if (!box || !variables || !variables.length || box.children.length) return;
-  variables.forEach((name) => {
-    const chip = document.createElement('span');
-    chip.className = 'chip-var';
-    chip.textContent = name;
-    chip.title = varTooltip(name, 'کلیک = درج در متن برگه');
-    chip.onclick = () => {
-      const area = $('wit-template');
-      area.value = area.value.trim() ? `${area.value} ${name}` : name;
-      area.focus();
-    };
-    box.appendChild(chip);
-  });
-}
-
 async function loadWitness() {
   const query = $('wit-search').value.trim();
   const data = await call('witness_list', query);
@@ -1797,7 +1780,6 @@ function applyWitness(data) {
   if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
   if (data.variables && data.variables.length) WITNESS.variables = data.variables;
   if (data.default_template) WITNESS.defaultTemplate = data.default_template;
-  renderWitnessVars(WITNESS.variables);
   if (!$('wit-template').value.trim() && WITNESS.defaultTemplate) {
     $('wit-template').value = WITNESS.defaultTemplate;
   }

@@ -13,10 +13,16 @@ class TestWitnessLayout(unittest.TestCase):
         self.js = (UI / 'app.js').read_text(encoding='utf-8')
 
     def test_witness_editor_wider_without_changing_users(self):
-        self.assertRegex(self.css, r'#view-witness\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+480px')
+        self.assertRegex(self.css, r'#view-witness\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
         self.assertRegex(self.css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+396px')
-        self.assertRegex(self.css, r'#view-witness\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+420px')
         self.assertRegex(self.css, r'#view-users,#view-witness\s*\{[^}]*grid-template-columns\s*:\s*1fr')
+
+    def test_witness_does_not_repeat_command_chips_or_slice_note(self):
+        section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
+        self.assertNotIn('id="wit-vars"', section)
+        self.assertNotIn('id="wit-slice-note"', section)
+        self.assertIn('id="wit-template"', section)
+        self.assertIn('id="btn-wit-preview"', section)
 
     def test_actions_fill_row_in_three_equal_columns(self):
         block = re.search(r'\.wit-actions\s*\{([^}]+)\}', self.css).group(1)

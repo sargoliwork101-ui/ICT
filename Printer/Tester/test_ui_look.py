@@ -294,7 +294,7 @@ class TestWitnessLayout145(unittest.TestCase):
         # ۱.۴۹.۰: بج «جایگاه: —» از صفحهٔ برگهٔ شاهد برداشته شد — جایگاه فقط در پنجرهٔ «پیش‌نمایش و جایگاه» است
         self.assertNotIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
-        block = self.html[start:self.html.index('id="wit-slice-note"', start)]
+        block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-left"', block)
         self.assertIn('id="wit-font"', block)
         self.assertIn('id="btn-wit-preview"', block)
@@ -319,10 +319,10 @@ class TestWitnessLayout145(unittest.TestCase):
         for label in ("'ویرایش');", "'چاپ برگه');", "'کپی');"):
             self.assertNotIn("btn btn-ghost btn-sm', " + label, self.js)
 
-    def test_slice_directive_is_documented_in_the_page(self):
-        self.assertIn('id="wit-slice-note"', self.html)
-        self.assertIn("{barcode,2,10}", self.html)
-        self.assertIn("از کاراکتر ۲ تا ۱۰", self.html)
+    def test_slice_directive_is_not_repeated_in_witness_form(self):
+        section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
+        self.assertNotIn('id="wit-slice-note"', section)
+        self.assertNotIn('id="wit-vars"', section)
 
 
 class TestSettingsDriverTab(unittest.TestCase):
@@ -1146,7 +1146,7 @@ class TestSheetFooterTidy148(unittest.TestCase):
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('id="wit-meta"')
-        block = self.html[start:self.html.index('id="wit-slice-note"', start)]
+        block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-actions"', block)
         self.assertIn('id="btn-wit-preview"', block)
         self.assertIn('id="btn-wit-print"', block)
