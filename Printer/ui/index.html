@@ -1226,6 +1226,35 @@
           <div class="pos-lines" id="pos-lines"></div>
         </div>
       </div>
+      <!-- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) -->
+      <div class="pos-designer" id="pos-designer" hidden>
+        <div class="pos-designer-bar">
+          <span class="muted">المان‌های مستقل (عمودی / افقی / QR / بارکد):</span>
+          <div class="pos-designer-btns">
+            <button class="btn btn-sm" id="btn-el-add" type="button">+ افزودن المان</button>
+            <button class="btn btn-sm btn-ghost" id="btn-el-clear" type="button" hidden>بازگشت به حالت ساده</button>
+          </div>
+        </div>
+        <div class="pos-el-list" id="pos-el-list"></div>
+        <div class="pos-el-editor" id="pos-el-editor" hidden>
+          <select id="el-type" class="mode-select" title="نوع المان">
+            <option value="text">متن</option>
+            <option value="qr">QR Code</option>
+            <option value="barcode">بارکد 128</option>
+          </select>
+          <select id="el-rot" class="mode-select" title="چرخش">
+            <option value="0">افقی (۰°)</option>
+            <option value="90">عمودی (۹۰°)</option>
+            <option value="180">وارونه (۱۸۰°)</option>
+            <option value="270">عمودی (۲۷۰°)</option>
+          </select>
+          <input id="el-text" type="text" placeholder="متن یا الگو: {serial} {date} ..." title="متن یا متغیر">
+          <input id="el-font" type="number" min="8" max="400" step="2" placeholder="فونت px" title="اندازه فونت (px)">
+          <input id="el-w" type="number" min="3" max="100" step="1" placeholder="عرض mm" title="عرض (میلی‌متر)" hidden>
+          <input id="el-h" type="number" min="3" max="100" step="1" placeholder="ارتفاع mm" title="ارتفاع (میلی‌متر)" hidden>
+          <button class="btn btn-sm btn-danger" id="btn-el-del" type="button" title="حذف این المان">حذف</button>
+        </div>
+      </div>
       <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «فلش‌های جابه‌جایی را بردار و متن‌ها را
            به خط بعد ببر، مرتب» — فقط خواندنِ جایگاه می‌ماند و توضیح‌ها یک خط پایین‌تر -->
       <div class="pos-foot">

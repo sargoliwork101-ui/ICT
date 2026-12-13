@@ -255,6 +255,13 @@ class PositionBridge:
                 code_svg, code_warn = _codes.render_svg_data_uri(rmode, sheet["text"])
             except Exception as exc:
                 code_warn = str(exc)
+        elements_preview = []
+        if kind in ("pass", "fail"):
+            raw_els = self.main.history.get_kv(f"{kind}_elements", "") or ""
+            if raw_els.strip():
+                import label_elements as _le
+                _st, _ctx = self.main._sample_context(kind)
+                elements_preview = _le.preview_elements(raw_els, _ctx)
         data = {
             "ok": True,
             "message": "",
@@ -266,6 +273,7 @@ class PositionBridge:
             "render_mode": rmode,
             "code_svg": code_svg,
             "code_warn": code_warn,
+            "elements": elements_preview,
             "font_mm": round(raw["font_height"] / dev_per_mm, 3),
             "font_px": font_px_effective,
             # ۱.۴۵.۰: سبک متن — هم رشته و هم CSS آمادهٔ رابط
@@ -386,6 +394,11 @@ class PositionBridge:
         try:
             rmode = data.get("render_mode") or "text"
             extra_kw = {"render_mode": rmode} if rmode != "text" else {}
+            els = data.get("elements") or []
+            if els:
+                _st, _ctx = self.main._sample_context(kind)
+                extra_kw["elements"] = els
+                extra_kw["context"] = _ctx
             self.printer_module.print_label(
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
@@ -439,3 +452,32 @@ class PositionBridge:
             return data
         self._repeat = (kind, direction, data["offset"][0], data["offset"][1])
         return data
+
+    # ------------------------------------------------------------ طراح چندالمانی (۱.۶۰.۰)
+    def preview_elements(self, kind, elements=None):
+        """پیش‌نمایش زندهٔ المان‌های مستقل بدون ذخیره در دیتابیس."""
+        kind = _kind(kind)
+        if kind not in ("pass", "fail"):
+            return {"ok": False, "kind": kind, "message": "طراح چندالمانی برای PASS و FAIL است."}
+        import label_elements as _le
+        _st, ctx = self.main._sample_context(kind)
+        return {
+            "ok": True,
+            "kind": kind,
+            "elements": _le.preview_elements(elements or [], ctx),
+        }
+
+    def save_elements(self, kind, elements=None):
+        """ذخیرهٔ المان‌های مستقل در kv (لیست خالی = بازگشت به حالت ساده)."""
+        kind = _kind(kind)
+        if kind not in ("pass", "fail"):
+            return {"ok": False, "kind": kind, "message": "طراح چندالمانی برای PASS و FAIL است."}
+        import label_elements as _le
+        serialized = _le.serialize_elements(elements or [])
+        self.main.history.set_kv(f"{kind}_elements", serialized)
+        _st, ctx = self.main._sample_context(kind)
+        items = _le.preview_elements(serialized, ctx) if serialized else []
+        msg = (f"{len(items)} المان برای {kind.upper()} ذخیره شد."
+               if items else f"حالت چندالمانی {kind.upper()} پاک شد (بازگشت به حالت ساده).")
+        return {"ok": True, "kind": kind, "elements": items, "message": msg}
+

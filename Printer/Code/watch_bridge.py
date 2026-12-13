@@ -259,6 +259,8 @@ class WatchBridge:
                     pass_style=styles["pass"], fail_style=styles["fail"],
                     pass_render_mode=main.history.get_kv("pass_render_mode", "text"),
                     fail_render_mode=main.history.get_kv("fail_render_mode", "text"),
+                    pass_elements=main.history.get_kv("pass_elements", ""),
+                    fail_elements=main.history.get_kv("fail_elements", ""),
                     printer_module=self._printer,
                     pass_offset_x_mm=offsets["pass"][0], pass_offset_y_mm=offsets["pass"][1],
                     fail_offset_x_mm=offsets["fail"][0], fail_offset_y_mm=offsets["fail"][1],

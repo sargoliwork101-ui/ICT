@@ -1096,38 +1096,52 @@ function renderPosition(data) {
 
   const lines = $('pos-lines');
   lines.textContent = '';
-  const rmode = data.render_mode || 'text';
-  if ((rmode === 'qr' || rmode === 'barcode') && data.code_svg) {
-    const img = document.createElement('img');
-    img.className = 'pos-code-img';
-    img.src = data.code_svg;
-    img.alt = rmode === 'qr' ? 'QR Code' : 'Code 128';
-    const boxW = Math.max(12, pageW * 0.90);
-    const boxH = Math.max(12, pageH * 0.90);
-    const side = rmode === 'qr' ? Math.min(boxW, boxH) : boxW;
-    const drawH = rmode === 'qr' ? side : boxH;
-    img.style.position = 'absolute';
-    img.style.left = (originX + (pageW - side) / 2 + data.offset[0] * scale) + 'px';
-    img.style.top = (originY + (pageH - drawH) / 2 - data.offset[1] * scale) + 'px';
-    img.style.width = side + 'px';
-    img.style.height = drawH + 'px';
-    img.style.imageRendering = 'pixelated';
-    img.style.pointerEvents = 'none';
-    lines.appendChild(img);
-  } else {
-    if ((rmode === 'qr' || rmode === 'barcode') && data.code_warn) {
-      toast(data.code_warn, 'err');
+  const designer = $('pos-designer');
+  if (designer) designer.hidden = !(data.kind === 'pass' || data.kind === 'fail');
+  if (Array.isArray(data.elements) && !POS.elementsEdited) {
+    POS.elements = data.elements;
+    if (POS.elements.length && !POS.elements.find((e) => e.id === POS.selectedEl)) {
+      POS.selectedEl = POS.elements[0].id;
     }
-    data.lines.forEach((line) => {
-      const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
-      node.style.left = (originX + line.x_mm * scale) + 'px';
-      node.style.top = (originY + line.y_mm * scale) + 'px';
-      node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
-      /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
-      node.setAttribute('style', node.getAttribute('style') + ';'
-        + styleCss(data.style === undefined ? POS.style : data.style));
-      lines.appendChild(node);
-    });
+  }
+  if (POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail')) {
+    renderElementsCanvas(lines, originX, originY, pageW, pageH, scale);
+    renderDesignerPanel();
+  } else {
+    renderDesignerPanel();
+    const rmode = data.render_mode || 'text';
+    if ((rmode === 'qr' || rmode === 'barcode') && data.code_svg) {
+      const img = document.createElement('img');
+      img.className = 'pos-code-img';
+      img.src = data.code_svg;
+      img.alt = rmode === 'qr' ? 'QR Code' : 'Code 128';
+      const boxW = Math.max(12, pageW * 0.90);
+      const boxH = Math.max(12, pageH * 0.90);
+      const side = rmode === 'qr' ? Math.min(boxW, boxH) : boxW;
+      const drawH = rmode === 'qr' ? side : boxH;
+      img.style.position = 'absolute';
+      img.style.left = (originX + (pageW - side) / 2 + data.offset[0] * scale) + 'px';
+      img.style.top = (originY + (pageH - drawH) / 2 - data.offset[1] * scale) + 'px';
+      img.style.width = side + 'px';
+      img.style.height = drawH + 'px';
+      img.style.imageRendering = 'pixelated';
+      img.style.pointerEvents = 'none';
+      lines.appendChild(img);
+    } else {
+      if ((rmode === 'qr' || rmode === 'barcode') && data.code_warn) {
+        toast(data.code_warn, 'err');
+      }
+      data.lines.forEach((line) => {
+        const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
+        node.style.left = (originX + line.x_mm * scale) + 'px';
+        node.style.top = (originY + line.y_mm * scale) + 'px';
+        node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
+        /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
+        node.setAttribute('style', node.getAttribute('style') + ';'
+          + styleCss(data.style === undefined ? POS.style : data.style));
+        lines.appendChild(node);
+      });
+    }
   }
 
   updateReadout();
@@ -1139,6 +1153,149 @@ function renderPosition(data) {
   $('pos-room').textContent = `بازهٔ مجاز: X از ${signed(room[0])} تا ${signed(room[1])}`
     + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
 }
+
+/* ---------- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) ---------- */
+function selectedElement() {
+  return (POS.elements || []).find((e) => e.id === POS.selectedEl) || null;
+}
+
+function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
+  (POS.elements || []).forEach((item) => {
+    const cx = originX + pageW / 2 + (Number(item.x_mm) || 0) * scale;
+    const cy = originY + pageH / 2 - (Number(item.y_mm) || 0) * scale;
+    const rot = Number(item.rotation) || 0;
+    const wrap = el('div', 'pos-el-item' + (item.id === POS.selectedEl ? ' active' : ''));
+    wrap.style.left = cx + 'px';
+    wrap.style.top = cy + 'px';
+    wrap.style.transform = `translate(-50%, -50%) rotate(${-rot}deg)`;
+    if ((item.type === 'qr' || item.type === 'barcode') && item.code_svg) {
+      const img = document.createElement('img');
+      img.src = item.code_svg;
+      img.alt = item.type;
+      img.style.width = Math.max(10, (Number(item.w_mm) || 12) * scale) + 'px';
+      img.style.height = Math.max(10, (Number(item.h_mm) || 12) * scale) + 'px';
+      img.style.display = 'block';
+      img.style.imageRendering = 'pixelated';
+      img.style.pointerEvents = 'none';
+      wrap.appendChild(img);
+    } else {
+      wrap.textContent = item.rendered_text || item.text || '';
+      const pxPerMm = POS.data && POS.data.page_w_mm ? (POS.data.dev_w || 320) / POS.data.page_w_mm : 8;
+      wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
+      if (item.style_css) wrap.setAttribute('style', wrap.getAttribute('style') + ';' + item.style_css);
+    }
+    wrap.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      POS.selectedEl = item.id;
+      POS.elDrag = { id: item.id, startX: ev.clientX, startY: ev.clientY,
+                     origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0 };
+      renderDesignerPanel();
+      if (POS.data) renderPosition(POS.data);
+    });
+    lines.appendChild(wrap);
+  });
+}
+
+function renderDesignerPanel() {
+  const list = $('pos-el-list');
+  const editor = $('pos-el-editor');
+  const clearBtn = $('btn-el-clear');
+  if (!list || !editor) return;
+  const items = POS.elements || [];
+  if (clearBtn) clearBtn.hidden = items.length === 0;
+  list.textContent = '';
+  const typeFa = { text: 'متن', qr: 'QR', barcode: 'بارکد' };
+  items.forEach((item, idx) => {
+    const label = `${idx + 1}. ${typeFa[item.type] || 'متن'}${item.rotation ? ` (${item.rotation}°)` : ''}`;
+    const pill = el('button', 'pos-el-pill' + (item.id === POS.selectedEl ? ' active' : ''), label);
+    pill.type = 'button';
+    pill.addEventListener('click', () => {
+      POS.selectedEl = item.id;
+      renderDesignerPanel();
+      if (POS.data) renderPosition(POS.data);
+    });
+    list.appendChild(pill);
+  });
+  const cur = selectedElement();
+  editor.hidden = !cur;
+  if (!cur) return;
+  if ($('el-type')) $('el-type').value = cur.type || 'text';
+  if ($('el-rot')) $('el-rot').value = String(cur.rotation || 0);
+  if ($('el-text') && $('el-text') !== document.activeElement) $('el-text').value = cur.text || '';
+  const isCode = cur.type === 'qr' || cur.type === 'barcode';
+  if ($('el-font')) { $('el-font').hidden = isCode; $('el-font').value = cur.font_px || 32; }
+  if ($('el-w')) { $('el-w').hidden = !isCode; $('el-w').value = cur.w_mm || 12; }
+  if ($('el-h')) { $('el-h').hidden = !isCode; $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8); }
+  if ($('pos-readout')) {
+    $('pos-readout').textContent = `المان: X = ${signed(cur.x_mm)} mm    Y = ${signed(cur.y_mm)} mm    زاویه = ${cur.rotation || 0}°`;
+  }
+}
+
+async function refreshElementsPreview() {
+  if (!POS.target || (POS.target.kind !== 'pass' && POS.target.kind !== 'fail')) return;
+  POS.elementsEdited = true;
+  const res = await call('position_preview_elements', POS.target.kind, POS.elements || []);
+  if (res && res.ok && Array.isArray(res.elements)) {
+    POS.elements = res.elements;
+    if (POS.data) renderPosition(POS.data);
+  }
+}
+
+window.addEventListener('pointermove', (ev) => {
+  if (!POS.elDrag || !POS.scale) return;
+  const cur = (POS.elements || []).find((e) => e.id === POS.elDrag.id);
+  if (!cur) return;
+  const dx = (ev.clientX - POS.elDrag.startX) / POS.scale;
+  const dy = -(ev.clientY - POS.elDrag.startY) / POS.scale;
+  cur.x_mm = Math.round((POS.elDrag.origX + dx) * 100) / 100;
+  cur.y_mm = Math.round((POS.elDrag.origY + dy) * 100) / 100;
+  POS.elementsEdited = true;
+  if (POS.data) renderPosition(POS.data);
+});
+window.addEventListener('pointerup', () => { POS.elDrag = null; });
+
+if ($('btn-el-add')) {
+  $('btn-el-add').addEventListener('click', () => {
+    if (!POS.elements) POS.elements = [];
+    const id = 'el_' + Date.now();
+    POS.elements.push({ id, type: 'text', text: '{serial}', x_mm: 0, y_mm: 0,
+                        w_mm: 12, h_mm: 12, font_px: 32, style: '', rotation: 0 });
+    POS.selectedEl = id;
+    refreshElementsPreview();
+  });
+}
+if ($('btn-el-clear')) {
+  $('btn-el-clear').addEventListener('click', () => {
+    POS.elements = [];
+    POS.selectedEl = null;
+    POS.elementsEdited = true;
+    if (POS.data) renderPosition(POS.data);
+  });
+}
+if ($('btn-el-del')) {
+  $('btn-el-del').addEventListener('click', () => {
+    POS.elements = (POS.elements || []).filter((e) => e.id !== POS.selectedEl);
+    POS.selectedEl = POS.elements.length ? POS.elements[0].id : null;
+    POS.elementsEdited = true;
+    if (POS.data) renderPosition(POS.data);
+  });
+}
+['el-type', 'el-rot', 'el-text', 'el-font', 'el-w', 'el-h'].forEach((id) => {
+  const node = $(id);
+  if (!node) return;
+  const evName = node.tagName === 'SELECT' ? 'change' : 'input';
+  node.addEventListener(evName, () => {
+    const cur = selectedElement();
+    if (!cur) return;
+    if (id === 'el-type') cur.type = node.value;
+    else if (id === 'el-rot') cur.rotation = Number(node.value) || 0;
+    else if (id === 'el-text') cur.text = node.value;
+    else if (id === 'el-font') cur.font_px = Number(node.value) || 32;
+    else if (id === 'el-w') cur.w_mm = Number(node.value) || 12;
+    else if (id === 'el-h') cur.h_mm = Number(node.value) || 8;
+    refreshElementsPreview();
+  });
+});
 
 function clampToRoom(x, y) {
   const room = POS.data ? POS.data.room : [-100, 100, -100, 100];
@@ -1247,6 +1404,10 @@ function closePosition() {
   $('modal-position').hidden = true;
   POS.data = null;
   POS.pending = null;
+  POS.elements = [];
+  POS.selectedEl = null;
+  POS.elementsEdited = false;
+  POS.elDrag = null;
   if (positionDirty() && !POS.savedNow) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
 }
 
@@ -2479,7 +2640,12 @@ $('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
 $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 
 $('btn-pos-save').addEventListener('click', async () => {
-  // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰)
+  // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
+  if (POS.elementsEdited && POS.target && (POS.target.kind === 'pass' || POS.target.kind === 'fail')) {
+    const res = await call('position_save_elements', POS.target.kind, POS.elements || []);
+    if (res && res.message) toast(res.message, res.ok ? 'ok' : 'err');
+    POS.elementsEdited = false;
+  }
   if (await commitPosition()) closePosition();
 });
 $('btn-pos-close').addEventListener('click', closePosition);

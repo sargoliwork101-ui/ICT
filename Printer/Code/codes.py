@@ -175,3 +175,58 @@ def draw_code_on_dc(hDC, mode, text, page_w, page_h, off_x_px=0, off_y_px=0):
                 hDC.FillSolidRect((x0 + start * bar_w, y0, x0 + i * bar_w, y0 + bar_h), 0)
             else:
                 i += 1
+
+
+def draw_code_in_rect(hDC, mode, text, x0, y0, w_px, h_px, rotation=0):
+    """رسم QR Code یا بارکد Code 128 داخل مستطیل مشخص (برای طراح چندالمانی ۱.۶۰.۰)."""
+    mode = normalize_mode(mode)
+    w_px = max(8, int(w_px))
+    h_px = max(8, int(h_px))
+    rot = int(rotation or 0) % 360
+    if mode == MODE_QR:
+        matrix, _ = qr_matrix(text)
+        n = len(matrix)
+        cell = max(1, min(w_px, h_px) // n)
+        size = cell * n
+        ox = int(x0) + (w_px - size) // 2
+        oy = int(y0) + (h_px - size) // 2
+        for r, row in enumerate(matrix):
+            y = oy + r * cell
+            for c, val in enumerate(row):
+                if val:
+                    x = ox + c * cell
+                    hDC.FillSolidRect((x, y, x + cell, y + cell), 0)
+        return
+    if mode == MODE_BARCODE:
+        modules, _ = code128_modules(text)
+        n = len(modules)
+        vertical = rot in (90, 270)
+        if vertical:
+            bar_h = max(1, h_px // n)
+            total_h = bar_h * n
+            ox = int(x0)
+            oy = int(y0) + (h_px - total_h) // 2
+            i = 0
+            while i < n:
+                if modules[i]:
+                    start = i
+                    while i < n and modules[i]:
+                        i += 1
+                    hDC.FillSolidRect((ox, oy + start * bar_h, ox + w_px, oy + i * bar_h), 0)
+                else:
+                    i += 1
+        else:
+            bar_w = max(1, w_px // n)
+            total_w = bar_w * n
+            ox = int(x0) + (w_px - total_w) // 2
+            oy = int(y0)
+            i = 0
+            while i < n:
+                if modules[i]:
+                    start = i
+                    while i < n and modules[i]:
+                        i += 1
+                    hDC.FillSolidRect((ox + start * bar_w, oy, ox + i * bar_w, oy + h_px), 0)
+                else:
+                    i += 1
+

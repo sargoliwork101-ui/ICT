@@ -1,0 +1,168 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل روی یک لیبل)
+# Version: 1.60.0
+# -------------------------------------------------------------------
+"""مدل داده، پیش‌نمایش و چاپ چندالمانی روی لیبل (طرح ۱).
+
+هر المان می‌تواند مستقل از بقیه در جایگاه (x_mm, y_mm)، زاویه (0/90/180/270)،
+نوع (text / qr / barcode) و اندازهٔ خودش قرار بگیرد.
+قرارداد مختصات:
+  - (x_mm=0, y_mm=0) = مرکز لیبل
+  - x_mm مثبت = راست · y_mm مثبت = بالا (هماهنگ با کل برنامه)
+"""
+import json
+
+import codes
+import templates_text
+import text_style
+
+VALID_TYPES = ("text", "qr", "barcode")
+VALID_ROTATIONS = (0, 90, 180, 270)
+
+
+def _num(value, default=0.0):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _int(value, default=0):
+    try:
+        return int(round(float(value)))
+    except (TypeError, ValueError):
+        return int(default)
+
+
+def normalize_element(raw, index=1):
+    """یک دیکشنری المان را نرمال و ایمن می‌کند."""
+    item = raw if isinstance(raw, dict) else {}
+    el_type = str(item.get("type") or "text").strip().lower()
+    if el_type not in VALID_TYPES:
+        el_type = "text"
+    rot = _int(item.get("rotation"), 0) % 360
+    if rot not in VALID_ROTATIONS:
+        rot = min(VALID_ROTATIONS, key=lambda r: abs(r - rot))
+    el_id = str(item.get("id") or f"el_{index}").strip() or f"el_{index}"
+    return {
+        "id": el_id,
+        "type": el_type,
+        "text": str(item.get("text") if item.get("text") is not None else "{serial}"),
+        "x_mm": round(_num(item.get("x_mm"), 0.0), 2),
+        "y_mm": round(_num(item.get("y_mm"), 0.0), 2),
+        "w_mm": round(max(3.0, _num(item.get("w_mm"), 12.0)), 2),
+        "h_mm": round(max(3.0, _num(item.get("h_mm"), 12.0 if el_type == "qr" else 8.0)), 2),
+        "font_px": max(8, min(400, _int(item.get("font_px"), 32))),
+        "style": text_style.to_string(item.get("style") or ""),
+        "rotation": rot,
+    }
+
+
+def parse_elements(raw):
+    """JSON رشته یا لیست پایتونی را به لیست نرمال‌شدهٔ المان‌ها تبدیل می‌کند."""
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return []
+        try:
+            data = json.loads(text)
+        except Exception:
+            return []
+    elif isinstance(raw, (list, tuple)):
+        data = raw
+    else:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [normalize_element(item, idx + 1) for idx, item in enumerate(data)]
+
+
+def serialize_elements(elements):
+    """لیست المان‌ها را برای ذخیره در kv به JSON فشرده تبدیل می‌کند."""
+    cleaned = parse_elements(elements)
+    if not cleaned:
+        return ""
+    return json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
+
+
+def render_element_text(template, context=None):
+    """متغیرهای {serial}, {date}, {USER}, ... را در متن المان جایگذاری می‌کند."""
+    if not context:
+        return str(template or "")
+    try:
+        return templates_text.render_template(str(template or ""), context)
+    except Exception:
+        return str(template or "")
+
+
+def preview_elements(elements, context=None):
+    """المان‌ها را همراه با متن جایگذاری‌شده و SVG آمادهٔ نمایش در UI برمی‌گرداند."""
+    items = parse_elements(elements)
+    out = []
+    for el in items:
+        rendered = render_element_text(el["text"], context)
+        code_svg, code_warn = "", ""
+        if el["type"] in ("qr", "barcode"):
+            try:
+                code_svg, code_warn = codes.render_svg_data_uri(el["type"], rendered)
+            except Exception as exc:
+                code_warn = str(exc)
+        out.append({
+            **el,
+            "rendered_text": rendered,
+            "style_css": text_style.to_css(el["style"]),
+            "code_svg": code_svg,
+            "code_warn": code_warn,
+        })
+    return out
+
+
+def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_h_mm,
+                        make_font_fn=None):
+    """رسم همهٔ المان‌های مستقل روی DC پرینتر ویندوز (GDI)."""
+    items = parse_elements(elements)
+    px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
+    px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0
+
+    for el in items:
+        rendered = render_element_text(el["text"], context)
+        if not rendered.strip():
+            continue
+        cx = int(round(page_w / 2.0 + el["x_mm"] * px_per_mm_x))
+        cy = int(round(page_h / 2.0 - el["y_mm"] * px_per_mm_y))
+        rot = el["rotation"]
+
+        if el["type"] in ("qr", "barcode"):
+            w_px = max(8, int(round(el["w_mm"] * px_per_mm_x)))
+            h_px = max(8, int(round(el["h_mm"] * px_per_mm_y)))
+            codes.draw_code_in_rect(
+                hDC, el["type"], rendered,
+                cx - w_px // 2, cy - h_px // 2, w_px, h_px, rotation=rot,
+            )
+            continue
+
+        # المان متنی (با پشتیبانی چرخش ۰/۹۰/۱۸۰/۲۷۰ درجه از طریق GDI escapement)
+        font = None
+        if make_font_fn is not None:
+            font, _errs = make_font_fn(el["font_px"], style=el["style"], escapement=rot * 10)
+            if font is not None:
+                hDC.SelectObject(font)
+        lines = rendered.splitlines() or [rendered]
+        step = max(8, int(round(el["font_px"] * 1.15)))
+        for idx, line in enumerate(lines):
+            if rot == 90:
+                tx = cx + idx * step
+                ty = cy
+            elif rot == 270:
+                tx = cx - idx * step
+                ty = cy
+            elif rot == 180:
+                tx = cx
+                ty = cy - idx * step
+            else:
+                tx = cx
+                ty = cy + idx * step
+            hDC.TextOut(int(tx), int(ty), line)

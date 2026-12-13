@@ -103,6 +103,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    pass_font_px=None, fail_font_px=None,
                    pass_style=None, fail_style=None,
                    pass_render_mode="text", fail_render_mode="text",
+                   pass_elements=None, fail_elements=None,
                    printer_module=printing,
                    paper_width_mm=None, paper_height_mm=None,
                    pass_offset_x_mm=None, pass_offset_y_mm=None,
@@ -190,13 +191,17 @@ def process_report(path, history, printer_name, pass_template, fail_template,
 
     # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
     shown = datetime_text.convert(parsed, datetime_mode)
-    text = templates_text.render_template(
-        template, build_context(shown, user=user, username=username))
+    ctx = build_context(shown, user=user, username=username)
+    text = templates_text.render_template(template, ctx)
     effective_font = printing.resolve_font_px(pass_font_px if is_pass else fail_font_px,
                                               font_height_px)
     try:
         chosen_mode = pass_render_mode if is_pass else fail_render_mode
+        chosen_els = pass_elements if is_pass else fail_elements
         extra_kw = {"render_mode": chosen_mode} if chosen_mode and chosen_mode != "text" else {}
+        if chosen_els:
+            extra_kw["elements"] = chosen_els
+            extra_kw["context"] = ctx
         printer_module.print_label(printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,

@@ -296,6 +296,10 @@ class MainBridge:
         try:
             rmode = self.history.get_kv(f"{kind}_render_mode", "text") or "text"
             extra_kw = {"render_mode": rmode} if rmode != "text" else {}
+            raw_els = self.history.get_kv(f"{kind}_elements", "") or ""
+            if raw_els.strip():
+                extra_kw["elements"] = raw_els
+                extra_kw["context"] = context
             self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,

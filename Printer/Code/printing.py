@@ -979,7 +979,7 @@ def format_physical_caps(caps):
             f"آفست فیزیکی ({ox},{oy})px | {dpi_x}dpi")
 
 
-def create_label_font(win32ui_module, name, height_px, style=None):
+def create_label_font(win32ui_module, name, height_px, style=None, escapement=0):
     """ساخت فونتِ لیبل با تلاش‌های سازگار (۱.۴۸.۰) — خروجی: (font, خطاها).
 
     هر نسخهٔ `text_style.font_specs` جدا امتحان می‌شود تا یک نامِ ناسازگارِ کلید
@@ -989,7 +989,12 @@ def create_label_font(win32ui_module, name, height_px, style=None):
     errors = []
     if win32ui_module is None:
         return None, ["win32ui در دسترس نیست"]
-    for index, spec in enumerate(text_style.font_specs(name, height_px, style)):
+    esc = int(escapement or 0)
+    for index, base_spec in enumerate(text_style.font_specs(name, height_px, style)):
+        spec = dict(base_spec)
+        if esc:
+            spec["escapement"] = esc
+            spec["orientation"] = esc
         try:
             font = win32ui_module.CreateFont(spec)
         except Exception as exc:      # noqa: BLE001 — هر خطای pywin32 یکسان رفتار می‌کند
@@ -1006,7 +1011,7 @@ def create_label_font(win32ui_module, name, height_px, style=None):
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                 paper_width_mm=None, paper_height_mm=None, style=None,
-                render_mode="text"):
+                render_mode="text", elements=None, context=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
@@ -1015,13 +1020,15 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
            ``"bold,italic"`` یا دیکشنری ``{"bold": True, …}``. خالی = متن ساده.
     paper_width_mm / paper_height_mm: اگر داده شود، job با DEVMODE صریح (روش Word/Chromium) ارسال می‌شود.
     render_mode: ``"text"`` (پیش‌فرض) · ``"qr"`` (کد QR) · ``"barcode"`` (بارکد Code 128).
+    elements: لیست المان‌های مستقل (طراح چندالمانی ۱.۶۰.۰)؛ در صورت وجود جایگزین بلوک واحد می‌شود.
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
                                  offset_x_mm, offset_y_mm, font_height_px,
                                  paper_width_mm, paper_height_mm, style,
-                                 render_mode=render_mode)
+                                 render_mode=render_mode, elements=elements,
+                                 context=context)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
@@ -1030,7 +1037,7 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                       paper_width_mm=None, paper_height_mm=None, style=None,
-                      render_mode="text"):
+                      render_mode="text", elements=None, context=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
     if font_height_px is None:
@@ -1161,25 +1168,35 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 hDC.IntersectClipRect((0, 0, page_w, page_h))
             except Exception:
                 pass
-            import codes as _codes
-            mode = _codes.normalize_mode(render_mode)
-            if mode in (_codes.MODE_QR, _codes.MODE_BARCODE):
-                _codes.draw_code_on_dc(hDC, mode, text, page_w, page_h,
-                                       off_x_px=off_x_px, off_y_px=off_y_px)
+            import label_elements as _le
+            parsed_els = _le.parse_elements(elements)
+            if parsed_els:
+                _le.draw_elements_on_dc(
+                    hDC, parsed_els, context, page_w, page_h,
+                    page_w_mm or 40.0, page_h_mm or 20.0,
+                    make_font_fn=lambda px, style=None, escapement=0: create_label_font(
+                        win32ui, FONT_NAME, px, style=style, escapement=escapement),
+                )
             else:
-                if font is not None:
-                    hDC.SelectObject(font)
-                if lay["box"]:
-                    # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
-                    try:
-                        x1, y1, x2, y2 = lay["box"]
-                        pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
-                        hDC.SelectObject(pen)
-                        hDC.Rectangle(x1, y1, x2, y2)
-                    except Exception:
-                        pass
-                for x, y, line in lay["lines"]:
-                    hDC.TextOut(x, y, line)
+                import codes as _codes
+                mode = _codes.normalize_mode(render_mode)
+                if mode in (_codes.MODE_QR, _codes.MODE_BARCODE):
+                    _codes.draw_code_on_dc(hDC, mode, text, page_w, page_h,
+                                           off_x_px=off_x_px, off_y_px=off_y_px)
+                else:
+                    if font is not None:
+                        hDC.SelectObject(font)
+                    if lay["box"]:
+                        # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
+                        try:
+                            x1, y1, x2, y2 = lay["box"]
+                            pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
+                            hDC.SelectObject(pen)
+                            hDC.Rectangle(x1, y1, x2, y2)
+                        except Exception:
+                            pass
+                    for x, y, line in lay["lines"]:
+                        hDC.TextOut(x, y, line)
         finally:
             try:
                 hDC.EndPage()
