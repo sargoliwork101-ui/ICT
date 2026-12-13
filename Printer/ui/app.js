@@ -1148,6 +1148,7 @@ async function openPosition(kind) {
   target.font = pageFont(target);
   POS.labelFont = target.font;
   POS.undo = [];
+  POS.fontFieldTarget = null;
   POS.editRevision = (POS.editRevision || 0) + 1;
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
   POS.style = positionStyle(target);
@@ -1379,6 +1380,7 @@ function undoPositionEdit() {
   POS.data.offset = [POS.x, POS.y];
   POS.data.elements = JSON.parse(JSON.stringify(POS.elements));
   $('pos-font').value = POS.labelFont;
+  POS.fontFieldTarget = null;
   renderPosition(POS.data);
   paintStyleButtons('pos');
   queuePreview(POS.x, POS.y);
@@ -1420,12 +1422,17 @@ function renderDesignerPanel() {
     list.appendChild(pill);
   });
   const cur = selectedElement();
+  // یک رندر عادی نباید ورودیِ در حال تایپ را پاک کند؛ اما انتخاب خط یا
+  // تغییر حالت گروه/تکی حتی قبل از خروج فوکوس باید کادرها را همگام کند.
+  const fieldTarget = !POS.groupMode && cur ? `element:${cur.id}` : 'group';
+  const selectionChanged = POS.fontFieldTarget !== fieldTarget;
+  POS.fontFieldTarget = fieldTarget;
   const fontInput = $('pos-font');
   const nonTextSelection = Boolean(!POS.groupMode && cur && cur.type !== 'text');
   const canEdit = Boolean((SESSION.can || {})[POS.kind === 'witness' ? 'witness' : 'templates']);
   if (fontInput) fontInput.disabled = !canEdit || nonTextSelection;
   document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit || nonTextSelection; });
-  if (fontInput && document.activeElement !== fontInput) {
+  if (fontInput && (selectionChanged || document.activeElement !== fontInput)) {
     fontInput.value = !POS.groupMode && cur && cur.type === 'text' ? String(cur.font_px || 32) : (POS.labelFont || '');
   }
   paintStyleButtons('pos');
@@ -1433,19 +1440,19 @@ function renderDesignerPanel() {
   if (!cur) return;
   if ($('el-type')) $('el-type').value = cur.type || 'text';
   if ($('el-rot')) $('el-rot').value = String(cur.rotation || 0);
-  if ($('el-text') && $('el-text') !== document.activeElement) $('el-text').value = cur.text || '';
+  if ($('el-text') && (selectionChanged || $('el-text') !== document.activeElement)) $('el-text').value = cur.text || '';
   const isCode = cur.type === 'qr' || cur.type === 'barcode';
   if ($('el-font')) {
     $('el-font').hidden = isCode;
-    if ($('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
+    if (selectionChanged || $('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
   }
   if ($('el-w')) {
     $('el-w').hidden = !isCode;
-    if ($('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
+    if (selectionChanged || $('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
   }
   if ($('el-h')) {
     $('el-h').hidden = !isCode;
-    if ($('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
+    if (selectionChanged || $('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
   }
 }
 
