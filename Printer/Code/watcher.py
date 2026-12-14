@@ -250,14 +250,20 @@ class EventFolderWatcher:
             while not self._stop.is_set():
                 r = k32.WaitForSingleObject(handle, 500)  # برای چک دوره‌ایِ stop
                 if r == self.WAIT_OBJECT_0:
-                    # فایل هنوز در حال نوشتن است؛ polling سبک و کوتاه‌مدت برای اطمینان از اتمام نوشتن
+                    # Arm first so changes arriving during scans remain signalled.
+                    if not k32.FindNextChangeNotification(handle):
+                        raise OSError("FindNextChangeNotification failed")
                     for _ in range(self.settle_cycles):
                         if self._stop.is_set():
                             break
-                        time.sleep(self.settle_interval)
                         self._emit(self._inner.poll_once())
-                    self._emit(self._inner.poll_once())  # آخرین پایش هم ممکن است فایل آماده داشته باشد
-                    k32.FindNextChangeNotification(handle)
-                # WAIT_TIMEOUT / خطا ← دوباره منتظر می‌مانیم
+                        if not self._inner._state:
+                            break
+                        if self._stop.wait(self.settle_interval):
+                            break
+                    else:
+                        self._emit(self._inner.poll_once())
+                elif r != 258:  # WAIT_TIMEOUT
+                    raise OSError(f"WaitForSingleObject failed: {r}")
         finally:
             k32.FindCloseChangeNotification(handle)

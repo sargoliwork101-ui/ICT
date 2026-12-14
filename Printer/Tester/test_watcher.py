@@ -230,12 +230,47 @@ class TestEventWatcherFinalPoll(unittest.TestCase):
         watcher._inner.poll_once.side_effect = [[], ['C:/reports/late.txt']]
         kernel = mock.Mock()
         kernel.FindFirstChangeNotificationW.return_value = 123
-        kernel.WaitForSingleObject.return_value = watcher.WAIT_OBJECT_0
-        kernel.FindNextChangeNotification.side_effect = lambda _handle: watcher._stop.set()
+        kernel.FindNextChangeNotification.return_value = 1
+        watcher._inner._state = {"pending": True}
+        def stop_on_second_wait(*_args):
+            watcher._stop.set()
+            return 258
+        kernel.WaitForSingleObject.side_effect = lambda *_args: (watcher.WAIT_OBJECT_0 if kernel.WaitForSingleObject.call_count == 1 else stop_on_second_wait())
         with mock.patch.object(ctypes, 'windll', mock.Mock(kernel32=kernel), create=True):
             watcher._loop_events()
         self.assertEqual(fired, ['C:/reports/late.txt'])
         kernel.FindCloseChangeNotification.assert_called_once_with(123)
+
+
+class TestEventLoopResponsiveness(unittest.TestCase):
+    def test_rearms_before_processing_and_stops_scanning_when_idle(self):
+        from unittest.mock import patch
+        import ctypes
+
+        calls = []
+        w = EventFolderWatcher('folder', settle_interval=0, settle_cycles=12)
+        class Kernel:
+            def FindFirstChangeNotificationW(self, *args):
+                return 123
+            def WaitForSingleObject(self, *args):
+                if calls.count('wait'):
+                    w.stop()
+                    return 258
+                calls.append('wait')
+                return 0
+            def FindNextChangeNotification(self, handle):
+                calls.append('rearm')
+                return 1
+            def FindCloseChangeNotification(self, handle):
+                calls.append('close')
+        def poll():
+            calls.append('scan')
+            return []
+        w._inner.poll_once = poll
+        with patch.object(ctypes, 'windll', type('DLL', (), {'kernel32': Kernel()})(), create=True):
+            w._loop_events()
+        self.assertLess(calls.index('rearm'), calls.index('scan'))
+        self.assertLess(calls.count('scan'), 12)
 
 
 if __name__ == "__main__":
