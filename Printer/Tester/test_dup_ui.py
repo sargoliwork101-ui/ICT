@@ -110,6 +110,16 @@ class TestDuplicateDialogWiring(unittest.TestCase):
                          "$('dup-step2').addEventListener('submit'"):
             self.assertIn(listener, self.js, listener)
 
+    def test_decided_events_are_never_reasked_after_reload(self):
+        """ایرادِ رفع‌شده: بعد از هر رفرش شمارنده از صفر می‌آید و رویدادِ
+        قدیمی دوباره پنجره باز می‌کرد — تصمیم‌ها در حافظهٔ مرورگر ثبت
+        می‌شوند و با ری‌استارتِ شمارنده باطل می‌شوند."""
+        self.assertIn("function dupSeen()", self.js)
+        self.assertIn("function markDupSeen(id)", self.js)
+        self.assertIn("dupSeen().indexOf(ev.id) !== -1", self.js)
+        self.assertIn("markDupSeen(DUP.ev.id)", self.js)
+        self.assertIn("localStorage.removeItem(DUP_SEEN_KEY)", self.js)
+
 
 class TestLabelsAndStyles(unittest.TestCase):
     def test_live_duplicate_message_says_awaiting_confirmation(self):
