@@ -147,6 +147,71 @@ function closeConfirm(result) {
   if (resolve) resolve(Boolean(result));
 }
 
+/* -------------------------------------------- ۱.۶۶.۳۸: چاپ تکراریِ تأییدشده */
+/* درخواست صاحب پروژه — سناریو فقط برای لیبل تکراریِ PASS:
+   ۱) «این لیبل تکراری است — می‌خواهید چاپش کنید؟»  با «بله» / «خیر»
+   ۲) «بله» ← نام کاربری + رمز سرپرست + دلیل الزامی ← «تأیید و چاپ»
+   ۳) بدون رمز یا «خیر» یا سهمیهٔ تمام ← هیچ چاپی در کار نیست
+   (دروازهٔ سرور در `app_core` همین را الزامی می‌کند؛ اینجا فقط رابط است). */
+let DUP = { ev: null, pending: [] };
+
+function openDuplicate(ev) {
+  DUP.ev = ev;
+  $('dup-file').textContent = ev.filename || '—';
+  $('dup-uid').textContent = ev.unique_id || '—';
+  $('dup-step1').hidden = false;
+  $('dup-step2').hidden = true;
+  setError('dup-error', '');
+  $('f-dup-pass').value = '';
+  $('f-dup-reason').value = '';
+  $('f-dup-user').value = (SESSION.user && SESSION.user.username) || '';
+  $('modal-duplicate').hidden = false;
+  try { $('btn-dup-yes').focus(); } catch (err) { /* بی‌اهمیت */ }
+}
+
+function queueDuplicate(ev) {
+  // اگر پنجرهٔ دیگری از همین نوع باز است، رویداد بعدی پشت سرش می‌ماند
+  if (!$('modal-duplicate').hidden) { DUP.pending.push(ev); return; }
+  openDuplicate(ev);
+}
+
+function closeDuplicate() {
+  $('modal-duplicate').hidden = true;
+  DUP.ev = null;
+  const next = DUP.pending.shift();
+  if (next) openDuplicate(next);
+}
+
+async function confirmDuplicatePrint(event) {
+  event.preventDefault();
+  const ev = DUP.ev;
+  if (!ev || !ev.path) {
+    setError('dup-error', 'مسیر فایل در رویداد نیست — گزارش را دوباره در پوشهٔ گزارش‌ها بیندازید.');
+    return;
+  }
+  const user = $('f-dup-user').value.trim();
+  const pass = $('f-dup-pass').value;
+  const reason = $('f-dup-reason').value.trim();
+  if (!user || !pass) {
+    setError('dup-error', 'نام کاربری و رمز سرپرست را کامل وارد کنید — بدون رمز چاپی انجام نمی‌شود.');
+    return;
+  }
+  if (!reason) {
+    setError('dup-error', 'دلیل چاپ تکراری الزامی است.');
+    return;
+  }
+  setError('dup-error', '');
+  const result = await call('duplicate_print', ev.path, user, pass, reason);
+  if (!result) return;                       // خطا/اتصال — پنجره باز بماند
+  if (!result.ok) {
+    setError('dup-error', result.message || 'چاپ انجام نشد.');
+    return;
+  }
+  closeDuplicate();
+  toast(result.message || 'تکراری چاپ شد.', 'ok');
+  say(result.message || 'تکراری چاپ شد.', 'ok');
+}
+
 /* ------------------------------------------------- ۱.۴۶.۰: ذخیره‌نشده‌ها */
 /* چرا امضا و نه «listener روی هر input»؟ چون مقدار اولیهٔ فرم‌ها از دیتابیس
    می‌آید؛ با مقایسهٔ امضای فعلی با امضای لحظهٔ ذخیره، «تغییر واقعی» فهمیده
@@ -946,6 +1011,9 @@ function applyWatch(data) {
     const last = fresh[fresh.length - 1];
     say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
     toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
+    /* ۱.۶۶.۳۸ (درخواست صاحب پروژه): رویدادِ تکراریِ PASS ← پنجرهٔ «تأیید چاپ
+       تکراری». فقط همین رویداد needs_auth دارد؛ بقیهٔ نتایج دست‌نخورده‌اند. */
+    fresh.filter((ev) => ev && ev.needs_auth && ev.path).forEach(queueDuplicate);
   }
   renderWatch(data);
 }
@@ -1002,7 +1070,7 @@ function renderWatch(data) {
     + `   •   FAIL: ${fa(fail)}`
     + `   •   شاهد: ${fa(witness)}`
     + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed || 0)}`
-    + `   •   تکراری ردشده: ${fa(stats.duplicates || 0)}`
+    + `   •   تکراری: ${fa(stats.duplicates || 0)}`
     + `   •   (${period.label})`;
 
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
@@ -2638,7 +2706,7 @@ function renderUserProfile(data) {
     ['FAIL', fail, 'fail'],
     ['برگهٔ شاهد', Number(prints.witness || 0), 'witness'],
     ['ناموفق (خطای پرینتر)', Number(prints.failed || 0), 'warn'],
-    ['تکراری ردشده', Number(prints.duplicates || 0), 'muted'],
+    ['تکراری', Number(prints.duplicates || 0), 'muted'],
     ['نرخ موفقیت PASS', okRate + '٪', ''],
     ['شناسهٔ یکتا', Number(prints.unique_ids || 0), ''],
   ].forEach(([label, value, tone]) => stats.appendChild(profileStat(label, value, tone)));
@@ -2752,6 +2820,9 @@ function renderRows() {
     if (user.code) codeCell.appendChild(el('span', 'code-tag', user.code));
     else codeCell.textContent = '—';
     tr.appendChild(codeCell);
+    /* ۱.۶۶.۳۸: سهمیهٔ چاپ تکراریِ روزانهٔ این کاربر (۰ یا خالی ← «—») */
+    const quota = Number(user.dup_quota_daily || 0);
+    tr.appendChild(el('td', 'muted', quota > 0 ? fa(quota) : '—'));
     tr.appendChild(el('td', 'muted', user.created_at_text || '—'));
     tr.appendChild(el('td', 'muted', user.last_login_text || '—'));
     tr.appendChild(el('td', 'muted', user.dedup_text || '—'));
@@ -2814,6 +2885,7 @@ function applyActorLimits(isAdminRole, isSelf) {
   setPillsDisabled($('dedup'), Boolean(selfLocked || STATE.canChangeDedup === false));
   if ($('f-role')) $('f-role').disabled = selfLocked;
   if ($('f-code')) $('f-code').disabled = selfLocked;
+  if ($('f-quota')) $('f-quota').disabled = selfLocked;
   if ($('btn-save')) $('btn-save').disabled = selfLocked;
   if ($('btn-delete')) $('btn-delete').disabled = selfLocked;
 }
@@ -2832,6 +2904,7 @@ function selectUser(username) {
     || (isSelf && STATE.actorIsAdmin === false);
   $('f-role').value = user.role;
   $('f-code').value = user.code || '';
+  $('f-quota').value = user.dup_quota_daily != null ? user.dup_quota_daily : 0;
   $('f-password').value = '';
   $('f-confirm').value = '';
   setPillsOnline($('perms'), user.role === 'admin' ? STATE.permCatalog.map((p) => p.key) : user.permissions);
@@ -2872,6 +2945,8 @@ async function saveUser() {
     confirm: $('f-confirm').value,
     role: $('f-role').value,
     code: $('f-code').value.trim(),
+    // ۱.۶۶.۳۸: سهمیهٔ روزانهٔ چاپ تکراری (۰ یعنی بدون اجازه) — رشته هم قبول است
+    dup_quota_daily: $('f-quota').value,
     permissions: checkedValues($('perms')),
     dedup_parts: checkedValues($('dedup')),
     current: STATE.current,
@@ -3334,6 +3409,23 @@ $('modal-unsaved').addEventListener('click', (event) => {
 });
 $('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
 $('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
+
+/* ۱.۶۶.۳۸: سیم‌کشی پنجرهٔ «تأیید چاپ تکراری» */
+$('btn-dup-yes').addEventListener('click', () => {
+  $('dup-step1').hidden = true;
+  $('dup-step2').hidden = false;
+  try { $('f-dup-user').focus(); } catch (err) { /* بی‌اهمیت */ }
+});
+$('btn-dup-no').addEventListener('click', () => {
+  closeDuplicate();
+  toast('چاپ انجام نشد — درخواست لغو شد.', '');
+});
+$('btn-dup-x').addEventListener('click', () => closeDuplicate());
+$('btn-dup-back').addEventListener('click', () => {
+  $('dup-step2').hidden = true;
+  $('dup-step1').hidden = false;
+});
+$('dup-step2').addEventListener('submit', confirmDuplicatePrint);
 $('btn-confirm-x').addEventListener('click', () => closeConfirm(false));
 $('modal-confirm').addEventListener('click', (event) => {
   if (event.target === $('modal-confirm')) closeConfirm(false);

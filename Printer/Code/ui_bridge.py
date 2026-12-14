@@ -140,8 +140,10 @@ class UsersBridge:
         if ok:
             shown_name = str(new_name).strip() if new_name and str(new_name).strip() else old_name
             rename_note = f" · تغییر نام از «{old_name}»" if shown_name != old_name else ""
-            quota_raw = data.get("dup_quota_daily")
-            quota_note = "—" if quota_raw in (None, "") else str(quota_raw)
+            # مقدار واقعِ ذخیره‌شده (نه مقدارِ خامِ ورودی — «دست نخوردن» هم دیده شود)
+            target_now = self._target_user(shown_name) or {}
+            quota_now = target_now.get("dup_quota_daily")
+            quota_note = str(quota_now) if quota_now is not None else "—"
             self._log(shown_name, "user_update",
                       detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ تکراری: %s%s" % (
                           auth.role_label(role or ""),

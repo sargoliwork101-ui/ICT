@@ -1,0 +1,135 @@
+# -------------------------------------------------------------------
+# Project: ICT Printer
+# Module: تست ساختاری رابطِ «تأیید چاپ تکراری» و فیلد سهمیه
+# Version: 1.66.38
+# -------------------------------------------------------------------
+"""قانون ۲ (تست‌اول) — درخواست صاحب پروژه (نسخهٔ رابطِ D2):
+
+«وقتی لیبل تکراری می‌آید باید به کاربر بگوید این لیبل تکراری است و
+می‌خواهید چاپش کنید؟ اگر زد بله، باید رمز سرپرست را بزند تا چاپ شود؛
+اگر نزد که نمی‌تواند چاپ کند. این سناریو فقط برای لیبل تکراری PASS است.»
+
+این تست‌ها ساختار را می‌سنجد (متن‌ها، شناسه‌ها، سیم‌کشی) — رفتارِ سرور
+در `test_dup_auth.py` و `test_desktop_api.py` پوشش داده شده است.
+"""
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
+UI_DIR = os.path.abspath(os.path.join(HERE, "..", "ui"))
+sys.path.insert(0, CODE_DIR)
+
+import result_labels  # noqa: E402
+
+
+def read_ui(name):
+    with open(os.path.join(UI_DIR, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def squeeze(text):
+    return re.sub(r"\s+", " ", text)
+
+
+class TestDuplicateDialogMarkup(unittest.TestCase):
+    def setUp(self):
+        self.html = read_ui("index.html")
+
+    def test_modal_exists_with_the_question(self):
+        self.assertIn('id="modal-duplicate"', self.html)
+        self.assertIn("این لیبل تکراری است", self.html)
+        self.assertIn("می‌خواهید چاپش کنید؟", self.html)
+
+    def test_step1_has_yes_and_no(self):
+        self.assertIn('id="btn-dup-yes"', self.html)
+        self.assertIn("بله — می‌خواهم چاپ شود", self.html)
+        self.assertIn('id="btn-dup-no"', self.html)
+        self.assertIn("خیر — چاپ نشود", self.html)
+
+    def test_step2_has_supervisor_password_and_mandatory_reason(self):
+        for element_id in ("dup-step2", "f-dup-user", "f-dup-pass",
+                           "f-dup-reason", "btn-dup-print", "btn-dup-back",
+                           "dup-error", "dup-file", "dup-uid"):
+            self.assertIn(f'id="{element_id}"', self.html, element_id)
+        self.assertIn("رمز سرپرست", self.html)
+        self.assertIn("دلیل چاپ تکراری (الزامی)", self.html)
+
+    def test_only_pass_scenario_is_stated(self):
+        # فقط PASS: هم در دیدگاهِ کد و هم در راهنمای متنی (شکستِ خط‌ها نادیده گرفته می‌شود)
+        page = squeeze(self.html)
+        self.assertIn("لیبل تکراریِ PASS", page)
+        self.assertIn("فقط برای لیبل تکراریِ PASS", page)
+
+    def test_users_form_has_quota_field(self):
+        self.assertIn('id="f-quota"', self.html)
+        self.assertRegex(self.html,
+                         r'id="f-quota"[^>]*type="number"[^>]*min="0"[^>]*max="999"')
+        self.assertIn("سهمیهٔ چاپ تکراری در روز", self.html)
+        self.assertIn("(۰ = بدون اجازه)", self.html)
+
+    def test_users_table_has_quota_column(self):
+        self.assertIn("<th>سهمیهٔ تکراری</th>", self.html)
+
+
+class TestDuplicateDialogWiring(unittest.TestCase):
+    def setUp(self):
+        self.js = read_ui("app.js")
+
+    def test_fresh_needs_auth_events_open_the_dialog(self):
+        self.assertIn("ev.needs_auth && ev.path", self.js)
+        self.assertIn("queueDuplicate", self.js)
+
+    def test_yes_reveals_the_credential_form(self):
+        self.assertIn("btn-dup-yes", self.js)
+        self.assertIn("$('dup-step2').hidden = false", self.js)
+
+    def test_submit_calls_duplicate_print_with_all_arguments(self):
+        self.assertIn("call('duplicate_print', ev.path, user, pass, reason)",
+                      self.js)
+        # اعتبارسنجی سمت رابط: رمز و دلیل قبل از فراخوانی
+        self.assertIn("دلیل چاپ تکراری الزامی است", self.js)
+        self.assertIn("بدون رمز چاپی انجام نمی‌شود", self.js)
+
+    def test_success_shows_the_quota_message(self):
+        # پیام سرور («تکراری چاپ شد — X از Y») همان‌طور که می‌آید نمایش داده می‌شود
+        self.assertIn("result.message || 'تکراری چاپ شد.'", self.js)
+
+    def test_user_form_sends_quota_and_renders_it(self):
+        self.assertIn("dup_quota_daily: $('f-quota').value", self.js)
+        self.assertIn("user.dup_quota_daily != null ? user.dup_quota_daily : 0",
+                      self.js)
+        self.assertIn("user.dup_quota_daily || 0", self.js)
+
+    def test_dialog_is_wired_to_buttons_and_form(self):
+        for listener in ("$('btn-dup-no').addEventListener",
+                         "$('btn-dup-x').addEventListener",
+                         "$('btn-dup-back').addEventListener",
+                         "$('dup-step2').addEventListener('submit'"):
+            self.assertIn(listener, self.js, listener)
+
+
+class TestLabelsAndStyles(unittest.TestCase):
+    def test_live_duplicate_message_says_awaiting_confirmation(self):
+        source = read_ui(os.path.join("..", "Code", "watch_bridge.py"))
+        self.assertIn("تکراری — در انتظار تأیید", source)
+
+    def test_catalog_mentions_the_confirmation_flow(self):
+        hint = result_labels.hint("duplicate")
+        self.assertIn("تأیید", hint)
+        self.assertIn("رمز سرپرست", hint)
+        self.assertIn("دلیل", hint)
+        cards = {c["key"]: c for c in result_labels.stats_info({})}
+        self.assertEqual(cards["duplicates"]["label"], "تکراری")
+
+    def test_css_styles_the_dialog(self):
+        css = read_ui("style.css")
+        self.assertIn("#modal-duplicate .modal-card{", css)
+        self.assertIn(".dup-question{", css)
+        self.assertIn(".dup-info{", css)
+
+
+if __name__ == "__main__":
+    unittest.main()

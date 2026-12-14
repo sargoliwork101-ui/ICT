@@ -42,7 +42,8 @@ class TestSnapshot(BridgeTestBase):
         self.assertGreaterEqual(len(data["users"]), 2)      # admin + operator پیش‌فرض
         first = data["users"][0]
         for key in ("username", "role", "code", "permissions", "dedup_parts",
-                    "created_at_text", "last_login_text", "dedup_text"):
+                    "dup_quota_daily", "created_at_text", "last_login_text",
+                    "dedup_text"):
             self.assertIn(key, first)
         self.assertIn("roles", data)
         self.assertIn("role_labels", data)
@@ -108,6 +109,52 @@ class TestMutations(BridgeTestBase):
         self.assertEqual(user["code"], "Q-1")
         self.assertEqual(sorted(user["permissions"]), ["history", "print"])
         self.assertEqual(sorted(user["dedup_parts"]), ["serial", "time"])
+
+    def test_quota_is_passed_through_and_defaults_to_zero(self):
+        """سهمیهٔ چاپ تکراری (درخواست صاحب پروژه): از فرمِ کاربران می‌آید؛
+        بدون کلید ← صفر (کاربرِ تازه بدون اجازه)."""
+        result = self.bridge.create_user({
+            "username": "nina", "password": "pass1234", "role": "operator",
+            "dup_quota_daily": "5"})
+        self.assertTrue(result["ok"], result.get("message"))
+        user = next(u for u in result["users"] if u["username"] == "nina")
+        self.assertEqual(user["dup_quota_daily"], 5)
+        result = self.bridge.create_user({
+            "username": "omid", "password": "pass1234", "role": "operator"})
+        self.assertTrue(result["ok"], result.get("message"))
+        user = next(u for u in result["users"] if u["username"] == "omid")
+        self.assertEqual(user["dup_quota_daily"], 0)
+
+    def test_update_quota_changes_clears_and_rejects_invalid(self):
+        self.bridge.create_user({"username": "nina", "password": "pass1234",
+                                 "role": "operator", "dup_quota_daily": "7"})
+        # رقم فارسی قبول است
+        result = self.bridge.update_user({"username": "nina",
+                                          "dup_quota_daily": "۳"})
+        self.assertTrue(result["ok"], result.get("message"))
+        user = next(u for u in result["users"] if u["username"] == "nina")
+        self.assertEqual(user["dup_quota_daily"], 3)
+        # بدون کلیدِ سهمیه ← دست نمی‌خورد
+        result = self.bridge.update_user({
+            "username": "nina", "role": "quality", "permissions": ["print"],
+            "dedup_parts": ["serial"]})
+        self.assertTrue(result["ok"], result.get("message"))
+        user = next(u for u in result["users"] if u["username"] == "nina")
+        self.assertEqual(user["dup_quota_daily"], 3)
+        # خالی ← صفر (بی‌سهمیه)
+        result = self.bridge.update_user({"username": "nina",
+                                          "dup_quota_daily": ""})
+        self.assertTrue(result["ok"], result.get("message"))
+        user = next(u for u in result["users"] if u["username"] == "nina")
+        self.assertEqual(user["dup_quota_daily"], 0)
+        # نامعتبر ← پیام فارسی، بدون تغییر
+        result = self.bridge.update_user({"username": "nina",
+                                          "dup_quota_daily": "زیاد"})
+        self.assertFalse(result["ok"])
+        self.assertIn("سهمیه", result.get("message", ""))
+        user = next(u for u in self.bridge.snapshot()["users"]
+                    if u["username"] == "nina")
+        self.assertEqual(user["dup_quota_daily"], 0)
 
     def test_admin_role_gets_all_permissions(self):
         self.bridge.create_user({"username": "boss", "password": "pass1234", "role": "admin"})

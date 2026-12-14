@@ -574,6 +574,10 @@ class WatchBridge:
                 # (رمزِ تأییدکننده + دلیل) را با همین رویداد باز کند.
                 event["needs_auth"] = True
                 event["path"] = str(path or "")
+                # رویدادِ زنده هنوز تصمیمی نگرفته — پیام نباید بگوید «چاپ نشد»؛
+                # برچسبِ ذخیره‌شده در تاریخچه دست‌نخورده می‌ماند («تکراری — چاپ نشد»).
+                event["result_label"] = "تکراری — در انتظار تأیید"
+                event["message"] = f"تکراری — در انتظار تأیید: {filename}"
             self._events.append(event)
             if len(self._events) > MAX_EVENTS:
                 del self._events[:-MAX_EVENTS]

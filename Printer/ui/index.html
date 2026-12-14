@@ -230,7 +230,7 @@
             <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
               <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="stat-failed">۰</strong></div>
             <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
-              <span class="stat-label">تکراری ردشده</span><strong id="stat-duplicates">۰</strong></div>
+              <span class="stat-label">تکراری</span><strong id="stat-duplicates">۰</strong></div>
           </div>
           <p class="muted stats-period" id="stats-period">شمارش: از نیمه‌شب امروز — بازه‌اش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید</p>
           <ul class="events" id="watch-events"></ul>
@@ -378,7 +378,7 @@
         <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
           <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="hist-failed">۰</strong></div>
         <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
-          <span class="stat-label">تکراری ردشده</span><strong id="hist-duplicates">۰</strong></div>
+          <span class="stat-label">تکراری</span><strong id="hist-duplicates">۰</strong></div>
       </div>
       <p class="muted stats-period" id="hist-period">—</p>
 
@@ -415,7 +415,7 @@
           </div>
           <div class="legend-row">
             <span class="result-tag duplicate">تکراری — چاپ نشد</span>
-            <span>همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</span>
+            <span>همین شناسهٔ PASS قبلاً چاپ شده بود؛ بدون تأیید چاپ نمی‌شود. پنجرهٔ «تأیید چاپ تکراری» با «بله» باز می‌شود و رمز سرپرست به‌همراه دلیل الزامی می‌خواهد.</span>
           </div>
           <div class="legend-row">
             <span class="result-tag failed">چاپ نشد — خطای پرینتر</span>
@@ -880,7 +880,7 @@
           <table>
             <thead>
               <tr>
-                <th>نام کاربری</th><th>نقش</th><th>کد</th><th>ساخته‌شده</th>
+                <th>نام کاربری</th><th>نقش</th><th>کد</th><th>سهمیهٔ تکراری</th><th>ساخته‌شده</th>
                 <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
               </tr>
             </thead>
@@ -925,6 +925,10 @@
             <div class="field">
               <label for="f-confirm">تکرار رمز</label>
               <input id="f-confirm" type="password" placeholder="همان رمز">
+            </div>
+            <div class="field">
+              <label for="f-quota" title="سهمیهٔ روزانهٔ چاپ تکراریِ PASS — هر تأیید ۱ واحد کم می‌کند و نیمه‌شب صفر می‌شود">سهمیهٔ چاپ تکراری در روز <em>(۰ = بدون اجازه)</em></label>
+              <input id="f-quota" type="number" min="0" max="999" step="1" placeholder="مثلاً ۵">
             </div>
           </div>
 
@@ -1109,11 +1113,12 @@
         <ul class="guide-list">
           <li>چاپ PASS — گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.</li>
           <li>چاپ برگهٔ شاهد — این فایل به یک کد شاهد شناخته‌شده تعلق داشت؛ برگهٔ همان کد چاپ شد، نه کادر PASS.</li>
-          <li>تکراری — چاپ نشد — همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
+          <li>تکراری — چاپ نشد — همین شناسهٔ PASS قبلاً چاپ شده بود؛ بدون تأیید چاپ نمی‌شود. پنجرهٔ «تأیید چاپ تکراری» با «بله» باز می‌شود و رمز سرپرست به‌همراه دلیل الزامی می‌خواهد.</li>
           <li>چاپ نشد — خطای پرینتر — فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.</li>
           <li>چاپ نشد — فایل خوانده نشد — فایل گزارش خوانده یا پردازش نشد (ناقص، قفل‌شده یا فرمت نامعتبر).</li>
           <li>چاپ نشد — متن خالی — مقادیر لازم در گزارش نبود و متن چاپ خالی می‌شد؛ برای همین هیچ چیز چاپ نشد.</li>
-          <li>کارت‌های آماری: چاپ PASS — تعداد لیبل‌های PASS که در همین بازه با موفقیت چاپ شدند. · چاپ FAIL — تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL همیشه قابل چاپ دوباره است). · برگهٔ شاهد — تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL). · ناموفق — خطای پرینتر — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید. · تکراری ردشده — شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
+          <li>کارت‌های آماری: چاپ PASS — تعداد لیبل‌های PASS که در همین بازه با موفقیت چاپ شدند. · چاپ FAIL — تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL همیشه قابل چاپ دوباره است). · برگهٔ شاهد — تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL). · ناموفق — خطای پرینتر — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید. · تکراری — شناسه‌ای که قبلاً چاپ شده بود؛ با پنجرهٔ تأیید (رمز سرپرست + دلیل) تصمیم می‌گیرید چاپ شود یا نه — بدون تأیید چاپ نمی‌شود.</li>
+          <li>چاپ تکراریِ تأییدشده: وقتی گزارش تکراریِ PASS می‌آید، پنجرهٔ «تأیید چاپ تکراری» باز می‌شود — «این لیبل تکراری است، می‌خواهید چاپش کنید؟» با «بله» نام کاربری، رمز سرپرست و دلیل الزامی خواسته می‌شود و هر تأیید ۱ واحد از سهمیهٔ روزانهٔ تأییدکننده کم می‌کند؛ «خیر» یا رمز اشتباه یا سهمیهٔ تمام یعنی چاپ نمی‌شود. سهمیه در صفحهٔ «کاربران» برای هر کاربر جدا تعیین می‌شود (۰ = بدون اجازه).</li>
         </ul>
       </section>
 
@@ -1141,7 +1146,7 @@
         <p class="guide-intro">همهٔ رویدادهای چاپ ذخیره می‌شوند (بدون سقف زمانی) تا بعداً قابل بررسی و خروجی‌گرفتن باشند.</p>
         <ul class="guide-list">
           <li>جستجو در شناسه، نام فایل، وضعیت، نتیجه و توضیح انجام می‌شود.</li>
-          <li>سه کارت آماری بالای جدول: چاپ‌شده، ناموفق (خطای پرینتر) و تکراری ردشده.</li>
+          <li>سه کارت آماری بالای جدول: چاپ‌شده، ناموفق (خطای پرینتر) و تکراری.</li>
           <li>زیر جدول یک راهنمای باز‌شدنی هست که معنای هر برچسب نتیجه را می‌گوید.</li>
           <li>«خروجی CSV» فایل را با کدگذاری UTF-8 (سازگار با Excel فارسی) ذخیره می‌کند.</li>
           <li>تاریخ‌ها شمسی و با ارقام فارسی نمایش داده می‌شوند.</li>
@@ -1434,6 +1439,55 @@
         <button class="btn btn-primary" id="btn-confirm-ok" type="button">تأیید</button>
         <button class="btn btn-ghost" id="btn-confirm-cancel" type="button">انصراف</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ۱.۶۶.۳۸ (درخواست صاحب پروژه): پنجرهٔ «تأیید چاپ تکراری» — فقط برای
+     لیبل تکراریِ PASS: اول «می‌خواهید چاپش کنید؟» (بله/خیر)؛ با «بله»
+     نام کاربری + رمز سرپرست + دلیل الزامی خواسته می‌شود. بدون تأیید و
+     رمز، چاپی در کار نیست. -->
+<div class="modal" id="modal-duplicate" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="dup-title">
+    <div class="card-head">
+      <h2 id="dup-title"><svg class="ico"><use href="#i-shield"/></svg><span>تأیید چاپ تکراری</span></h2>
+      <button class="icon-btn" id="btn-dup-x" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div id="dup-step1">
+        <p class="dup-question" id="dup-question">این لیبل تکراری است — می‌خواهید چاپش کنید؟</p>
+        <ul class="dup-info">
+          <li>فایل: <b id="dup-file">—</b></li>
+          <li>شناسهٔ یکتا: <b id="dup-uid">—</b></li>
+          <li>نتیجه: <span class="result-tag duplicate">تکراری — نیاز به تأیید</span></li>
+        </ul>
+        <div class="confirm-actions">
+          <button class="btn btn-primary" id="btn-dup-yes" type="button">بله — می‌خواهم چاپ شود</button>
+          <button class="btn btn-ghost" id="btn-dup-no" type="button">خیر — چاپ نشود</button>
+        </div>
+      </div>
+      <form id="dup-step2" hidden autocomplete="off">
+        <p class="dup-hint">برای چاپِ این لیبل تکراری، رمز سرپرست را وارد کنید — هر لیبل تکراری جداگانه تأیید و ثبت می‌شود:</p>
+        <div class="field">
+          <label for="f-dup-user">نام کاربری تأییدکننده</label>
+          <input id="f-dup-user" placeholder="مثلاً supervisor" required>
+        </div>
+        <div class="field">
+          <label for="f-dup-pass">رمز سرپرست</label>
+          <input id="f-dup-pass" type="password" placeholder="رمز حساب تأییدکننده" required>
+        </div>
+        <div class="field">
+          <label for="f-dup-reason">دلیل چاپ تکراری (الزامی)</label>
+          <input id="f-dup-reason" placeholder="مثلاً: لیبل مشتری خراب شده بود" required>
+        </div>
+        <p class="error-text" id="dup-error" hidden></p>
+        <div class="confirm-actions">
+          <button class="btn btn-primary" id="btn-dup-print" type="submit">تأیید و چاپ</button>
+          <button class="btn btn-ghost" id="btn-dup-back" type="button">بازگشت</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
