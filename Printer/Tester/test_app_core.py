@@ -94,6 +94,14 @@ class TestWitnessAutoPrint(unittest.TestCase):
         self.assertEqual(parsed["witness_code"], "W-100")
         self.assertEqual(parsed["unique_id"], "SN-2601-0042")
 
+    def test_witness_retains_original_test_information(self):
+        result, parsed = self.run_once(FakePrinterModule(), username='ali')
+        row = self.history.history()[0]
+        self.assertEqual(result, 'witness')
+        self.assertEqual((row['test_date'], row['test_time'], row['test_status']),
+                         (parsed['date'], parsed['time'], 'PASS'))
+        self.assertEqual(row['user'], 'ali')
+
     def test_spaced_barcode_in_table_cell_prints_correct_witness_every_time(self):
         barcode = "L20251210 15:12 67099 0263 H2"
         self.store.save({"code": "W-SPACED", "template": "MATCH {code}",
@@ -351,6 +359,37 @@ class TestBarcodeEventIntegration(unittest.TestCase):
             self.assertEqual([r["result"] for r in rows], ["duplicate", "printed"])
             self.assertEqual([r["serial"] for r in rows], ["SN-500", "SN-500"])
             self.assertEqual([r["user"] for r in rows], ["ali", "ali"])
+
+
+    def test_trace_fields_for_normal_duplicate_approved_and_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = PrintHistory(os.path.join(tmp, "test.db"))
+            path = os.path.join(tmp, "report.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("Serial Number: SN-9\nDate: 01/05/26\nTime: 07:28:25\nStatus: PASS\nCONFIDENTIAL CONTENT\n")
+            fake = FakePrinterModule()
+            process_report(path, history, "PRN", "PASS", "FAIL", username="ali", printer_module=fake)
+            process_report(path, history, "PRN", "PASS", "FAIL", username="ali", printer_module=fake)
+            process_report(path, history, "PRN", "PASS", "FAIL", username="ali", printer_module=fake,
+                           dup_auth={"confirmer": "boss", "reason": "damaged"})
+            rows = history.history_for_serial('SN-9')
+            self.assertEqual([r['result'] for r in rows], ['printed', 'duplicate', 'printed'])
+            for row in rows:
+                self.assertEqual((row['test_date'], row['test_time'], row['test_status']), ('01/05/26', '07:28:25', 'PASS'))
+                self.assertEqual((row['user'], row['printer']), ('ali', 'PRN'))
+                self.assertNotIn('CONFIDENTIAL CONTENT', str(row))
+            self.assertEqual((rows[0]['confirmer'], rows[0]['approval_reason']), ('boss', 'damaged'))
+            self.assertEqual(rows[1]['confirmer'], '')
+
+    def test_failed_print_preserves_test_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = PrintHistory(os.path.join(tmp, "test.db"))
+            path = os.path.join(tmp, "report.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("Serial Number: SN-F\nDate: 01/05/26\nTime: 07:28:25\nStatus: FAIL\n")
+            process_report(path, history, "PRN", "PASS", "FAIL", username="ali", printer_module=FakePrinterModule('offline'))
+            row = history.history()[0]
+            self.assertEqual((row['test_date'], row['test_time'], row['test_status'], row['result']), ('01/05/26', '07:28:25', 'FAIL', 'failed'))
 
 
 class TestPanelFonts(unittest.TestCase):

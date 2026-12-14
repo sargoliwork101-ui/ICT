@@ -15,6 +15,7 @@
 `test_settings_bridge.py` این برابری را قفل می‌کند تا ظاهر پذیرفته‌شده عوض نشود.
 """
 import os
+import sqlite3
 
 import backup
 import config
@@ -474,13 +475,18 @@ class SettingsBridge:
         if not report.get("ok"):
             return {"ok": False, "message": report.get("message", "بازگردانی انجام نشد.")}
         report = dict(report)
+        migration_warning = ""
+        try:
+            storage.PrintHistory(self.history.db_path)
+        except (sqlite3.Error, OSError) as exc:
+            migration_warning = f" بازگردانی انجام شد اما به‌روزرسانی تاریخچه ناموفق بود: {exc}. برنامه را مجدداً اجرا کنید."
         try:
             report["size"] = os.path.getsize(self.history.db_path)     # backup.describe به اندازه نیاز دارد
         except OSError:
             report["size"] = 0
         return {
             "ok": True,
-            "message": "بازگردانی انجام شد.",
+            "message": "بازگردانی انجام شد." + migration_warning,
             "safety_path": report.get("safety_path") or "",
             "summary": backup.describe(report),
             "users": report["users"],

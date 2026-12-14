@@ -202,6 +202,13 @@ class TestBarcodeHistory(HistoryBase):
         self.assertEqual(migrated.history_for_serial('filename.txt'), [])
         self.assertEqual(len(migrated.history()), 1)
 
+    def test_trace_columns_and_old_records_are_preserved(self):
+        row = self.bridge.list()['rows'][0]
+        for field in ('test_date', 'test_time', 'test_status', 'confirmer', 'approval_reason'):
+            self.assertIn(field, row)
+            self.assertEqual(row[field], '')
+        self.assertEqual(len(self.bridge.list()['rows']), 3)
+
     def test_serial_is_stored_separately_from_identifier(self):
         self.history.record_printed('SN | filename.txt', 'filename.txt', 'PASS', 'P', user='ali', serial='SN')
         self.history.record_event('SN | filename.txt', 'filename.txt', 'FAIL', 'failed', user='reza', serial='SN')

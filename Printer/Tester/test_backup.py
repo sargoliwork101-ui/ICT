@@ -180,6 +180,18 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(actions, ["dup_printed", "dup_declined"])
         self.assertIn("با تأیید سرپرست", detail)
 
+    def test_restore_keeps_trace_fields(self):
+        self.history.record_printed('trace', 'file.txt', 'PASS', 'P', user='ali', serial='SN',
+                                    test_date='01/05/26', test_time='07:28:25', test_status='PASS',
+                                    confirmer='boss', approval_reason='damaged')
+        path = self._backup_path()
+        self.assertTrue(backup.create(self.db, path)['ok'])
+        self.history.clear_history()
+        self.assertTrue(backup.restore(self.db, path)['ok'])
+        row = storage.PrintHistory(self.db).history_for_serial('SN')[0]
+        self.assertEqual([row[k] for k in ('test_date', 'test_time', 'test_status', 'confirmer', 'approval_reason')],
+                         ['01/05/26', '07:28:25', 'PASS', 'boss', 'damaged'])
+
     def test_restore_makes_safety_copy(self):
         path = self._backup_path()
         backup.create(self.db, path)

@@ -1191,6 +1191,8 @@ function renderHistory(data) {
     const tr = document.createElement('tr');
     tr.className = 'static';
     tr.appendChild(el('td', 'muted', row.created_at_text || row.created_at || '—'));
+    tr.appendChild(el('td', 'muted', row.test_date || '—'));
+    tr.appendChild(el('td', 'muted', row.test_time || '—'));
     const result = el('td');
     const tag = el('span', 'result-tag ' + row.result, row.result_label || row.result);
     /* ۱.۴۵.۰ (مورد ۲): هر برچسب، توضیح خودش را روی نشانگر ماوس دارد
@@ -1198,11 +1200,14 @@ function renderHistory(data) {
     if (row.result_hint) tag.title = row.result_hint;
     result.appendChild(tag);
     tr.appendChild(result);
-    tr.appendChild(el('td', '', row.status || '—'));
+    tr.appendChild(el('td', '', row.test_status || row.status || '—'));
     const id = el('td');
     id.appendChild(el('span', 'code-tag', row.serial || '—'));
     tr.appendChild(id);
     tr.appendChild(el('td', '', row.user || '—'));
+    tr.appendChild(el('td', '', row.confirmer || '—'));
+    tr.appendChild(el('td', '', row.approval_reason || '—'));
+    tr.appendChild(el('td', '', row.detail || '—'));
     tr.appendChild(el('td', '', row.filename || '—'));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
     frag.appendChild(tr);

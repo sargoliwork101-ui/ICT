@@ -167,6 +167,13 @@ class TestLabelsAndStyles(unittest.TestCase):
 
 
 class TestBarcodeHistoryUI(unittest.TestCase):
+    def test_trace_fields_are_visible_in_history(self):
+        html, js = read_ui("index.html"), read_ui("app.js")
+        for field in ("row.test_date", "row.test_time", "row.confirmer", "row.approval_reason", "row.detail"):
+            self.assertIn(field, js)
+        for title in ("تاریخ تست", "ساعت تست", "تأییدکننده", "دلیل تأیید"):
+            self.assertIn(title, html)
+
     def test_barcode_navigation_and_table(self):
         html = read_ui("index.html")
         js = read_ui("app.js")

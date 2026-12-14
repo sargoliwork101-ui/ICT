@@ -103,6 +103,9 @@ class PrintHistory:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
             if "serial" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
+            for column in ("test_date", "test_time", "test_status", "confirmer", "approval_reason"):
+                if column not in columns:
+                    conn.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_serial ON events(serial, id DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
                          "ON events(user, created_at)")
@@ -166,7 +169,8 @@ class PrintHistory:
         return row is not None
 
     def record_printed(self, unique_id, filename, status, printer, user="", keys=(),
-                       detail="", serial=""):
+                       detail="", serial="", test_date="", test_time="", test_status="",
+                       confirmer="", approval_reason=""):
         """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار).
 
         ``detail`` در ستون «توضیح»ِ تاریخچه می‌نشیند (مثلاً «با تأیید سرپرست …»).
@@ -183,9 +187,12 @@ class PrintHistory:
                                  "VALUES(?, ?, ?, ?, ?)",
                                  (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user, serial) VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?)",
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, approval_reason) "
+                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, printer, str(detail or ""), now,
-                          _clean_user(user), str(serial or "").strip()))
+                          _clean_user(user), str(serial or "").strip(), str(test_date or ""),
+                          str(test_time or ""), str(test_status or ""), str(confirmer or ""),
+                          str(approval_reason or "")))
 
     def is_duplicate(self, unique_id, keys=()):
         """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
@@ -200,13 +207,17 @@ class PrintHistory:
                 return True
         return False
 
-    def record_event(self, unique_id, filename, status, result, printer="", detail="", user="", serial=""):
+    def record_event(self, unique_id, filename, status, result, printer="", detail="", user="", serial="",
+                     test_date="", test_time="", test_status="", confirmer="", approval_reason=""):
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user, serial) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, approval_reason) "
+                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, result, printer, str(detail), now,
-                          _clean_user(user), str(serial or "").strip()))
+                          _clean_user(user), str(serial or "").strip(), str(test_date or ""),
+                          str(test_time or ""), str(test_status or ""), str(confirmer or ""),
+                          str(approval_reason or "")))
 
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):
@@ -220,9 +231,11 @@ class PrintHistory:
                 params.append(since)
         if search:
             where.append("(unique_id LIKE ? OR filename LIKE ? OR status LIKE ?"
-                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ? OR serial LIKE ?)")
+                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ? OR serial LIKE ?"
+                         " OR test_date LIKE ? OR test_time LIKE ? OR test_status LIKE ?"
+                         " OR confirmer LIKE ? OR approval_reason LIKE ?)")
             like = f"%{search}%"
-            params.extend([like] * 7)
+            params.extend([like] * 12)
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id DESC LIMIT ?"
@@ -375,7 +388,8 @@ class PrintHistory:
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             writer = csv.DictWriter(fh, fieldnames=["id", "created_at", "result", "status",
                                                     "unique_id", "filename", "printer", "detail",
-                                                    "user", "serial"])
+                                                    "user", "serial", "test_date", "test_time", "test_status",
+                                                    "confirmer", "approval_reason"])
             writer.writeheader()
             for r in rows:
                 writer.writerow(r)

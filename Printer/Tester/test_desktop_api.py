@@ -468,6 +468,19 @@ class TestSettingsAndBackup(ApiBase):
         self.assertEqual(self.api._history.get_kv("folder"), "D:/reports")
         self.assertTrue(self.api.login("admin", "admin")["ok"])
 
+    def test_restore_older_history_upgrades_before_next_print(self):
+        import sqlite3
+        self.login()
+        created = self.api.backup_create()
+        self.assertTrue(created['ok'])
+        with sqlite3.connect(created['path']) as conn:
+            for col in ('test_date', 'test_time', 'test_status', 'confirmer', 'approval_reason'):
+                conn.execute('ALTER TABLE events DROP COLUMN ' + col)
+        result = self.api.backup_restore(created['path'])
+        self.assertTrue(result['ok'], result.get('message'))
+        self.api._history.record_event('uid', 'file', 'PASS', 'printed', serial='SN', test_date='01/05/26')
+        self.assertEqual(self.api._history.history_for_serial('SN')[0]['test_date'], '01/05/26')
+
     def test_restore_of_foreign_file_keeps_session(self):
         self.login()
         foreign = os.path.join(self.tmp.name, "foreign.db")
