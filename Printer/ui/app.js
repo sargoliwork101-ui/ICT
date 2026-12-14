@@ -483,7 +483,7 @@ function switchView(name) {
   currentView = name;
   VIEWS.forEach((view) => { $('view-' + view).hidden = view !== name; });
   document.querySelectorAll('#tabs .tab').forEach((tab) => {
-    tab.classList.toggle('active', tab.dataset.view === name && tab.id !== 'nav-barcode');
+    tab.classList.toggle('active', tab.dataset.view === name);
   });
   $('toolbar-users').hidden = name !== 'users';
   $('count').hidden = name !== 'users';
@@ -3153,10 +3153,6 @@ document.querySelectorAll('#tabs .tab').forEach((tab) => {
   tab.addEventListener('click', async () => {
     if (tab.dataset.view === 'history') { HIST_BARCODE_QUERY = null; $('hist-barcode').value = ''; }
     await showView(tab.dataset.view);
-    if (tab.id === 'nav-barcode' && currentView === 'history') {
-      $('hist-from').value = ''; $('hist-to').value = ''; $('hist-search').value = '';
-      $('hist-barcode').focus();
-    }
   });
 });
 document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {

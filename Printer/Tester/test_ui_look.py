@@ -162,7 +162,7 @@ class TestModernStructure(unittest.TestCase):
         self.assertRegex(html, r'<nav[^>]*id="tabs"')
         self.assertEqual(
             sorted(re.findall(r'class="tab(?:\s+active)?"[^>]*data-view="([a-z]+)"', html)),
-            ["guide", "history", "history", "logs", "print", "settings", "users", "witness"],
+            ["guide", "history", "logs", "print", "settings", "users", "witness"],
             "نوار کناری باید هر هفت نمای برنامه را داشته باشد (۱.۴۳.۰: «پیش‌نمایش» تب جدا نیست؛ "
             "۱.۴۵.۰: «درایور» زیرتبِ تنظیمات شد و «راهنما» تب تازه گرفت)")
 
