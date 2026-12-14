@@ -245,7 +245,7 @@ class PositionBridge:
             "y_mm": round(py / dev_per_mm_y, 3),
             "w_mm": round(pw / dev_per_mm, 3),
             "text": line_text,
-            # داخل ناحیهٔ چاپ (لیبل) است؟ بیرون از آن روی کاغذ بریده می‌شود
+            # بیرون از محدودهٔ درایور، چاپ فیزیکی ممکن است محدود شود.
             "ok": bool(px >= 0 and px + pw <= geo["dev_w"] and py >= 0 and py < geo["dev_h"]),
         } for px, py, line_text, pw in raw["lines"]]
         rmode = "text"

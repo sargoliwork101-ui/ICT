@@ -176,12 +176,14 @@ def _load_pil_font(size_px, style=None):
 
 
 def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_mm,
-                          offset_x_mm=0.0, offset_y_mm=0.0):
+                          offset_x_mm=0.0, offset_y_mm=0.0, bounds=None):
     """رندر همهٔ المان‌ها (متن افقی/عمودی + QR + بارکد) روی یک تصویر واحد (WYSIWYG ۱۰۰٪)."""
     from PIL import Image, ImageDraw
     page_w = max(16, int(round(page_w)))
     page_h = max(16, int(round(page_h)))
-    canvas = Image.new("RGB", (page_w, page_h), (255, 255, 255))
+    left, top, right, bottom = bounds or (0, 0, page_w, page_h)
+    _check_bitmap_size(right - left, bottom - top)
+    canvas = Image.new("RGB", (right - left, bottom - top), (255, 255, 255))
     items = parse_elements(elements)
     px_per_mm_x = (page_w / float(page_w_mm)) if page_w_mm else 8.0
     px_per_mm_y = (page_h / float(page_h_mm)) if page_h_mm else 8.0
@@ -192,6 +194,8 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
             continue
         cx = int(round(page_w / 2.0 + (el["x_mm"] + float(offset_x_mm or 0.0)) * px_per_mm_x))
         cy = int(round(page_h / 2.0 - (el["y_mm"] + float(offset_y_mm or 0.0)) * px_per_mm_y))
+        cx -= left
+        cy -= top
         rot = int(el["rotation"]) % 360
 
         if el["type"] in ("qr", "barcode"):
@@ -250,17 +254,67 @@ def render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_m
     return canvas
 
 
+# حدِ صریح برای جلوگیری از ساخت تصویر بی‌کران؛ خطا بهتر از حذف خاموش محتواست.
+_MAX_BITMAP_SIDE = 8192
+_MAX_BITMAP_PIXELS = 32_000_000
+
+
+def _check_bitmap_size(width, height):
+    if (width <= 0 or height <= 0 or width > _MAX_BITMAP_SIDE or height > _MAX_BITMAP_SIDE
+            or width * height > _MAX_BITMAP_PIXELS):
+        raise ValueError("ابعاد محتوای چاپ بیش از حد مجاز است؛ اندازه یا فاصلهٔ المان‌ها را کم کنید.")
+
+
+def render_elements_for_print(elements, context, page_w, page_h, page_w_mm, page_h_mm,
+                              offset_x_mm=0.0, offset_y_mm=0.0):
+    """بوم محدودِ شامل کل المان‌ها؛ مختصات خروجی نسبت به مبدأ درایور است."""
+    from PIL import Image, ImageDraw
+    page_w = max(16, int(round(page_w)))
+    page_h = max(16, int(round(page_h)))
+    px_x = page_w / float(page_w_mm) if page_w_mm else 8.0
+    px_y = page_h / float(page_h_mm) if page_h_mm else 8.0
+    left, top, right, bottom = 0, 0, page_w, page_h
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    for el in parse_elements(elements):
+        text = render_element_text(el["text"], context)
+        if not text.strip():
+            continue
+        cx = int(round(page_w / 2 + (el["x_mm"] + float(offset_x_mm or 0)) * px_x))
+        cy = int(round(page_h / 2 - (el["y_mm"] + float(offset_y_mm or 0)) * px_y))
+        if el["type"] in ("qr", "barcode"):
+            width = max(8, int(round(el["w_mm"] * px_x)))
+            height = max(8, int(round(el["h_mm"] * px_y)))
+        else:
+            font = _load_pil_font(el["font_px"], style=el["style"])
+            bbox = probe.multiline_textbbox((0, 0), text, font=font, align="center")
+            width = max(1, bbox[2] - bbox[0]) + 8
+            height = max(1, bbox[3] - bbox[1]) + 8
+            if text_style.normalize(el["style"])["italic"]:
+                width += int(round(height * 0.2))
+        _check_bitmap_size(width, height)
+        if el["rotation"] in (90, 270):
+            width, height = height, width
+        x, y = cx - width // 2, cy - height // 2
+        left, top = min(left, x), min(top, y)
+        right, bottom = max(right, x + width), max(bottom, y + height)
+        _check_bitmap_size(right - left, bottom - top)
+    image = render_elements_image(elements, context, page_w, page_h, page_w_mm, page_h_mm,
+                                  offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
+                                  bounds=(left, top, right, bottom))
+    return image, left, top
+
+
 def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_h_mm,
                         make_font_fn=None, offset_x_mm=0.0, offset_y_mm=0.0):
     """رسم همهٔ المان‌ها به صورت یک تصویر واحد روی DC پرینتر ویندوز (۱۰۰٪ تضمینی و بدون خطای فونت چرخیده)."""
     if hasattr(hDC, "GetHandleOutput"):
         from PIL import ImageWin
-        img = render_elements_image(
+        img, left, top = render_elements_for_print(
             elements, context, page_w, page_h, page_w_mm, page_h_mm,
             offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
         )
         dib = ImageWin.Dib(img)
-        dib.draw(hDC.GetHandleOutput(), (0, 0, int(page_w), int(page_h)))
+        dib.draw(hDC.GetHandleOutput(), (left, top, left + img.width, top + img.height))
         return
 
     # مسیر GDI برای DCهای فاقد دستهٔ تصویری (از جمله تست‌های شبیه‌سازی‌شده)

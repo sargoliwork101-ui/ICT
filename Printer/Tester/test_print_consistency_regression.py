@@ -89,6 +89,81 @@ class TestElementFont(unittest.TestCase):
         self.assertIn('Number(POS.x)', canvas)
         self.assertIn('Number(POS.y)', canvas)
 
+class TestGuideBoundaryDoesNotCrop(unittest.TestCase):
+    def test_preview_warning_does_not_claim_automatic_cropping(self):
+        html = (HERE.parent / 'ui' / 'index.html').read_text(encoding='utf-8')
+        self.assertNotIn('متن قرمز یعنی روی کاغذ بریده می‌شود', html)
+        self.assertIn('درایور و محدودهٔ فیزیکی چاپگر', html)
+
+    def test_print_bitmap_contains_text_and_codes_beyond_each_edge(self):
+        cases = [
+            {'type': 'text', 'text': 'PASS', 'font_px': 36, 'x_mm': 25},
+            {'type': 'text', 'text': 'QC', 'font_px': 36, 'x_mm': -25, 'rotation': 90},
+            {'type': 'barcode', 'text': '123456', 'w_mm': 14, 'h_mm': 8, 'y_mm': 15},
+            {'type': 'qr', 'text': '123456', 'w_mm': 10, 'h_mm': 10, 'y_mm': -15},
+        ]
+        for element in cases:
+            with self.subTest(element=element):
+                image, left, top = label_elements.render_elements_for_print([element], {}, 320, 160, 40, 20)
+                self.assertLessEqual(left, 0)
+                self.assertLessEqual(top, 0)
+                pixels = image.convert('L')
+                if element.get('x_mm', 0) > 0:
+                    region = pixels.crop((320-left, 0, image.width, image.height))
+                elif element.get('x_mm', 0) < 0:
+                    region = pixels.crop((0, 0, -left, image.height))
+                elif element['y_mm'] > 0:
+                    region = pixels.crop((0, 0, image.width, -top))
+                else:
+                    region = pixels.crop((0, 160-top, image.width, image.height))
+                self.assertLess(region.getextrema()[0], 255)
+
+    def test_extreme_element_fails_without_allocating_unbounded_bitmap(self):
+        element = {'type': 'barcode', 'text': '1', 'w_mm': 1000000, 'h_mm': 10}
+        with self.assertRaises(ValueError):
+            label_elements.render_elements_for_print([element], {}, 320, 160, 40, 20)
+
+    def test_expanded_bitmap_preserves_original_page_coordinates(self):
+        elements = [{'type': 'text', 'text': 'PASS', 'x_mm': 19, 'font_px': 40},
+                    {'type': 'text', 'text': 'QC', 'x_mm': -23, 'font_px': 24}]
+        old = label_elements.render_elements_image(elements, {}, 320, 160, 40, 20)
+        expanded, left, top = label_elements.render_elements_for_print(elements, {}, 320, 160, 40, 20)
+        self.assertEqual(old.tobytes(), expanded.crop((-left, -top, 320-left, 160-top)).tobytes())
+
+    def test_windows_bitmap_draw_uses_expanded_coordinates(self):
+        from PIL import ImageWin
+        dc = mock.Mock()
+        dc.GetHandleOutput.return_value = 42
+        image = mock.Mock(width=420, height=220)
+        dib = mock.Mock()
+        with mock.patch.object(label_elements, 'render_elements_for_print', return_value=(image, -40, -20)), \
+             mock.patch.object(ImageWin, 'Dib', return_value=dib):
+            label_elements.draw_elements_on_dc(dc, [{'text': 'PASS'}], {}, 320, 160, 40, 20)
+        dib.draw.assert_called_once_with(42, (-40, -20, 380, 200))
+
+    def test_print_path_never_installs_label_clip(self):
+        dc = mock.Mock()
+        caps = {8: 320, 10: 160, 4: 40, 6: 20, 88: 203, 90: 203, 110: 320, 111: 160, 112: 0, 113: 0}
+        dc.GetDeviceCaps.side_effect = lambda key: caps.get(key, 203)
+        dc.GetTextExtent.return_value = (60, 20)
+        ui = mock.Mock()
+        ui.CreateDC.return_value = dc
+        win = mock.Mock()
+        win.GetDefaultPrinter.return_value = 'P'
+        with mock.patch.object(printing, '_load_win32', return_value=(win, ui, mock.Mock())), \
+             mock.patch.object(printing, 'debug_log'), \
+             mock.patch.object(label_elements, 'draw_elements_on_dc') as draw:
+            printing.print_label('P', 'QC PASS', elements=[{'text': 'PASS', 'x_mm': 25}])
+        dc.IntersectClipRect.assert_not_called()
+        draw.assert_called_once()
+        self.assertEqual(draw.call_args.args[1][0]['x_mm'], 25)
+
+    def test_printing_does_not_explicitly_clip_to_label(self):
+        source = (HERE.parent / 'Code' / 'printing.py').read_text(encoding='utf-8')
+        impl = source.split('def _print_label_impl(', 1)[1].split('def get_devmode_summary(', 1)[0]
+        self.assertNotIn('IntersectClipRect(', impl)
+
+
 class TestPrintingSourceHygiene(unittest.TestCase):
     def test_no_undefined_font_name_in_printing(self):
         # باگ پنهان (بازبینی ۲۰۲۶-۱۲-۱۳): FONT_NAME در printing.py هیچ‌جا تعریف نشده بود

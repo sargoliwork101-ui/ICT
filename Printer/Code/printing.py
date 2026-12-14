@@ -1180,8 +1180,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         # قبلاً clamp=True در layout_lines وقتی عرض متن نزدیک به عرض لیبل بود
         # (max_dx ≈ 0)، آفست کاربر (مثلاً X=+8mm) را می‌برید و متن را همیشه در
         # یک جایگاه ثابت چاپ می‌کرد! حالا مختصات دقیقاً عین پیش‌نمایش (clamp=False)
-        # محاسبه می‌شود و برای جلوگیری از شیفت کاغذ در درایور، خروجی روی DC با
-        # IntersectClipRect(0, 0, page_w, page_h) در مرز لیبل بریده می‌شود.
+        # محاسبه می‌شود؛ مرز لیبل فقط راهنماست و برش اضافی روی DC اعمال نمی‌شود.
         lay = layout_lines(text, box, page_w, page_h,
                            font_height=font_height_px,
                            offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1209,13 +1208,6 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         debug_log("StartPage موفق")
         pen = None
         try:
-            # ۱.۵۳.۱: بریدن خروجی در مرز فیزیکی صفحهٔ لیبل تا انتهای متنِ بیرون‌زده
-            # باعث شیفت کاغذ («صفحهٔ بعد») در درایور لیبل‌پرینتر نشود.
-            try:
-                hDC.IntersectClipRect((0, 0, page_w, page_h))
-            except Exception:
-                logger.debug("exception swallowed (A14)", exc_info=True)
-                pass
             import label_elements as _le
             import codes as _codes
             mode = _codes.normalize_mode(render_mode)
