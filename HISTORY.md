@@ -975,3 +975,10 @@
 - پرینتر: **۱.۶۶.۳۴ → ۱.۶۶.۳۵** (ادغام نسبت به هر دو خط، کد پرینتر را عوض کرد) در `config.py`، `guide_content.py`، `applog.py`، `ICTPrinter.iss` و README.
 
 **فایل‌های درگیر:** تعارض‌ها: `HISTORY.md`، `Printer/HISTORY.md`، `Printer/Code/{config,guide_content}.py`، `Printer/Packaging/ICTPrinter.iss`، `Printer/README.md`، `Printer/Tester/test_packaging.py`؛ همسان‌سازی نسخه: `Printer/Code/applog.py`، `README.md`؛ به‌علاوهٔ همهٔ فایل‌های ادغام‌شده از آن شاخه (۲۰ کامیت پرینتر شامل `watch_job_queue.py`، `Build-All.bat`، `requirements-ui.txt`، تست‌های تازهٔ پرینتر و...).
+## ICT Printer ۱.۶۶.۳۵ — ۲۰۲۶-۱۲-۱۳
+
+سیاست دستی و تلاش مجدد خودکار برای زیرساخت صف اضافه شد؛ اتصال به برنامه هنوز انجام نشده است.
+
+## ثبت کارهای باقی‌ماندهٔ ICT Printer — ۲۰۲۶-۱۲-۱۳
+
+درخواست‌های ناتمام پایش، بازیابی صف و مرز چاپ در پوشهٔ `ایده ها` ثبت شدند؛ تغییری در رفتار برنامه انجام نشد.
