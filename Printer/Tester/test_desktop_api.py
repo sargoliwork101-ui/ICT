@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -316,6 +317,11 @@ class TestWatch(ApiBase):
         path = os.path.join(self.folder, "board.txt")
         shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
         FakeWatcher.instances[-1].deliver(path)
+        # ۱.۶۶.۳۶ (مورد۱): پیش‌فرض «روش جدید» است — پردازش با کارگر صف انجام
+        # می‌شود؛ تا رویداد برسد صبر می‌کنیم (همان قرارداد، فقط غیرهم‌زمان).
+        deadline = time.time() + 6.0
+        while time.time() < deadline and not self.api.watch_events(0)["events"]:
+            time.sleep(0.05)
         self.assertEqual(len(self.printer.calls), 1)
         events = self.api.watch_events(0)["events"]
         self.assertEqual(events[0]["result"], "printed")

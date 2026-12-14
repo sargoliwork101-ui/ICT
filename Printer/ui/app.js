@@ -955,6 +955,32 @@ function renderWatch(data) {
   pill.textContent = data.watching ? 'در حال پایش' : 'متوقف';
   pill.className = 'watch-pill ' + (data.watching ? 'on' : 'off');
   $('watch-message').textContent = data.message || '';
+  /* ۱.۶۶.۳۶ (مورد۱): روشِ فعال + وضعیت صف + مسیر بازگشت اضطراری — واضح و زنده */
+  const methodLine = $('watch-method-line');
+  if (methodLine) {
+    const isInline = data.method === 'inline';
+    let text = 'روش فعال: ' + (data.method_label || (isInline ? 'فعلی — پردازش مستقیم' : 'جدید — صف پایدار'));
+    const q = data.queue;
+    if (!isInline && q) {
+      if (q.owner === false && q.owner_error) {
+        text += ' — ' + q.owner_error;
+      } else {
+        text += ' — صف: ' + fa(q.pending || 0) + ' در انتظار';
+        if (q.running) text += '، ' + fa(q.running) + ' در حال پردازش';
+        if (q.uncertain) text += '، ' + fa(q.uncertain) + ' نامطمئن';
+      }
+      const rec = q.last_recovery;
+      if (rec && rec.requeued) {
+        text += data.recovery_policy === 'manual'
+          ? ' — ' + fa(rec.requeued) + ' کار نامطمئن منتظر تصمیم شماست'
+          : ' — آخرین بازیابی خودکار: ' + fa(rec.requeued) + ' کار دوباره در صف (خطر چاپ تکراری)';
+      }
+    }
+    text += isInline
+      ? ' — برگشت به روش جدید: ⚙ تنظیمات ← «روش پایش» ← «جدید»'
+      : ' — بازگشت اضطراری: ⚙ تنظیمات ← «روش پایش» ← «فعلی»';
+    methodLine.textContent = text;
+  }
   const stats = data.stats || {};
   /* ۱.۴۷.۰: PASS و FAIL و برگهٔ شاهد جدا شمرده می‌شوند و همه در «بازهٔ کارت آمار»
      هستند (پیش‌فرض: از نیمه‌شب امروز ← روزبه‌روز از صفر). */
@@ -2243,6 +2269,9 @@ function applySettings(data) {
   $('set-canvas-h').value = data.canvas.h;
   $('backup-db').textContent = data.db_path || '';
   $('set-watch-limit').value = data.watch_limit || '';
+  /* ۱.۶۶.۳۶ (مورد۱): روش پایش و سیاست بازیابی از سرور می‌آید */
+  if ($('set-watch-method')) $('set-watch-method').value = data.watch_method || 'queue';
+  if ($('set-watch-recovery')) $('set-watch-recovery').value = data.watch_recovery || 'auto';
   /* ۱.۴۷.۰: گزینه‌های بازهٔ شمارش از خودِ سرور می‌آید (بدون تکرار در JS) */
   const periodSelect = $('set-stats-period');
   if (periodSelect && Array.isArray(data.stats_periods)) {
@@ -2331,6 +2360,9 @@ async function saveSettings(options) {
     canvas_w_mm: $('set-canvas-w').value.trim(),
     canvas_h_mm: $('set-canvas-h').value.trim(),
     watch_limit: $('set-watch-limit').value.trim(),
+    /* ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) + سیاست بازیابی (خودکار/دستی) */
+    watch_method: $('set-watch-method') ? $('set-watch-method').value : undefined,
+    watch_recovery: $('set-watch-recovery') ? $('set-watch-recovery').value : undefined,
     /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
     stats_period: $('set-stats-period').value,
     theme: SETTINGS ? SETTINGS.theme : null,
@@ -3393,6 +3425,7 @@ function demoApi() {
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
+    watch_method: 'queue', watch_recovery: 'auto',
     backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
   const position = (kind, x, y, code, font) => {
     const ox = x === null || x === undefined ? 0 : x;

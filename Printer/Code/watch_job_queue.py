@@ -91,6 +91,16 @@ class WatchJobQueue:
         with self._connect() as db:
             return [dict(row) for row in db.execute("SELECT * FROM watch_jobs WHERE state='uncertain' ORDER BY id")]
 
+    def counts(self):
+        """شمار هر حالت برای نمایش وضعیت (کارت پایش و تست‌ها)."""
+        out = {state: 0 for state in
+               ('pending', 'running', 'done', 'failed', 'uncertain', 'dismissed')}
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT state, COUNT(*) AS n FROM watch_jobs GROUP BY state").fetchall()
+        out.update({row['state']: row['n'] for row in rows})
+        return out
+
     def resolve_uncertain(self, job_id, retry=False):
         with self._connect() as db:
             cur = db.execute('''UPDATE watch_jobs SET state=?,claim_token=NULL,updated_at=CURRENT_TIMESTAMP

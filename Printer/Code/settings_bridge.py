@@ -223,6 +223,9 @@ class SettingsBridge:
             "watch_limit": watch_bridge.watch_limit(history),
             # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
             "watch_recursive": watch_bridge.watch_recursive(history),
+            # ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) و سیاست بازیابی (خودکار/دستی)
+            "watch_method": watch_bridge.watch_method(history),
+            "watch_recovery": watch_bridge.watch_recovery(history),
             # ۱.۴۷.۰: بازهٔ شمارش کارت آمار («روزبه‌روز از صفر»؛ دیفالت ۱ روز)
             "stats_period": history.period_days(),
             "stats_periods": [{"value": value, "label": label}
@@ -300,6 +303,26 @@ class SettingsBridge:
             new_recursive = watch_bridge.parse_recursive(payload.get("watch_recursive"))
             recursive_changed = new_recursive != watch_bridge.watch_recursive(history)
 
+        # ۱.۶۶.۳۶ (مورد۱): روش پایش — نبودِ کلید یعنی دست‌نزدن؛ خطا یعنی ذخیره نمی‌شود
+        new_method = None
+        method_changed = False
+        if "watch_method" in payload:
+            try:
+                new_method = watch_bridge.parse_method(payload.get("watch_method"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"روش پایش: {exc}"}
+            method_changed = new_method != watch_bridge.watch_method(history)
+
+        # ۱.۶۶.۳۶ (مورد۱): سیاست بازیابی کارهای ناتمام
+        new_recovery = None
+        recovery_changed = False
+        if "watch_recovery" in payload:
+            try:
+                new_recovery = watch_bridge.parse_recovery(payload.get("watch_recovery"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"سیاست بازیابی: {exc}"}
+            recovery_changed = new_recovery != watch_bridge.watch_recovery(history)
+
         # ۱.۴۷.۰: بازهٔ شمارش کارت آمار — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
         new_period = None
         period_changed = False
@@ -346,6 +369,10 @@ class SettingsBridge:
             history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
         if new_recursive is not None:
             watch_bridge.set_watch_recursive(history, new_recursive)
+        if new_method is not None:
+            watch_bridge.set_watch_method(history, new_method)
+        if new_recovery is not None:
+            watch_bridge.set_watch_recovery(history, new_recovery)
         if new_period is not None:
             history.set_period_days(new_period)
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
@@ -376,13 +403,25 @@ class SettingsBridge:
             note = (" — پایش خودکار دوباره راه افتاد و از حالا زیرپوشه‌ها هم بررسی می‌شوند"
                     if new_recursive else
                     " — پایش خودکار دوباره راه افتاد و دیگر زیرپوشه‌ها بررسی نمی‌شوند")
+        if method_changed:
+            label = watch_bridge.METHOD_LABELS.get(new_method, new_method)
+            if new_method == watch_bridge.METHOD_QUEUE:
+                note += (f" — پایش خودکار دوباره راه افتاد و از حالا روش «{label}» "
+                         "فعال است؛ برای بازگشت اضطراری همین گزینه را روی «فعلی» بگذارید")
+            else:
+                note += (f" — پایش خودکار دوباره راه افتاد و از حالا روش «{label}» "
+                         "فعال است؛ برای برگشتن به روش جدید دوباره «جدید» را انتخاب کنید")
+        if recovery_changed:
+            label = watch_bridge.RECOVERY_LABELS.get(new_recovery, new_recovery)
+            note += (f" — سیاست بازیابی «{label}» ثبت شد و در اجرای بعدی پایش اعمال "
+                     "می‌شود")
         if period_changed:
             note += f" — کارت آمار از حالا «{storage.period_label(new_period)}» را می‌شمارد"
         data["stats_period"] = history.period_days()
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
                            + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
                            + note)
-        if recursive_changed:
+        if recursive_changed or method_changed:
             data["watch_restart"] = True
         return data
 

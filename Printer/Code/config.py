@@ -7,7 +7,7 @@
 import os
 
 APP_NAME = "ICT Printer"
-APP_VERSION = "1.66.35"
+APP_VERSION = "1.66.36"
 
 # ۱.۴۸.۰: ریشهٔ پرونده‌های همراه برنامه — در اجرای معمولی «پوشهٔ Printer»، در
 # نسخهٔ exe همان پوشه‌ای که PyInstaller باز می‌کند (`sys._MEIPASS`).
@@ -20,6 +20,9 @@ ICON_PATH = os.path.join(BUNDLE_DIR, "Assets", "ICTPrinter.ico")
 # پوشهٔ دادهٔ کاربر (ویندوز: %APPDATA%\ICTPrinter) — دیتابیس تاریخچه و تنظیمات
 APP_DATA_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "ICTPrinter")
 DB_PATH = os.path.join(APP_DATA_DIR, "ict_printer.db")
+# ۱.۶۶.۳۶ (مورد۱ فایل ایده‌ها): صف پایدار پایش — فقط در روش جدید استفاده می‌شود؛
+# کنار همین دیتابیس اصلی می‌نشیند تا پاک‌سازی/پشتیبان برنامه آن را هم ببیند.
+WATCH_QUEUE_DB = os.path.join(APP_DATA_DIR, "watch_queue.db")
 
 DEFAULT_PASS_TEMPLATE = "QC PASSED\nDate: {date}\nTime: {time}"
 DEFAULT_FAIL_TEMPLATE = "QC FAILED\nDate: {date}\nTime: {time}"
