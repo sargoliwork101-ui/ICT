@@ -484,20 +484,6 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
   border:1px solid rgba(var(--accent-rgb),.35)}
 
-/* ---------- ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول تاریخچه ---------- */
-.result-legend{margin:0 18px 16px;padding:10px 14px;border-radius:var(--radius-md);
-  background:rgba(var(--bg-deep-rgb),.4);border:1px solid var(--line)}
-.result-legend summary{display:flex;align-items:center;gap:8px;cursor:pointer;
-  font-size:12.5px;font-weight:700;color:var(--text);list-style:none}
-.result-legend summary::-webkit-details-marker{display:none}
-.result-legend summary .ico{width:15px;height:15px;color:var(--primary)}
-.result-legend summary::after{content:'▾';margin-inline-start:auto;color:var(--muted);
-  font-size:11px;transition:transform .16s var(--ease)}
-.result-legend[open] summary::after{transform:rotate(180deg)}
-.legend-row{display:flex;align-items:flex-start;gap:10px;margin-top:8px;
-  font-size:12px;line-height:1.7;color:var(--muted)}
-.legend-row .result-tag{flex:none;height:24px}
-.legend-row>span:last-child{flex:1;min-width:0}
 
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 /* ۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» پیش از ترکِ تنظیمات/نمونه‌های شاهد */
