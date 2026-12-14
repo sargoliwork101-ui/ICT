@@ -486,7 +486,8 @@ class SettingsBridge:
             report["size"] = 0
         return {
             "ok": True,
-            "message": "بازگردانی انجام شد." + migration_warning,
+            "message": report.get("message", "بازگردانی انجام شد.") + migration_warning,
+            "theme_warning": report.get("theme_warning", ""),
             "safety_path": report.get("safety_path") or "",
             "summary": backup.describe(report),
             "users": report["users"],

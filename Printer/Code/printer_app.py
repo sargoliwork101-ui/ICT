@@ -1136,6 +1136,8 @@ class PrinterApp:
             win.destroy()
             text = ("بازگردانی با موفقیت انجام شد.\n"
                     "برنامه بسته می‌شود تا نسخهٔ بازگردانده‌شده بارگذاری شود؛ لطفاً دوباره اجرا کنید.")
+            if result.get("theme_warning"):
+                text += "\n\n" + result["theme_warning"]
             if result.get("safety_path"):
                 text += f"\n\nنسخهٔ ایمن وضعیت قبلی:\n{result['safety_path']}"
             messagebox.showinfo("بازگردانی", theme.rtl(text))

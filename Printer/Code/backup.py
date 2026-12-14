@@ -7,8 +7,9 @@
 
 چرا یک فایل؟ همهٔ چیزهایی که کاربر تنظیم می‌کند (پوشه، پرینتر، متن‌ها، آفست‌ها،
 ضدتکرار)، همهٔ کاربران با نقش و سطح دسترسی، و کل تاریخچهٔ چاپ در **همان یک
-دیتابیس SQLite** (`config.DB_PATH`) زندگی می‌کنند. پس یک کپی سالم از آن فایل،
-پشتیبان کامل است.
+دیتابیس SQLite** (`config.DB_PATH`) زندگی می‌کنند. تم انتخاب‌شده در فایل جداگانه
+است و هنگام ساخت پشتیبان در تصویر دیتابیس ذخیره می‌شود. صف کارهای در انتظار و
+تنظیمات درایور ویندوز جزو این پشتیبان نیستند.
 
 این ماژول هیچ UI ندارد (قانون ۴) و از API رسمی پشتیبان SQLite استفاده می‌کند
 (`Connection.backup`) تا حتی وقتی دیتابیس در حالت WAL است، کپی **سازگار** باشد
@@ -19,6 +20,8 @@
 """
 import os
 import sqlite3
+import tempfile
+from contextlib import closing
 from datetime import datetime
 
 # جدول‌هایی که هر دیتابیس واقعی این برنامه باید داشته باشد
@@ -124,6 +127,26 @@ def _remove_side_files(db_path):
             pass   # اگر ویندوز اجازه نداد، SQLite خودش کنار می‌آید
 
 
+def _snapshot_theme(path):
+    """تم بیرون دیتابیس فقط در نسخهٔ پشتیبان ذخیره می‌شود، نه در دادهٔ زنده."""
+    import theme
+    selected = theme.current_name()
+    with closing(_connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS _backup_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO _backup_metadata (key, value) VALUES (?, ?)",
+                     ("theme", selected))
+
+
+def _backup_theme(path):
+    """نسخه‌های قدیمی بدون اطلاعات تم را بدون حدس‌زدن قبول می‌کنیم."""
+    with closing(_connect(path)) as conn, conn:
+        found = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='_backup_metadata'").fetchone()
+        if not found:
+            return None
+        row = conn.execute("SELECT value FROM _backup_metadata WHERE key=?", ("theme",)).fetchone()
+        return row[0] if row else None
+
+
 def create(db_path, dest_path):
     """پشتیبان کامل از دیتابیس فعلی در ``dest_path`` می‌سازد.
 
@@ -134,14 +157,18 @@ def create(db_path, dest_path):
     dest_path = os.path.abspath(dest_path)
     if os.path.abspath(db_path) == dest_path:
         return {"ok": False, "message": "فایل پشتیبان نمی‌تواند خودِ دیتابیس برنامه باشد."}
+    tmp_path = None
     try:
-        os.makedirs(os.path.dirname(dest_path) or ".", exist_ok=True)
-        if os.path.exists(dest_path):
-            os.remove(dest_path)
-        _copy_via_backup(db_path, dest_path)
-        report = inspect(dest_path)
+        folder = os.path.dirname(dest_path) or "."
+        os.makedirs(folder, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(prefix=".ict-backup-", suffix=".db", dir=folder)
+        os.close(fd)
+        _copy_via_backup(db_path, tmp_path)
+        _snapshot_theme(tmp_path)
+        report = inspect(tmp_path)
         if not report.get("ok"):
             return {"ok": False, "message": "پشتیبان ساخته نشد: " + report["message"]}
+        os.replace(tmp_path, dest_path)
         return {"ok": True, "message": "پشتیبان ساخته شد.",
                 "path": dest_path, "size": os.path.getsize(dest_path),
                 "users": report["users"], "history": report["history"],
@@ -149,6 +176,12 @@ def create(db_path, dest_path):
                 "settings": report["settings"]}
     except (sqlite3.DatabaseError, OSError) as exc:
         return {"ok": False, "message": f"پشتیبان ساخته نشد: {exc}"}
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def safety_copy(db_path):
@@ -159,6 +192,7 @@ def safety_copy(db_path):
     dest = os.path.join(folder, default_name("ict_printer.before-restore"))
     try:
         _copy_via_backup(db_path, dest)
+        _snapshot_theme(dest)
         return dest
     except (sqlite3.DatabaseError, OSError):
         return None
@@ -177,6 +211,10 @@ def restore(db_path, src_path):
     if not report.get("ok"):
         return {"ok": False, "message": "بازگردانی انجام نشد: " + report["message"]}
 
+    try:
+        restored_theme = _backup_theme(src_path)
+    except (sqlite3.DatabaseError, OSError) as exc:
+        return {"ok": False, "message": f"خواندن تنظیمات پشتیبان ناموفق بود: {exc}"}
     safety = safety_copy(db_path)
     if os.path.isfile(db_path) and not safety:
         # بدون نسخهٔ ایمن، ریسک نمی‌کنیم
@@ -212,7 +250,15 @@ def restore(db_path, src_path):
                            f"از نسخهٔ ایمن استفاده کنید: {safety}",
                 "safety_path": safety}
 
-    return {"ok": True, "message": "بازگردانی انجام شد.",
+    theme_warning = ""
+    if restored_theme is not None:
+        try:
+            import theme
+            theme.set_theme(restored_theme)
+        except (ValueError, OSError) as exc:
+            theme_warning = f"دیتابیس بازگردانده شد اما بازگردانی تم ناموفق بود: {exc}"
+    return {"ok": True, "message": theme_warning or "بازگردانی انجام شد.",
+            "theme_warning": theme_warning,
             "safety_path": safety, "users": after["users"],
             "history": after["history"], "logs": after.get("logs", 0),
             "witness": after.get("witness", 0), "settings": after["settings"]}

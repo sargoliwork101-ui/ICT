@@ -2552,7 +2552,7 @@ async function restoreBackup() {
     return;
   }
   showLogin(data.state);
-  toast(data.message, 'ok');
+  toast(data.message, data.theme_warning ? 'err' : 'ok');
 }
 
 /* ============================================================ لاگ ورود */

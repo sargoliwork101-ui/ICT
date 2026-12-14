@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -19,6 +20,7 @@ import helpers  # noqa: F401,E402
 import auth             # noqa: E402
 import backup           # noqa: E402
 import storage          # noqa: E402
+import theme            # noqa: E402
 
 CODE_DIR = helpers.CODE_DIR
 
@@ -27,6 +29,10 @@ class BackupTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="ict_backup_")
         self.db = os.path.join(self.tmp, "ict.db")
+        self.theme_patch = mock.patch.object(theme, "settings_path", return_value=os.path.join(self.tmp, "theme.json"))
+        self.theme_patch.start()
+        self.old_theme_cache = theme._current_name_cache
+        theme._current_name_cache = None
         self.users = auth.UserStore(self.db)
         self.history = storage.PrintHistory(self.db)
         self.history.set_kv("folder", "C:/reports")
@@ -37,12 +43,65 @@ class BackupTest(unittest.TestCase):
         self.history.record_event("u2", "b.txt", "FAIL", "failed", "HP-1020", "paper")
 
     def tearDown(self):
+        theme._current_name_cache = self.old_theme_cache
+        self.theme_patch.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _backup_path(self, name="b.db"):
         return os.path.join(self.tmp, name)
 
     # ------------------------------------------------------------ ساخت
+    def test_backup_restores_theme_without_changing_live_database(self):
+        path = self._backup_path()
+        theme_path = os.path.join(self.tmp, 'theme.json')
+        with mock.patch.object(theme, 'settings_path', return_value=theme_path):
+            old_cache = theme._current_name_cache
+            try:
+                theme.set_theme('teal')
+                self.assertTrue(backup.create(self.db, path)['ok'])
+                with sqlite3.connect(self.db) as conn:
+                    self.assertIsNone(conn.execute("SELECT name FROM sqlite_master WHERE name='_backup_metadata'").fetchone())
+                theme.set_theme('analyzer')
+                self.assertTrue(backup.restore(self.db, path)['ok'])
+                self.assertEqual(theme.current_name(), 'teal')
+                self.assertEqual(theme.load_saved_name(), 'teal')
+            finally:
+                theme._current_name_cache = old_cache
+
+    def test_automatic_and_safety_backups_also_include_theme(self):
+        with mock.patch.object(theme, 'settings_path', return_value=os.path.join(self.tmp, 'theme.json')):
+            old_cache = theme._current_name_cache
+            try:
+                theme.set_theme('teal')
+                auto = backup.ensure_daily_backup(self.db, backup_dir=os.path.join(self.tmp, 'auto'))
+                safe = backup.safety_copy(self.db)
+                self.assertEqual(backup._backup_theme(auto), 'teal')
+                self.assertEqual(backup._backup_theme(safe), 'teal')
+            finally:
+                theme._current_name_cache = old_cache
+
+    def test_restore_theme_error_is_not_hidden(self):
+        path = self._backup_path()
+        self.assertTrue(backup.create(self.db, path)['ok'])
+        with mock.patch.object(theme, 'set_theme', side_effect=OSError('read only')):
+            result = backup.restore(self.db, path)
+        self.assertTrue(result['ok'])
+        self.assertIn('تم', result['message'])
+        self.assertTrue(result['theme_warning'])
+        self.assertTrue(os.path.isfile(result['safety_path']))
+
+    def test_old_backup_without_theme_keeps_current_theme(self):
+        path = self._backup_path()
+        backup._copy_via_backup(self.db, path)
+        with mock.patch.object(theme, 'settings_path', return_value=os.path.join(self.tmp, 'theme.json')):
+            old_cache = theme._current_name_cache
+            try:
+                theme.set_theme('teal')
+                self.assertTrue(backup.restore(self.db, path)['ok'])
+                self.assertEqual(theme.current_name(), 'teal')
+            finally:
+                theme._current_name_cache = old_cache
+
     def test_create_backup(self):
         result = backup.create(self.db, self._backup_path())
         self.assertTrue(result["ok"], result["message"])
@@ -67,6 +126,16 @@ class BackupTest(unittest.TestCase):
             conn.close()
         self.assertEqual(folder, "C:/reports")
         self.assertEqual(events, 2)
+
+    def test_failed_backup_preserves_existing_destination(self):
+        path = self._backup_path()
+        with open(path, 'wb') as fh:
+            fh.write(b'previous backup')
+        with mock.patch.object(backup, '_snapshot_theme', side_effect=OSError('disk full')):
+            result = backup.create(self.db, path)
+        self.assertFalse(result['ok'])
+        with open(path, 'rb') as fh:
+            self.assertEqual(fh.read(), b'previous backup')
 
     def test_backup_overwrites_existing_file(self):
         path = self._backup_path()
