@@ -178,5 +178,37 @@ class TestPure(unittest.TestCase):
             self.assertNotIn(banned, src, f"{banned} نباید در پل تاریخچه باشد")
 
 
+class TestBarcodeHistory(HistoryBase):
+    def test_exact_barcode_search_has_no_500_row_limit_and_keeps_user(self):
+        import sqlite3
+        with sqlite3.connect(self.db) as conn:
+            conn.executemany("INSERT INTO events(unique_id,filename,status,result,created_at,user,serial) VALUES(?,?,?,?,?,?,?)",
+                             [(str(i), 'f.txt', 'PASS', 'duplicate', '2026-01-01T00:00:00', 'ali', 'SN-1') for i in range(510)])
+            conn.execute("INSERT INTO events(unique_id,filename,status,result,created_at,user,serial) VALUES(?,?,?,?,?,?,?)",
+                         ('other', 'f.txt', 'FAIL', 'printed', '2026-01-01T00:00:00', 'reza', 'SN-10'))
+        data = self.bridge.barcode('SN-1')
+        self.assertEqual(len(data['rows']), 510)
+        self.assertTrue(all(r['serial'] == 'SN-1' and r['user'] == 'ali' for r in data['rows']))
+        self.assertEqual(self.bridge.barcode('')['rows'], [])
+
+    def test_migration_preserves_legacy_events_without_guessing_serial(self):
+        import sqlite3
+        old_db = os.path.join(self.tmp.name, "legacy.db")
+        with sqlite3.connect(old_db) as conn:
+            conn.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, unique_id TEXT, filename TEXT, status TEXT, result TEXT NOT NULL, printer TEXT, detail TEXT, created_at TEXT NOT NULL)")
+            conn.execute("INSERT INTO events VALUES(1, 'filename.txt', 'filename.txt', 'PASS', 'printed', 'P', '', '2026-01-01')")
+        migrated = storage.PrintHistory(old_db)
+        self.assertEqual(migrated.history()[0]['serial'], '')
+        self.assertEqual(migrated.history_for_serial('filename.txt'), [])
+        self.assertEqual(len(migrated.history()), 1)
+
+    def test_serial_is_stored_separately_from_identifier(self):
+        self.history.record_printed('SN | filename.txt', 'filename.txt', 'PASS', 'P', user='ali', serial='SN')
+        self.history.record_event('SN | filename.txt', 'filename.txt', 'FAIL', 'failed', user='reza', serial='SN')
+        rows = self.bridge.barcode('SN')['rows']
+        self.assertEqual([r['user'] for r in rows], ['reza', 'ali'])
+        self.assertTrue(all(r['serial'] == 'SN' for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()

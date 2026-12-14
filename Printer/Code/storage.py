@@ -101,6 +101,9 @@ class PrintHistory:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(events)")}
             if "user" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
+            if "serial" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_serial ON events(serial, id DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
                          "ON events(user, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
@@ -163,7 +166,7 @@ class PrintHistory:
         return row is not None
 
     def record_printed(self, unique_id, filename, status, printer, user="", keys=(),
-                       detail=""):
+                       detail="", serial=""):
         """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار).
 
         ``detail`` در ستون «توضیح»ِ تاریخچه می‌نشیند (مثلاً «با تأیید سرپرست …»).
@@ -180,9 +183,9 @@ class PrintHistory:
                                  "VALUES(?, ?, ?, ?, ?)",
                                  (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user) VALUES(?, ?, ?, 'printed', ?, ?, ?, ?)",
+                         "created_at, user, serial) VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, printer, str(detail or ""), now,
-                          _clean_user(user)))
+                          _clean_user(user), str(serial or "").strip()))
 
     def is_duplicate(self, unique_id, keys=()):
         """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
@@ -197,13 +200,13 @@ class PrintHistory:
                 return True
         return False
 
-    def record_event(self, unique_id, filename, status, result, printer="", detail="", user=""):
+    def record_event(self, unique_id, filename, status, result, printer="", detail="", user="", serial=""):
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, user, serial) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, result, printer, str(detail), now,
-                          _clean_user(user)))
+                          _clean_user(user), str(serial or "").strip()))
 
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):
@@ -217,15 +220,23 @@ class PrintHistory:
                 params.append(since)
         if search:
             where.append("(unique_id LIKE ? OR filename LIKE ? OR status LIKE ?"
-                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ?)")
+                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ? OR serial LIKE ?)")
             like = f"%{search}%"
-            params.extend([like] * 6)
+            params.extend([like] * 7)
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
         with _connect(self.db_path) as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    def history_for_serial(self, serial):
+        value = str(serial or "").strip()
+        if not value:
+            return []
+        with _connect(self.db_path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM events WHERE serial = ? ORDER BY id DESC", (value,))]
 
     # ---- بازهٔ شمارش (۱.۴۷.۰) ----
     def period_days(self):
@@ -364,7 +375,7 @@ class PrintHistory:
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             writer = csv.DictWriter(fh, fieldnames=["id", "created_at", "result", "status",
                                                     "unique_id", "filename", "printer", "detail",
-                                                    "user"])
+                                                    "user", "serial"])
             writer.writeheader()
             for r in rows:
                 writer.writerow(r)

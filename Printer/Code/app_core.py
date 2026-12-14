@@ -60,7 +60,7 @@ def _paper_kwargs(paper_width_mm=None, paper_height_mm=None):
 
 def print_witness_report(hit, history, printer_name, filename="", user=None, username=None,
                          printer_module=printing, default_font_px=None,
-                         paper_width_mm=None, paper_height_mm=None, datetime_mode=None):
+                         paper_width_mm=None, paper_height_mm=None, datetime_mode=None, serial=""):
     """۱.۴۴.۰: برگهٔ کد شاهدِ منطبق با بارکد را چاپ و در تاریخچه ثبت می‌کند.
 
     ضدتکرار اعمال **نمی‌شود**: هر بار برد با همین بارکد بیاید، متن خودش چاپ می‌شود.
@@ -80,7 +80,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     except Exception as exc:
         try:
             history.record_event(code, filename, witness_bridge.STATUS,
-                                 RESULT_FAILED, printer_name, exc, user=username)
+                                 RESULT_FAILED, printer_name, exc, user=username, serial=serial)
         except Exception:
             logger.debug("exception swallowed (A14)", exc_info=True)
             pass
@@ -97,7 +97,7 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     try:
         history.record_event(unique_id=code, filename=filename,
                              status=witness_bridge.STATUS, result=witness_bridge.RESULT,
-                             printer=printer_name, detail=detail, user=username)
+                             printer=printer_name, detail=detail, user=username, serial=serial)
     except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
         logger.debug("exception swallowed (A14)", exc_info=True)
         pass
@@ -151,7 +151,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                 hit, history, printer_name, filename=filename, user=user, username=username,
                 printer_module=printer_module, default_font_px=witness_default_font_px,
                 paper_width_mm=paper_width_mm, paper_height_mm=paper_height_mm,
-                datetime_mode=datetime_mode)
+                datetime_mode=datetime_mode, serial=probe.get("serial", ""))
             sample = dict(hit.get("sample") or {})
             probe.update({"ok": result == RESULT_WITNESS, "status": witness_bridge.STATUS,
                           "unique_id": str(sample.get("part_barcode") or ""),
@@ -165,7 +165,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if not parsed.get("ok"):
         history.record_event(parsed.get("unique_id") or "", parsed.get("filename", ""),
                              parsed.get("status") or "", RESULT_ERROR, printer_name,
-                             parsed.get("error", "unknown"), user=username)
+                             parsed.get("error", "unknown"), user=username, serial=parsed.get("serial", ""))
         return RESULT_ERROR, parsed
 
     uid = parsed["unique_id"]
@@ -197,14 +197,14 @@ def process_report(path, history, printer_name, pass_template, fail_template,
             history.record_event(uid, parsed["filename"], status,
                                  RESULT_DUPLICATE, printer_name,
                                  "این شناسهٔ PASS قبلاً چاپ شده است",
-                                 user=username)
+                                 user=username, serial=parsed.get("serial", ""))
             return RESULT_DUPLICATE, parsed
 
     template = pass_template if is_pass else fail_template
     if not template or not str(template).strip():
         history.record_event(uid, parsed["filename"], status, RESULT_SKIPPED_EMPTY,
                              printer_name,
-                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username)
+                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username, serial=parsed.get("serial", ""))
         return RESULT_SKIPPED_EMPTY, parsed
 
     # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
@@ -240,27 +240,27 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
                 history.record_printed(uid, parsed["filename"], status, printer_name,
-                                       user=username, keys=cond_keys, detail=dup_note)
+                                       user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""))
             except Exception:
                 parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
         if isinstance(exc, printing.PartialPrintError) and not parsed.get("print_error"):
             parsed["print_error"] = str(exc)
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_FAILED, printer_name, exc, user=username)
+                             RESULT_FAILED, printer_name, exc, user=username, serial=parsed.get("serial", ""))
         return RESULT_FAILED, parsed
 
     if is_pass:
         try:
             history.record_printed(uid, parsed["filename"], status, printer_name,
-                                     user=username, keys=cond_keys, detail=dup_note)
+                                     user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""))
         except Exception:
             # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
             history.record_event(uid, parsed["filename"], status,
                                  RESULT_PRINTED, printer_name,
-                                 "ثبت در جدول چاپ‌ها ناموفق بود", user=username)
+                                 "ثبت در جدول چاپ‌ها ناموفق بود", user=username, serial=parsed.get("serial", ""))
     else:
         # FAIL چاپ شد ولی «چاپ‌شدهٔ یکتا» ثبت نمی‌شود — FAIL همیشه قابل چاپ دوباره است
         history.record_event(uid, parsed["filename"], status,
                              RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)",
-                             user=username)
+                             user=username, serial=parsed.get("serial", ""))
     return RESULT_PRINTED, parsed

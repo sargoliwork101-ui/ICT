@@ -483,7 +483,7 @@ function switchView(name) {
   currentView = name;
   VIEWS.forEach((view) => { $('view-' + view).hidden = view !== name; });
   document.querySelectorAll('#tabs .tab').forEach((tab) => {
-    tab.classList.toggle('active', tab.dataset.view === name);
+    tab.classList.toggle('active', tab.dataset.view === name && tab.id !== 'nav-barcode');
   });
   $('toolbar-users').hidden = name !== 'users';
   $('count').hidden = name !== 'users';
@@ -1163,10 +1163,15 @@ function stopWatchPolling() {
 
 /* ============================================================ تاریخچه */
 let HIST_DATA = null;
+let HIST_BARCODE_QUERY = null;
+let HIST_REQUEST = 0;
 
 async function loadHistory() {
-  const data = await call('history_list', $('hist-search').value.trim(), 0);
-  if (data) {
+  const request = ++HIST_REQUEST;
+  const data = HIST_BARCODE_QUERY !== null
+    ? await call('history_barcode', HIST_BARCODE_QUERY)
+    : await call('history_list', $('hist-search').value.trim(), 0);
+  if (data && request === HIST_REQUEST) {
     HIST_DATA = data;
     renderHistory(data);
   }
@@ -1195,8 +1200,9 @@ function renderHistory(data) {
     tr.appendChild(result);
     tr.appendChild(el('td', '', row.status || '—'));
     const id = el('td');
-    id.appendChild(el('span', 'code-tag', row.unique_id || '—'));
+    id.appendChild(el('span', 'code-tag', row.serial || '—'));
     tr.appendChild(id);
+    tr.appendChild(el('td', '', row.user || '—'));
     tr.appendChild(el('td', '', row.filename || '—'));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
     frag.appendChild(tr);
@@ -1213,7 +1219,14 @@ function renderHistory(data) {
   if (histPeriod && histPeriod.label && $('hist-period')) {
     $('hist-period').textContent = `بازهٔ شمارش: ${histPeriod.label}`;
   }
-  $('hist-note').textContent = data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر';
+  $('hist-note').textContent = data.barcode_mode ? 'همهٔ رویدادهای بارکد ثبت‌شده' : (data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر');
+  const summary = $('hist-barcode-summary');
+  summary.hidden = !data.barcode_mode;
+  if (data.barcode_mode) {
+    const pass = rows.filter((row) => row.status === 'PASS').length;
+    const fail = rows.filter((row) => row.status === 'FAIL').length;
+    summary.textContent = `رویدادهای ثبت‌شده: ${fa(rows.length)} — PASS: ${fa(pass)} — FAIL: ${fa(fail)} (رویداد چاپ، نه الزاماً تعداد تست‌ها)`;
+  }
 }
 
 async function exportHistory() {
@@ -3132,7 +3145,14 @@ $('btn-save-tpl').addEventListener('click', saveTemplates);
 
 document.querySelectorAll('#tabs .tab').forEach((tab) => {
   /* ۱.۴۶.۰: showView پیش از رفتن، «ذخیره نشده» را می‌پرسد (async) */
-  tab.addEventListener('click', () => { showView(tab.dataset.view); });
+  tab.addEventListener('click', async () => {
+    if (tab.dataset.view === 'history') { HIST_BARCODE_QUERY = null; $('hist-barcode').value = ''; }
+    await showView(tab.dataset.view);
+    if (tab.id === 'nav-barcode' && currentView === 'history') {
+      $('hist-from').value = ''; $('hist-to').value = ''; $('hist-search').value = '';
+      $('hist-barcode').focus();
+    }
+  });
 });
 document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
   tab.addEventListener('click', () => showSub(tab.dataset.sub));
@@ -3145,12 +3165,26 @@ document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
 $('hist-from').addEventListener('input', () => renderHistory(HIST_DATA));
 $('hist-to').addEventListener('input', () => renderHistory(HIST_DATA));
 $('hist-search').addEventListener('input', () => {
+  HIST_BARCODE_QUERY = null; $('hist-barcode').value = '';
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, 200);
 });
 $('hist-search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); loadHistory(); }
   if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
+});
+function searchHistoryBarcode() {
+  const value = $('hist-barcode').value.trim();
+  if (!value) { $('hist-barcode').focus(); return; }
+  clearTimeout(searchTimer);
+  HIST_BARCODE_QUERY = value;
+  $('hist-search').value = '';
+  $('hist-from').value = ''; $('hist-to').value = '';
+  loadHistory();
+}
+$('btn-hist-barcode').addEventListener('click', searchHistoryBarcode);
+$('hist-barcode').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); searchHistoryBarcode(); }
 });
 $('btn-hist-show').addEventListener('click', loadHistory);
 $('btn-hist-refresh').addEventListener('click', loadHistory);
@@ -3662,6 +3696,7 @@ function demoApi() {
       events: Number(after) > 0 ? [] : events }),
     history_list: (query) => ({ ok: true, rows: history.filter((r) => !query || r.filename.includes(query)),
       query, count: history.length, stats }),
+    history_barcode: (query) => ({ ok: true, barcode_mode: true, query, rows: history.filter((r) => r.serial === query), stats }),
     history_stats: () => ({ ok: true, stats }),
     export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
     settings_state: settings,

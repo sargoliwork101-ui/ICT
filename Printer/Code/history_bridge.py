@@ -76,6 +76,13 @@ class HistoryBridge:
             "stats_period": self._period(),
         }
 
+    def barcode(self, barcode):
+        value = str(barcode or "").strip()
+        rows = [self._decorate(row) for row in self.history.history_for_serial(value)]
+        return {"ok": True, "rows": rows, "count": len(rows), "query": value,
+                "barcode_mode": True, "stats": self.history.stats(days=self.history.period_days()),
+                "stats_period": self._period()}
+
     def _period(self):
         """۱.۴۷.۰: بازهٔ شمارش کارت‌ها (پیش‌فرض: از نیمه‌شب امروز)."""
         days = self.history.period_days()

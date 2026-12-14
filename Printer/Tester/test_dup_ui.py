@@ -166,5 +166,16 @@ class TestLabelsAndStyles(unittest.TestCase):
         self.assertIn(".dup-info{", css)
 
 
+class TestBarcodeHistoryUI(unittest.TestCase):
+    def test_barcode_navigation_and_table(self):
+        html = read_ui("index.html")
+        js = read_ui("app.js")
+        for value in ('id="nav-barcode"', 'id="hist-barcode"', 'id="btn-hist-barcode"', '<th>سریال</th>', '<th>اپراتور</th>'):
+            self.assertIn(value, html)
+        self.assertIn("call('history_barcode'", js)
+        self.assertIn('row.serial', js)
+        self.assertIn('row.user', js)
+
+
 if __name__ == "__main__":
     unittest.main()

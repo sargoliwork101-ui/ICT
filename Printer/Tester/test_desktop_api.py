@@ -408,6 +408,15 @@ class TestTemplatesThroughApi(ApiBase):
 
 
 class TestHistory(ApiBase):
+    def test_barcode_requires_history_permission_and_returns_exact_rows(self):
+        self.assertFalse(self.api.history_barcode('ABC')['ok'])
+        self.login()
+        self.api._history.record_printed('ABC | file', 'f.txt', 'PASS', 'P', user='ali', serial='ABC')
+        self.api._history.record_printed('ABCD', 'f2.txt', 'PASS', 'P', serial='ABCD')
+        rows = self.api.history_barcode('ABC')['rows']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['serial'], rows[0]['user']), ('ABC', 'ali'))
+
     def test_history_list_and_export(self):
         self.login()
         self.api._history.record_printed("U-1", "b.txt", "PASS", "POSTEK")

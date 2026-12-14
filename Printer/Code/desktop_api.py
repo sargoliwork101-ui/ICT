@@ -434,6 +434,10 @@ class DesktopApi:
         return self._history_bridge.list(search, days=days)
 
     @_requires("history")
+    def history_barcode(self, barcode=""):
+        return self._history_bridge.barcode(barcode)
+
+    @_requires("history")
     def history_stats(self):
         return self._history_bridge.stats()
 

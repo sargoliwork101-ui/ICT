@@ -108,6 +108,9 @@
       <button class="tab" data-view="history" data-perm="history" type="button">
         <svg class="ico"><use href="#i-history"/></svg><span>تاریخچه</span>
       </button>
+      <button class="tab" id="nav-barcode" data-view="history" data-perm="history" type="button">
+        <svg class="ico"><use href="#i-search"/></svg><span>سوابق بارکد</span>
+      </button>
       <button class="tab" data-view="witness" data-perm="witness" type="button">
         <svg class="ico"><use href="#i-shield"/></svg><span>نمونه‌های شاهد</span>
       </button>
@@ -367,6 +370,16 @@
         </div>
       </div>
 
+      <div class="toolbar">
+        <div class="search">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input id="hist-barcode" type="search" autocomplete="off" dir="ltr"
+                 placeholder="بارکد را اسکن یا وارد کنید">
+          <button class="btn btn-ghost" id="btn-hist-barcode" type="button">جستجوی دقیق بارکد</button>
+        </div>
+      </div>
+      <p class="muted" id="hist-barcode-summary" hidden></p>
+
       <!-- ۱.۴۷.۰: همان تفکیک PASS/FAIL/شاهد، با همان بازهٔ کارت صفحهٔ چاپ -->
       <div class="stat-row">
         <div class="stat stat--pass" title="تعداد لیبل‌های PASS که در همین بازه چاپ شدند.">
@@ -391,7 +404,7 @@
           <table>
             <thead>
               <tr>
-                <th>زمان</th><th>نتیجه</th><th>وضعیت</th><th>شناسه</th><th>فایل</th><th>پرینتر</th>
+                <th>زمان</th><th>نتیجه</th><th>وضعیت</th><th>سریال</th><th>اپراتور</th><th>فایل</th><th>پرینتر</th>
               </tr>
             </thead>
             <tbody id="hist-rows"></tbody>

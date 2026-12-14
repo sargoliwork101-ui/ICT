@@ -337,8 +337,21 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls, [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class TestBarcodeEventIntegration(unittest.TestCase):
+    def test_serial_and_operator_for_print_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = PrintHistory(os.path.join(tmp, "test.db"))
+            path = os.path.join(tmp, "report.txt")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("Serial Number: SN-500\nDate: 01/05/26\nTime: 07:28:25\nStatus: PASS\n")
+            for _ in range(2):
+                process_report(path, history, "PRN", "PASS", "FAIL", username="ali",
+                               printer_module=FakePrinterModule())
+            rows = history.history()
+            self.assertEqual([r["result"] for r in rows], ["duplicate", "printed"])
+            self.assertEqual([r["serial"] for r in rows], ["SN-500", "SN-500"])
+            self.assertEqual([r["user"] for r in rows], ["ali", "ali"])
+
 
 class TestPanelFonts(unittest.TestCase):
     """فونت کادر PASS/FAIL باید در چاپ واقعی هم اعمال شود."""
@@ -380,3 +393,7 @@ class TestPanelFonts(unittest.TestCase):
                                    printer_module=fake)
         self.assertEqual(result, "printed")
         self.assertEqual(fake.calls[0]["font_height_px"], 40)
+
+
+if __name__ == "__main__":
+    unittest.main()
