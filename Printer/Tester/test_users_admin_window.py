@@ -98,14 +98,15 @@ class UsersWindowTest(unittest.TestCase):
         return self.part_check(key).kw["variable"]
 
     def search_entry(self):
-        """کادر جستجو: تنها Entry ای که textvariableش با فرم‌ها فرق دارد."""
-        form_vars = {self.var(i) for i in range(4)}
+        """کادر جستجو: تنها Entry ای که روی آن رویداد تایپ (KeyRelease) نشسته است."""
         for widget in CREATED:
-            if isinstance(widget, Entry):
-                var = widget.kw.get("textvariable")
-                if var is not None and var not in form_vars:
-                    return widget
+            if isinstance(widget, Entry) and "<KeyRelease>" in widget.binds:
+                return widget
         raise AssertionError("کادر جستجو پیدا نشد")
+
+    def quota_var(self):
+        """فیلد «سهمیهٔ تأیید چاپ تکراری» — پنجمین فرمِ پنجره (بعد از رمز/تکرار)."""
+        return self.var(4)
 
     def type_search(self, text):
         """متن جستجو را می‌نویسد و رویداد تایپ را می‌فرستد (حالت کاربر واقعی)."""
@@ -247,6 +248,43 @@ class UsersWindowTest(unittest.TestCase):
         self.assertEqual(user["code"], "R-77")
         self.assertEqual(user["role"], "admin")
         self.assertIn("ذخیره شد", self.status.kw.get("text", ""))
+
+    # -------------------------------------- سهمیهٔ تأیید چاپ تکراری (D2b)
+    def test_quota_field_exists_with_zero_default(self):
+        """فیلد سهمیه در پنجرهٔ کاربران هست و پیش‌فرضش صفر است (۰ = بدون مجاز)."""
+        self.assertEqual(self.quota_var().get(), "0")
+
+    def test_add_user_saves_quota(self):
+        self.var_username().set("boss")
+        self.var_password().set("pass1234")
+        self.var_confirm().set("pass1234")
+        self.quota_var().set("7")
+        self.button("افزودن کاربر").invoke()
+        user = self.users.get_user("boss")
+        self.assertIsNotNone(user)
+        self.assertEqual(user["dup_quota_daily"], 7)
+
+    def test_select_loads_quota_and_save_updates_it(self):
+        self.assertTrue(self.users.create_user(
+            "boss", "pass1234", "operator", dup_quota_daily=3)[0])
+        self.reopen()
+        self.select("boss")
+        self.assertEqual(self.quota_var().get(), "3")
+        self.quota_var().set("5")
+        self.button("ذخیره").invoke()
+        self.assertEqual(self.users.get_user("boss")["dup_quota_daily"], 5)
+        self.assertIn("ذخیره شد", self.status.kw.get("text", ""))
+
+    def test_invalid_quota_is_rejected_and_keeps_old_value(self):
+        self.assertTrue(self.users.create_user(
+            "boss", "pass1234", "operator", dup_quota_daily=3)[0])
+        self.reopen()
+        self.select("boss")
+        self.quota_var().set("abc")
+        self.button("ذخیره").invoke()
+        self.assertEqual(self.users.get_user("boss")["dup_quota_daily"], 3)
+        self.assertIn("سهمیه", self.status.kw.get("text", ""))
+        self.assertEqual(self.status.kw.get("fg"), tk_stubs.PALETTE["ERROR"])
 
     def test_save_without_selection_warns(self):
         self.var_code().set("X")

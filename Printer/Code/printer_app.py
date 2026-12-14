@@ -21,6 +21,7 @@ import printing
 import fonts
 import app_core
 import backup
+import dup_auth
 import jalali
 import templates_text
 import guide_content
@@ -97,6 +98,11 @@ class PrinterApp:
         self._previous_login = self.users.last_login(username)         # نمایش در نوار وضعیت
         self.watcher = None
         self.watching = False
+        # پنجرهٔ «تأیید چاپ تکراری» (D2b): یک پنجره هم‌زمان + صفِ رویدادهای بعدی
+        self._dup_dialog = None
+        self._dup_pending = []
+        self._dup_ui = None
+        self._center_note = None
         # «خروج» = رفتن به صفحهٔ ورود (نه بستن برنامه)؛ ضربدر پنجره برنامه را می‌بندد (۱.۳۴.۰)
         self.logged_out = False
         self._print_lock = threading.Lock()
@@ -2587,6 +2593,13 @@ class PrinterApp:
         self.start_watch(mark_existing=True)
 
     def _on_new_file(self, path):
+        result, parsed = self._process_file(path)
+        self.root.after(0, self._after_process, result, parsed, path)
+
+    def _process_file(self, path, dup_auth_info=None):
+        """پردازش/چاپِ یک فایل زیر قفل چاپ — هم پایش خودکار و هم چاپِ
+        تأییدشدهٔ تکراری (D2b) از همین می‌گذرند؛ تفاوت فقط `dup_auth_info`
+        است که دروازهٔ ضدتکرار را برای همین یک بار باز می‌کند."""
         printer = self._printer_name
         pass_tmpl = self._tmpl_pass
         fail_tmpl = self._tmpl_fail
@@ -2605,10 +2618,11 @@ class PrinterApp:
                 fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
                 username=self.username, dedup_parts=self._dedup_parts,
                 witness_store=w_store, witness_default_font_px=self._font_px,
-                datetime_mode=datetime_text.normalize(self.var_datetime_mode.get()))
-        self.root.after(0, self._after_process, result, parsed)
+                datetime_mode=datetime_text.normalize(self.var_datetime_mode.get()),
+                dup_auth=dup_auth_info)
+        return result, parsed
 
-    def _after_process(self, result, parsed):
+    def _after_process(self, result, parsed, path=None):
         filename = (parsed or {}).get("filename", "")
         if result == app_core.RESULT_WITNESS:
             code = (parsed or {}).get("witness_code", "")
@@ -2616,7 +2630,12 @@ class PrinterApp:
         elif result == "printed":
             self._set_status(f"چاپ شد: {filename}", ok=True)
         elif result == "duplicate":
-            self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
+            if path:
+                # درخواست صاحب پروژه (D2b): باید بپرسد — «می‌خواهید چاپش کنید؟»
+                self._set_status(f"تکراری — در انتظار تأیید: {filename}", ok=None)
+                self._open_duplicate_dialog(path, parsed or {})
+            else:
+                self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
         elif result == "failed":
             self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
         elif result == "skipped_empty":
@@ -2624,6 +2643,247 @@ class PrinterApp:
         else:
             self._set_status(f"فایل خوانا نبود: {filename}", ok=False)
         self._refresh_stats()
+
+    # ------------------------------------------- پنجرهٔ «تأیید چاپ تکراری»
+    def _open_duplicate_dialog(self, path, parsed):
+        """پنجرهٔ تأیید چاپ تکراری — فقط PASS تکراری (درخواست صاحب پروژه).
+
+        مرحلهٔ ۱: «این لیبل تکراری است — می‌خواهید چاپش کنید؟» + سهمیهٔ باقی‌مانده؛
+        «خیر» ← «رد شده» + لاگ؛ «بله» ← مرحلهٔ ۲: رمزِ سرپرست + دلیل الزامی.
+        رویدادِ هم‌زمانِ دیگر پشت سر هم صف می‌شود.
+        """
+        if self._dup_dialog is not None:
+            self._dup_pending.append((path, parsed))
+            return
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl("تأیید چاپ تکراری"))
+        win.geometry("560x380")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.protocol("WM_DELETE_WINDOW", lambda: self._dup_close(win))
+
+        body = tk.Frame(win, bg=_CARD)
+        body.pack(fill="both", expand=True, padx=16, pady=14)
+
+        # ---------------- مرحلهٔ ۱: سؤالِ بله/خیر
+        frame1 = tk.Frame(body, bg=_CARD)
+        frame1.pack(fill="both", expand=True)
+        tk.Label(frame1,
+                 text=theme.ui("این لیبل تکراری است — می‌خواهید چاپش کنید؟"),
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 11, "bold"),
+                 justify="right").pack(fill="x", pady=(0, 8))
+        tk.Label(frame1, text=theme.ui(
+            f"فایل: {filename}\n"
+            f"شناسهٔ یکتا: {(parsed or {}).get('unique_id') or '—'}\n"
+            "نتیجه: PASS — چاپ فقط با تأیید سرپرست"),
+            bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9),
+            justify="right").pack(fill="x", pady=(0, 8))
+        var_quota = tk.StringVar(value="")
+        tk.Label(frame1, textvariable=var_quota, bg=_CARD, fg=_P["ACCENT"],
+                 font=("Vazirmatn", 9, "bold"), justify="right").pack(
+            fill="x", pady=(0, 12))
+        row1 = tk.Frame(frame1, bg=_CARD)
+        row1.pack(fill="x")
+        btn_yes = self._flat_button(row1, "بله — می‌خواهم چاپ شود",
+                                    lambda: self._dup_to_step2(), kind="accent")
+        btn_yes.pack(side="right", padx=(0, 8))
+        btn_no = self._flat_button(
+            row1, "خیر — چاپ نشود",
+            lambda: self._dup_decline(win, path, parsed))
+        btn_no.pack(side="right", padx=(0, 8))
+
+        # ---------------- مرحلهٔ ۲: رمز سرپرست + دلیل الزامی
+        frame2 = tk.Frame(body, bg=_CARD)
+        tk.Label(frame2, text=theme.ui(
+            "برای چاپِ این لیبل تکراری، رمز سرپرست را وارد کنید — هر لیبل "
+            "تکراری جداگانه تأیید و ثبت می‌شود:"),
+            bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9), justify="right",
+            wraplength=500).pack(fill="x", pady=(0, 8))
+        var_user = tk.StringVar(value=self.username)
+        var_pass = tk.StringVar()
+        var_reason = tk.StringVar()
+        var_err = tk.StringVar(value="")
+
+        def _field(label, var, show=""):
+            row = tk.Frame(frame2, bg=_CARD)
+            row.pack(fill="x", pady=3)
+            tk.Label(row, text=theme.ui(label), bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9), width=20, anchor="e").pack(
+                side="right", padx=(0, 6))
+            tk.Entry(row, textvariable=var, show=show, width=30, justify="right",
+                     font=("Vazirmatn", 10),
+                     **theme.entry_widget_kwargs(_P)).pack(side="right", ipady=2)
+
+        _field("نام کاربری تأییدکننده", var_user)
+        _field("رمز سرپرست", var_pass, show="●")
+        _field("دلیل چاپ تکراری (الزامی)", var_reason)
+        tk.Label(frame2, textvariable=var_err, bg=_CARD, fg=_ERR,
+                 font=("Vazirmatn", 9, "bold"), justify="right",
+                 wraplength=500).pack(fill="x", pady=(6, 0))
+        row2 = tk.Frame(frame2, bg=_CARD)
+        row2.pack(fill="x", pady=(12, 0))
+        btn_submit = self._flat_button(
+            row2, "تأیید و چاپ",
+            lambda: self._dup_submit(win, path, parsed), kind="accent")
+        btn_submit.pack(side="right", padx=(0, 8))
+        btn_back = self._flat_button(row2, "بازگشت", lambda: self._dup_back())
+        btn_back.pack(side="right", padx=(0, 8))
+
+        self._dup_ui = {
+            "win": win, "frame1": frame1, "frame2": frame2, "step2": False,
+            "quota": var_quota, "err": var_err,
+            "var_user": var_user, "var_pass": var_pass, "var_reason": var_reason,
+            "btn_yes": btn_yes, "btn_no": btn_no,
+            "btn_submit": btn_submit, "btn_back": btn_back,
+            # همان‌هایی که دکمه‌ها صدا می‌زنند — برای تست و دسترسی بعدی
+            "to_step2": lambda: self._dup_to_step2(),
+            "back": lambda: self._dup_back(),
+            "decline": lambda: self._dup_decline(win, path, parsed),
+            "submit": lambda: self._dup_submit(win, path, parsed),
+            "close": lambda: self._dup_close(win),
+        }
+        self._dup_dialog = win
+        # سهمیهٔ باقی‌ماندهٔ امروزِ همین کاربر — کاربر باید قبل از تصمیم بداند
+        try:
+            status = dup_auth.status(self.users, self.history, self.username)
+        except Exception:
+            status = {"limit": 0, "remaining": 0}
+        if status.get("limit", 0) > 0:
+            var_quota.set(
+                "باقی‌ماندهٔ تأییدهای امروز: "
+                f"{jalali.fa_digits(status['remaining'])} از "
+                f"{jalali.fa_digits(status['limit'])}")
+        else:
+            var_quota.set("سهمیهٔ تأیید چاپ تکراری برای حساب شما فعال نیست "
+                          "(سهمیهٔ روزانه: ۰)")
+        try:
+            win.grab_set()
+        except Exception:
+            logger.debug("dup dialog grab failed", exc_info=True)
+
+    def _dup_to_step2(self):
+        """بله ← نمایش فرمِ رمز + دلیل."""
+        if not self._dup_ui:
+            return
+        self._dup_ui["frame1"].pack_forget()
+        self._dup_ui["frame2"].pack(fill="both", expand=True)
+        self._dup_ui["step2"] = True
+
+    def _dup_back(self):
+        """بازگشت از مرحلهٔ ۲ به سؤالِ بله/خیر."""
+        if not self._dup_ui:
+            return
+        self._dup_ui["frame2"].pack_forget()
+        self._dup_ui["frame1"].pack(fill="both", expand=True)
+        self._dup_ui["step2"] = False
+        self._dup_ui["err"].set("")
+
+    def _dup_decline(self, win, path, parsed):
+        """«خیر» ← «رد شده» در نوار وضعیت + ثبتِ تصمیم در لاگ (بدون چاپ)."""
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        try:
+            self.users.log_event(
+                self.username, "dup_declined", actor=self.username,
+                detail=f"{filename} — بدون تأیید رد شد؛ چاپی انجام نشد")
+        except Exception:
+            logger.debug("dup_declined log failed", exc_info=True)
+        self._set_status(f"تکراری — رد شده: {filename}", ok=None)
+        self._dup_close(win)
+
+    def _dup_submit(self, win, path, parsed):
+        """مرحلهٔ ۲: رمز + دلیل ← authorize ← چاپ با دروازهٔ باز ← لاگ/سهمیه."""
+        if not self._dup_ui:
+            return
+        var_user = self._dup_ui["var_user"]
+        var_pass = self._dup_ui["var_pass"]
+        var_reason = self._dup_ui["var_reason"]
+        var_err = self._dup_ui["err"]
+        user = str(var_user.get() or "").strip()
+        password = str(var_pass.get() or "")
+        reason = str(var_reason.get() or "").strip()
+        if not user or not password:
+            var_err.set("نام کاربری و رمز سرپرست را کامل وارد کنید.")
+            return
+        if not reason:
+            var_err.set("دلیل چاپ تکراری الزامی است.")
+            return
+        info = dup_auth.authorize(self.users, self.history, user, password,
+                                  reason, actor=self.username)
+        if not info.get("ok"):
+            var_err.set(info.get("message") or "تأیید انجام نشد.")
+            return
+        var_err.set("")
+        self._dup_close(win)          # صف: پنجرهٔ بعدیِ رویدادها همین‌جا باز می‌شود
+        result, parsed2 = self._process_file(path, dup_auth_info=info)
+        self._after_duplicate_approved(path, parsed2 or parsed, info, result)
+
+    def _after_duplicate_approved(self, path, parsed, info, result):
+        """نتیجهٔ چاپِ تأییدشده: مصرف سهمیه فقط با چاپِ موفق + نمایش باقی‌مانده."""
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        if result == app_core.RESULT_PRINTED:
+            used = dup_auth.consume(self.users, self.history, info,
+                                    detail=f"{filename} · {path}")
+            remaining = max(0, int(info["limit"]) - used)
+            self._set_status(
+                f"چاپ شد — با تأیید سرپرست: {filename} "
+                f"({jalali.fa_digits(used)} از {jalali.fa_digits(info['limit'])} "
+                f"سهمیهٔ امروزِ «{info['confirmer']}»)", ok=True)
+            self._flash_center(
+                "تأیید و چاپ انجام شد — باقی‌ماندهٔ تأییدهای امروز: "
+                f"{jalali.fa_digits(remaining)}")
+        else:
+            dup_auth.log_print_failed(self.users, info,
+                                      detail=f"{filename} · {result}")
+            detail = (parsed or {}).get("print_error") or ""
+            text = f"چاپ تکراری انجام نشد: {filename}"
+            if detail:
+                text += f" — {detail}"
+            self._set_status(text, ok=False)
+        self._refresh_stats()
+
+    def _dup_close(self, win):
+        """بستن پنجرهٔ تأیید (هر دلیلی) — رویدادِ بعدیِ صف همین‌جا باز می‌شود."""
+        if self._dup_dialog is win:
+            self._dup_dialog = None
+            self._dup_ui = None
+        try:
+            win.destroy()
+        except Exception:
+            logger.debug("dup dialog destroy failed", exc_info=True)
+        if self._dup_dialog is None and self._dup_pending:
+            next_path, next_parsed = self._dup_pending.pop(0)
+            self._open_duplicate_dialog(next_path, next_parsed)
+
+    def _flash_center(self, text, ms=10000):
+        """پیام وسطِ صفحه به مدت ۱۰ ثانیه (درخواست صاحب پروژه)."""
+        self._close_center_note()
+        note = tk.Toplevel(self.root)
+        try:
+            note.overrideredirect(True)
+            note.attributes("-topmost", True)
+        except Exception:
+            logger.debug("center note flags failed", exc_info=True)
+        try:
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - 560) // 2)
+            y = self.root.winfo_y() + max(0, self.root.winfo_height() // 3)
+            note.geometry(f"+{x}+{y}")
+        except Exception:
+            logger.debug("center note position failed", exc_info=True)
+        tk.Label(note, text=theme.ui(text), bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 10, "bold"), padx=18, pady=12,
+                 relief="flat", bd=1, justify="right").pack()
+        self._center_note = note
+        note.after(ms, self._close_center_note)
+
+    def _close_center_note(self):
+        note = self._center_note
+        self._center_note = None
+        if note is not None:
+            try:
+                note.destroy()
+            except Exception:
+                logger.debug("center note destroy failed", exc_info=True)
 
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):

@@ -684,6 +684,138 @@ class TestGuiSmoke(unittest.TestCase):
         self.assertTrue(hasattr(login, "run_login"))
 
 
+    # ------------------------------------- پنجرهٔ «تأیید چاپ تکراری» (D2b)
+    def _open_dup_dialog(self, app):
+        """رویدادِ duplicate را همان‌طور که `_after_process` می‌بیند تحویل می‌دهد."""
+        # دیتابیس موقتِ کلاس بین تست‌ها مشترک است — لاگ‌های تکراری پاک می‌شوند
+        import sqlite3
+        import printer_app
+        conn = sqlite3.connect(printer_app.config.DB_PATH)
+        try:
+            conn.execute("DELETE FROM account_events WHERE action IN "
+                         "('dup_printed','dup_declined','dup_denied')")
+            conn.execute("DELETE FROM kv WHERE key LIKE 'dup_used_%'")
+            conn.commit()
+        finally:
+            conn.close()
+        CREATED_WINDOWS.clear()
+        path = os.path.join(self._tmpdir, "dup.txt")
+        app._after_process("duplicate",
+                           {"filename": "dup.txt", "unique_id": "U-DUP"}, path)
+        return path
+
+    def _events(self, action):
+        import sqlite3
+        import printer_app
+        conn = sqlite3.connect(printer_app.config.DB_PATH)
+        try:
+            return conn.execute(
+                "SELECT detail FROM account_events WHERE action=?",
+                (action,)).fetchall()
+        finally:
+            conn.close()
+
+    def test_duplicate_dialog_opens_with_quota_line(self):
+        """رویداد تکراری باید پنجرهٔ تأیید را باز کند و سهمیهٔ باقی‌مانده را بگوید."""
+        app = self._make_app()
+        import auth
+        import printer_app
+        users = auth.UserStore(printer_app.config.DB_PATH)
+        self.assertTrue(users.update_user("admin", dup_quota_daily=5)[0])
+        self._open_dup_dialog(app)
+        self.assertTrue(getattr(app, "_dup_ui", None), "پنجرهٔ تأیید باز نشد")
+        self.assertIn("در انتظار تأیید", app.var_status.get())
+        quota = app._dup_ui["quota"].get()
+        self.assertIn("باقی‌مانده", quota)
+        self.assertIn("۵", quota)
+
+    def test_duplicate_dialog_decline_logs_and_marks_status(self):
+        """«خیر» ← «رد شده» در نوار وضعیت + ثبت dup_declined (بدون چاپ)."""
+        app = self._make_app()
+        self._open_dup_dialog(app)
+        app._dup_ui["decline"]()
+        self.assertIsNone(app._dup_ui, "پنجره بعد از رد بسته نشد")
+        self.assertIn("رد شده", app.var_status.get())
+        rows = self._events("dup_declined")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn("dup.txt", rows[0][0])
+
+    def test_duplicate_dialog_x_closes_without_decision(self):
+        """X فقط پنجره را می‌بندد — نه رد ثبت می‌شود، نه وضعیت عوض می‌شود."""
+        app = self._make_app()
+        self._open_dup_dialog(app)
+        app._dup_ui["close"]()
+        self.assertIsNone(app._dup_ui)
+        self.assertEqual(self._events("dup_declined"), [])
+        self.assertIn("در انتظار تأیید", app.var_status.get())
+
+    def test_duplicate_dialog_approve_needs_password_and_prints(self):
+        """بله ← رمز + دلیل ← چاپ با dup_auth؛ لاگ + مصرف سهمیه + پیام وسط صفحه."""
+        app = self._make_app()
+        import auth
+        import printer_app
+        users = auth.UserStore(printer_app.config.DB_PATH)
+        ok, message = users.create_user("dupboss", "secret99", "operator",
+                                        dup_quota_daily=2)
+        self.assertTrue(ok, message)
+        try:
+            path = self._open_dup_dialog(app)
+            app._dup_ui["to_step2"]()
+            self.assertTrue(app._dup_ui["step2"], "مرحلهٔ دوم باز نشد")
+
+            # دلیل خالی ← رد
+            app._dup_ui["var_user"].set("dupboss")
+            app._dup_ui["var_pass"].set("secret99")
+            app._dup_ui["var_reason"].set("")
+            app._dup_ui["submit"]()
+            self.assertIn("الزامی", app._dup_ui["err"].get())
+
+            # رمز غلط ← رد
+            app._dup_ui["var_reason"].set("لیبل خراب شد")
+            app._dup_ui["var_pass"].set("wrong")
+            app._dup_ui["submit"]()
+            self.assertIn("درست نیست", app._dup_ui["err"].get())
+
+            # درست ← چاپ با دروازهٔ باز
+            captured = {}
+
+            def fake_process(*args, **kwargs):
+                captured.update(kwargs)
+                return "printed", {"filename": "dup.txt"}
+
+            saved = printer_app.app_core.process_report
+            printer_app.app_core.process_report = fake_process
+            before = len(CREATED_WINDOWS)
+            app._dup_ui["var_pass"].set("secret99")
+            try:
+                app._dup_ui["submit"]()
+            finally:
+                printer_app.app_core.process_report = saved
+
+            self.assertEqual(captured.get("dup_auth", {}).get("confirmer"),
+                             "dupboss")
+            self.assertIsNone(app._dup_ui, "پنجره بعد از چاپ بسته نشد")
+            self.assertIn("با تأیید سرپرست", app.var_status.get())
+            # پیام وسطِ صفحه (۱۰ ثانیه) ساخته شد
+            self.assertGreater(len(CREATED_WINDOWS), before)
+            # لاگ چاپ + مصرف یک واحد سهمیه
+            self.assertEqual(len(self._events("dup_printed")), 1)
+            from datetime import date
+            raw = app.history.get_kv(f"dup_used_dupboss", "")
+            self.assertEqual(raw, f"{date.today().isoformat()}:1")
+        finally:
+            users.delete_user("dupboss", current_user="admin")
+            import sqlite3
+            conn = sqlite3.connect(printer_app.config.DB_PATH)
+            try:
+                conn.execute(
+                    "DELETE FROM account_events WHERE action IN "
+                    "('dup_printed','dup_declined','dup_denied')")
+                conn.execute("DELETE FROM kv WHERE key LIKE 'dup_used_%'")
+                conn.commit()
+            finally:
+                conn.close()
+
 class TestWidgetOptionsAreReal(unittest.TestCase):
     """هر گزینه‌ای که به ویجت‌های tk داده می‌شود باید در Tk 8.6 واقعاً وجود داشته باشد.
 
