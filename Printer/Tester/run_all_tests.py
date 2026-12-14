@@ -68,6 +68,7 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_selected_font_ui.py",
          "test_watch_job_queue.py",
          "test_watch_queue_worker.py",
+         "test_watch_queue_tk.py",
          "test_dup_auth.py",
          "test_dup_ui.py",
          "test_dup_conditions.py"]

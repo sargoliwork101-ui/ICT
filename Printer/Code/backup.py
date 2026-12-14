@@ -8,8 +8,15 @@
 چرا یک فایل؟ همهٔ چیزهایی که کاربر تنظیم می‌کند (پوشه، پرینتر، متن‌ها، آفست‌ها،
 ضدتکرار)، همهٔ کاربران با نقش و سطح دسترسی، و کل تاریخچهٔ چاپ در **همان یک
 دیتابیس SQLite** (`config.DB_PATH`) زندگی می‌کنند. تم انتخاب‌شده در فایل جداگانه
-است و هنگام ساخت پشتیبان در تصویر دیتابیس ذخیره می‌شود. صف کارهای در انتظار و
-تنظیمات درایور ویندوز جزو این پشتیبان نیستند.
+است و هنگام ساخت پشتیبان در تصویر دیتابیس ذخیره می‌شود.
+
+۱.۶۶.۵۰ (مورد۲): تنظیمات درایور ویندوز (پرینتر فعال + اندازهٔ کاغذ لحظهٔ
+`DEVMODE`) داخل خودِ فایل پشتیبان (جدول `_backup_metadata`) ذخیره می‌شوند و
+هنگام بازگردانی به‌صورت «بهترین‌تلاش» روی همان پرینتر اعمال می‌شوند؛ شکستِ
+درایور یا نبودِ پرینتر هرگز بازگردانی دیتابیس را خراب نمی‌کند و صریح گزارش
+می‌شود. صف پایش (`watch_queue.db`) هم داخل پشتیبان کپی می‌شود، اما کارهای
+ناتمام هنگام بازگردانی فقط «نامطمئن» می‌شوند — هرگز «در انتظار» نمی‌شوند تا
+بدون تصمیم کاربر چاپِ خودکارِ تکراری رخ ندهد (خطر چاپ تکراری بررسی شده است).
 
 این ماژول هیچ UI ندارد (قانون ۴) و از API رسمی پشتیبان SQLite استفاده می‌کند
 (`Connection.backup`) تا حتی وقتی دیتابیس در حالت WAL است، کپی **سازگار** باشد
@@ -18,9 +25,11 @@
 نکتهٔ امنیتی: قبل از هر بازگردانی، از دیتابیس فعلی یک نسخهٔ «قبل از بازگردانی»
 گرفته می‌شود؛ اگر فایل اشتباهی انتخاب شود، داده‌های قبلی از دست نمی‌روند.
 """
+import json
 import os
 import sqlite3
 import tempfile
+import time
 from contextlib import closing
 from datetime import datetime
 
@@ -74,7 +83,18 @@ def inspect(path):
                 "settings": _count(conn, "kv"),
                 "size": os.path.getsize(path),
                 "mtime": datetime.fromtimestamp(os.path.getmtime(path)),
+                # ۱.۶۶.۵۰: پرینترِ ثبت‌شدهٔ درایور و تعداد کارهای صف پایش
+                # (در پشتیبان‌های قدیمی به‌ترتیب None و 0 هستند)
+                "driver": None,
+                "queue_jobs": _count(conn, "watch_jobs"),
             }
+            try:
+                row = conn.execute(
+                    "SELECT value FROM _backup_metadata WHERE key='driver'").fetchone()
+                if row:
+                    report["driver"] = (json.loads(row[0]) or {}).get("printer")
+            except (sqlite3.DatabaseError, ValueError):
+                report["driver"] = None
         finally:
             conn.close()
     except sqlite3.DatabaseError:
@@ -147,10 +167,271 @@ def _backup_theme(path):
         return row[0] if row else None
 
 
-def create(db_path, dest_path):
+# ---------------------------------------------------- ۱.۶۶.۵۰ — درایور و صف
+def _default_queue_path(db_path):
+    """مسیر صف پایش: ``watch_queue.db`` کنار دیتابیس برنامه."""
+    folder = os.path.dirname(os.path.abspath(db_path)) if db_path else "."
+    return os.path.join(folder or ".", "watch_queue.db")
+
+
+def _read_kv(path):
+    """همهٔ تنظیمات ``kv`` یک دیتابیس را به‌صورت dict برمی‌گرداند."""
+    with closing(_connect(path)) as conn:
+        return {row["key"]: row["value"]
+                for row in conn.execute("SELECT key, value FROM kv")}
+
+
+def _read_metadata(path, key):
+    """مقداری از ``_backup_metadata`` یک فایل پشتیبان؛ None اگر نبود/نخواندنی."""
+    try:
+        with closing(_connect(path)) as conn:
+            row = conn.execute(
+                "SELECT value FROM _backup_metadata WHERE key=?", (key,)).fetchone()
+    except sqlite3.DatabaseError:
+        return None
+    if not row:
+        return None
+    try:
+        return json.loads(row[0])
+    except ValueError:
+        return None
+
+
+def _import_printing():
+    """ماژول درایور چاپ را برمی‌گرداند؛ خارج از ویندوز/هنگام خطا None."""
+    try:
+        import printing
+        return printing
+    except Exception:
+        return None
+
+
+def _snapshot_driver(path, db_path, printer_module=None):
+    """تنظیمات درایور ویندوز را داخل فایل پشتیبان می‌نویسد (مورد۲).
+
+    چه چیزی ذخیره می‌شود: پرینتر فعالِ تنظیم‌شده در برنامه، اندازهٔ کاغذ
+    تنظیم‌شده (kv) و خلاصهٔ `DEVMODE` لحظهٔ بک‌آپ (اطلاعاتی/شفاف‌کننده).
+    خروجی: dict ذخیره‌شده یا None اگر پرینتری تنظیم نشده باشد.
+    """
+    if printer_module is None:
+        printer_module = _import_printing()
+    try:
+        printers = list(printer_module.list_windows_printers() or [])
+    except Exception:
+        printers = []
+    try:
+        kv = _read_kv(db_path)
+    except sqlite3.DatabaseError:
+        kv = {}
+    printer = kv.get("printer") or ""
+    if not printer:
+        return None
+    rows = []
+    try:
+        if printer in printers:
+            rows = [list(item) for item in (printer_module.get_devmode_summary() or [])]
+    except Exception:
+        rows = []
+    paper = []
+    try:
+        paper = list(printer_module.detect_paper_mm() or [])
+    except Exception:
+        paper = []
+    data = {
+        "printer": printer,
+        "paper_w_mm": kv.get("paper_w_mm", ""),
+        "paper_h_mm": kv.get("paper_h_mm", ""),
+        "driver_paper": paper,
+        "driver_rows": rows,
+        "printers_at_backup": printers,
+        "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS _backup_metadata "
+                     "(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO _backup_metadata (key, value) "
+                     "VALUES (?, ?)", ("driver", json.dumps(data, ensure_ascii=False)))
+    return data
+
+
+def _snapshot_queue(path, queue_db_path):
+    """جدول صف پایش را داخل فایل پشتیبان کپی می‌کند؛ تعداد کارها یا None.
+
+    فقط جدولِ خودِ صف کپی می‌شود (نه کل فایلِ صف) تا محتوای پشتیبان اصلی
+    دست‌نخورده بماند. اگر صفی وجود نداشته باشد None → پشتیبان قدیمی/بدون صف.
+    """
+    if not queue_db_path or not os.path.isfile(queue_db_path):
+        return None
+    src = _connect(queue_db_path)
+    try:
+        schema = src.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' "
+            "AND name='watch_jobs'").fetchone()
+        if not schema:
+            return None
+        cursor = src.execute("SELECT * FROM watch_jobs")
+        rows = cursor.fetchall()
+        columns = [d[0] for d in cursor.description]
+        if not rows:
+            return 0
+        with closing(sqlite3.connect(path)) as dst, dst:
+            dst.execute(schema[0])
+            placeholders = ",".join("?" * len(columns))
+            dst.executemany(
+                f"INSERT INTO watch_jobs ({','.join(columns)}) VALUES ({placeholders})",
+                [tuple(row) for row in rows])
+        return len(rows)
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        src.close()
+
+
+def _restore_queue(src_path, queue_db_path, info, notes):
+    """۱.۶۶.۵۰ (مورد۲): بازگردانی صف پایش — فقط «نامطمئن»، هرگز «در انتظار».
+
+    کارهای pending/running پشتیبان با state=«نامطمئن» برمی‌گردند؛ کارِ تازه‌ترِ
+    موجود در صف فعلی با همان امضا دست‌نخورده می‌ماند (ON-conflict سطح امضا).
+    هیچ کاری به‌صورت خودکار «در انتظار/در حال اجرا» نمی‌شود ← چاپ خودکارِ
+    بدون تصمیم کاربر وجود ندارد. خطا هرگز بازگردانی اصلی را خراب نمی‌کند.
+    """
+    info.update({"status": "absent", "jobs": 0, "uncertain": 0, "kept_newer": 0})
+    try:
+        src = _connect(src_path)
+        try:
+            found = src.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' "
+                "AND name='watch_jobs'").fetchone()
+            if not found:
+                return                      # پشتیبان قدیمی → بدون صف
+            schema = src.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' "
+                "AND name='watch_jobs'").fetchone()[0]
+            cursor = src.execute("SELECT * FROM watch_jobs")
+            rows = cursor.fetchall()
+            columns = [d[0] for d in cursor.description]
+        finally:
+            src.close()
+    except sqlite3.DatabaseError:
+        return                              # خواندن صف از پشتیبان ممکن نشد
+
+    index = {name: pos for pos, name in enumerate(columns)}
+    insert_columns = [c for c in columns if c != "id"]
+    placeholders = ",".join("?" * len(insert_columns))
+    uncertain = kept = added = 0
+    conn = sqlite3.connect(queue_db_path)
+    try:
+        with conn:                          # یک تراکنش ← اتمیک
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' "
+                "AND name='watch_jobs'").fetchone()
+            if not exists:
+                conn.execute(schema)
+            for row in rows:
+                signature = (row[index["watch_root"]], row[index["path"]],
+                             row[index["signature"]])
+                clash = conn.execute(
+                    "SELECT 1 FROM watch_jobs WHERE watch_root=? AND path=? "
+                    "AND signature=?", signature).fetchone()
+                if clash:
+                    kept += 1               # نسخهٔ تازه‌ترِ فعلی حفظ می‌شود
+                    continue
+                values = [row[index[c]] for c in insert_columns]
+                state_pos = insert_columns.index("state")
+                if row[index["state"]] in ("pending", "running"):
+                    values[state_pos] = "uncertain"
+                    # قفلِ اجرای قبلی (روی سیستم/فرآیند دیگر) باطل می‌شود
+                    if "claim_token" in insert_columns:
+                        values[insert_columns.index("claim_token")] = None
+                    uncertain += 1
+                conn.execute(
+                    f"INSERT INTO watch_jobs ({','.join(insert_columns)}) "
+                    f"VALUES ({placeholders})", values)
+                added += 1
+    except sqlite3.DatabaseError as exc:
+        info.update({"status": "failed", "message": str(exc)})
+        notes.append(f"؛ بازگردانی صف پایش انجام نشد ({exc})")
+        return
+    finally:
+        conn.close()
+    info.update({"status": "restored", "jobs": added, "uncertain": uncertain,
+                 "kept_newer": kept})
+    if added:
+        notes.append(f"؛ صف پایش: {added} کار بازگردانی شد"
+                     + (f"؛ {uncertain} کار «نامطمئن» (بدون چاپ خودکار)"
+                        if uncertain else ""))
+
+
+def _restore_driver(db_path, src_path, printer_module, info, notes):
+    """۱.۶۶.۵۰ (مورد۲): بازگردانی بهترین‌تلاش تنظیمات درایور (اندازهٔ کاغذ).
+
+    همیشه سه حالت شفاف: applied / skipped (با دلیل) / failed (پیام درایور)؛
+    هیچ‌کدام بازگردانی دیتابیس را خراب نمی‌کنند (ok دست نمی‌خورد).
+    """
+    data = _read_metadata(src_path, "driver")
+    if not data:
+        info.update({"status": "absent",
+                     "message": "در این پشتیبان تنظیمات درایور ثبت نشده "
+                                "(ساخته‌شده با نسخهٔ قدیمی‌تر)."})
+        return                              # بدون metadata ← بدون پیام در پیام اصلی
+    printer = data.get("printer") or ""
+    info.update({"status": "skipped", "printer": printer, "message": ""})
+    if not printer:
+        info["message"] = "پرینتری در پشتیبان ثبت نشده؛ درایور دست نخورد."
+        notes.append("؛ " + info["message"])
+        return
+    try:
+        kv = _read_kv(db_path)              # kv بازگردانده‌شده (همان پشتیبان)
+        width = float(kv.get("paper_w_mm") or data.get("paper_w_mm") or 0)
+        height = float(kv.get("paper_h_mm") or data.get("paper_h_mm") or 0)
+    except (sqlite3.DatabaseError, TypeError, ValueError):
+        width = height = 0.0
+    if width <= 0 or height <= 0:
+        info["message"] = ("اندازهٔ کاغذ در پشتیبان ثبت نشده؛ "
+                           f"تنظیمات درایور «{printer}» دست نخورد.")
+        notes.append("؛ " + info["message"])
+        return
+    if printer_module is None:
+        printer_module = _import_printing()
+    if printer_module is None:
+        info["message"] = (f"ماژول چاپ در دسترس نیست؛ تنظیمات درایور "
+                           f"«{printer}» دست نخورد.")
+        notes.append("؛ " + info["message"])
+        return
+    try:
+        available = list(printer_module.list_windows_printers() or [])
+    except Exception:
+        available = []
+    if printer not in available:
+        info["message"] = (f"پرینتر «{printer}» روی این سیستم موجود نیست؛ "
+                           "تنظیمات درایور دست نخورد (تنظیمات برنامه "
+                           "بازگردانده شد).")
+        notes.append("؛ " + info["message"])
+        return
+    try:
+        code = printer_module.set_custom_paper_size(printer, width, height)
+    except Exception as exc:
+        info.update({"status": "failed", "message": str(exc),
+                     "width_mm": width, "height_mm": height})
+        notes.append(f"؛ بازگردانی تنظیمات درایور انجام نشد ({exc})")
+        return
+    info.update({"status": "applied", "width_mm": width, "height_mm": height,
+                 "code": code,
+                 "message": f"اندازهٔ کاغذ {width:g}×{height:g} میلی‌متر روی "
+                            f"«{printer}» اعمال شد."})
+    notes.append(f"؛ تنظیمات درایور ({printer}: {width:g}×{height:g} میلی‌متر) "
+                 "اعمال شد")
+
+
+def create(db_path, dest_path, printer_module=None, queue_db_path=None):
     """پشتیبان کامل از دیتابیس فعلی در ``dest_path`` می‌سازد.
 
-    خروجی: dict با ``ok``، ``message``، ``path``، ``users``، ``history``، ``settings``، ``size``.
+    ۱.۶۶.۵۰ (مورد۲): علاوه بر دیتابیس، تنظیمات درایور ویندوز و صف پایش هم
+    داخل همان فایل ذخیره می‌شوند (در صورت وجود). ``printer_module`` فقط برای
+    تست/جایگزینی ماژول درایور است؛ پیش‌فرض import خودکار ماژول چاپ.
+
+    خروجی: dict با ``ok``، ``message``، ``path``، ``users``، ``history``، ``settings``، ``size``
+    و در صورت وجود ``driver``/``queue``.
     """
     if not db_path or not os.path.isfile(db_path):
         return {"ok": False, "message": "دیتابیس برنامه پیدا نشد."}
@@ -165,15 +446,23 @@ def create(db_path, dest_path):
         os.close(fd)
         _copy_via_backup(db_path, tmp_path)
         _snapshot_theme(tmp_path)
+        driver = _snapshot_driver(tmp_path, db_path, printer_module)
+        queue_jobs = _snapshot_queue(
+            tmp_path, queue_db_path or _default_queue_path(db_path))
         report = inspect(tmp_path)
         if not report.get("ok"):
             return {"ok": False, "message": "پشتیبان ساخته نشد: " + report["message"]}
         os.replace(tmp_path, dest_path)
-        return {"ok": True, "message": "پشتیبان ساخته شد.",
-                "path": dest_path, "size": os.path.getsize(dest_path),
-                "users": report["users"], "history": report["history"],
-                "logs": report.get("logs", 0), "witness": report.get("witness", 0),
-                "settings": report["settings"]}
+        result = {"ok": True, "message": "پشتیبان ساخته شد.",
+                  "path": dest_path, "size": os.path.getsize(dest_path),
+                  "users": report["users"], "history": report["history"],
+                  "logs": report.get("logs", 0), "witness": report.get("witness", 0),
+                  "settings": report["settings"]}
+        if driver:
+            result["driver"] = driver
+        if queue_jobs:
+            result["queue"] = {"jobs": queue_jobs}
+        return result
     except (sqlite3.DatabaseError, OSError) as exc:
         return {"ok": False, "message": f"پشتیبان ساخته نشد: {exc}"}
     finally:
@@ -198,10 +487,15 @@ def safety_copy(db_path):
         return None
 
 
-def restore(db_path, src_path):
+def restore(db_path, src_path, printer_module=None, queue_db_path=None):
     """دیتابیس برنامه را با فایل پشتیبان ``src_path`` جایگزین می‌کند.
 
-    خروجی: dict با ``ok``، ``message``، ``safety_path`` و آمار نسخهٔ بازگردانده‌شده.
+    ۱.۶۶.۵۰ (مورد۲): بعد از بازگردانی دیتابیس، صف پایش (فقط «نامطمئن»؛ بدون
+    چاپ خودکار) و تنظیمات درایور (بهترین‌تلاش با گزارش شفاف) هم بازگردانی
+    می‌شوند. هیچ‌کدام شکستشان بازگردانی اصلی را خراب نمی‌کند.
+
+    خروجی: dict با ``ok``، ``message``، ``safety_path``، ``driver``، ``queue``
+    و آمار نسخهٔ بازگردانده‌شده.
     """
     src_path = os.path.abspath(src_path)
     db_path = os.path.abspath(db_path)
@@ -250,6 +544,27 @@ def restore(db_path, src_path):
                            f"از نسخهٔ ایمن استفاده کنید: {safety}",
                 "safety_path": safety}
 
+    # ---- ۱.۶۶.۵۰ (مورد۲): صف پایش + تنظیمات درایور (بهترین‌تلاش، گزارش شفاف)
+    notes = []
+    queue_info = {"status": "absent", "jobs": 0, "uncertain": 0, "kept_newer": 0}
+    driver_info = {"status": "absent", "message": ""}
+    try:
+        _restore_queue(src_path,
+                       queue_db_path or _default_queue_path(db_path),
+                       queue_info, notes)
+    except (sqlite3.DatabaseError, OSError) as exc:
+        queue_info = {"status": "failed", "jobs": 0, "uncertain": 0,
+                      "kept_newer": 0, "message": str(exc)}
+        notes.append(f"؛ بازگردانی صف پایش انجام نشد ({exc})")
+    try:
+        _restore_driver(db_path, src_path, printer_module, driver_info, notes)
+    except (sqlite3.DatabaseError, OSError) as exc:
+        driver_info = {"status": "failed", "message": str(exc)}
+        notes.append(f"؛ بازگردانی تنظیمات درایور انجام نشد ({exc})")
+    # اتصال‌های بالا ممکن است -wal دیتابیس را دوباره ساخته باشند؛ همان
+    # پاک‌سازی پایانیِ قبلی ادامه پیدا می‌کند (کپی‌شده قبلاً checkpoint شده).
+    _remove_side_files(db_path)
+
     theme_warning = ""
     if restored_theme is not None:
         try:
@@ -257,11 +572,13 @@ def restore(db_path, src_path):
             theme.set_theme(restored_theme)
         except (ValueError, OSError) as exc:
             theme_warning = f"دیتابیس بازگردانده شد اما بازگردانی تم ناموفق بود: {exc}"
-    return {"ok": True, "message": theme_warning or "بازگردانی انجام شد.",
+    return {"ok": True,
+            "message": (theme_warning or "بازگردانی انجام شد.") + "".join(notes),
             "theme_warning": theme_warning,
             "safety_path": safety, "users": after["users"],
             "history": after["history"], "logs": after.get("logs", 0),
-            "witness": after.get("witness", 0), "settings": after["settings"]}
+            "witness": after.get("witness", 0), "settings": after["settings"],
+            "driver": driver_info, "queue": queue_info}
 
 
 def describe(report):

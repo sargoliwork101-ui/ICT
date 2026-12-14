@@ -1089,6 +1089,7 @@ function renderWatch(data) {
         text += ' — صف: ' + fa(q.pending || 0) + ' در انتظار';
         if (q.running) text += '، ' + fa(q.running) + ' در حال پردازش';
         if (q.uncertain) text += '، ' + fa(q.uncertain) + ' نامطمئن';
+        if (q.failed) text += '، ' + fa(q.failed) + ' ناموفق';   /* ۱.۶۶.۵۰: خطاها هم دیده شوند */
       }
       const rec = q.last_recovery;
       if (rec && rec.requeued) {

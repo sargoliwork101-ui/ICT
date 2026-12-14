@@ -5,6 +5,7 @@
 کل تاریخچه (events/printed_ids) را با هم دارد. تست‌ها با دیتابیس‌های موقت و
 ماژول‌های واقعی `auth`/`storage` کار می‌کنند و به هیچ فایل واقعی کاربر دست نمی‌زنند.
 """
+import json
 import os
 import shutil
 import sqlite3
@@ -329,6 +330,241 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(restored_users.verify("old", "pw123456"), "operator")
         self.assertEqual(restored_users.permissions_for("old"),
                          frozenset(("print", "history", "view_codes")))
+
+
+class DriverQueueBackupTest(unittest.TestCase):
+    """۱.۶۶.۵۰ — تنظیمات درایور ویندوز و صف پایش در چرخهٔ پشتیبان (مورد۲).
+
+    قرارداد:
+    - تنظیمات درایور (DEVMODE) **داخل خودِ فایل پشتیبان** ذخیره می‌شوند و هنگام
+      بازگردانی، بهترین‌تلاش روی همان پرینتر اعمال می‌شوند؛ شکست/نبودِ پرینتر
+      هرگز بازگردانی دیتابیس را خراب نمی‌کند و صریح گزارش می‌شود.
+    - صف پایش هم ذخیره می‌شود، اما کارهای ناتمام (pending/running) هنگام
+      بازگردانی **هرگز** به «در انتظار» برنمی‌گردند ← بدون تصمیم کاربر چاپ
+      خودکار نمی‌شود (خطر چاپ تکراری بررسی شده است).
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_driver_bk_")
+        self.db = os.path.join(self.tmp, "ict.db")
+        self.theme_patch = mock.patch.object(
+            theme, "settings_path", return_value=os.path.join(self.tmp, "theme.json"))
+        self.theme_patch.start()
+        self.old_theme_cache = theme._current_name_cache
+        theme._current_name_cache = None
+        import auth
+        self.users = auth.UserStore(self.db)      # جدول users را می‌سازد (شرط inspect)
+        self.history = storage.PrintHistory(self.db)
+        self.history.set_kv("folder", "C:/reports")
+        self.history.set_kv("printer", "HP-1020")
+        self.history.set_kv("paper_w_mm", "40")
+        self.history.set_kv("paper_h_mm", "30")
+
+    def tearDown(self):
+        theme._current_name_cache = self.old_theme_cache
+        self.theme_patch.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _backup_path(self, name="b.db"):
+        return os.path.join(self.tmp, name)
+
+    @staticmethod
+    def _fake_printing(printers=None, apply_error=None):
+        """ماژول چاپ جعلی — رفتار درایور ویندوز را قابل‌تنظیم می‌کند."""
+        mod = mock.Mock()
+        mod.list_windows_printers.return_value = (
+            ["HP-1020"] if printers is None else list(printers))
+        mod.get_devmode_summary.return_value = [
+            ("فرم پیش‌فرض", "MyForm"), ("عرض کاغذ", "400 (40.0 میلی‌متر)")]
+        mod.detect_paper_mm.return_value = (40.0, 30.0)
+        if apply_error is not None:
+            mod.set_custom_paper_size.side_effect = apply_error
+        else:
+            mod.set_custom_paper_size.return_value = 8
+        return mod
+
+    # ------------------------------------------------------------ درایور
+    def test_backup_captures_driver_settings_inside_the_file(self):
+        mod = self._fake_printing()
+        result = backup.create(self.db, self._backup_path(), printer_module=mod)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["driver"]["printer"], "HP-1020")
+        with sqlite3.connect(self._backup_path()) as conn:
+            row = conn.execute(
+                "SELECT value FROM _backup_metadata WHERE key='driver'").fetchone()
+        data = json.loads(row[0])
+        self.assertEqual(data["printer"], "HP-1020")
+        self.assertEqual(data["paper_w_mm"], "40")          # از kv (تنظیم برنامه)
+        self.assertEqual(data["driver_paper"], [40.0, 30.0])  # از DEVMODE لحظهٔ بک‌آپ
+        self.assertTrue(data["driver_rows"])
+        # زندهٔ دیتابیس دست نمی‌خورد (مثل تم)
+        with sqlite3.connect(self.db) as conn:
+            self.assertIsNone(conn.execute(
+                "SELECT name FROM sqlite_master WHERE name='_backup_metadata'").fetchone())
+
+    def test_backup_without_printer_has_no_driver_snapshot(self):
+        self.history.set_kv("printer", "")
+        result = backup.create(self.db, self._backup_path(),
+                               printer_module=self._fake_printing())
+        self.assertTrue(result["ok"])
+        self.assertNotIn("driver", result)
+
+    def test_restore_applies_saved_paper_size_to_the_driver(self):
+        self.assertTrue(backup.create(self.db, self._backup_path(),
+                                      printer_module=self._fake_printing())["ok"])
+        # کاربر بعداً تنظیمات را عوض می‌کند؛ بازگردانی باید همان قبلی را برگرداند
+        self.history.set_kv("paper_w_mm", "60")
+        self.history.set_kv("paper_h_mm", "50")
+        mod = self._fake_printing()
+        result = backup.restore(self.db, self._backup_path(), printer_module=mod)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["driver"]["status"], "applied")
+        mod.set_custom_paper_size.assert_called_once_with("HP-1020", 40.0, 30.0)
+        self.assertIn("درایور", result["message"])
+        self.assertEqual(self.history.get_kv("paper_w_mm"), "40")
+
+    def test_restore_reports_missing_printer_without_failing(self):
+        self.assertTrue(backup.create(self.db, self._backup_path(),
+                                      printer_module=self._fake_printing())["ok"])
+        mod = self._fake_printing(printers=[])      # پرینتر روی این سیستم نیست
+        result = backup.restore(self.db, self._backup_path(), printer_module=mod)
+        self.assertTrue(result["ok"], "نبودِ پرینتر نباید بازگردانی را بشکند")
+        self.assertEqual(result["driver"]["status"], "skipped")
+        self.assertIn("HP-1020", result["driver"]["message"])
+        mod.set_custom_paper_size.assert_not_called()
+
+    def test_restore_reports_driver_refusal_transparently(self):
+        self.assertTrue(backup.create(self.db, self._backup_path(),
+                                      printer_module=self._fake_printing())["ok"])
+        mod = self._fake_printing(
+            apply_error=RuntimeError("درایور اجازهٔ تنظیم اندازه را نداد"))
+        result = backup.restore(self.db, self._backup_path(), printer_module=mod)
+        self.assertTrue(result["ok"], "خطای درایور نباید بازگردانی را بشکند")
+        self.assertEqual(result["driver"]["status"], "failed")
+        self.assertIn("اجازه", result["driver"]["message"])
+        self.assertIn("درایور", result["message"])
+
+    def test_old_backup_without_driver_metadata_restores_normally(self):
+        old = self._backup_path("old.db")
+        backup._copy_via_backup(self.db, old)          # بدون هیچ metadata
+        result = backup.restore(self.db, old,
+                                printer_module=self._fake_printing())
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["driver"]["status"], "absent")
+        self.assertNotIn("درایور", result["message"])
+
+    # ------------------------------------------------------------ صف پایش
+    def _make_queue(self, name="watch_queue.db"):
+        import watch_job_queue
+        path = os.path.join(self.tmp, name)
+        return path, watch_job_queue.WatchJobQueue(path)
+
+    def test_backup_includes_queue_and_restore_never_autoruns_jobs(self):
+        qpath, queue = self._make_queue()
+        root = "C:/reports"
+        queue.enqueue(root, root + "/a.txt", "10:100")
+        queue.enqueue(root, root + "/b.txt", "20:200")
+        queue.enqueue(root, root + "/c.txt", "30:300")
+        running = queue.claim()                  # a ← running
+        done_job = queue.claim()                 # b ← running
+        self.assertTrue(queue.finish(done_job["id"], done_job["claim_token"],
+                                     "done", "ok"))
+        self.assertEqual(running["path"], root + "/a.txt")
+
+        result = backup.create(self.db, self._backup_path(), printer_module=None)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["queue"]["jobs"], 3)
+
+        # «قبل از بازگردانی»: صف فعلی کاملاً پاک می‌شود (مثلاً سیستم عوض شده)
+        os.remove(qpath)
+        restored = backup.restore(self.db, self._backup_path())
+        self.assertTrue(restored["ok"], restored.get("message"))
+        counts = queue.counts()
+        # کلید قانون: هیچ کار ناتمامی «در انتظار/در حال اجرا» نمی‌شود ← چاپ
+        # خودکارِ بدون تصمیم کاربر وجود ندارد
+        self.assertEqual(counts["pending"], 0, counts)
+        self.assertEqual(counts["running"], 0, counts)
+        self.assertEqual(counts["uncertain"], 2, counts)   # a (running) + c (pending)
+        self.assertEqual(counts["done"], 1, counts)        # تاریچهٔ انجام‌شده حفظ می‌شود
+        self.assertEqual(restored["queue"]["uncertain"], 2)
+        self.assertIn("نامطمئن", restored["message"])
+
+    def test_restore_keeps_newer_current_queue_rows(self):
+        qpath, queue = self._make_queue()
+        root = "C:/reports"
+        # پشتیبانِ قدیمی با همین امضا (در فایل پشتیبان pending است → نامطمئن می‌شود)
+        old_qpath = os.path.join(self.tmp, "old_queue.db")
+        import watch_job_queue
+        watch_job_queue.WatchJobQueue(old_qpath).enqueue(
+            root, root + "/same.txt", "5:5")
+        backup.create(self.db, self._backup_path(),
+                      queue_db_path=old_qpath)
+        # صف فعلی همین کار را «در انتظار» دارد (تازه‌تر از پشتیبان است)
+        queue.enqueue(root, root + "/same.txt", "5:5")
+        backup.restore(self.db, self._backup_path(), queue_db_path=qpath)
+        counts = queue.counts()
+        self.assertEqual(counts["pending"], 1, "کارِ تازه‌ترِ فعلی نباید بازنویسی شود")
+        self.assertEqual(counts["uncertain"], 0)
+
+    def test_restore_without_queue_backup_leaves_queue_untouched(self):
+        qpath, queue = self._make_queue()
+        queue.enqueue("C:/reports", "C:/reports/keep.txt", "7:7")
+        old = self._backup_path("noqueue.db")
+        backup._copy_via_backup(self.db, old)
+        result = backup.restore(self.db, old)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["queue"]["status"], "absent")
+        self.assertEqual(queue.counts()["pending"], 1)
+
+    def test_inspect_reports_driver_and_queue(self):
+        _qpath, queue = self._make_queue()
+        queue.enqueue("C:/reports", "C:/reports/x.txt", "1:1")
+        backup.create(self.db, self._backup_path(),
+                      printer_module=self._fake_printing())
+        report = backup.inspect(self._backup_path())
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["driver"], "HP-1020")
+        self.assertEqual(report["queue_jobs"], 1)
+
+    # ------------------------------------------------------------ همهٔ تنظیمات
+    def test_every_setting_roundtrips_through_backup(self):
+        import witness_bridge
+        settings = {
+            "folder": "D:/line1/reports", "printer": "POSTEK-C168",
+            "pass_template": "OK {date}", "fail_template": "NG {time}",
+            "paper_w_mm": "40", "paper_h_mm": "30",
+            "print_font_px": "34", "test_print_text": "متن آزمایشی",
+            "preview_canvas_w_mm": "70", "preview_canvas_h_mm": "60",
+            "offset_pass_x_mm": "1.5", "offset_pass_y_mm": "-2",
+            "offset_fail_x_mm": "0.5", "offset_fail_y_mm": "3",
+            "pass_font_px": "30", "fail_font_px": "28",
+            "pass_style": "bold", "fail_style": "italic",
+            "pass_render_mode": "elements", "fail_render_mode": "text",
+            "watch_method": "inline", "watch_recovery": "manual",
+            "watch_recursive": "1", "watch_event_limit": "25",
+            "datetime_mode": "file", "ui_zoom": "110", "preview_zoom": "90",
+            "auto_backup_enabled": "0", "auto_backup_interval_hours": "6",
+            "witness_enabled": "1", "default_template_pass": "P {serial}",
+            "default_template_fail": "F {serial}",
+            "cond_keys_migrated": "1", "stats_period_days": "7",
+        }
+        for key, value in settings.items():
+            self.history.set_kv(key, value)
+        self.assertTrue(backup.create(self.db, self._backup_path())["ok"])
+
+        # همه چیز عوض می‌شود (دیتابیس زنده دستکاری می‌شود)
+        for key in settings:
+            self.history.set_kv(key, "CHANGED-" + key)
+        self.history.set_period_days(30)
+        witness_bridge.set_enabled(self.history, False)
+
+        result = backup.restore(self.db, self._backup_path())
+        self.assertTrue(result["ok"], result.get("message"))
+        for key, value in settings.items():
+            self.assertEqual(self.history.get_kv(key), value, key)
+        self.assertEqual(self.history.period_days(), 7)
+        self.assertTrue(witness_bridge.is_enabled(self.history))
+        self.assertEqual(result["settings"], len(settings))
 
 
 class BackupWiringTest(unittest.TestCase):

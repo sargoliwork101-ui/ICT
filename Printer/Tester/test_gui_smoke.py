@@ -424,9 +424,16 @@ class TestGuiSmoke(unittest.TestCase):
             users.delete_user("net9", current_user="admin")
 
     def test_new_file_passes_user_dedup_parts(self):
-        """مسیر واقعی چاپ باید بخش‌های همین کاربر را به process_report بدهد."""
+        """مسیر واقعی چاپ باید بخش‌های همین کاربر را به process_report بدهد.
+
+        ۱.۶۶.۵۰: این تست مسیر «روش فعلی» (پردازش مستقیم) را قفل می‌کند؛ مسیر
+        «روش جدید» (صف پایدار) تست خودش را در `test_watch_queue_tk.py` دارد.
+        """
         import printer_app
+        import watch_bridge
         app = self._make_app()
+        watch_bridge.set_watch_method(app.history, "inline")
+        app._watch_method = "inline"
         app._dedup_parts = ["filename"]
         captured = {}
 

@@ -28,6 +28,8 @@ import guide_content
 import result_labels
 import storage
 import watch_bridge
+import watch_job_queue
+import watch_queue_worker
 import text_style
 import datetime_text
 import theme
@@ -98,6 +100,12 @@ class PrinterApp:
         self._previous_login = self.users.last_login(username)         # نمایش در نوار وضعیت
         self.watcher = None
         self.watching = False
+        # ۱.۶۶.۵۰ (مورد۱): روش جدید «صف پایدار» — پردازش/چاپ از پایش جداست؛
+        # روش فعلی (پردازش مستقیم) برای بازگشت اضطراری حفظ شده است.
+        self._queue = None
+        self._queue_worker = None
+        self._queue_db = None
+        self._watch_method = None
         # پنجرهٔ «تأیید چاپ تکراری» (D2b): یک پنجره هم‌زمان + صفِ رویدادهای بعدی
         self._dup_dialog = None
         self._dup_pending = []
@@ -2581,13 +2589,78 @@ class PrinterApp:
         self.watcher.start()
         self.watching = True
         where = " و زیرپوشه‌های آن" if recursive else ""
-        self._set_status(f"در حال پایش خودکار پوشه: {folder}{where}", ok=True)
+        # ۱.۶۶.۵۰ (مورد۱): روش فعال + وضعیت صف همان لحظه در نوار وضعیت دیده می‌شود
+        queue_note = self._start_queue()
+        self._set_status(f"در حال پایش خودکار پوشه: {folder}{where}{queue_note}", ok=True)
+
+    # ------------------------------------------- روش جدید: صف پایدار (۱.۶۶.۵۰)
+    def _start_queue(self):
+        """بر اساس روشِ انتخابی در تنظیمات: صف + کارگرِ جدا می‌سازد یا رها می‌کند.
+
+        روش «جدید» (پیش‌فرض): رویداد پوشه فقط **سریع ثبت** می‌شود و پردازش/چاپ در
+        کارگرِ جدا انجام — پایشگر هرگز چند ثانیه پشتِ چاپ معطل نمی‌ماند.
+        روش «فعلی»: همان پردازش مستقیمِ قبلی (بازگشت اضطراری، رفتارش عوض نشده).
+        رشتهٔ برگشتی برای نوار وضعیت است؛ خطا هرگز پایش را نمی‌کُشد.
+        """
+        self._queue = None
+        self._queue_worker = None
+        self._watch_method = watch_bridge.watch_method(self.history)
+        if self._watch_method != watch_bridge.METHOD_QUEUE:
+            return ""       # روش فعلی: پردازش در لحظهٔ رویداد (بدون تغییر رفتار)
+        if self._queue_db is None:
+            base = os.path.dirname(os.path.abspath(self.history.db_path)) or "."
+            self._queue_db = os.path.join(base, "watch_queue.db")
+        try:
+            self._queue = watch_job_queue.WatchJobQueue(self._queue_db)
+            self._queue_worker = watch_queue_worker.WatchQueueWorker(
+                self._queue_db, process=self._worker_process,
+                policy=watch_bridge.watch_recovery(self.history))
+            result = self._queue_worker.start()
+        except Exception as exc:
+            # صف ساخته/شروع نشد ← همان پردازش مستقیم تا گزارشی گم نشود
+            logger.debug("queue start failed — inline fallback", exc_info=True)
+            self._queue = None
+            self._queue_worker = None
+            return f" — صف پایدار شروع نشد ({exc})؛ پردازش مستقیم انجام می‌شود"
+        note = (" — روش جدید: فایل تازه سریع در صف پایدار ثبت می‌شود و "
+                "پردازش/چاپش جداگانه انجام می‌شود")
+        if not result.get("ok"):
+            note += f" — {result.get('message')}"
+        elif result.get("requeued"):
+            count = jalali.fa_digits(result["requeued"])
+            if watch_bridge.watch_recovery(self.history) == watch_bridge.RECOVERY_MANUAL:
+                note += (f" — {count} کار ناتمام «نامطمئن» شد؛ "
+                        "بدون تصمیم شما چاپ نمی‌شود")
+            else:
+                note += f" — {count} کار ناتمام دوباره در صف رفت — خطر چاپ تکراری"
+        return note
+
+    def _worker_process(self, path):
+        """کال‌بک کارگر صف: پردازش + چاپ در تردِ کارگر؛ نتیجه در ترد اصلی نمایش داده می‌شود."""
+        result, parsed = self._process_file(path)
+        try:
+            self.root.after(0, self._after_process, result, parsed, path)
+        except Exception:
+            logger.debug("display of worker result failed", exc_info=True)
+        done = (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS,
+                app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY)
+        state = "done" if result in done else "failed"
+        return state, (parsed or {}).get("filename", "")
 
     def stop_watch(self):
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
         self.watching = False
+        # ۱.۶۶.۵۰: کارگر صف هم تمیز متوقف می‌شود؛ کارهای pending در دیتابیس
+        # می‌مانند و اجرای بعدی (خودکار/دستی) بهشان می‌رسد — چیزی گم نمی‌شود.
+        worker, self._queue_worker = self._queue_worker, None
+        self._queue = None
+        if worker is not None:
+            try:
+                worker.stop()
+            except Exception:
+                logger.debug("queue worker stop failed", exc_info=True)
 
     def _restart_watch(self):
         if getattr(self, "_closing", False):
@@ -2595,6 +2668,33 @@ class PrinterApp:
         self.start_watch(mark_existing=True)
 
     def _on_new_file(self, path):
+        """رویداد آماده‌شدن فایل — بر اساس روشِ انتخابیِ تنظیمات.
+
+        روش جدید: فقط ثبت سریع در صف (پردازش/چاپ جداگانه انجام می‌شود).
+        روش فعلی: همان پردازش و چاپِ همان لحظه — رفتار قبلی دست‌نخورده.
+        هر خطا/نبودِ صف به پردازش مستقیم برمی‌گردد تا گزارشی گم نشود.
+        """
+        method = getattr(self, "_watch_method", None) or watch_bridge.watch_method(self.history)
+        if method != watch_bridge.METHOD_QUEUE or self._queue is None:
+            self._process_inline(path)
+            return
+        sig = watch_queue_worker.signature_of(path)
+        if not sig:
+            # فایل قبل از ثبت در صف ناپدید/ناخوانا شد ← پردازش مستقیم تا خطا دیده شود
+            self._process_inline(path)
+            return
+        try:
+            fresh = self._queue.enqueue(self.var_folder.get().strip(), path, sig)
+        except Exception:
+            logger.debug("enqueue failed — inline fallback", exc_info=True)
+            self._process_inline(path)
+            return
+        if fresh and self._queue_worker is not None:
+            # امضای یکسان از قبل در صف/انجام‌شده است ← تکرار رویداد، چاپ تکراری نمی‌شود
+            self._queue_worker.wake()
+
+    def _process_inline(self, path):
+        """پردازش مستقیمِ همان لحظه (روش فعلی و مسیرهای بازگشت) — رفتار قبلی."""
         result, parsed = self._process_file(path)
         self.root.after(0, self._after_process, result, parsed, path)
 
