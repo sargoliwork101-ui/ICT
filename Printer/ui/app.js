@@ -154,30 +154,6 @@ function closeConfirm(result) {
    ۳) بدون رمز یا «خیر» یا سهمیهٔ تمام ← هیچ چاپی در کار نیست
    (دروازهٔ سرور در `app_core` همین را الزامی می‌کند؛ اینجا فقط رابط است). */
 let DUP = { ev: null, pending: [] };
-/* رویدادهایی که کاربر قبلاً درباره‌شان تصمیم گرفته (بله/خیر/بستن) دیگر
-   پنجره باز نمی‌کنند — وگرنه بعد از هر رفرش (که شمارنده از صفر می‌آید)
-   همان رویداد قدیمی دوباره سؤال می‌کرد. در حافظهٔ مرورگر می‌ماند؛ در
-   دسترس‌نبودنش فقط به این معنی است که دوباره می‌پرسد (بی‌خطر). */
-let DUP_SEEN_MEM = [];
-const DUP_SEEN_KEY = 'ict_dup_seen';
-
-function dupSeen() {
-  try {
-    const raw = localStorage.getItem(DUP_SEEN_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
-  } catch (err) {
-    return DUP_SEEN_MEM;
-  }
-}
-
-function markDupSeen(id) {
-  if (id == null) return;
-  const list = dupSeen();
-  if (list.indexOf(id) === -1) list.push(id);
-  DUP_SEEN_MEM = list.slice(-200);
-  try { localStorage.setItem(DUP_SEEN_KEY, JSON.stringify(DUP_SEEN_MEM)); } catch (err) { /* بی‌اهمیت */ }
-}
 
 function openDuplicate(ev) {
   DUP.ev = ev;
@@ -194,20 +170,31 @@ function openDuplicate(ev) {
 }
 
 function queueDuplicate(ev) {
-  // تصمیم قبلاً گرفته شده ← دوباره سؤال نکن (رفرش/ورود دوباره)
-  if (ev && ev.id != null && dupSeen().indexOf(ev.id) !== -1) return;
-  // اگر پنجرهٔ دیگری از همین نوع باز است، رویداد بعدی پشت سرش می‌ماند
+  /* درخواست صاحب پروژه (۱.۶۶.۴۰): «هر بار که تکراری میاد باید بپرسه» —
+     هیچ حافظه‌ای جلوی پرسیدن را نمی‌گیرد؛ فقط تصمیم در لاگ ثبت می‌شود. */
   if (!$('modal-duplicate').hidden) { DUP.pending.push(ev); return; }
   openDuplicate(ev);
 }
 
 function closeDuplicate() {
-  // بستن = تصمیم (بلهٔ موفق / خیر / بستن) — برای همین رویداد ثبت شود
-  if (DUP.ev && DUP.ev.id != null) markDupSeen(DUP.ev.id);
   $('modal-duplicate').hidden = true;
   DUP.ev = null;
   const next = DUP.pending.shift();
   if (next) openDuplicate(next);
+}
+
+/* ۱.۶۶.۴۰ (درخواست صاحب پروژه): بعد از «خیر» نوشتهٔ «نیاز به تأیید» نباید
+   بماند — «رد شده» می‌شود و تصمیم در لاگِ رویدادهای حساب ثبت می‌شود. */
+function markDuplicateDeclined(ev) {
+  if (!ev) return;
+  const target = WATCH.events.find((item) => item && item.id === ev.id);
+  if (target) {
+    target.result_label = 'تکراری — رد شده';
+    target.message = 'تکراری — رد شده: ' + (target.filename || ev.filename || '');
+    renderWatch(WATCH.last || {});
+  }
+  // ثبت در لاگِ سرور — شکستِ لاگ نباید نمایش را خراب کند (call خودش می‌گیرد)
+  if (ev.path) call('duplicate_declined', ev.path);
 }
 
 async function confirmDuplicatePrint(event) {
@@ -1028,11 +1015,8 @@ function applyWatch(data) {
      بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
   const seq = Number(data.seq) || 0;
   if (seq < WATCH.seq) {
-    // شمارنده برگشت (ری‌استارت/بازیابی پشتیبان) ← رویدادها از نو، پس
-    // حافظهٔ «تصمیم‌های گرفته‌شدهٔ پنجرهٔ تأیید» هم باطل است (شناسه‌ها تکراری‌اند)
+    // شمارنده برگشت (ری‌استارت/بازیابی پشتیبان) ← رویدادها از نو ساخته می‌شوند
     WATCH.events = [];
-    DUP_SEEN_MEM = [];
-    try { localStorage.removeItem(DUP_SEEN_KEY); } catch (err) { /* بی‌اهمیت */ }
   }
   WATCH.seq = seq || WATCH.seq;
   if (data.limit) WATCH.limit = data.limit;
@@ -3451,8 +3435,10 @@ $('btn-dup-yes').addEventListener('click', () => {
   try { $('f-dup-user').focus(); } catch (err) { /* بی‌اهمیت */ }
 });
 $('btn-dup-no').addEventListener('click', () => {
+  const ev = DUP.ev;
   closeDuplicate();
-  toast('چاپ انجام نشد — درخواست لغو شد.', '');
+  markDuplicateDeclined(ev);   // نمایش «رد شده» + ثبت در لاگ
+  toast('تکراری — رد شد؛ چاپی انجام نشد.', '');
 });
 $('btn-dup-x').addEventListener('click', () => closeDuplicate());
 $('btn-dup-back').addEventListener('click', () => {

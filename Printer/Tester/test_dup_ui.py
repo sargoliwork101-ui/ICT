@@ -110,15 +110,29 @@ class TestDuplicateDialogWiring(unittest.TestCase):
                          "$('dup-step2').addEventListener('submit'"):
             self.assertIn(listener, self.js, listener)
 
-    def test_decided_events_are_never_reasked_after_reload(self):
-        """ایرادِ رفع‌شده: بعد از هر رفرش شمارنده از صفر می‌آید و رویدادِ
-        قدیمی دوباره پنجره باز می‌کرد — تصمیم‌ها در حافظهٔ مرورگر ثبت
-        می‌شوند و با ری‌استارتِ شمارنده باطل می‌شوند."""
-        self.assertIn("function dupSeen()", self.js)
-        self.assertIn("function markDupSeen(id)", self.js)
-        self.assertIn("dupSeen().indexOf(ev.id) !== -1", self.js)
-        self.assertIn("markDupSeen(DUP.ev.id)", self.js)
-        self.assertIn("localStorage.removeItem(DUP_SEEN_KEY)", self.js)
+    def test_every_duplicate_event_asks_again(self):
+        """درخواست صاحب پروژه (۱.۶۶.۴۰): «هر بار که تکراری میاد باید بپرسه» —
+        هیچ حافظه‌ای (localStorage و…) جلوی پرسیدن را نمی‌گیرد؛ فقط لاگ ثبت
+        می‌شود. (حافظهٔ «تصمیم قبلاً گرفته شد» حذف شد.)"""
+        self.assertNotIn("DUP_SEEN", self.js)
+        self.assertNotIn("dupSeen", self.js)
+        self.assertNotIn("markDupSeen", self.js)
+        self.assertNotIn("localStorage", self.js)
+        self.assertIn(
+            "fresh.filter((ev) => ev && ev.needs_auth && ev.path)"
+            ".forEach(queueDuplicate)", self.js)
+        # رویدادِ هم‌زمانِ باز بودنِ پنجره صف می‌شود (پشت سر هم می‌پرسد)
+        self.assertIn("if (!$('modal-duplicate').hidden) { DUP.pending.push(ev); return; }",
+                      self.js)
+
+    def test_decline_renames_the_event_and_logs_it(self):
+        """«خیر» ← نوشتهٔ «نیاز به تأیید» نباید بماند: «رد شده» + ثبت در لاگ."""
+        self.assertIn("function markDuplicateDeclined", self.js)
+        self.assertIn("target.result_label = 'تکراری — رد شده'", self.js)
+        self.assertIn("call('duplicate_declined', ev.path)", self.js)
+        # دکمهٔ «خیر» همین را صدا می‌زند
+        self.assertIn("markDuplicateDeclined(ev);", self.js)
+        self.assertIn("تکراری — رد شد؛ چاپی انجام نشد.", self.js)
 
 
 class TestLabelsAndStyles(unittest.TestCase):

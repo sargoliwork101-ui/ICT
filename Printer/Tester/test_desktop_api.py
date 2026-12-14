@@ -834,6 +834,36 @@ class TestDuplicateConfirmation(ApiBase):
                       [r["detail"] for r in rows if r["action"] == "dup_printed"][0])
         self.assertGreaterEqual(actions.count("dup_denied"), 2)
 
+    def test_decline_is_logged_without_printing(self):
+        """«خیر» باید فقط در لاگ ثبت شود (درخواست صاحب پروژه: «فقط لاگشو
+        باید درست ثبت کنه») — نه چاپ، نه مصرف سهمیه."""
+        self.login()
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "board.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+
+        res = self.api.duplicate_declined(path)
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertIn("رد شد", res["message"])
+
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            conn.row_factory = __import__("sqlite3").Row
+            rows = conn.execute(
+                "SELECT actor, detail FROM account_events "
+                "WHERE action='dup_declined'").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["actor"], "admin")
+        self.assertIn("board.txt", rows[0]["detail"])
+        # بدون چاپ و بدون سهمیه
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            printed = conn.execute(
+                "SELECT COUNT(*) FROM printed_ids").fetchone()[0]
+        self.assertEqual(printed, 0)
+        # مسیرِ خارج از پوشهٔ گزارش‌ها رد می‌شود
+        outside = os.path.join(self.folder, "..", "outside.txt")
+        res2 = self.api.duplicate_declined(outside)
+        self.assertFalse(res2["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

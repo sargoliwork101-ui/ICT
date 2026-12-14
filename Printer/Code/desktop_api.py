@@ -334,6 +334,20 @@ class DesktopApi:
         return self._main.print_test_text(text=text, font=font)
 
     @_requires_auth
+    def _report_path(self, path):
+        """اعتبارسنجی مسیرِ فایل داخل پوشهٔ گزارش‌ها → ``(real, خطا یا None)``."""
+        path = str(path or "").strip()
+        folder = (self._main.folder or "").strip()
+        if not folder:
+            return "", "پوشهٔ گزارش‌ها تنظیم نشده است."
+        real = os.path.realpath(path)
+        root = os.path.realpath(folder)
+        if not (real == root or real.startswith(root + os.sep)):
+            return "", "مسیرِ فایل خارج از پوشهٔ گزارش‌هاست."
+        if not os.path.isfile(real) or not real.lower().endswith(".txt"):
+            return "", "فایلِ گزارش پیدا نشد یا معتبر نیست."
+        return real, None
+
     def duplicate_print(self, path, username="", password="", reason=""):
         """چاپِ تکراریِ «تأییدشده» (درخواست مستقیم صاحب پروژه).
 
@@ -343,16 +357,9 @@ class DesktopApi:
         """
         if self._main is None or self._user is None:
             return {"ok": False, "message": _LOGIN_FIRST}
-        path = str(path or "").strip()
-        folder = (self._main.folder or "").strip()
-        if not folder:
-            return {"ok": False, "message": "پوشهٔ گزارش‌ها تنظیم نشده است."}
-        real = os.path.realpath(path)
-        root = os.path.realpath(folder)
-        if not (real == root or real.startswith(root + os.sep)):
-            return {"ok": False, "message": "مسیرِ فایل خارج از پوشهٔ گزارش‌هاست."}
-        if not os.path.isfile(real) or not real.lower().endswith(".txt"):
-            return {"ok": False, "message": "فایلِ گزارش پیدا نشد یا معتبر نیست."}
+        real, error = self._report_path(path)
+        if error:
+            return {"ok": False, "message": error}
         actor = (self._user.get("username") or "")
         info = dup_auth.authorize(self._store, self._history, username, password,
                                   reason, actor=actor)
@@ -376,6 +383,29 @@ class DesktopApi:
         return {"ok": False, "result": result,
                 "message": (event or {}).get("message") or "چاپِ تکراری انجام نشد.",
                 "event": event}
+
+    @_requires_auth
+    def duplicate_declined(self, path):
+        """کاربر در پنجرهٔ «تأیید چاپ تکراری» زد «خیر» — بدون چاپ، فقط لاگ.
+
+        (درخواست صاحب پروژه، ۱.۶۶.۴۰: «اگر خیر زد ... رد شده» + «فقط لاگشو
+        باید درست ثبت کنه».) رویداد در `account_events` با کلید
+        ``dup_declined`` ثبت می‌شود؛ چاپی در کار نیست و سهمیه‌ای مصرف نمی‌شود.
+        """
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        real, error = self._report_path(path)
+        if error:
+            return {"ok": False, "message": error}
+        filename = os.path.basename(real)
+        actor = (self._user.get("username") or "")
+        try:
+            self._store.log_event(
+                actor, "dup_declined", actor=actor,
+                detail=f"{filename} — بدون تأیید رد شد؛ چاپی انجام نشد")
+        except Exception:
+            return {"ok": False, "message": "ثبت در لاگ ناموفق بود."}
+        return {"ok": True, "message": "رد شد — چاپی انجام نشد."}
 
     # ============================================================ پایش خودکار
     @_requires_auth
