@@ -46,12 +46,43 @@ def _users_ddl():
                 code TEXT NOT NULL DEFAULT '',
                 permissions TEXT NOT NULL DEFAULT '',
                 dedup_parts TEXT,
+                dup_quota_daily INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL)"""
 
 # قواعد نام کاربری و «کد» (کدی که ادمین به هر کاربر می‌دهد و با {user} روی لیبل چاپ می‌شود)
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 CODE_MAX_LEN = 32
 PASSWORD_MIN_LEN = 4
+QUOTA_MAX = 999
+_FA_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def parse_quota(value):
+    """مقدار «سهمیهٔ روزانهٔ چاپ تکراری» → عدد صحیح ۰..۹۹۹.
+
+    - ``None`` → ``None`` یعنی «دست نخورد» (در ویرایش).
+    - خالی/۰ → صفر یعنی «این قابلیت را ندارد».
+    - ارقام فارسی/عربی هم پذیرفته می‌شوند؛ نامعتبر → ValueError با پیام فارسی.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError("سهمیهٔ چاپ تکراری باید عدد صحیح بین ۰ تا ۹۹۹ باشد")
+    if isinstance(value, int):
+        number = value
+    else:
+        raw = str(value).strip().translate(_FA_DIGITS)
+        if raw == "":
+            number = 0
+        else:
+            try:
+                number = int(raw)
+            except ValueError:
+                raise ValueError(
+                    "سهمیهٔ چاپ تکراری باید عدد صحیح بین ۰ تا ۹۹۹ باشد")
+    if not 0 <= number <= QUOTA_MAX:
+        raise ValueError("سهمیهٔ چاپ تکراری باید عدد صحیح بین ۰ تا ۹۹۹ باشد")
+    return number
 
 _DEFAULT_USERS = [
     ("admin", "admin", "admin"),        # هشدار: پیش‌فرض است؛ باید در اولین ورود عوض شود
@@ -216,6 +247,11 @@ class UserStore:
             # تا رفتارشان عوض نشود.
             if "dedup_parts" not in columns:
                 conn.execute("ALTER TABLE users ADD COLUMN dedup_parts TEXT")
+            # Migration (مورد جدید صاحب پروژه): سهمیهٔ روزانهٔ چاپ تکراری —
+            # ۰ = این قابلیت را ندارد؛ بیشتر از صفر = سقفِ لیبل تکراری در روز.
+            if "dup_quota_daily" not in columns:
+                conn.execute(
+                    "ALTER TABLE users ADD COLUMN dup_quota_daily INTEGER NOT NULL DEFAULT 0")
             self._seed_dedup_parts(conn)
             # هر ردیف قدیمی که خالی است، پیش‌فرض نقش خودش را می‌گیرد
             for row in conn.execute("SELECT username, role FROM users WHERE permissions=''"):
@@ -408,7 +444,8 @@ class UserStore:
         """فهرست کامل برای صفحهٔ مدیریت کاربران (بدون salt و هش)."""
         with _connect(self.db_path) as conn:
             rows = conn.execute(
-                "SELECT username, role, code, permissions, dedup_parts, created_at "
+                "SELECT username, role, code, permissions, dedup_parts, "
+                "dup_quota_daily, created_at "
                 "FROM users ORDER BY role, username").fetchall()
         result = []
         for r in rows:
@@ -419,6 +456,7 @@ class UserStore:
                     "dedup_parts": list(dedup.parse(r["dedup_parts"])),
                     "dedup_parts_text": dedup.serialize(dedup.parse(r["dedup_parts"])),
                     "dedup_parts_set": r["dedup_parts"] is not None,
+                    "dup_quota_daily": int(r["dup_quota_daily"] or 0),
                     "created_at": r["created_at"]}
             item["last_login"] = self.last_login(r["username"])
             result.append(item)
@@ -427,7 +465,8 @@ class UserStore:
     def get_user(self, username):
         with _connect(self.db_path) as conn:
             row = conn.execute(
-                "SELECT username, role, code, permissions, dedup_parts, created_at "
+                "SELECT username, role, code, permissions, dedup_parts, "
+                "dup_quota_daily, created_at "
                 "FROM users WHERE username=? COLLATE NOCASE",
                 (normalize_username(username),)).fetchone()
         if row is None:
@@ -439,6 +478,7 @@ class UserStore:
                 "dedup_parts": list(dedup.parse(row["dedup_parts"])),
                 "dedup_parts_text": dedup.serialize(dedup.parse(row["dedup_parts"])),
                 "dedup_parts_set": row["dedup_parts"] is not None,
+                "dup_quota_daily": int(row["dup_quota_daily"] or 0),
                 "created_at": row["created_at"]}
 
     def code_for(self, username):
@@ -464,7 +504,7 @@ class UserStore:
 
     # -- نوشتن (مدیریت کاربران) --------------------------------------------
     def create_user(self, username, password, role, code="", permissions=None,
-                    dedup_parts=None):
+                    dedup_parts=None, dup_quota_daily=0):
         """ساخت کاربر جدید. خروجی: (موفق؟, پیام فارسی)."""
         username = normalize_username(username)
         problem = validate_username(username) or validate_password(password)
@@ -485,23 +525,32 @@ class UserStore:
         if bad_parts:
             return False, f"بخش ناشناختهٔ شناسهٔ تکرار: {bad_parts[0]}"
         chosen_parts = dedup.DEFAULT if dedup_parts is None else dedup.normalize(dedup_parts)
+        try:
+            quota = parse_quota(dup_quota_daily)
+        except ValueError as exc:
+            return False, str(exc)
+        quota = 0 if quota is None else quota
 
         salt = secrets.token_hex(16)
         try:
             with _connect(self.db_path) as conn:
                 conn.execute(
                     "INSERT INTO users(username, role, salt, hash, code, permissions, "
-                    "dedup_parts, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                    "dedup_parts, dup_quota_daily, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                     (username, role, salt, _hash(password, salt), normalize_code(code),
-                     perms.serialize(allowed), dedup.serialize(chosen_parts),
+                     perms.serialize(allowed), dedup.serialize(chosen_parts), quota,
                      datetime.now().isoformat(timespec="seconds")))
         except sqlite3.IntegrityError:
             return False, "کاربری با این نام از قبل وجود دارد."
         return True, "کاربر ساخته شد."
 
     def update_user(self, username, role=None, code=None, permissions=None,
-                    dedup_parts=None, current_user=None, new_username=None):
-        """ویرایش نام کاربری، نقش، کد و مجوزها. خروجی: (موفق؟, پیام فارسی)."""
+                    dedup_parts=None, current_user=None, new_username=None,
+                    dup_quota_daily=None):
+        """ویرایش نام کاربری، نقش، کد، مجوزها و سهمیهٔ چاپ تکراری.
+
+        خروجی: (موفق؟, پیام فارسی). مقدار ``dup_quota_daily=None`` یعنی دست نخوردن.
+        """
         user = self.get_user(username)
         if user is None:
             return False, "کاربر پیدا نشد."
@@ -560,18 +609,24 @@ class UserStore:
                 return False, f"بخش ناشناختهٔ شناسهٔ تکرار: {bad_parts[0]}"
             new_parts = dedup.serialize(dedup_parts)     # '' هم مجاز است (خاموش)
 
+        try:
+            new_quota = parse_quota(dup_quota_daily)    # None = دست نمی‌خورد
+        except ValueError as exc:
+            return False, str(exc)
+
+        sets = ["username=?", "role=?", "code=?", "permissions=?"]
+        args = [target_username, new_role, new_code, perms.serialize(new_permissions)]
+        if new_parts is not None:
+            sets.append("dedup_parts=?")
+            args.append(new_parts)
+        if new_quota is not None:
+            sets.append("dup_quota_daily=?")
+            args.append(new_quota)
+        args.append(user["username"])
         with _connect(self.db_path) as conn:
-            if new_parts is None:
-                conn.execute(
-                    "UPDATE users SET username=?, role=?, code=?, permissions=? "
-                    "WHERE username=? COLLATE NOCASE",
-                    (target_username, new_role, new_code, perms.serialize(new_permissions), user["username"]))
-            else:
-                conn.execute(
-                    "UPDATE users SET username=?, role=?, code=?, permissions=?, dedup_parts=? "
-                    "WHERE username=? COLLATE NOCASE",
-                    (target_username, new_role, new_code, perms.serialize(new_permissions), new_parts,
-                     user["username"]))
+            conn.execute(
+                f"UPDATE users SET {', '.join(sets)} WHERE username=? COLLATE NOCASE",
+                args)
         return True, "تغییرات ذخیره شد."
 
     def set_code(self, username, code):

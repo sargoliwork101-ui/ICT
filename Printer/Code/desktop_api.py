@@ -33,6 +33,9 @@ import main_bridge
 import permissions as perms
 import position_bridge
 import printing
+import app_core
+import dup_auth
+import jalali
 import session_bridge
 import settings_bridge
 import storage
@@ -329,6 +332,50 @@ class DesktopApi:
     @_requires("print")
     def print_test_text(self, text=None, font=None):
         return self._main.print_test_text(text=text, font=font)
+
+    @_requires_auth
+    def duplicate_print(self, path, username="", password="", reason=""):
+        """چاپِ تکراریِ «تأییدشده» (درخواست مستقیم صاحب پروژه).
+
+        شرط‌ها (هر سه با هم): رمزِ کاربرِ دارای سهمیهٔ روزانهٔ بیشتر از صفر،
+        سهمیهٔ باقی‌ماندهٔ امروز، و دلیلِ الزامی. هر لیبل ۱ واحد سهمیه مصرف
+        می‌کند و فقط با چاپِ موفق؛ همه در لاگِ رویدادهای حساب ثبت می‌شود.
+        """
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        path = str(path or "").strip()
+        folder = (self._main.folder or "").strip()
+        if not folder:
+            return {"ok": False, "message": "پوشهٔ گزارش‌ها تنظیم نشده است."}
+        real = os.path.realpath(path)
+        root = os.path.realpath(folder)
+        if not (real == root or real.startswith(root + os.sep)):
+            return {"ok": False, "message": "مسیرِ فایل خارج از پوشهٔ گزارش‌هاست."}
+        if not os.path.isfile(real) or not real.lower().endswith(".txt"):
+            return {"ok": False, "message": "فایلِ گزارش پیدا نشد یا معتبر نیست."}
+        actor = (self._user.get("username") or "")
+        info = dup_auth.authorize(self._store, self._history, username, password,
+                                  reason, actor=actor)
+        if not info.get("ok"):
+            return {"ok": False, "message": info.get("message", "تأیید انجام نشد."),
+                    "code": info.get("code", "")}
+        if self._watch is None:
+            return {"ok": False, "message": "پل پایش در دسترس نیست."}
+        result, parsed, event = self._watch.process_duplicate(real, info)
+        filename = (parsed or {}).get("filename") or os.path.basename(real)
+        if result == app_core.RESULT_PRINTED:
+            used = dup_auth.consume(self._store, self._history, info,
+                                    detail=f"{filename} · {real}")
+            message = (f"تکراری چاپ شد — {jalali.fa_digits(used)} از "
+                       f"{jalali.fa_digits(info['limit'])} سهمیهٔ امروزِ "
+                       f"«{info['confirmer']}»")
+            return {"ok": True, "result": result, "used": used,
+                    "limit": info["limit"], "confirmer": info["confirmer"],
+                    "message": message, "event": event}
+        dup_auth.log_print_failed(self._store, info, detail=f"{filename} · {result}")
+        return {"ok": False, "result": result,
+                "message": (event or {}).get("message") or "چاپِ تکراری انجام نشد.",
+                "event": event}
 
     # ============================================================ پایش خودکار
     @_requires_auth

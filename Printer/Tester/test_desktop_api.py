@@ -750,5 +750,90 @@ class TestDatabaseAndProfile147(ApiBase):
         self.assertTrue(result["message"])
 
 
+class TestDuplicateConfirmation(ApiBase):
+    """درخواست مستقیم صاحب پروژه: چاپ تکراری فقط با سهمیه + رمزِ تأییدکننده + دلیل."""
+
+    def _wait_for(self, predicate, timeout=6.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.05)
+        return predicate()
+
+    def _deliver_duplicate(self):
+        """فایلِ همان گزارش را با امضای تازه تحویل می‌دهیم (روش صف: فایلِ
+        بی‌تغییر دوباره پردازش نمی‌شود) — محتوا یکسان، شناسه یکسان ← تکراری."""
+        path = os.path.join(self.folder, "board.txt")
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n")
+        FakeWatcher.instances[-1].deliver(path)
+        return path
+
+    def test_quota_password_reason_gate_end_to_end(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        # سهمیهٔ ادمین در تنظیمات کاربران: ۲ لیبل در روز
+        ok, message = self.api._store.update_user("admin", dup_quota_daily=2)
+        self.assertTrue(ok, message)
+
+        path = os.path.join(self.folder, "board.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed"
+                        for e in self.api.watch_events(0)["events"])),
+            "چاپِ بار اول باید انجام شود")
+
+        # بار دوم ← رویدادِ تکراری با پرچمِ نیاز به تأیید و مسیر فایل
+        dup_path = self._deliver_duplicate()
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "duplicate"
+                        for e in self.api.watch_events(0)["events"])))
+        dup = [e for e in self.api.watch_events(0)["events"]
+               if e["result"] == "duplicate"][0]
+        self.assertTrue(dup.get("needs_auth"),
+                        "رویداد تکراری باید پنجرهٔ تأیید را خبر کند")
+        self.assertEqual(dup.get("path"), dup_path)
+
+        # دلیل خالی ← رد
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "   ")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "reason")
+        # رمز غلط ← رد + ثبت در لاگ
+        res = self.api.duplicate_print(dup_path, "admin", "wrong-pass", "دلیل")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "credentials")
+        # تأیید درست ← چاپ و ۱ از ۲
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "لیبل جایگزین مشتری")
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["used"], 1)
+        self.assertEqual(res["limit"], 2)
+        self.assertIn("۱ از ۲", res["message"])
+        # بار دوم ← ۲ از ۲
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "دوباره لازم بود")
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["used"], 2)
+        # سومی ← سهمیهٔ روز تمام
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "باز هم لازم بود")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "exhausted")
+        # کاربر بدون سهمیه (پیش‌فرض operator صفر است)
+        res = self.api.duplicate_print(dup_path, "operator", "operator", "دلیل")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "no_quota")
+
+        # لاگ رویدادهای حساب: دو چاپِ موفق با دلیل + شکست‌ها
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            conn.row_factory = __import__("sqlite3").Row
+            rows = conn.execute(
+                "SELECT action, detail FROM account_events ORDER BY id").fetchall()
+        actions = [r["action"] for r in rows]
+        self.assertEqual(actions.count("dup_printed"), 2)
+        self.assertIn("لیبل جایگزین مشتری",
+                      [r["detail"] for r in rows if r["action"] == "dup_printed"][0])
+        self.assertGreaterEqual(actions.count("dup_denied"), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

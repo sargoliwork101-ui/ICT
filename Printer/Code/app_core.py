@@ -116,7 +116,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
                    user=None, dedup_parts=None, username=None,
                    witness_store=None, witness_default_font_px=None,
-                   datetime_mode=None):
+                   datetime_mode=None, dup_auth=None):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
     result ∈ printed | duplicate | failed | error | skipped_empty | witness
@@ -183,10 +183,18 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     # ضدچاپ تکراری — فقط PASS؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
     if is_pass and parts and history.is_printed(uid):
-        history.record_event(uid, parsed["filename"], status,
-                             RESULT_DUPLICATE, printer_name, "این شناسهٔ PASS قبلاً چاپ شده است",
-                             user=username)
-        return RESULT_DUPLICATE, parsed
+        if dup_auth:
+            # چاپِ تکراریِ «تأییدشده» (درخواست صاحب پروژه): رمزِ کاربرِ دارای
+            # سهمیه + دلیل قبلاً در لایهٔ API تأیید شده (dup_auth.authorize) —
+            # از دروازهٔ ضدتکرار می‌گذرد؛ شمارش سهمیه فقط با چاپِ موفق همان‌جا
+            # انجام می‌شود. بدون dup_auth، رفتار قبلی دست‌نخورده است.
+            pass
+        else:
+            history.record_event(uid, parsed["filename"], status,
+                                 RESULT_DUPLICATE, printer_name,
+                                 "این شناسهٔ PASS قبلاً چاپ شده است",
+                                 user=username)
+            return RESULT_DUPLICATE, parsed
 
     template = pass_template if is_pass else fail_template
     if not template or not str(template).strip():

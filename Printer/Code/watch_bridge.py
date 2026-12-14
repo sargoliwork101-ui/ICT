@@ -481,8 +481,12 @@ class WatchBridge:
         state = "done" if result in done else "failed"
         return state, event.get("message", "")
 
-    def _process_path(self, path):
-        """همان پردازش/چاپِ قبلی — بدون push؛ هم مسیر فعلی و هم کارگر صف از این است."""
+    def _process_path(self, path, dup_auth=None):
+        """همان پردازش/چاپِ قبلی — بدون push؛ هم مسیر فعلی و هم کارگر صف از این است.
+
+        ``dup_auth`` فقط از مسیرِ «تأیید چاپ تکراری» (رمز + دلیل) می‌آید و
+        دروازهٔ ضدتکرار را برای همین یک بار باز می‌کند؛ بدون آن رفتار قبلی است.
+        """
         main = self._main
         printer = (main.printer or "").strip()
         templates = main._templates()
@@ -508,11 +512,25 @@ class WatchBridge:
                     witness_store=self._witness_store(),
                     witness_default_font_px=main._default_font_px(),
                     datetime_mode=main.datetime_mode(),
+                    dup_auth=dup_auth,
                     **main._paper_kwargs(printer))
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {
                 "filename": os.path.basename(str(path)), "error": str(exc)}
         return result, parsed or {}
+
+    def process_duplicate(self, path, dup_info):
+        """چاپِ تکراریِ «تأییدشده» — همان پردازش با باز بودنِ دروازهٔ ضدتکرار.
+
+        ``dup_info`` خروجیِ موفقِ ``dup_auth.authorize`` است (رمز قبلاً تأیید شده).
+        خروجی: (result, parsed, event) مثل همان رویدادِ عادیِ رابط.
+
+        قفلِ چاپ داخلِ خودِ ``_process_path`` گرفته می‌شود — اینجا دوباره
+        نمی‌گیریم (قفل غیربازگشتی است و گرفتنِ دوم قفلِ مرگ است).
+        """
+        result, parsed = self._process_path(path, dup_auth=dup_info)
+        event = self._push(result, parsed, path) or {}
+        return result, parsed, event
 
     def _push(self, result, parsed, path=""):
         filename = parsed.get("filename") or os.path.basename(str(path))
@@ -551,6 +569,11 @@ class WatchBridge:
                 "ok": ok,
                 "at_text": jalali.now_text(),
             }
+            if result == app_core.RESULT_DUPLICATE:
+                # درخواست صاحب پروژه: رابط باید پنجرهٔ «تأیید چاپ تکراری»
+                # (رمزِ تأییدکننده + دلیل) را با همین رویداد باز کند.
+                event["needs_auth"] = True
+                event["path"] = str(path or "")
             self._events.append(event)
             if len(self._events) > MAX_EVENTS:
                 del self._events[:-MAX_EVENTS]

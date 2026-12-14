@@ -95,12 +95,14 @@ class UsersBridge:
         ok, message = self.store.create_user(
             data.get("username", ""), data.get("password", ""), role,
             code=data.get("code", ""), permissions=req_perms,
-            dedup_parts=dedup_parts)
+            dedup_parts=dedup_parts,
+            dup_quota_daily=data.get("dup_quota_daily"))
         if ok:
             self._log(data.get("username", ""), "user_create",
-                      detail="نقش: %s · شناسهٔ تکرار: %s" % (
+                      detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ چاپ تکراری: %s" % (
                           auth.role_label(role),
-                          dedup.summary(dedup_parts)))
+                          dedup.summary(dedup_parts),
+                          data.get("dup_quota_daily") or "۰"))
         return self._payload(message, ok)
 
     def update_user(self, data=None):
@@ -133,14 +135,18 @@ class UsersBridge:
         ok, message = self.store.update_user(
             old_name, role=role, code=data.get("code"),
             permissions=req_perms, dedup_parts=dedup_parts,
-            current_user=self.current_user, new_username=new_name)
+            current_user=self.current_user, new_username=new_name,
+            dup_quota_daily=data.get("dup_quota_daily"))
         if ok:
             shown_name = str(new_name).strip() if new_name and str(new_name).strip() else old_name
             rename_note = f" · تغییر نام از «{old_name}»" if shown_name != old_name else ""
+            quota_raw = data.get("dup_quota_daily")
+            quota_note = "—" if quota_raw in (None, "") else str(quota_raw)
             self._log(shown_name, "user_update",
-                      detail="نقش: %s · شناسهٔ تکرار: %s%s" % (
+                      detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ تکراری: %s%s" % (
                           auth.role_label(role or ""),
                           dedup.summary(dedup_parts),
+                          quota_note,
                           rename_note))
         return self._payload(message, ok)
 
