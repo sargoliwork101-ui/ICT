@@ -18,7 +18,7 @@
   در لاگ می‌مانند (تلاشِ ناموفقِ تأیید).
 """
 import threading
-from datetime import date, timedelta
+from datetime import date
 
 import jalali
 
