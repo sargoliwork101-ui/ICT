@@ -39,6 +39,26 @@ class TestWatchJobQueue(unittest.TestCase):
         self.assertFalse(reopened.finish(job['id'], job['claim_token'], 'done'))
         self.assertTrue(reopened.finish(job['id'], retried['claim_token'], 'done'))
 
+    def test_recovery_can_be_automatic_or_manual(self):
+        self.queue.enqueue('/line', '/line/a.txt', 'one')
+        old = self.queue.claim()
+        self.assertEqual(self.queue.recover_interrupted('manual'), 1)
+        self.assertEqual(self.queue.list_uncertain()[0]['id'], old['id'])
+        self.assertIsNone(self.queue.claim())
+        self.assertEqual(self.queue.recover_interrupted('auto'), 1)
+        fresh = self.queue.claim()
+        self.assertEqual(fresh['id'], old['id'])
+        self.assertNotEqual(fresh['claim_token'], old['claim_token'])
+        self.assertFalse(self.queue.finish(old['id'], old['claim_token'], 'done'))
+        self.assertTrue(self.queue.finish(fresh['id'], fresh['claim_token'], 'done'))
+
+    def test_invalid_recovery_policy_never_changes_jobs(self):
+        self.queue.enqueue('/line', '/line/a.txt', 'one')
+        job = self.queue.claim()
+        with self.assertRaises(ValueError):
+            self.queue.recover_interrupted('not-a-policy')
+        self.assertTrue(self.queue.finish(job['id'], job['claim_token'], 'done'))
+
     def test_manual_resolution_and_completion(self):
         self.queue.enqueue('/line', '/line/a.txt', 'a')
         job = self.queue.claim()

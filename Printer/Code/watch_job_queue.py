@@ -1,8 +1,7 @@
 """Persistent queue primitives for future report processing.
 
-This component is not connected to the production watcher yet. A running job is
-never automatically retried after a crash: the printer may already have received
-it. An operator must resolve the uncertain state explicitly.
+This component is not connected to the production watcher yet. Recovery may be
+manual or automatic. Automatic retries can duplicate a previously printed label.
 """
 import os
 import sqlite3
@@ -71,11 +70,21 @@ class WatchJobQueue:
                              (state, str(detail or ''), job_id, claim_token))
             return cur.rowcount == 1
 
-    def recover_interrupted(self):
-        """Call only after acquiring exclusive ownership, not while a worker runs."""
+    def recover_interrupted(self, policy='manual'):
+        """Recover after exclusive ownership is acquired; never while another worker is active.
+
+        Automatic recovery retries uncertain jobs, with an explicit duplicate-print risk.
+        Manual recovery never replays a job without an operator decision.
+        """
+        if policy not in ('auto', 'manual'):
+            raise ValueError('policy must be auto or manual')
         with self._connect() as db:
-            cur = db.execute("""UPDATE watch_jobs SET state='uncertain',claim_token=NULL,
-                updated_at=CURRENT_TIMESTAMP WHERE state='running'""")
+            if policy == 'auto':
+                cur = db.execute("""UPDATE watch_jobs SET state='pending',claim_token=NULL,
+                    updated_at=CURRENT_TIMESTAMP WHERE state IN ('running','uncertain')""")
+            else:
+                cur = db.execute("""UPDATE watch_jobs SET state='uncertain',claim_token=NULL,
+                    updated_at=CURRENT_TIMESTAMP WHERE state='running'""")
             return cur.rowcount
 
     def list_uncertain(self):
