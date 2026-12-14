@@ -10,6 +10,7 @@ import parser as ict_parser
 import printing
 import witness_bridge
 import witness_match
+import dedup as dedup_rules
 
 RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
@@ -182,7 +183,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     # ضدچاپ تکراری — فقط PASS
     # ضدچاپ تکراری — فقط PASS؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
-    if is_pass and parts and history.is_printed(uid):
+    # شرط‌های مستقل (درخواست صاحب پروژه): هر بخشِ تیک‌خورده یک شرط است و
+    # مقادیرش بعد از چاپ در دیتابیس می‌ماند — «اگر یکیشون تکراری بود پرینت نده».
+    cond_keys = dedup_rules.condition_keys(parsed, parts)
+    if is_pass and parts and history.is_duplicate(uid, cond_keys):
         if dup_auth:
             # چاپِ تکراریِ «تأییدشده» (درخواست صاحب پروژه): رمزِ کاربرِ دارای
             # سهمیه + دلیل قبلاً در لایهٔ API تأیید شده (dup_auth.authorize) —
@@ -231,7 +235,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         # جلوگیری از تکرار خودکار نسخه‌هایی که پیش از خطا ارسال شده‌اند.
         if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
-                history.record_printed(uid, parsed["filename"], status, printer_name, user=username)
+                history.record_printed(uid, parsed["filename"], status, printer_name,
+                                       user=username, keys=cond_keys)
             except Exception:
                 parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
         if isinstance(exc, printing.PartialPrintError) and not parsed.get("print_error"):
@@ -243,7 +248,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if is_pass:
         try:
             history.record_printed(uid, parsed["filename"], status, printer_name,
-                                     user=username)
+                                     user=username, keys=cond_keys)
         except Exception:
             # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
             history.record_event(uid, parsed["filename"], status,

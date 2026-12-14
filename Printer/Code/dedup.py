@@ -14,8 +14,24 @@
 - مقدار ``NULL`` یعنی «هنوز تنظیم نشده» (کاربر قدیمی) → پیش‌فرضِ تاریخی
   ``serial,date,time`` استفاده می‌شود؛ رشتهٔ خالی یعنی «خاموش» و با NULL یکی نیست.
 
+**شرط‌های مستقل (درخواست صاحب پروژه، ۱.۶۶.۳۹):** «این‌ها باید توی دیتابیس
+بمونه و هیچوقت چاپ نشه اگر این شرط‌ها تکرار شد» + «اگر یکیشون هم تکراری بود
+پرینت نده». پس هر بخشِ تیک‌خورده یک **شرطِ مستقل** است: مقدارش بعد از هر چاپ
+در دیتابیس ثبت می‌شود و گزارشِ تازه‌ای که **یکی از همین مقادیر** را داشته باشد
+تکراری است — حتی اگر بقیهٔ بخش‌ها فرق کنند (مثلاً کپی با نامِ جدید ولی سریالِ
+تکراری). تاریخ و ساعت وقتی هر دو تیک‌خورده‌اند **با هم یک شرط‌اند** («تاریخ
+ساعت») تا بردِ جدیدِ همان روز که ساعتش فرق دارد چاپ شود.
+
 این فایل به tkinter/دیتابیس وابسته نیست (قانون ۴).
 """
+
+import re
+
+# پیشوندِ کلیدهای شرط در جدول ``printed_ids`` (شناسه‌های قدیمی بدون این پیشوندند)
+KEY_PREFIX = "g:"
+_DATE_RE = re.compile(r"^\d{2}/\d{2}/\d{2}$")
+_TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}$")
+_DT_RE = re.compile(r"^\d{2}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}$")
 
 # (کلید، برچسب فارسی) — ترتیب = ترتیب نمایش تیک‌ها
 CATALOG = (
@@ -94,3 +110,75 @@ def from_legacy_mode(mode):
 def to_text_csv(values):
     """همان ``serialize`` با نام گویاتر برای مستندسازی/تست."""
     return serialize(values)
+
+
+def condition_keys(parsed, parts):
+    """کلیدهای «شرط‌های مستقل»ِ این گزارش برای ذخیره/بررسیِ ضدتکرار.
+
+    هر بخشِ تیک‌خوردهِ دارایِ مقدار یک کلید می‌شود:
+      * ``g:serial:<سریال>``
+      * ``g:dt:<تاریخ> <ساعت>`` — تاریخ و ساعتِ تیک‌خورده با هم (هر دو تیک →
+        «تاریخ ساعت» کامل؛ فقط یکی تیک → همان یکی)
+      * ``g:name:<نام فایل>``
+    خالی‌ها نادیده گرفته می‌شوند؛ بدون تیک → فهرست خالی (ضدتکرار خاموش).
+    """
+    parsed = parsed or {}
+    chosen = normalize(parts)
+    if not chosen:
+        return []
+    serial = str(parsed.get("serial") or "").strip()
+    day = str(parsed.get("date") or "").strip()
+    clock = str(parsed.get("time") or "").strip()
+    name = str(parsed.get("filename") or "").strip()
+    keys = []
+    if "serial" in chosen and serial:
+        keys.append(f"{KEY_PREFIX}serial:{serial}")
+    dt = " ".join(value for key, value in (("date", day), ("time", clock))
+                  if key in chosen and value)
+    if dt:
+        keys.append(f"{KEY_PREFIX}dt:{dt}")
+    if "filename" in chosen and name:
+        keys.append(f"{KEY_PREFIX}name:{name}")
+    return keys
+
+
+def keys_from_old_uid(uid):
+    """کلیدهای شرط از شناسهٔ قدیمیِ ترکیبی — برای مهاجرتِ یک‌باره.
+
+    شناسهٔ قدیمی «مقادیرِ با « | » به هم چسبیده» است؛ با ترتیب استاندارد
+    (سریال ← تاریخ ← ساعت ← نام فایل) و تشخیصِ قالبِ تاریخ/ساعت تفکیک
+    می‌شود. ناشناخته‌ها با احتیاط هم سریال هم نام حساب می‌شوند (پوششِ
+    امن‌تر: تکراریِ اشتباه بهتر از چاپِ اشتباه است).
+    """
+    text = str(uid or "").strip()
+    if not text or text.startswith(KEY_PREFIX):
+        return []
+    if _DT_RE.match(text):
+        return [f"{KEY_PREFIX}dt:{text}"]
+    pieces = [piece.strip() for piece in text.split(" | ") if piece.strip()]
+    if not pieces:
+        return []
+    if len(pieces) == 1:
+        single = pieces[0]
+        if _DATE_RE.match(single) or _TIME_RE.match(single):
+            return [f"{KEY_PREFIX}dt:{single}"]
+        return [f"{KEY_PREFIX}serial:{single}", f"{KEY_PREFIX}name:{single}"]
+    serial = day = clock = name = ""
+    for index, piece in enumerate(pieces):
+        if _DATE_RE.match(piece):
+            day = piece
+        elif _TIME_RE.match(piece):
+            clock = piece
+        elif index == 0:
+            serial = piece
+        else:
+            name = f"{name} | {piece}" if name else piece
+    keys = []
+    if serial:
+        keys.append(f"{KEY_PREFIX}serial:{serial}")
+    dt = " ".join(value for value in (day, clock) if value)
+    if dt:
+        keys.append(f"{KEY_PREFIX}dt:{dt}")
+    if name:
+        keys.append(f"{KEY_PREFIX}name:{name}")
+    return keys

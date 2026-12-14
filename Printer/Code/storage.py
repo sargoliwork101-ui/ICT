@@ -107,6 +107,39 @@ class PrintHistory:
                          "ON events(created_at DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
                          "ON events(result, created_at DESC)")
+        self._migrate_condition_keys()
+
+    def _migrate_condition_keys(self):
+        """مهاجرتِ یک‌باره (۱.۶۶.۳۹): شناسه‌های قدیمیِ ترکیبی → کلیدهای شرط.
+
+        درخواست صاحب پروژه: «این‌ها باید توی دیتابیس بمونه و هیچوقت چاپ نشه
+        اگر این شرط‌ها تکرار شد» — پس رکوردهای قدیمی هم باید به شرطِ مستقل
+        تبدیل شوند تا کپیِ همان فایلِ قدیمی هم گیر بیفتد. فقط یک‌بار اجرا
+        می‌شود (پرچم در kv)؛ شکستِ مهاجرت نباید راه‌اندازی را بشکند.
+        """
+        try:
+            if self.get_kv("cond_keys_migrated"):
+                return
+            import dedup as dedup_rules
+            with _connect(self.db_path) as conn:
+                rows = conn.execute(
+                    "SELECT unique_id, printed_at, printer, status, filename "
+                    "FROM printed_ids WHERE unique_id NOT LIKE ?",
+                    (dedup_rules.KEY_PREFIX + "%",)).fetchall()
+                for row in rows:
+                    for key in dedup_rules.keys_from_old_uid(row["unique_id"]):
+                        conn.execute(
+                            "INSERT OR IGNORE INTO printed_ids"
+                            "(unique_id, printed_at, printer, status, filename) "
+                            "VALUES(?, ?, ?, ?, ?)",
+                            (key, row["printed_at"], row["printer"] or "",
+                             row["status"] or "", row["filename"] or ""))
+            # پرچم فقط وقتی ثبت می‌شود که واقعاً رکوردِ قدیمی‌ای مهاجرت کرده باشد —
+            # دیتابیسِ تازه پرچم نمی‌گیرد (پاک‌بودن kv برای پشتیبان/تست‌ها).
+            if rows:
+                self.set_kv("cond_keys_migrated", "1")
+        except Exception:
+            pass  # مهاجرت نباید ساختِ تاریخچه را متوقف کند
 
     # ---- تنظیمات کاربر (کلید/مقدار) ----
     def get_kv(self, key, default=""):
@@ -129,15 +162,35 @@ class PrintHistory:
                                (unique_id,)).fetchone()
         return row is not None
 
-    def record_printed(self, unique_id, filename, status, printer, user=""):
+    def record_printed(self, unique_id, filename, status, printer, user="", keys=()):
+        """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار)."""
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT OR IGNORE INTO printed_ids(unique_id, printed_at, printer, status, filename) "
                          "VALUES(?, ?, ?, ?, ?)",
                          (unique_id, now, printer, status, filename))
+            for key in keys or ():
+                if key and key != unique_id:
+                    conn.execute("INSERT OR IGNORE INTO printed_ids"
+                                 "(unique_id, printed_at, printer, status, filename) "
+                                 "VALUES(?, ?, ?, ?, ?)",
+                                 (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
                          "created_at, user) VALUES(?, ?, ?, 'printed', ?, '', ?, ?)",
                          (unique_id, filename, status, printer, now, _clean_user(user)))
+
+    def is_duplicate(self, unique_id, keys=()):
+        """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
+
+        (درخواست صاحب پروژه: «اگر یکیشون هم تکراری بود پرینت نده» — شرط‌ها
+        مستقل‌اند و مقادیرشان تا ابد در همین جدول می‌ماند.)
+        """
+        if unique_id and self.is_printed(unique_id):
+            return True
+        for key in keys or ():
+            if key and self.is_printed(key):
+                return True
+        return False
 
     def record_event(self, unique_id, filename, status, result, printer="", detail="", user=""):
         now = datetime.now().isoformat(timespec="seconds")
