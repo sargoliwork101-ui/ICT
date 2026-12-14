@@ -373,11 +373,13 @@ class DesktopApi:
         if result == app_core.RESULT_PRINTED:
             used = dup_auth.consume(self._store, self._history, info,
                                     detail=f"{filename} · {real}")
+            remaining = max(0, int(info["limit"]) - used)
             message = (f"تکراری چاپ شد — {jalali.fa_digits(used)} از "
                        f"{jalali.fa_digits(info['limit'])} سهمیهٔ امروزِ "
                        f"«{info['confirmer']}»")
             return {"ok": True, "result": result, "used": used,
-                    "limit": info["limit"], "confirmer": info["confirmer"],
+                    "limit": info["limit"], "remaining": remaining,
+                    "confirmer": info["confirmer"],
                     "message": message, "event": event}
         dup_auth.log_print_failed(self._store, info, detail=f"{filename} · {result}")
         return {"ok": False, "result": result,
@@ -406,6 +408,16 @@ class DesktopApi:
         except Exception:
             return {"ok": False, "message": "ثبت در لاگ ناموفق بود."}
         return {"ok": True, "message": "رد شد — چاپی انجام نشد."}
+
+    @_requires_auth
+    def duplicate_quota(self):
+        """سهمیهٔ تأییدِ تکراریِ امروزِ کاربرِ واردشده (درخواست صاحب پروژه:
+        کاربر باید بداند چند تأیید دیگر می‌تواند تکرار کند)."""
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        username = (self._user.get("username") or "")
+        return {"ok": True, "username": username,
+                **dup_auth.status(self._store, self._history, username)}
 
     # ============================================================ پایش خودکار
     @_requires_auth

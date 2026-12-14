@@ -138,6 +138,48 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(fresh_users.permissions_for("ali"), frozenset({"print", "folder"}))
         self.assertEqual(fresh_history.stats()["printed"], 1)
 
+    def test_restore_keeps_duplicate_approval_data(self):
+        """۱.۶۶.۴۱ (درخواست صاحب پروژه): «بک‌آپ/ریستور آپدیت هست؟» — سهمیهٔ
+        کاربر، شمارندهٔ روزانه، لاگِ تصمیم‌ها و شرط‌های ضدتکرار باید بعد از
+        بازگردانی سر جای خود باشند."""
+        ok, message = self.users.update_user("ali", dup_quota_daily=5)
+        self.assertTrue(ok, message)
+        self.history.set_kv("dup_used_ali", "2026-12-13:2")
+        self.users.log_event("ali", "dup_printed", actor="ali",
+                             detail="چاپ شد — با تأیید سرپرست · دلیل · a.txt")
+        self.users.log_event("ali", "dup_declined", actor="ali",
+                             detail="a.txt — بدون تأیید رد شد")
+        self.history.record_printed(
+            "g:name:a.txt", "a.txt", "PASS", "HP-1020",
+            detail="با تأیید سرپرست «ali» — دلیل")
+        path = self._backup_path()
+        self.assertTrue(backup.create(self.db, path)["ok"])
+
+        # بعد از بک‌آپ همه‌چیز عوض می‌شود ← ریستور باید برگرداند
+        self.history.set_kv("dup_used_ali", "2026-12-13:9")
+        self.history.record_printed("g:name:zzz.txt", "zzz.txt", "PASS", "HP-1020")
+        result = backup.restore(self.db, path)
+        self.assertTrue(result["ok"], result["message"])
+
+        fresh_history = storage.PrintHistory(self.db)
+        fresh_users = auth.UserStore(self.db)
+        self.assertEqual(fresh_users.get_user("ali")["dup_quota_daily"], 5)
+        self.assertEqual(fresh_history.get_kv("dup_used_ali", ""), "2026-12-13:2")
+        self.assertTrue(fresh_history.is_duplicate("g:name:a.txt"))
+        self.assertFalse(fresh_history.is_duplicate("g:name:zzz.txt"))
+        conn = sqlite3.connect(self.db)
+        try:
+            actions = [r[0] for r in conn.execute(
+                "SELECT action FROM account_events WHERE username='ali' "
+                "ORDER BY id")]
+            detail = conn.execute(
+                "SELECT detail FROM events WHERE unique_id='g:name:a.txt'"
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(actions, ["dup_printed", "dup_declined"])
+        self.assertIn("با تأیید سرپرست", detail)
+
     def test_restore_makes_safety_copy(self):
         path = self._backup_path()
         backup.create(self.db, path)

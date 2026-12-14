@@ -112,7 +112,7 @@ def consume(store, history, info, detail="", day=None):
         used = used_today(history, info["confirmer"], day=day) + 1
         _store_used(history, info["confirmer"], day, used)
     _log(store, info["confirmer"], "dup_printed", actor=info["confirmer"],
-         detail=f"{info.get('reason', '')} · {detail}")
+         detail=f"چاپ شد — با تأیید سرپرست · {info.get('reason', '')} · {detail}")
     return used
 
 

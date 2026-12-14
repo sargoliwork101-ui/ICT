@@ -208,6 +208,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         return RESULT_SKIPPED_EMPTY, parsed
 
     # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
+    # ۱.۶۶.۴۱ (درخواست صاحب پروژه): «توی تاریخچه باید بگی پرینت شده اما با
+    # تأیید سرپرست» — یادداشتِ چاپِ تأییدشده در ستون «توضیح»ِ تاریخچه ثبت می‌شود.
+    dup_note = (f"با تأیید سرپرست «{dup_auth.get('confirmer') or ''}» — "
+                f"{dup_auth.get('reason') or ''}") if dup_auth else ""
     shown = datetime_text.convert(parsed, datetime_mode)
     ctx = build_context(shown, user=user, username=username)
     text = templates_text.render_template(template, ctx)
@@ -236,7 +240,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
                 history.record_printed(uid, parsed["filename"], status, printer_name,
-                                       user=username, keys=cond_keys)
+                                       user=username, keys=cond_keys, detail=dup_note)
             except Exception:
                 parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
         if isinstance(exc, printing.PartialPrintError) and not parsed.get("print_error"):
@@ -248,7 +252,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if is_pass:
         try:
             history.record_printed(uid, parsed["filename"], status, printer_name,
-                                     user=username, keys=cond_keys)
+                                     user=username, keys=cond_keys, detail=dup_note)
         except Exception:
             # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
             history.record_event(uid, parsed["filename"], status,

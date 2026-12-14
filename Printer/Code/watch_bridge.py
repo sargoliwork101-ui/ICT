@@ -530,6 +530,10 @@ class WatchBridge:
         """
         result, parsed = self._process_path(path, dup_auth=dup_info)
         event = self._push(result, parsed, path) or {}
+        if result == app_core.RESULT_PRINTED and event:
+            # ۱.۶۶.۴۱: رویدادِ زنده هم باید بگوید این چاپ «با تأیید سرپرست» بوده
+            fname = event.get("filename") or os.path.basename(str(path))
+            event["message"] = f"چاپ شد — با تأیید سرپرست: {fname}"
         return result, parsed, event
 
     def _push(self, result, parsed, path=""):

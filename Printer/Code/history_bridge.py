@@ -45,6 +45,10 @@ class HistoryBridge:
         item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
         info = result_labels.item(row.get("result"))
         item["result_label"] = info["label"] or (row.get("result") or "")
+        # ۱.۶۶.۴۱ (درخواست صاحب پروژه): چاپِ تکراریِ تأییدشده باید در تاریخچه
+        # روشن بگوید «پرینت شده اما با تأیید سرپرست».
+        if "با تأیید سرپرست" in str(row.get("detail") or ""):
+            item["result_label"] = f"{item['result_label']} — با تأیید سرپرست"
         item["result_hint"] = info["hint"]
         item["result_tone"] = info["tone"]
         return item

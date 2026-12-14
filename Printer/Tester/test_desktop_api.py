@@ -834,6 +834,18 @@ class TestDuplicateConfirmation(ApiBase):
                       [r["detail"] for r in rows if r["action"] == "dup_printed"][0])
         self.assertGreaterEqual(actions.count("dup_denied"), 2)
 
+    def test_duplicate_quota_reports_remaining(self):
+        """۱.۶۶.۴۱ (درخواست صاحب پروژه): کاربر باید بداند چند تأیید دیگر دارد."""
+        self.login()
+        ok, message = self.api._store.update_user("admin", dup_quota_daily=3)
+        self.assertTrue(ok, message)
+        res = self.api.duplicate_quota()
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["limit"], 3)
+        self.assertEqual(res["used"], 0)
+        self.assertEqual(res["remaining"], 3)
+        self.assertTrue(res["allowed"])
+
     def test_decline_is_logged_without_printing(self):
         """«خیر» باید فقط در لاگ ثبت شود (درخواست صاحب پروژه: «فقط لاگشو
         باید درست ثبت کنه») — نه چاپ، نه مصرف سهمیه."""

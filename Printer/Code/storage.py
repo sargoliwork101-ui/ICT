@@ -162,8 +162,12 @@ class PrintHistory:
                                (unique_id,)).fetchone()
         return row is not None
 
-    def record_printed(self, unique_id, filename, status, printer, user="", keys=()):
-        """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار)."""
+    def record_printed(self, unique_id, filename, status, printer, user="", keys=(),
+                       detail=""):
+        """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار).
+
+        ``detail`` در ستون «توضیح»ِ تاریخچه می‌نشیند (مثلاً «با تأیید سرپرست …»).
+        """
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT OR IGNORE INTO printed_ids(unique_id, printed_at, printer, status, filename) "
@@ -176,8 +180,9 @@ class PrintHistory:
                                  "VALUES(?, ?, ?, ?, ?)",
                                  (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user) VALUES(?, ?, ?, 'printed', ?, '', ?, ?)",
-                         (unique_id, filename, status, printer, now, _clean_user(user)))
+                         "created_at, user) VALUES(?, ?, ?, 'printed', ?, ?, ?, ?)",
+                         (unique_id, filename, status, printer, str(detail or ""), now,
+                          _clean_user(user)))
 
     def is_duplicate(self, unique_id, keys=()):
         """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.

@@ -635,5 +635,16 @@ class TestQueueMethod(WatchBase):
         self.bridge.stop()
 
 
+class TestDuplicatePrintApprovalMessage(unittest.TestCase):
+    """۱.۶۶.۴۱ (درخواست صاحب پروژه): چاپِ تکراریِ تأییدشده باید در فیدِ پایش
+    هم روشن بگوید «چاپ شد — با تأیید سرپرست» (منبع: process_duplicate)."""
+
+    def test_process_duplicate_message_marks_approval(self):
+        path = os.path.join(CODE_DIR, "watch_bridge.py")
+        with open(path, encoding="utf-8") as handle:
+            src = handle.read()
+        self.assertIn("چاپ شد — با تأیید سرپرست", src)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -190,6 +190,8 @@ class TestAuthorize(Base):
         printed = self.events("dup_printed")
         self.assertEqual(len(printed), 1)
         self.assertIn("خرابیِ بسته‌بندی", printed[0]["detail"])
+        # ۱.۶۶.۴۱: لاگ باید روشن بگوید چاپ «با تأیید سرپرست» بوده
+        self.assertIn("چاپ شد — با تأیید سرپرست", printed[0]["detail"])
         status = dup_auth.status(self.store, self.history, "boss")
         self.assertEqual(status["used"], 1)
         self.assertEqual(status["remaining"], 4)

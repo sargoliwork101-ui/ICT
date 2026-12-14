@@ -125,6 +125,17 @@ class TestDuplicateDialogWiring(unittest.TestCase):
         self.assertIn("if (!$('modal-duplicate').hidden) { DUP.pending.push(ev); return; }",
                       self.js)
 
+    def test_quota_is_shown_to_the_user(self):
+        """۱.۶۶.۴۱ (درخواست صاحب پروژه): باقی‌ماندهٔ تأییدها باید جایی دیده
+        شود — داخل پنجرهٔ تأیید + پیام وسطِ صفحه به مدت ۱۰ ثانیه."""
+        self.assertIn("function loadDupQuota", self.js)
+        self.assertIn("call('duplicate_quota')", self.js)
+        self.assertIn("باقی‌ماندهٔ تأییدهای امروز", self.js)
+        self.assertIn("function showCenterNote", self.js)
+        self.assertIn("center-note", self.js)
+        self.assertIn("ms || 10000", self.js)
+        self.assertIn("id=\"dup-quota\"", read_ui("index.html"))
+
     def test_decline_renames_the_event_and_logs_it(self):
         """«خیر» ← نوشتهٔ «نیاز به تأیید» نباید بماند: «رد شده» + ثبت در لاگ."""
         self.assertIn("function markDuplicateDeclined", self.js)

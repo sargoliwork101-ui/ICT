@@ -37,6 +37,37 @@ class HistoryBase(unittest.TestCase):
         self.tmp.cleanup()
 
 
+class TestSupervisorApprovedMark(HistoryBase):
+    """۱.۶۶.۴۱ (درخواست صاحب پروژه): «توی تاریخچه باید بگی پرینت شده اما با
+    تأیید سرپرست» — هم در ستون «توضیح»، هم در برچسب «نتیجه»."""
+
+    def test_approved_print_says_so_in_label_and_detail(self):
+        self.history.record_printed(
+            "U-9", "dup.txt", "PASS", "POSTEK",
+            detail="با تأیید سرپرست «admin» — لیبل مشتری خراب شد")
+        data = self.bridge.list()
+        row = [r for r in data["rows"] if r["unique_id"] == "U-9"][0]
+        normal = [r for r in data["rows"]
+                  if r["unique_id"] == "U-1" and r["result"] == "printed"][0]
+        self.assertEqual(row["result_label"],
+                         f"{normal['result_label']} — با تأیید سرپرست")
+        self.assertIn("با تأیید سرپرست", row["detail"])
+        # چاپِ عادی دست‌نخورده برچسبِ قبلی را دارد
+        self.assertNotIn("با تأیید سرپرست", normal["result_label"])
+
+    def test_note_survives_search_and_csv(self):
+        self.history.record_printed(
+            "U-9", "dup.txt", "PASS", "POSTEK",
+            detail="با تأیید سرپرست «admin» — دلیل")
+        found = self.bridge.list(search="تأیید سرپرست")
+        self.assertTrue(any(r["unique_id"] == "U-9" for r in found["rows"]))
+        out = os.path.join(self.tmp.name, "h.csv")
+        self.history.export_csv(out)
+        with open(out, encoding="utf-8-sig") as handle:
+            text = handle.read()
+        self.assertIn("با تأیید سرپرست", text)
+
+
 class TestList(HistoryBase):
     def test_rows_are_newest_first_with_display_fields(self):
         data = self.bridge.list()

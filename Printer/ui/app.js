@@ -166,7 +166,37 @@ function openDuplicate(ev) {
   $('f-dup-reason').value = '';
   $('f-dup-user').value = (SESSION.user && SESSION.user.username) || '';
   $('modal-duplicate').hidden = false;
+  loadDupQuota();
   try { $('btn-dup-yes').focus(); } catch (err) { /* بی‌اهمیت */ }
+}
+
+/* ۱.۶۶.۴۱ (درخواست صاحب پروژه): کاربر باید بداند چند تأیید دیگر امروز دارد —
+   باقی‌ماندهٔ سهمیه داخلِ خودِ پنجرهٔ تأیید نمایش داده می‌شود. */
+function loadDupQuota() {
+  const node = $('dup-quota');
+  node.hidden = true;
+  node.classList.remove('dup-quota--off');
+  call('duplicate_quota').then((res) => {
+    if (!res || !res.ok) return;
+    node.hidden = false;
+    if (!res.limit) {
+      node.textContent = 'سهمیهٔ تأیید چاپ تکراری برای حساب شما فعال نیست (سهمیهٔ روزانه: ۰).';
+      node.classList.add('dup-quota--off');
+      return;
+    }
+    node.textContent = 'باقی‌ماندهٔ تأییدهای امروز: ' + fa(res.remaining) +
+      ' از ' + fa(res.limit);
+  }).catch(() => { node.hidden = true; });
+}
+
+/* پیامِ وسطِ صفحه برای ۱۰ ثانیه (درخواست صاحب پروژه: «وسط صفحه نشون دادنش»). */
+let CENTER_NOTE_TIMER = null;
+function showCenterNote(text, ms) {
+  const node = $('center-note');
+  node.textContent = text;
+  node.hidden = false;
+  if (CENTER_NOTE_TIMER) clearTimeout(CENTER_NOTE_TIMER);
+  CENTER_NOTE_TIMER = setTimeout(() => { node.hidden = true; }, ms || 10000);
 }
 
 function queueDuplicate(ev) {
@@ -225,6 +255,11 @@ async function confirmDuplicatePrint(event) {
   closeDuplicate();
   toast(result.message || 'تکراری چاپ شد.', 'ok');
   say(result.message || 'تکراری چاپ شد.', 'ok');
+  // ۱.۶۶.۴۱: باقی‌ماندهٔ سهمیه ۱۰ ثانیه وسطِ صفحه — کاربر بداند چندتا دیگر دارد
+  if (result.remaining !== undefined && result.remaining !== null) {
+    showCenterNote('تأیید و چاپ انجام شد — باقی‌ماندهٔ تأییدهای امروز: ' +
+      fa(result.remaining), 10000);
+  }
 }
 
 /* ------------------------------------------------- ۱.۴۶.۰: ذخیره‌نشده‌ها */
