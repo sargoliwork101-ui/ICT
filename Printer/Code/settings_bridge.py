@@ -161,6 +161,14 @@ def display_zoom(history, key, minimum, maximum):
         return 100
 
 
+def _shift_value(history, key):
+    """مقدار جابه‌جایی کلی از kv — نامعتبر = صفر (نباید ذخیرهٔ خراب چاپ را بشکند)."""
+    try:
+        return printing.parse_offset(history.get_kv(key, ""))
+    except (ValueError, TypeError):
+        return 0.0
+
+
 class SettingsBridge:
     """تنظیمات برنامه برای رابط تازه."""
 
@@ -211,6 +219,9 @@ class SettingsBridge:
             "paper": {"w": paper_w, "h": paper_h, "saved": saved, "detected": detected},
             "canvas": {"w": history.get_kv("preview_canvas_w_mm", ""),
                        "h": history.get_kv("preview_canvas_h_mm", "")},
+            # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): صفر/خالی = رفتار قبلی (برگشت با صفر)
+            "print_shift": {"x": _shift_value(history, printing.PRINT_SHIFT_X_KEY),
+                            "y": _shift_value(history, printing.PRINT_SHIFT_Y_KEY)},
             "ui_zoom": display_zoom(history, "ui_zoom", 75, 150),
             "preview_zoom": display_zoom(history, "preview_zoom", 50, 200),
             "theme": current,
@@ -349,6 +360,15 @@ class SettingsBridge:
                 return {"ok": False, "message": str(exc)}
             canvas = (f"{cw:g}", f"{ch:g}")
 
+        shift_updates = {}
+        for axis in ("x", "y"):
+            key = f"print_shift_{axis}_mm"
+            if key in payload:
+                try:
+                    shift_updates[key] = printing.parse_offset(payload.get(key))
+                except ValueError as exc:
+                    return {"ok": False, "message": f"جابه‌جایی کلی: {exc}"}
+
         if theme_changed:
             try:
                 theme.set_theme(name)
@@ -364,6 +384,8 @@ class SettingsBridge:
         history.set_kv("test_print_text", text)
         history.set_kv("preview_canvas_w_mm", canvas[0])
         history.set_kv("preview_canvas_h_mm", canvas[1])
+        for key, value in shift_updates.items():
+            history.set_kv(key, f"{value:g}")
         history.set_kv("paper_w_mm", f"{width:g}")
         history.set_kv("paper_h_mm", f"{height:g}")
         if new_watch_limit is not None:

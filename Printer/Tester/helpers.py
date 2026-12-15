@@ -31,7 +31,7 @@ class FakePrinter:
         self.calls = []          # [(printer, text, box)]
         self.fail_with = fail_with  # خطا برای شبیه‌سازی خرابی پرینتر
 
-    def print_label(self, printer_name, text, box=False, job_name="ICT Printer"):
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer", **kwargs):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append((printer_name, text, bool(box)))

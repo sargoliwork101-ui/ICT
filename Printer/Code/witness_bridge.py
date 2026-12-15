@@ -138,7 +138,7 @@ def preview_layout(sample, context, template=None, elements=None, style=None):
 
 
 def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
-                printer_module=None):
+                printer_module=None, shift_mm=None):
     """ارسال برگهٔ همین کد به پرینتر؛ خروجی: متن و فونتِ استفاده‌شده.
 
     خطاها استثنا می‌شوند تا لایهٔ بالاتر پیام فارسی بسازد (همان قاعدهٔ `printing`).
@@ -164,7 +164,7 @@ def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
         extra["render_mode"] = mode
     printing.print_copies(module, (sample or {}).get("copies", 1), printer_name, text, box=False,
                        offset_x_mm=offset_x, offset_y_mm=offset_y,
-                       font_height_px=font, style=style,
+                       font_height_px=font, style=style, shift_mm=shift_mm,
                        job_name=f"ICT Printer {STATUS} {(sample or {}).get('code', '')}",
                        **extra, **(paper or {}))
     return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style,
@@ -405,7 +405,8 @@ class WitnessBridge:
             data = print_sheet(printer, sheet, self._context(sheet),
                                paper=self.main._paper_kwargs(printer),
                                default_font_px=self.main._default_font_px(),
-                               printer_module=self.printer_module)
+                               printer_module=self.printer_module,
+                               shift_mm=printing.print_shift(self.main.history.get_kv))
         except Exception as exc:
             return {"ok": False, "message": f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}"}
         detail = f"برگهٔ شاهد «{sample['code']}»"

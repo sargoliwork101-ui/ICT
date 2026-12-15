@@ -358,6 +358,33 @@ def parse_offset(text):
     return value
 
 
+PRINT_SHIFT_X_KEY = "print_shift_x_mm"
+PRINT_SHIFT_Y_KEY = "print_shift_y_mm"
+
+
+def print_shift(get_kv):
+    """جابه‌جایی کلی چاپ (mm) از kv — مثبت X = راست، مثبت Y = بالا (مثل آفست).
+
+    خالی/نامعتبر/بیرون از ±۱۰۰ = صفر تا kv دست‌کاری‌شده هرگز چاپ را نشکند.
+    """
+    values = []
+    for key in (PRINT_SHIFT_X_KEY, PRINT_SHIFT_Y_KEY):
+        try:
+            values.append(parse_offset(get_kv(key, "")))
+        except (ValueError, TypeError):
+            values.append(0.0)
+    return (values[0], values[1])
+
+
+def apply_print_shift(offset_x_mm, offset_y_mm, shift_mm=None):
+    """افزودن جابه‌جایی کلی به آفست — تنها نقطهٔ اعمال در مسیر چاپ (قانون ۱۳).
+
+    آفست ذخیره‌شدهٔ هر کادر خالص می‌ماند؛ این لایه لحظهٔ چاپ جمع می‌شود.
+    """
+    sx, sy = shift_mm if shift_mm else (0.0, 0.0)
+    return float(offset_x_mm) + float(sx), float(offset_y_mm) + float(sy)
+
+
 PREVIEW_MARGIN_MM = 10.0        # حداقل فاصلهٔ صفحهٔ سفید از لیبل، از هر طرف
 
 
@@ -1163,7 +1190,7 @@ def create_label_font(win32ui_module, name, height_px, style=None, escapement=0)
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                 paper_width_mm=None, paper_height_mm=None, style=None,
-                render_mode="text", elements=None, context=None):
+                render_mode="text", elements=None, context=None, shift_mm=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
@@ -1180,7 +1207,7 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
                                  offset_x_mm, offset_y_mm, font_height_px,
                                  paper_width_mm, paper_height_mm, style,
                                  render_mode=render_mode, elements=elements,
-                                 context=context)
+                                 context=context, shift_mm=shift_mm)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
@@ -1189,9 +1216,12 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
                       paper_width_mm=None, paper_height_mm=None, style=None,
-                      render_mode="text", elements=None, context=None):
+                      render_mode="text", elements=None, context=None, shift_mm=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
+    # جابه‌جایی کلی چاپ (تنظیمات ← چاپ و ابعاد) — لحظهٔ چاپ به آفست اضافه می‌شود؛
+    # متن، المان‌ها و QR/بارکد همه از همین آفست مؤثر استفاده می‌کنند (قانون ۱۳).
+    offset_x_mm, offset_y_mm = apply_print_shift(offset_x_mm, offset_y_mm, shift_mm)
     if font_height_px is None:
         font_height_px = FONT_HEIGHT_PX
     else:

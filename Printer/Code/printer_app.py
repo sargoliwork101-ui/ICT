@@ -869,6 +869,7 @@ class PrinterApp:
             printing.print_label(printer, self._test_text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=self._font_px,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  **self._paper_kwargs())
             self._set_status(f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm Y={off_y}mm — فونت {self._font_px}px", ok=True)
         except Exception as exc:
@@ -923,6 +924,7 @@ class PrinterApp:
             printing.print_label(printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=eff_font, style=style_now,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  job_name=f"ICT Printer {status} TEST",
                                  **self._paper_kwargs())
             self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — "
@@ -1017,19 +1019,19 @@ class PrinterApp:
         for _col in (0, 2, 4):         # ستون‌های کادر
             dims.grid_columnconfigure(_col, minsize=ENTRY_MIN)
 
-        def _dim_row(row, title, var_w, var_h):
-            """یک ردیف RTL: عنوان + «عرض [کادر]» + «ارتفاع [کادر]»."""
+        def _dim_row(row, title, var_w, var_h, labels=("عرض", "ارتفاع")):
+            """یک ردیف RTL: عنوان + «برچسب‌چپ [کادر]» + "برچسب‌راست [کادر]"."""
             tk.Label(dims, text=title, bg=_CARD, fg=_TEXT,
                      font=("Vazirmatn", 9, "bold"), anchor="e",
                      ).grid(row=row, column=0, sticky="e", padx=(0, 16), pady=2)
-            # ستون ۱: «ارتفاع» + کادرش (سمت راست‌تر در RTL)
-            tk.Label(dims, text="ارتفاع", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+            # ستون ۱: برچسب راست‌تر + کادرش (سمت راست‌تر در RTL)
+            tk.Label(dims, text=labels[1], bg=_CARD, fg=_TEXT, font=LBL_FONT,
                      anchor="e").grid(row=row, column=1, sticky="e", padx=(0, 4), pady=2)
             tk.Entry(dims, textvariable=var_h, width=ENTRY_W, font=ENT_FONT,
                      justify="center", **theme.entry_widget_kwargs(_P)
                      ).grid(row=row, column=2, ipady=3, pady=2)
-            # ستون ۳: «عرض» + کادرش (سمت چپ‌تر، دقیقاً هم‌تراز ستون قبلی)
-            tk.Label(dims, text="عرض", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+            # ستون ۳: برچسب چپ‌تر + کادرش (سمت چپ‌تر، دقیقاً هم‌تراز ستون قبلی)
+            tk.Label(dims, text=labels[0], bg=_CARD, fg=_TEXT, font=LBL_FONT,
                      anchor="e").grid(row=row, column=3, sticky="e", padx=(16, 4), pady=2)
             tk.Entry(dims, textvariable=var_w, width=ENTRY_W, font=ENT_FONT,
                      justify="center", **theme.entry_widget_kwargs(_P)
@@ -1051,6 +1053,9 @@ class PrinterApp:
         _saved_ch = self.history.get_kv("preview_canvas_h_mm", "")
         var_cw = tk.StringVar(value=_saved_cw)
         var_ch = tk.StringVar(value=_saved_ch)
+        # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): خالی/صفر = رفتار قبلی — برگشت با صفر کردن
+        var_sx = tk.StringVar(value=self.history.get_kv("print_shift_x_mm", ""))
+        var_sy = tk.StringVar(value=self.history.get_kv("print_shift_y_mm", ""))
 
         _dim_row(0, "ابعاد لیبل:", var_pw, var_ph)
         _dim_row(1, "صفحهٔ سفید:", var_cw, var_ch)
@@ -1059,6 +1064,13 @@ class PrinterApp:
         canvas_hint = tk.Label(dims, text="", bg=_CARD, fg=_MUTED,
                                font=("Vazirmatn", 8), justify="right", anchor="e")
         canvas_hint.grid(row=2, column=0, columnspan=5, sticky="e", pady=(6, 0))
+
+        # ردیف جابه‌جایی کلی — همان ستون‌های جدول قبلی (قانون ۳: همان زبان طراحی)
+        _dim_row(3, "جابه‌جایی کلی:", var_sy, var_sx, labels=("Y", "X"))
+        shift_hint = tk.Label(dims, text="صفر = بدون جابه‌جایی — در پیش‌نمایش و چاپ اعمال می‌شود",
+                              bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
+                              justify="right", anchor="e")
+        shift_hint.grid(row=4, column=0, columnspan=5, sticky="e", pady=(6, 0))
 
         def _refresh_canvas_hint(*_args):
             """حداقل مجاز را زنده نشان می‌دهد تا کاربر بداند چرا عددش بالا می‌رود."""
@@ -1303,6 +1315,14 @@ class PrinterApp:
             else:
                 self.history.set_kv("preview_canvas_w_mm", "")
                 self.history.set_kv("preview_canvas_h_mm", "")
+            try:
+                sx = printing.parse_offset(var_sx.get())
+                sy = printing.parse_offset(var_sy.get())
+            except ValueError as exc:
+                messagebox.showwarning("تنظیمات", str(exc), parent=win)
+                return
+            self.history.set_kv("print_shift_x_mm", f"{sx:g}")
+            self.history.set_kv("print_shift_y_mm", f"{sy:g}")
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             witness_bridge.set_enabled(self.history, var_witness.get())
@@ -1630,8 +1650,11 @@ class PrinterApp:
             text = sample_text(kind)
             eff = printing.resolve_font_px(panel_font(kind), self._font_px)
             dev_per_mm = dev_w / page_w_mm
-            off_x_px = int(round(state["x"] * dev_per_mm))
-            off_y_px = -int(round(state["y"] * dev_per_mm))   # +Y = بالا
+            # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): مقدار مؤثر = ذخیره‌شده + جابه‌جایی؛
+            # رسم و هشدار بیرون‌زدگی هر دو روی همین مقدار سنجیده می‌شوند (قانون ۱۳).
+            shift_x, shift_y = printing.print_shift(self.history.get_kv)
+            off_x_px = int(round((state["x"] + shift_x) * dev_per_mm))
+            off_y_px = -int(round((state["y"] + shift_y) * dev_per_mm))   # +Y = بالا
             k = disp_per_dev
             # اندازهٔ فونت روی محور نمایش: device_px × k؛ و چون tk اندازه را به «نقطه» می‌گیرد ÷(96/72)
             tk_size = max(8, int(round(eff * k * 72.0 / 96.0)))
@@ -1699,7 +1722,7 @@ class PrinterApp:
                                    font=fnt, tags="content")
             # فقط X و Y (v1.31.8): هشدارهای متنی بلند حذف شدند — «این نوشته‌های
             # پایین رو به غیر از X و Y بردار، نیازی نیست باشن.»
-            readout.config(text=f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm",
+            readout.config(text=f"X = {state['x'] + shift_x:+.2f} mm    Y = {state['y'] + shift_y:+.2f} mm",
                            fg=_P["DANGER_BTN"] if off_page else _P["OK"])
             btn_print.config(text=f"🖨 چاپ همین ({witness.get('code', '') if is_witness else kind.upper()})")
 
@@ -1843,7 +1866,8 @@ class PrinterApp:
                     witness_bridge.sheet_context(
                         sheet.get("code", ""), sheet.get("title", ""),
                         user_code=self.user_code, username=self.username),
-                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+                    paper=self._paper_kwargs(), default_font_px=self._font_px,
+                    shift_mm=printing.print_shift(self.history.get_kv))
             except Exception as exc:
                 self._set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
                 return
@@ -2189,7 +2213,8 @@ class PrinterApp:
                     witness_bridge.sheet_context(row_data["code"], row_data["title"],
                                                  user_code=self.user_code,
                                                  username=self.username),
-                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+                    paper=self._paper_kwargs(), default_font_px=self._font_px,
+                    shift_mm=printing.print_shift(self.history.get_kv))
             except Exception as exc:
                 set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
                 messagebox.showerror("چاپ برگهٔ شاهد",

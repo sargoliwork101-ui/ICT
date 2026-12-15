@@ -227,14 +227,16 @@ class FakePrinterModule:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None, style=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None,
+                    shift_mm=None, **kwargs):
+        # shift_mm: جابه‌جایی کلی چاپ (۱.۶۶.۵۳) — ثبت می‌شود تا تست عبورش را ببیند.
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
                            "job_name": job_name, "offset_x_mm": offset_x_mm,
                            "offset_y_mm": offset_y_mm, "font_height_px": font_height_px,
                            "paper_width_mm": paper_width_mm,
-                           "paper_height_mm": paper_height_mm})
+                           "paper_height_mm": paper_height_mm, "shift_mm": shift_mm})
         return None
 
 

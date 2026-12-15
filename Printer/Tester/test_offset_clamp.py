@@ -576,7 +576,9 @@ class TestPreviewNoNoisyText(unittest.TestCase):
         # (کامنت توضیحی مجاز است؛ استفاده در f-string نه)
         self.assertNotIn("msg = ", body.split("readout.config")[-1][:500],
                          "پیام ترکیبی هنوز در readout ساخته می‌شود")
-        self.assertIn("X = {state['x']:+.2f} mm", body)
+        # ۱.۶۶.۵۳: readout مقدار **مؤثر** (ذخیره‌شده + جابه‌جایی کلی) را نشان می‌دهد
+        # — همچنان فقط X و Y، بدون پیام‌های اضافی.
+        self.assertIn("X = {state['x'] + shift_x:+.2f} mm", body)
 
     def test_offset_note_removed(self):
         """برچسب هشدار جداگانه زیر پیش‌نمایش حذف شود."""

@@ -326,6 +326,7 @@ class MainBridge:
             printing.print_copies(self.printer_module, self.history.get_kv(f"{kind}_copies", "1"), self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  job_name=f"ICT Printer {status} TEST",
                                  **self._paper_kwargs(self.printer),
                                  **extra_kw)
@@ -356,6 +357,7 @@ class MainBridge:
             self.printer_module.print_label(self.printer, text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=self._styles()["pass"],
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  **self._paper_kwargs(self.printer))
         except Exception as exc:
             return dict(self.state(), ok=False,

@@ -84,7 +84,8 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
                                          barcode=sample.get("part_barcode", ""),
                                          datetime_mode=datetime_mode),
             paper=_paper_kwargs(paper_width_mm, paper_height_mm),
-            default_font_px=default_font_px, printer_module=printer_module)
+            default_font_px=default_font_px, printer_module=printer_module,
+            shift_mm=printing.print_shift(history.get_kv))
     except Exception as exc:
         try:
             history.record_event(code, filename, witness_bridge.STATUS,
@@ -239,6 +240,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         printing.print_copies(printer_module, history.get_kv("pass_copies" if is_pass else "fail_copies", "1"), printer_name, text, box=is_pass,
                                    offset_x_mm=ox, offset_y_mm=oy,
                                    font_height_px=effective_font,
+                                   shift_mm=printing.print_shift(history.get_kv),
                                    # ۱.۴۵.۰: سبکِ همان کادر (ضخیم/مورب/زیرخط/خط‌خورده)
                                    style=pass_style if is_pass else fail_style,
                                    paper_width_mm=paper_width_mm,

@@ -234,10 +234,17 @@ class PositionBridge:
 
         dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
         dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
+        # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): خطوط و پرچم‌ها روی مقدار **مؤثر**
+        # (آفست + جابه‌جایی) سنجیده می‌شوند تا پیش‌نمایش همانی را نشان دهد که
+        # چاپ می‌نشیند (قانون ۱۳)؛ data["offset"] خالص می‌ماند تا ذخیره/درگ
+        # جابه‌جایی را جمع نزند و «صفر کردن» کامل برگردد.
+        shift = printing.print_shift(self.main.history.get_kv)
+        eff_x = offset_x + shift[0]
+        eff_y = offset_y + shift[1]
         args = (text, box, geo["dev_w"], geo["dev_h"])
         kwargs = {"font_height": font_px_effective,
-                  "offset_x_px": int(round(offset_x * dev_per_mm)),
-                  "offset_y_px": -int(round(offset_y * dev_per_mm_y))}      # +Y = بالا
+                  "offset_x_px": int(round(eff_x * dev_per_mm)),
+                  "offset_y_px": -int(round(eff_y * dev_per_mm_y))}      # +Y = بالا
         raw = printing.measure_layout(*args, clamp=False, **kwargs)
         printed = printing.measure_layout(*args, clamp=True, **kwargs)
         off_page = (raw["lines"] != printed["lines"]) or bool(
@@ -301,6 +308,7 @@ class PositionBridge:
             "kind": kind,
             "label": sheet["label"],
             "offset": [offset_x, offset_y],
+            "print_shift": [shift[0], shift[1]],
             "room": list(room),
             "lines": lines,
             "render_mode": rmode,
@@ -452,6 +460,7 @@ class PositionBridge:
             printing.print_copies(self.printer_module, count if count is not None else self.main.history.get_kv(f"{kind}_copies", "1"),
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
+                shift_mm=printing.print_shift(self.main.history.get_kv),
                 style=data.get("style"),
                 job_name=f"ICT Printer {kind.upper()} PREVIEW",
                 **extra_kw,

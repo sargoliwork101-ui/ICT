@@ -1351,7 +1351,9 @@ function updateReadout() {
     const label = POS.groupMode ? 'مرجع گروه' : 'المان';
     readout.textContent = `${label}: X = ${signed(element.x_mm)} mm    Y = ${signed(element.y_mm)} mm`;
   } else {
-    readout.textContent = `X = ${signed(POS.x)} mm    Y = ${signed(POS.y)} mm`;
+    const sh = (POS.data && POS.data.print_shift) || [0, 0];
+    readout.textContent = `X = ${signed((POS.x || 0) + (Number(sh[0]) || 0))} mm`
+      + `    Y = ${signed((POS.y || 0) + (Number(sh[1]) || 0))} mm`;
   }
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
 }
@@ -1394,6 +1396,9 @@ function renderPosition(data) {
   stage.style.width = width + 'px';
   stage.style.height = height + 'px';
 
+  /* جابه‌جایی کلی چاپ: خطوط از سرور با مقدار مؤثر می‌آیند؛ کد QR/بارکد و
+     المان‌ها اینجا جمع می‌شوند — همه یک چیز را نشان می‌دهند که چاپ می‌نشیند. */
+  const sh = data.print_shift || [0, 0];
   const pageW = data.page_w_mm * scale;
   const pageH = data.page_h_mm * scale;
   const originX = (width - pageW) / 2;
@@ -1439,8 +1444,8 @@ function renderPosition(data) {
       const side = rmode === 'qr' ? Math.min(boxW, boxH) : boxW;
       const drawH = rmode === 'qr' ? side : boxH;
       img.style.position = 'absolute';
-      img.style.left = (originX + (pageW - side) / 2 + data.offset[0] * scale) + 'px';
-      img.style.top = (originY + (pageH - drawH) / 2 - data.offset[1] * scale) + 'px';
+      img.style.left = (originX + (pageW - side) / 2 + (data.offset[0] + sh[0]) * scale) + 'px';
+      img.style.top = (originY + (pageH - drawH) / 2 - (data.offset[1] + sh[1]) * scale) + 'px';
       img.style.width = side + 'px';
       img.style.height = drawH + 'px';
       img.style.imageRendering = 'pixelated';
@@ -1489,9 +1494,12 @@ function selectedElement() {
 }
 
 function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
+  const sh = (POS.data && POS.data.print_shift) || [0, 0];
   (POS.elements || []).forEach((item) => {
-    const cx = originX + pageW / 2 + ((Number(item.x_mm) || 0) + (Number(POS.x) || 0)) * scale;
-    const cy = originY + pageH / 2 - ((Number(item.y_mm) || 0) + (Number(POS.y) || 0)) * scale;
+    const cx = originX + pageW / 2
+      + ((Number(item.x_mm) || 0) + (Number(POS.x) || 0) + (Number(sh[0]) || 0)) * scale;
+    const cy = originY + pageH / 2
+      - ((Number(item.y_mm) || 0) + (Number(POS.y) || 0) + (Number(sh[1]) || 0)) * scale;
     const rot = Number(item.rotation) || 0;
     const cls = 'pos-el-item' + (POS.groupMode ? ' in-group' : (item.id === POS.selectedEl ? ' active' : ''));
     const wrap = el('div', cls);
@@ -2415,6 +2423,10 @@ function applySettings(data) {
   $('set-paper-h').value = data.paper.h;
   $('set-canvas-w').value = data.canvas.w;
   $('set-canvas-h').value = data.canvas.h;
+  /* جابه‌جایی کلی چاپ (۱.۶۶.۵۳): صفر/خالی = رفتار قبلی — برگشت با صفر کردن */
+  const shift = data.print_shift || {};
+  $('set-shift-x').value = shift.x == null ? 0 : shift.x;
+  $('set-shift-y').value = shift.y == null ? 0 : shift.y;
   $('backup-db').textContent = data.db_path || '';
   $('set-watch-limit').value = data.watch_limit || '';
   /* ۱.۶۶.۳۶ (مورد۱): روش پایش و سیاست بازیابی از سرور می‌آید */
@@ -2507,6 +2519,8 @@ async function saveSettings(options) {
     paper_h_mm: $('set-paper-h').value.trim(),
     canvas_w_mm: $('set-canvas-w').value.trim(),
     canvas_h_mm: $('set-canvas-h').value.trim(),
+    print_shift_x_mm: $('set-shift-x').value.trim(),
+    print_shift_y_mm: $('set-shift-y').value.trim(),
     watch_limit: $('set-watch-limit').value.trim(),
     /* ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) + سیاست بازیابی (خودکار/دستی) */
     watch_method: $('set-watch-method') ? $('set-watch-method').value : undefined,
