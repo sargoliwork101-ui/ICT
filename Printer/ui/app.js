@@ -1469,8 +1469,18 @@ function renderPosition(data) {
     : data.kind.toUpperCase();
   $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + printed + ')';
   const room = data.room;
-  $('pos-room').textContent = `بازهٔ مجاز: X از ${signed(room[0])} تا ${signed(room[1])}`
+  let roomText = `بازهٔ پیشنهادی: X از ${signed(room[0])} تا ${signed(room[1])}`
     + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
+  // مورد۲/§۲۰۰: اگر ناحیهٔ قابل‌چاپ درایور کوچک‌تر از لیبل باشد، برشِ محتوا از
+  // همان حاشیهٔ درایور می‌آید (نه از برنامه) — شفاف گزارش می‌شود؛ در تنظیمات
+  // درایور/کاغذ قابل تغییر است.
+  if (data.using_driver_area && data.physical
+      && (data.page_w_mm < data.paper_w_mm - 0.05 || data.page_h_mm < data.paper_h_mm - 0.05)) {
+    const margin = Math.round(Math.min(data.paper_w_mm - data.page_w_mm,
+                                       data.paper_h_mm - data.page_h_mm) * 10) / 10;
+    roomText += ` · حاشیهٔ درایور: ${margin}mm`;
+  }
+  $('pos-room').textContent = roomText;
 }
 
 /* ---------- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) ---------- */
@@ -1779,10 +1789,8 @@ if ($('btn-mode-elements')) {
   });
 });
 
-function clampToRoom(x, y) {
-  const room = POS.data ? POS.data.room : [-100, 100, -100, 100];
-  return [Math.min(room[1], Math.max(room[0], x)), Math.min(room[3], Math.max(room[2], y))];
-}
+/* مورد۲/§۲۰۰: محدودساز جایی حذف شد — کادر خط‌چین فقط راهنماست؛ کشیدن/گام
+   آزاد است و فقط سقف سلامت ±۱۰۰mm جلوی مقدار افسانه‌ای را می‌گیرد. */
 
 function queuePreview(x, y) {
   POS.pending = [x, y];
@@ -1940,8 +1948,8 @@ function nudgeLocal(direction, fine) {
   const step = fine ? 0.25 : 0.5;
   const dx = direction === 'left' ? -step : direction === 'right' ? step : 0;
   const dy = direction === 'up' ? step : direction === 'down' ? -step : 0;
-  const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
-                           Math.round((POS.y + dy) * 100) / 100);
+  const next = [Math.max(-100, Math.min(100, Math.round((POS.x + dx) * 100) / 100)),
+                Math.max(-100, Math.min(100, Math.round((POS.y + dy) * 100) / 100))];
   if (next[0] === POS.x && next[1] === POS.y) return;
   rememberPositionEdit();
   POS.x = next[0];
@@ -3297,8 +3305,8 @@ $('pos-stage').addEventListener('pointermove', (event) => {
   if (!POS.drag) return;
   const dx = (event.clientX - POS.drag.px) / previewPointerScale();
   const dy = (event.clientY - POS.drag.py) / previewPointerScale();
-  let next = clampToRoom(POS.drag.x + dx, POS.drag.y - dy);
-  next = clampToRoom(Math.round(next[0] * 2) / 2, Math.round(next[1] * 2) / 2);   // اسنپ نیم‌میلی‌متری
+  const snap = (v) => Math.max(-100, Math.min(100, Math.round(v * 2) / 2));   // اسنپ نیم‌میلی‌متری
+  const next = [snap(POS.drag.x + dx), snap(POS.drag.y - dy)];                // بدون محدودساز جایی (مورد۲)
   if (next[0] === POS.x && next[1] === POS.y) return;
   POS.x = next[0];
   POS.y = next[1];

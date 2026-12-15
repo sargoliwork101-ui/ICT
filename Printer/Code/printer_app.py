@@ -42,9 +42,7 @@ from watcher import EventFolderWatcher
 from storage import PrintHistory
 
 # رنگ‌ها از ماژول theme می‌آیند (منبع واحد — قانون ۴). کاربر تم را در «⚙ تنظیمات» عوض می‌کند.
-# بازهٔ احتیاطی حرکت (mm) تا وقتی ابعاد متن اندازه‌گیری نشده؛ بعد از اولین
-# محاسبه با printing.offset_room_for_text جایگزین می‌شود.
-OFFSET_ROOM_FALLBACK = 100.0
+# مورد۲/§۲۰۰: بازهٔ احتیاطی حذف شد — جایگاه بدون محدودساز خودکار ثبت/چاپ می‌شود.
 
 _P = theme.current()
 _BG = _P["BG"]
@@ -1585,8 +1583,8 @@ class PrinterApp:
                 win.geometry(f"{size[0]}x{size[1]}")
 
         def switch_kind(kind):
-            refresh_room(kind)          # متن PASS و FAIL اندازهٔ متفاوتی دارد
-            state["x"], state["y"] = limit_offset(*self._offsets[kind])
+            # مورد۲/§۲۰۰: جایگاه ذخیره‌شده عیناً نمایش داده می‌شود (بدون جابه‌جایی خودکار)
+            state["x"], state["y"] = self._offsets[kind]
             redraw()
 
         def sample_text(kind):
@@ -1618,43 +1616,9 @@ class PrinterApp:
         def is_boxed(kind):
             return True if is_witness else (kind == "pass")
 
-        # مقادیر: (min_x, max_x, min_y, max_y) — تا اولین اندازه‌گیری احتیاطی
-        room = {"box": (-OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK,
-                        -OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK)}
-
-        def compute_room(kind):
-            """بازهٔ مجاز آفست را برای متنِ همین کادر حساب می‌کند."""
-            text = sample_text(kind)
-            eff = printing.resolve_font_px(panel_font(kind), self._font_px)
-            dev_per_mm = dev_w / page_w_mm
-            meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
-                                           font_height=eff, clamp=False)
-            lines = meas.get("lines") or []
-            if lines:
-                x0 = min(l[0] for l in lines)
-                y0 = min(l[1] for l in lines)
-                box_w = max(l[0] + l[3] for l in lines) - x0
-            else:
-                x0 = y0 = 0.0
-                box_w = 0.0
-            box_h = float(meas.get("text_block_height") or meas.get("font_height") or 0)
-            min_x, max_x, min_y, max_y = printing.offset_room_for_text(
-                paper_w, paper_h, canvas_w_mm, canvas_h_mm,
-                text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
-                text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
-            return (min_x, max_x, min_y, max_y)
-
-        def refresh_room(kind):
-            """بازه را برای کادر جاری تازه می‌کند (PASS و FAIL متن متفاوتی دارند)."""
-            room["box"] = compute_room(kind)
-
-        def limit_offset(x_mm, y_mm):
-            """آفست را طوری محدود می‌کند که **متن** در صفحهٔ سفید بماند."""
-            return printing.clamp_offset_to_room(x_mm, y_mm, room["box"])
-
-        off_x, off_y = limit_offset(off_x, off_y)
-
-        refresh_room(real_kind)
+        # مورد۲/§۲۰۰: بدون محدودساز خودکارِ جایی — کادر خط‌چین فقط راهنماست؛
+        # جای واقعی همانی است که کاربر می‌کشد/ثبت می‌کند و چاپ همان را می‌فرستد.
+        # هشدار بیرون‌زدگی با مقایسهٔ چیدمان خام/امن (redraw پایین‌تر) داده می‌شود.
         def redraw():
             canvas.delete("content")
             # هندسه را هر بار تثبیت می‌کنیم؛ اگر Tk در اثر محتوا اندازه را عوض کند،
@@ -1690,7 +1654,7 @@ class PrinterApp:
             # clamp=False → حرکت **آزاد** در کل صفحهٔ سفید (v1.31.9)
             # «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه.» قبلاً clamp
             # داخلی متن را داخل لیبل حبس می‌کرد و از ~۵mm به بالا متوقف می‌شد.
-            # محدودیت واقعی همان است که در limit_offset اعمال می‌شود (صفحهٔ سفید).
+            # بدون محدودیت جایی (مورد۲)؛ تشخیص بیرون‌زدگی با مقایسهٔ خام/امن انجام می‌شود.
             raw_meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                                font_height=eff,
                                                offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1699,7 +1663,7 @@ class PrinterApp:
             meas = raw_meas
             state["meas"] = meas
 
-            # آیا متن از کادر/صفحه بیرون زده؟ (همان معیاری که چاپ را محدود می‌کند)
+            # آیا متن از کادر/صفحه بیرون زده؟ فقط هشدار است — چاپ چیزی را محدود نمی‌کند (مورد۲)
             printed = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                               font_height=eff,
                                               offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1751,12 +1715,12 @@ class PrinterApp:
                 return
             dx_mm = (event.x - drag["start_xy"][0]) / scale
             dy_mm = (event.y - drag["start_xy"][1]) / scale
-            # محدودیت واقعی (v1.31.8): فضای صفحهٔ سفید، نه ±۱۰۰ بی‌نهایت
-            new_x, new_y = limit_offset(drag["start_off"][0] + dx_mm,
-                                        drag["start_off"][1] - dy_mm)
-            new_x = round(new_x * 2) / 2   # اسنپ نیم‌میلی‌متری
-            new_y = round(new_y * 2) / 2
-            new_x, new_y = limit_offset(new_x, new_y)
+            # مورد۲/§۲۰۰: بدون محدودساز جایی — جای واقعی همانی است که کشیده می‌شود.
+            # فقط سقف سلامت ±۱۰۰mm (مثل printing.nudge_offset) تا مقدار افسانه‌ای ذخیره نشود.
+            new_x = round((drag["start_off"][0] + dx_mm) * 2) / 2   # اسنپ نیم‌میلی‌متری
+            new_y = round((drag["start_off"][1] - dy_mm) * 2) / 2
+            new_x = max(-100.0, min(100.0, new_x))
+            new_y = max(-100.0, min(100.0, new_y))
             if (new_x, new_y) != (state["x"], state["y"]):
                 state["x"], state["y"] = new_x, new_y
                 redraw()
@@ -1821,9 +1785,11 @@ class PrinterApp:
         # دراگ اند دراپ واقعی: فشار/حرکت/رها روی خودِ بوم — نه روی آیتم‌ها؛
         # چون با هر redraw آیتم‌ها پاک و دوباره ساخته می‌شوند و tag_bind بین حرکت‌ها قطع می‌شود.
         def font_changed(_event=None):
-            """فونت عوض شد ← بازهٔ مجاز و چیدمان همان لحظه به‌روز شود."""
-            refresh_room(var_kind.get())
-            state["x"], state["y"] = limit_offset(state["x"], state["y"])
+            """فونت عوض شد ← چیدمان همان لحظه به‌روز شود.
+
+            مورد۲/§۲۰۰: جایگاه دست‌نخورده می‌ماند (بدون جابه‌جایی خودکار)؛
+            اگر فونت تازه متن را بیرون ببرد، هشدار بیرون‌زدگی در redraw دیده می‌شود.
+            """
             redraw()
 
         ent_font_box.bind("<KeyRelease>", font_changed)
@@ -1907,7 +1873,7 @@ class PrinterApp:
         def nudge(direction, fine=False):
             nx, ny = printing.nudge_offset((state["x"], state["y"]), direction,
                                            NUDGE_FINE_MM if fine else NUDGE_MM)
-            nx, ny = limit_offset(nx, ny)      # سقف = فضای صفحهٔ سفید
+            # مورد۲/§۲۰۰: بدون محدودساز جایی — nudge_offset خودش سقف سلامت ±۱۰۰mm را دارد
             if (nx, ny) != (state["x"], state["y"]):
                 state["x"], state["y"] = nx, ny
                 redraw()

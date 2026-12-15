@@ -526,12 +526,15 @@ def nudge_offset(offset, direction, step):
 
 def _layout_core(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0, clamp=True):
+                 offset_x_px=0, offset_y_px=0, clamp=False):
     """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند.
 
-    clamp=True (مسیر چاپ واقعی): آفست محدود می‌شود تا محتوا هیچ‌وقت از صفحه بیرون نزند —
-    درایور لیبل‌پرینتر محتوای بیرون صفحه را «صفحهٔ بعد» می‌گیرد و کاغذ جلو می‌رود.
-    clamp=False (پیش‌نمایش/سنجش): مقدار واقعی حفظ می‌شود تا هشدار بیرون‌زدگی کار کند.
+    مورد۲ (۱.۶۶.۵۲): پیش‌فرض **آزاد** است — هیچ برش یا جابه‌جایی خودکاری در کار نیست؛
+    جای واقعی همانی است که کاربر تنظیم کرده و چاپ همان را می‌فرستد.
+
+    clamp=True فقط ابزار **تشخیص** است (سنجش «اگر محدود می‌شد کجا می‌ایستاد» برای
+    هشدار بیرون‌زدگی)؛ درایور لیبل‌پرینتر خودش تصمیم می‌گیرد محتوای بیرون صفحه را
+    چاپ کند یا «صفحهٔ بعد» بگیرد — برنامه جلوی آن را نمی‌گیرد و فقط هشدار می‌دهد.
     """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
@@ -605,8 +608,8 @@ def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
                            text=None, font_px=FONT_HEIGHT_PX):
     """اگر آفست محتوا را به لبه/بیرون صفحه ببرد، پیام فارسی برمی‌گرداند؛ وگرنه ``""``.
 
-    چرا؟ درایور لیبل‌پرینتر محتوایی که از صفحه بیرون بزند را «صفحهٔ بعد» می‌گیرد؛
-    نتیجه: کاغذ جلو می‌رود و متن جابه‌جا می‌شود. کاربر باید بداند چه چیزی خطرناک است.
+    چرا؟ مورد۲: برنامه دیگر چیزی را متوقف یا جابه‌جا نمی‌کند — هشدار فقط می‌گوید
+    درایور لیبل‌پرینتر ممکن است محتوای بیرون صفحه را «صفحهٔ بعد» بگیرد یا نچاپد.
 
     text (اختیاری): متن واقعی؛ اگر داده شود، عرض واقعی هم سنجیده می‌شود (دقیق‌تر).
     dpi: تفکیک‌پذیری دستگاه (همان که از درایور خوانده می‌شود).
@@ -634,7 +637,8 @@ def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
     if not problems:
         return ""
     return ("⚠ آفست بزرگ: " + " و ".join(problems) +
-            " — محتوا به لبه می‌چسبد؛ آفست را کمتر کنید")
+            " — محتوا به لبه می‌چسبد؛ در چاپ همان‌طور ارسال می‌شود "
+            "(درایور ممکن است نچاپد). آفست را کمتر کنید")
 
 
 def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_px):
@@ -681,21 +685,21 @@ def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_p
     if cut_x:
         side = "چپ" if cut_x > 0 else "راست"
         parts.append(f"افقی {abs(ox_mm):g}mm از لبهٔ {side} بیرون می‌زد "
-                     f"({abs(cut_x)}px کمتر اعمال شد)")
+                     f"({abs(cut_x)}px خارج از صفحه)")
     if cut_y:
         side = "بالا" if cut_y > 0 else "پایین"
         parts.append(f"عمودی {abs(oy_mm):g}mm از لبهٔ {side} بیرون می‌زد "
-                     f"({abs(cut_y)}px کمتر اعمال شد)")
+                     f"({abs(cut_y)}px خارج از صفحه)")
     if not parts:
         return ""
     return ("⚠ آفست " + " و ".join(parts) +
-            " — برای اینکه درایور آن را «صفحهٔ بعد» نگیرد، همان‌جا متوقف شد. "
-            "آفست را کمتر کنید یا 0 بگذارید.")
+            " — در چاپ همان‌طور ارسال می‌شود؛ درایور ممکن است نچاپد یا "
+            "«صفحهٔ بعد» بگیرد. آفست را کمتر کنید یا 0 بگذارید.")
 
 
 def layout_lines(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0, clamp=True):
+                 offset_x_px=0, offset_y_px=0, clamp=False):
     """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
 
     offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).

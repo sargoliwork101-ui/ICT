@@ -27,15 +27,24 @@ class TestLayout(unittest.TestCase):
 
 
     def test_tiny_page_content_stays_inside(self):
-        # صفحهٔ 238x107 پیکسل (همان چیزی که درایور آن کاربر گزارش کرد)
-        lay = layout_lines("ICT Printer\nچاپ آزمایشی موفق بود", True, 238, 107)
-        for x, y, _ in lay["lines"]:
+        """صفحهٔ 238x107 (همان چیزی که درایور آن کاربر گزارش کرد).
+
+        مورد۲: پیش‌فرض آزاد است و محتوای بلندتر از صفحه را جابه‌جا نمی‌کند؛
+        داخل‌ماندن فقط با ابزار تشخیص clamp=True برقرار است.
+        """
+        safe = layout_lines("ICT Printer\nچاپ آزمایشی موفق بود", True, 238, 107,
+                            clamp=True)
+        for x, y, _ in safe["lines"]:
             self.assertGreaterEqual(y, 0)
             self.assertLess(y, 107)
-        self.assertIsNotNone(lay["box"])
-        x1, y1, x2, y2 = lay["box"]
+        self.assertIsNotNone(safe["box"])
+        x1, y1, x2, y2 = safe["box"]
         self.assertLessEqual(y2, 107)
         self.assertLessEqual(x2, 238)
+        # پیش‌فرض آزاد: خط اول در جای طبیعی‌اش می‌نشیند (بدون جابه‌جایی خودکار)
+        free = layout_lines("ICT Printer\nچاپ آزمایشی موفق بود", True, 238, 107)
+        self.assertGreater(free["lines"][0][1], safe["lines"][0][1],
+                          "پیش‌فرض نباید محتوا را بالا بکشد (مورد۲)")
 
     def test_tiny_page_no_box_stays_inside(self):
         lay = layout_lines("QC FAILED\nDate: x", False, 238, 107)

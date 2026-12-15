@@ -6,7 +6,7 @@
 """همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`.
 
 هیچ محاسبه‌ای این‌جا بازنویسی نشده است: ابعاد صفحهٔ سفید از `preview_canvas_mm`،
-بازهٔ مجاز از **خود متن** با `offset_room_for_text`، چیدمان واقعی با `measure_layout`
+بازهٔ راهنما (بدون اعمال خودکار — مورد۲) از **خود متن** با `offset_room_for_text`، چیدمان واقعی با `measure_layout`
 و گام‌های صفحه‌کلید با `nudge_offset` می‌آیند. پل فقط خروجی را به میلی‌متر برمی‌گرداند
 تا رابط HTML آن را بکشد؛ جاوااسکریپت هیچ هندسه‌ای حساب نمی‌کند.
 
@@ -228,7 +228,9 @@ class PositionBridge:
                 offset_y = 0.0
         else:
             offset_x, offset_y = wanted
-        offset_x, offset_y = printing.clamp_offset_to_room(offset_x, offset_y, room)
+        # مورد۲/§۲۰۰: بدون clamp خودکار — کادر خط‌چین فقط راهنماست؛ جای واقعی
+        # همانی است که کاربر کشیده/ثبت کرده و چاپ همان را می‌فرستد. بیرون‌بودن
+        # با مقایسهٔ raw/printed پایین‌تر پرچم می‌شود (off_page / خطوط قرمز).
 
         dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
         dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
