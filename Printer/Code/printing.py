@@ -199,6 +199,109 @@ class PartialPrintError(RuntimeError):
         super().__init__(f"{completed} از {total} نسخه به چاپگر ارسال شد؛ ادامه ناموفق بود: {cause}")
 
 
+class PrinterNotReadyError(RuntimeError):
+    """پرینتر آماده نیست و کار چاپ نشد (خاموش/آفلاین/خطای درایور).
+
+    ``code`` یکی از: ``offline`` · ``unavailable`` · ``error`` · ``out_of_paper`` ·
+    ``paper_jam`` · ``door_open`` · … پیام همیشه فارسی و شامل دلیلِ برگشتیِ
+    درایور است تا کاربر بداند چه شده (بازخورد صاحب پروژه — ۱.۶۶.۵۱).
+    """
+
+    def __init__(self, message, code="not_ready"):
+        super().__init__(message)
+        self.code = code
+
+
+# نام ثابت‌های win32print (winspool) + کد + آیا جلوی چاپ را می‌گیرد + پیام فارسی.
+# فقط با getattr خوانده می‌شوند؛ ثابتِ ناموجودِ نسخهٔ نصب‌شده رد می‌شود
+# (حدس زدن مقدار هگزادسیمال ممنوع — دلیلِ تست‌پذیری با ماژول جعلی).
+_PRINTER_STATUS_FLAGS = (
+    ("PRINTER_STATUS_OFFLINE", "offline", True,
+     "پرینتر آفلاین است (خاموش یا کابل/شبکه قطع)"),
+    ("PRINTER_STATUS_ERROR", "error", True,
+     "پرینتر خطای سخت‌افزاری گزارش می‌دهد"),
+    ("PRINTER_STATUS_PAPER_JAM", "paper_jam", True,
+     "کاغذ/لیبل در پرینتر گیر کرده است"),
+    ("PRINTER_STATUS_PAGE_PAPER_JAM", "paper_jam", True,
+     "کاغذ/لیبل در پرینتر گیر کرده است"),
+    ("PRINTER_STATUS_OUT_OF_PAPER", "out_of_paper", True,
+     "کاغذ/لیبل تمام شده است"),
+    ("PRINTER_STATUS_PAPER_OUT", "out_of_paper", True,
+     "کاغذ/لیبل تمام شده است"),
+    ("PRINTER_STATUS_DOOR_OPEN", "door_open", True,
+     "درِ پرینتر باز است"),
+    ("PRINTER_STATUS_NO_TONER", "no_toner", True,
+     "تونر/ریبون تمام است"),
+    ("PRINTER_STATUS_OUT_OF_MEMORY", "out_of_memory", True,
+     "حافظهٔ پرینتر پر شده است"),
+    ("PRINTER_STATUS_OUTPUT_BIN_FULL", "output_bin_full", True,
+     "سینی خروجی پرینتر پر شده است"),
+    ("PRINTER_STATUS_PENDING_DELETION", "pending_deletion", True,
+     "پرینتر در حال حذف یا تغییر است"),
+    ("PRINTER_STATUS_SERVER_UNKNOWN", "server_unknown", True,
+     "وضعیت پرینتر از سرور چاپ خوانده نمی‌شود"),
+    # این‌ها جلوی چاپ را نمی‌گیرند (اسپولر خودش نوبت می‌دهد / در حال کار است):
+    ("PRINTER_STATUS_BUSY", "busy", False, "پرینتر مشغول است"),
+    ("PRINTER_STATUS_INITIALIZING", "initializing", False,
+     "پرینتر در حال راه‌اندازی است"),
+    ("PRINTER_STATUS_IO_ACTIVE", "io_active", False,
+     "پرینتر در حال تبادل اطلاعات است"),
+)
+
+
+def check_printer_ready(printer_name):
+    """برگشتی‌های درایور پرینتر را می‌خواند — قبل/بعد از ارسال کار.
+
+    خروجی: ``(ok, code, message)`` — وقتی ``ok`` False است، ``message`` به
+    فارسی دقیقاً می‌گوید چه چیزی جلوی چاپ را گرفته (خاموش/آفلاین/کاغذ/خطا/…).
+
+    خواندنِ وضعیت شکست بخورد (بدون pywin32 یا دادهٔ غیرمنتظره) ⇒ ``ok=True``
+    با کد ``unknown`` — نباید به خاطر ناتوانی در قضاوت، چاپِ سالم متوقف شود.
+    """
+    try:
+        win32print, _, _ = _load_win32()
+    except Exception:
+        return True, "unknown", ""
+    handle = None
+    try:
+        try:
+            handle = win32print.OpenPrinter(printer_name)
+            info = win32print.GetPrinter(handle, 2)
+        except Exception as exc:
+            return False, "unavailable", (
+                f"پرینتر در دسترس نیست (خاموش، قطع یا حذف شده): {exc}")
+        try:
+            status = int(info.get("Status") or 0)
+            attributes = int(info.get("Attributes") or 0)
+        except (AttributeError, TypeError, ValueError):
+            return True, "unknown", ""
+        work_offline = getattr(win32print, "PRINTER_ATTRIBUTE_WORK_OFFLINE", None)
+        # isinstance: روی ماژولِ جعلی (Mock) getattr برای هر نامی Mock می‌سازد
+        if isinstance(work_offline, int) and work_offline and (attributes & work_offline):
+            return False, "offline", ("در ویندوز «کار بدون اتصال (Work offline)» "
+                                      "برای این پرینتر فعال است.")
+        reasons = []
+        blocked_code = ""
+        for name, code, blocks, fa in _PRINTER_STATUS_FLAGS:
+            flag = getattr(win32print, name, None)
+            if not isinstance(flag, int) or not flag or not (status & flag):
+                continue
+            if not blocks:
+                debug_log(f"وضعیت پرینتر (بدون توقف چاپ): {name}")
+                continue
+            reasons.append(fa)
+            blocked_code = blocked_code or code
+        if reasons:
+            return False, blocked_code or "not_ready", "؛ ".join(reasons)
+        return True, "ok", ""
+    finally:
+        if handle is not None:
+            try:
+                win32print.ClosePrinter(handle)
+            except Exception:
+                logger.debug("close printer failed", exc_info=True)
+
+
 def parse_copies(value):
     raw = normalize_digits(str(value if value is not None else '').strip())
     if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 100:
@@ -1101,6 +1204,17 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         if default and default != printer_name:
             debug_log(f"هشدار: پرینتر پیش‌فرض ویندوز «{default}» است ولی به «{printer_name}» ارسال شد")
 
+        # ۱.۶۶.۵۱ (بازخورد صاحب پروژه): برگشتی درایور پیش از ارسال — پرینتر
+        # خاموش/آفلاین معمولاً StartDoc را هم قبول می‌کند (اسپولر ویندوز) و کار
+        # بی‌صدا در صف می‌ماند؛ بدون این بررسی «چاپ شد» گزارش می‌شد در حالی که
+        # چیزی چاپ نشده. حالا کار اصلاً ارسال نمی‌شود و دلیل به فارسی گزارش
+        # می‌شود تا کاربر بداند چرا برچسب بیرون نیامده.
+        ready, ready_code, ready_reason = check_printer_ready(printer_name)
+        if not ready:
+            debug_log(f"پرینتر آماده نیست ({ready_code}): {ready_reason}")
+            raise PrinterNotReadyError(f"چاپ انجام نشد — {ready_reason}",
+                                       code=ready_code)
+
         hDC = None
         devmode_keepalive = None
         if paper_width_mm is not None and paper_height_mm is not None:
@@ -1268,6 +1382,16 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         hDC.DeleteDC()
+    # ۱.۶۶.۵۱: برگشتی درایور بعد از ارسال — اگر پرینتر همین‌جا آفلاین/ناموجود
+    # شده باشد، کار در صف ویندوز مانده و ممکن است بعداً چاپ شود؛ صریح گزارش
+    # می‌شود تا کاربر قبل از تلاش مجدد صف چاپ ویندوز را ببیند (خطر چاپ تکراری).
+    ready, ready_code, ready_reason = check_printer_ready(printer_name)
+    if not ready and ready_code in ("offline", "unavailable"):
+        debug_log(f"برگشتی درایور بعد از ارسال ناموفق ({ready_code}): {ready_reason}")
+        raise PrinterNotReadyError(
+            f"کار در صف چاپ ویندوز قرار گرفت اما پرینتر چاپ نکرد — {ready_reason}؛ "
+            "ممکن است پس از روشن شدن پرینتر چاپ شود — قبل از تلاش مجدد "
+            "صف چاپ ویندوز را بررسی کنید", code=ready_code)
     debug_log("JOB پایان یافت (موفق)")
 
 

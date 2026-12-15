@@ -252,7 +252,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                        user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
             except Exception:
                 parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
-        if isinstance(exc, printing.PartialPrintError) and not parsed.get("print_error"):
+        # ۱.۶۶.۵۱: دلیلِ شکستِ چاپ همیشه به رابط می‌رسد (پرینتر خاموش/آفلاین،
+        # کاغذ تمام، خطای درایور و…) — قبلاً فقط برای PartialPrintError بود و
+        # نوار وضعیت پیامِ کلیِ «دوباره تلاش کنید» نشان می‌داد.
+        if not parsed.get("print_error"):
             parsed["print_error"] = str(exc)
         history.record_event(uid, parsed["filename"], status,
                              RESULT_FAILED, printer_name, exc, user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))

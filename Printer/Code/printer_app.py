@@ -2638,6 +2638,8 @@ class PrinterApp:
     def _worker_process(self, path):
         """کال‌بک کارگر صف: پردازش + چاپ در تردِ کارگر؛ نتیجه در ترد اصلی نمایش داده می‌شود."""
         result, parsed = self._process_file(path)
+        if not isinstance(parsed, dict):
+            parsed = {}
         try:
             self.root.after(0, self._after_process, result, parsed, path)
         except Exception:
@@ -2645,7 +2647,14 @@ class PrinterApp:
         done = (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS,
                 app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY)
         state = "done" if result in done else "failed"
-        return state, (parsed or {}).get("filename", "")
+        filename = parsed.get("filename", "")
+        if state == "failed":
+            # ۱.۶۶.۵۱: جزئیات کارِ ناموفقِ صف باید دلیل را بگوید، نه فقط نام فایل
+            reason = parsed.get("print_error") or (
+                parsed.get("detail") if parsed.get("witness_code") else "")
+            if reason:
+                return state, f"{filename} — {reason}" if filename else reason
+        return state, filename
 
     def stop_watch(self):
         if self.watcher:
@@ -2725,9 +2734,12 @@ class PrinterApp:
         return result, parsed
 
     def _after_process(self, result, parsed, path=None):
-        filename = (parsed or {}).get("filename", "")
+        # ۱.۶۶.۵۱: هیچ نتیجه‌ای نباید نوار وضعیت را کرش بدهد (payload متنی/ناکامل)
+        if not isinstance(parsed, dict):
+            parsed = {}
+        filename = parsed.get("filename", "")
         if result == app_core.RESULT_WITNESS:
-            code = (parsed or {}).get("witness_code", "")
+            code = parsed.get("witness_code", "")
             self._set_status(f"برگهٔ شاهد «{code}» چاپ شد: {filename}", ok=True)
         elif result == "printed":
             self._set_status(f"چاپ شد: {filename}", ok=True)
@@ -2735,11 +2747,18 @@ class PrinterApp:
             if path:
                 # درخواست صاحب پروژه (D2b): باید بپرسد — «می‌خواهید چاپش کنید؟»
                 self._set_status(f"تکراری — در انتظار تأیید: {filename}", ok=None)
-                self._open_duplicate_dialog(path, parsed or {})
+                self._open_duplicate_dialog(path, parsed)
             else:
                 self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
         elif result == "failed":
-            self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
+            # ۱.۶۶.۵۱ (بازخورد صاحب پروژه): کاربر باید بداند «چشه» — دلیلِ
+            # درایور (خاموش/آفلاین/کاغذ/…) به‌جای پیام کلی نمایش داده می‌شود.
+            detail = parsed.get("print_error") or (
+                parsed.get("detail") if parsed.get("witness_code") else "")
+            if detail:
+                self._set_status(f"چاپ ناموفق: {filename} — {detail}", ok=False)
+            else:
+                self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
         elif result == "skipped_empty":
             self._set_status(f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", ok=None)
         else:
