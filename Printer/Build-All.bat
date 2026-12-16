@@ -6,12 +6,13 @@ title ICT Printer - Build EXE and Offline Installer
 
 echo Build EXE and offline installer - Windows x64
 if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
-  echo [ERROR] Microsoft WebView2 Evergreen Standalone Installer x64 is missing.
-  echo Download it on an online PC from the official Microsoft WebView2 page.
-  echo Rename it WebView2RuntimeInstallerX64.exe and place it in Packaging.
-  echo Do not use the small online bootstrapper.
-  pause
-  exit /b 1
+  echo [INFO] Microsoft WebView2 Evergreen Standalone Installer x64 is missing.
+  echo [INFO] Attempting automatic download from Microsoft...
+  call "Packaging\Download-WebView2.bat" --no-pause
+  if errorlevel 1 (
+    pause
+    exit /b 1
+  )
 )
 where python >nul 2>nul
 if errorlevel 1 (

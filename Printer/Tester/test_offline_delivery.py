@@ -50,5 +50,19 @@ class OfflineDeliveryTest(unittest.TestCase):
         self.assertIn('pythonnet', bat)
         self.assertIn('--only-binary=:all:', bat)
 
+    def test_webview2_auto_download_helper_and_wiring(self):
+        helper = (ROOT / 'Packaging' / 'Download-WebView2.bat').read_text(encoding='utf-8')
+        self.assertIn('https://go.microsoft.com/fwlink/?linkid=2124701', helper)
+        self.assertIn('WebView2RuntimeInstallerX64.exe.part', helper)
+        self.assertIn('52428800', helper)
+        self.assertIn('Get-AuthenticodeSignature', helper)
+        self.assertIn('Microsoft Corporation', helper)
+        self.assertIn('--no-pause', helper)
+        self.assertIn('move /y "%WV2_TMP%" "%WV2_OUT%"', helper)
+        for name in ('Build-All.bat', 'Build-Installer.bat'):
+            bat = (ROOT / name).read_text(encoding='utf-8')
+            self.assertIn('call "Packaging\\Download-WebView2.bat" --no-pause', bat)
+            self.assertIn('if errorlevel 1', bat)
+
 if __name__ == '__main__':
     unittest.main()
