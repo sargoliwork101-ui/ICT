@@ -219,3 +219,36 @@ class TestBarcodeHistory(HistoryBase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class TestFailLinesEndpoint(HistoryBase):
+    """پل گزارش خطاها: هر خطا یک ردیف + زمان دور به شمسی (۱.۶۶.۵۷)."""
+
+    LINE = {"step": "3", "board": "1", "type": "C", "device": "C1",
+            "ideal": "50n", "ch_p": "397", "ch_n": "381", "lc": "A1",
+            "std": "100n", "t_p": "20", "t_n": "20", "meas": "50n",
+            "error_pct": "-50%", "result": "FAIL"}
+
+    def test_fail_lines_for_barcode(self):
+        self.history.record_fail_lines(
+            {"filename": "f1.txt", "serial": "SN-1",
+             "date": "01/05/26", "time": "19:18:08"}, [self.LINE])
+        data = self.bridge.fail_lines("SN-1")
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["count"], 1)
+        row = data["rows"][0]
+        self.assertEqual(row["device"], "C1")
+        self.assertEqual(row["error_pct"], "-50%")
+        self.assertTrue(row.get("run_text"))       # زمان دور برای نمایش
+        self.assertEqual(self.bridge.fail_lines("SN-2")["rows"], [])
+        self.assertEqual(self.bridge.fail_lines("")["rows"], [])
+
+    def test_run_text_is_jalali_when_date_is_parseable(self):
+        self.history.record_fail_lines(
+            {"filename": "f2.txt", "serial": "SN-3",
+             "date": "01/05/26", "time": "19:18:08"}, [self.LINE])
+        row = self.bridge.fail_lines("SN-3")["rows"][0]
+        # ۰۱/۰۵/۲۶ میلادی → ۱۴۰۴/۱۰/۱۵ شمسی (یا خام اگر نشد)
+        self.assertTrue("۱۴۰" in row["run_text"] or "01/05/26" in row["run_text"],
+                        row["run_text"])

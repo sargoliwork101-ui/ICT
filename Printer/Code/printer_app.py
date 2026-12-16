@@ -1345,7 +1345,7 @@ class PrinterApp:
             _db_show(db.test_connection(_db_cfg()))
 
         def _db_to_server():
-            # ۱.۶۶.۵۶: دو سؤال — اول بک‌آپِ سرورِ فعلی، بعد انتقال/ادغام
+            # ۱.۶۶.۵۷: بک‌آپ → پیدا کردن محتوای مقصد → تأیید → بازنویسی
             backup = True
             if db.state().get("mode") == "server":
                 backup = messagebox.askyesno(
@@ -1354,12 +1354,19 @@ class PrinterApp:
                              "جابجایی، نسخهٔ امن (بک‌آپ) از سرور فعلی گرفته "
                              "شود؟"),
                     parent=win)
-            if not messagebox.askyesno(
-                    "دیتابیس",
-                    theme.ui("داده‌ها روی سرور جدید ریخته شود؟ (با داده‌های "
-                             "موجودِ سرور جدید ادغام می‌شود و چیزی از بین "
-                             "نمی‌رود)"),
-                    parent=win):
+            probe = db.probe(_db_cfg())
+            if not probe.get("ok"):
+                lbl_db_status.config(
+                    text=str(probe.get("message") or
+                             "خواندن سرور جدید ناموفق بود."),
+                    fg=_ERR)
+                return
+            if probe.get("empty"):
+                msg = "سرور جدید خالی است — داده‌ها ساخته شود؟"
+            else:
+                msg = (f"سرور جدید {probe.get('tables', 0)} جدول و "
+                       f"{probe.get('rows', 0)} ردیف دارد — بازنویسی شود؟")
+            if not messagebox.askyesno("دیتابیس", theme.ui(msg), parent=win):
                 lbl_db_status.config(text="انصراف — جابجایی انجام نشد.",
                                      fg=_MUTED)
                 return
@@ -3262,6 +3269,28 @@ class PrinterApp:
             side="right", fill="x", expand=True, padx=6, ipady=3)
         self._flat_button(bar, "نمایش", reload_tree).pack(side="right", ipady=2, ipadx=10)
 
+        # ۱.۶۶.۵۷ (درخواست صاحب پروژه): کلیک روی بارکد → پنجرهٔ جدید
+        # «گزارش‌های خطاها» — هر خطا یک ردیف با زمانِ دورِ خودش.
+        bc_row = tk.Frame(win, bg=_BG)
+        bc_row.pack(fill="x", padx=10, pady=(0, 6))
+        tk.Label(bc_row, text=theme.rtl("بارکد/سریال:"), bg=_BG, fg=_MUTED,
+                 font=("Vazirmatn", 9)).pack(side="right")
+        bc_var = tk.StringVar()
+        tk.Entry(bc_row, textvariable=bc_var, justify="right",
+                 **theme.entry_widget_kwargs(_P)).pack(
+            side="right", fill="x", expand=True, padx=6, ipady=3)
+
+        def open_fail_report():
+            barcode = bc_var.get().strip()
+            if not barcode:
+                return
+            search_var.set(barcode)
+            reload_tree()
+            self._show_fail_window(barcode)
+
+        self._flat_button(bc_row, "گزارش‌های خطاها", open_fail_report).pack(
+            side="left", ipady=2, ipadx=8)
+
         # ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول — «چاپ PASS» با «چاپ برگهٔ شاهد» چه تفاوتی دارد
         legend = tk.Frame(win, bg=_BG)
         legend.pack(fill="x", padx=10, pady=(0, 10))
@@ -3272,6 +3301,43 @@ class PrinterApp:
                      bg=_BG, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                      anchor="e", wraplength=900).pack(fill="x")
         reload_tree()
+
+    def _show_fail_window(self, barcode):
+        """پنجرهٔ جدید «گزارش‌های خطاها» — هر خطا یک ردیف (۱.۶۶.۵۷)."""
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode}"))
+        win.configure(bg=_BG)
+        win.geometry("1120x520")
+        cols = ("run", "step", "board", "type", "device", "ideal", "ch_p",
+                "ch_n", "lc", "std", "t_p", "t_n", "meas", "error", "result")
+        headers = {"run": "زمان دور", "step": "مرحله", "board": "بورد",
+                   "type": "نوع", "device": "دستگاه", "ideal": "ایده‌آل",
+                   "ch_p": "CH+", "ch_n": "CH-", "lc": "LC", "std": "STD",
+                   "t_p": "T+", "t_n": "T-", "meas": "اندازه",
+                   "error": "خطا%", "result": "نتیجه"}
+        tree = ttk.Treeview(win, columns=cols, show="headings")
+        for c in cols:
+            tree.heading(c, text=headers[c], anchor="e")
+            tree.column(c, width=150 if c == "run" else 62, anchor="e")
+        vsb = ttk.Scrollbar(win, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=vsb.set)
+        tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=10)
+        vsb.pack(side="left", fill="y", pady=10, padx=(0, 6))
+        lines = self.history.fail_lines_for_serial(barcode)
+        if not lines:
+            tree.insert("", "end",
+                        values=("خطایی برای این بارکد ثبت نشده است",)
+                        + ("",) * (len(cols) - 1))
+        for row in lines:
+            tree.insert("", "end", values=(
+                storage.fail_run_text(row), row.get("step") or "",
+                row.get("board") or "", row.get("type") or "",
+                row.get("device") or "", row.get("ideal") or "",
+                row.get("ch_p") or "", row.get("ch_n") or "",
+                row.get("lc") or "", row.get("std") or "",
+                row.get("t_p") or "", row.get("t_n") or "",
+                row.get("meas") or "", row.get("error_pct") or "",
+                row.get("result") or ""))
 
     def export_csv(self):
         if not self.can("export_csv"):

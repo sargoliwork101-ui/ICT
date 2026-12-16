@@ -19,7 +19,6 @@
 می‌شود — بیرون از دیتابیس، چون برای انتخاب دیتابیس باید قبل از باز کردنش
 محلش را بدانیم.
 """
-import hashlib
 import json
 import os
 import re
@@ -420,12 +419,6 @@ def test_connection(cfg=None):
 
 
 # ---------------------------------------------------------------- انتقال داده
-def _row_hash(record, columns):
-    """هشِ محتوای یک ردیف (بدون ستون ``id``) — برای ادغام بدون تکرار."""
-    payload = repr(tuple(record.get(column) for column in columns))
-    return hashlib.sha1(payload.encode("utf-8", "surrogatepass")).hexdigest()
-
-
 def _local_rows(src, table):
     cursor = src.execute(f'SELECT * FROM "{table}"')
     columns = [item[0] for item in (cursor.description or [])]
@@ -511,12 +504,12 @@ def _local_rows_from_server(conn, table):
 
 
 def import_from_file(src_path, cfg=None, safety=True):
-    """یک فایل SQLite → سرور: ساخت جدول + **ادغام** داده‌ها (۱.۶۶.۵۶).
+    """یک فایل SQLite → سرور: ساخت جدول + **بازنویسی** داده‌ها (۱.۶۶.۵۷).
 
-    قاعدهٔ صاحب پروژه: هر جابجایی دو سمت را یکی می‌کند — ردیف‌های تازه
-    «تهِ» جدول مقصد اضافه می‌شوند، ردیف‌های هم‌شکل و کلیدهای تکراری حفظ
-    می‌شوند و هیچ‌چیز پاک نمی‌شود. اگر مقصد پُر باشد و ``safety=True``
-    باشد، اول خروجی فعلیِ مقصد به‌صورت فایل امن محلی نگه داشته می‌شود.
+    قاعدهٔ صاحب پروژه: دادهٔ این سمتِ برنامه تازه‌تر است → روی سرور جدید
+    «بازنویسی» بهتر از ادغام است. اگر مقصد پُر باشد و ``safety=True``
+    باشد، اول خروجی فعلیِ مقصد به‌صورت فایل امن محلی نگه داشته می‌شود
+    (پس چیزی از بین نمی‌رود)؛ بعد جدول‌های مبدأ پاک و پر می‌شوند.
     """
     cfg = cfg or load_config()
     if not os.path.isfile(src_path):
@@ -537,7 +530,7 @@ def import_from_file(src_path, cfg=None, safety=True):
                         if row}
             if safety and existing:
                 safety_path = _safety_export(cfg)
-            added = kept = 0
+            total = 0
             for table in tables:
                 ddl_row = src.execute(
                     "SELECT sql FROM sqlite_master WHERE type='table' "
@@ -552,44 +545,20 @@ def import_from_file(src_path, cfg=None, safety=True):
                                      "CREATE TABLE IF NOT EXISTS ", ddl,
                                      count=1, flags=re.I)
                     conn.execute(translate(ddl))
+                # بازنویسی (۱.۶۶.۵۷): اول جدولِ مقصد خالی، بعد دادهٔ تازه
+                if table in existing:
+                    conn.execute(f'DELETE FROM `{table}`')
                 columns, rows = _local_rows(src, table)
                 if not columns:
                     continue
-                # ستون‌های مشترک مبدأ/مقصد؛ «id» خودکار است (مقصد می‌سازد)
-                probe = conn.execute(f"SELECT * FROM `{table}` LIMIT 0")
-                dst_columns = [item[0] for item in (probe.description or [])]
-                shared = [c for c in columns if c in dst_columns] or columns
-                insert_cols = [c for c in shared if c != "id"] or shared
-                # ادغام (۱.۶۶.۵۶): ردیفِ هم‌شکل حفظ می‌شود، تازه‌ها اضافه —
-                # «هر جابجایی دو سرور را یکی کند و چیزی از دست نرود.»
-                have = set()
-                for old in conn.execute(f"SELECT * FROM `{table}`").fetchall():
-                    have.add(_row_hash(dict(old), insert_cols))
-                payload = []
-                for row in rows:
-                    record = dict(zip(columns, tuple(row)))
-                    digest = _row_hash(record, insert_cols)
-                    if digest in have:
-                        kept += 1
-                        continue
-                    have.add(digest)
-                    payload.append(tuple(record.get(c) for c in insert_cols))
-                if not payload:
-                    continue
-                quoted = ", ".join(f"`{c}`" for c in insert_cols)
-                marks = ", ".join(["%s"] * len(insert_cols))
-                sql = f"INSERT INTO `{table}` ({quoted}) VALUES ({marks})"
-                try:
-                    conn.executemany(sql, payload)
-                    added += len(payload)
-                except sqlite3.IntegrityError:
-                    # کلید تکراری → نسخهٔ مقصد می‌ماند؛ ردیف‌به‌ردیف ادامه
-                    for values in payload:
-                        try:
-                            conn.execute(sql, values)
-                            added += 1
-                        except sqlite3.IntegrityError:
-                            kept += 1
+                quoted = ", ".join(f"`{c}`" for c in columns)
+                marks = ", ".join(["%s"] * len(columns))
+                payload = [tuple(row) for row in rows]
+                if payload:
+                    conn.executemany(
+                        f"INSERT INTO `{table}` ({quoted}) VALUES ({marks})",
+                        payload)
+                    total += len(payload)
             for index_row in src.execute(
                     "SELECT sql FROM sqlite_master WHERE type='index' "
                     "AND sql IS NOT NULL").fetchall():
@@ -600,21 +569,49 @@ def import_from_file(src_path, cfg=None, safety=True):
             conn.commit()
         finally:
             conn.close()
-        return {"ok": True, "tables": len(tables), "added": added,
-                "kept": kept, "safety_path": safety_path}
+        return {"ok": True, "tables": len(tables), "rows": total,
+                "safety_path": safety_path}
     except sqlite3.Error as exc:
         return {"ok": False, "message": f"انتقال انجام نشد: {exc}"}
     finally:
         src.close()
 
 
+def probe(cfg=None):
+    """شمارش جدول‌ها و ردیف‌های سرور مقصد — قبل از تأیید بازنویسی (۱.۶۶.۵۷)."""
+    cfg = dict(cfg or load_config())
+    check = test_connection(cfg)
+    if not check.get("ok"):
+        return {"ok": False,
+                "message": "ابتدا اتصال را درست کنید — " +
+                           str(check.get("message") or "")}
+    conn = _server_conn(cfg)
+    try:
+        tables = [str(row.get("name") or "") for row in conn.execute(
+            "SELECT table_name AS name FROM information_schema.tables "
+            "WHERE table_schema = DATABASE()").fetchall() if row]
+        rows = 0
+        for table in tables:
+            got = conn.execute(
+                f"SELECT COUNT(*) AS c FROM `{table}`").fetchone() or {}
+            try:
+                rows += int(next(iter(got.values())))
+            except (TypeError, ValueError, StopIteration):
+                pass
+        return {"ok": True, "tables": len(tables), "rows": rows,
+                "empty": not tables}
+    except Exception as exc:                # noqa: BLE001
+        return {"ok": False, "message": f"خواندن سرور مقصد ناموفق: {exc}"}
+
+
 def migrate(target, cfg=None, backup=True):
-    """انتقال بین محلی و سرور — با بک‌آپ و ادغام (۱.۶۶.۵۶).
+    """انتقال بین محلی و سرور — با بک‌آپ و بازنویسیِ تأییدی (۱.۶۶.۵۷).
 
     جابجایی بین سرورها (تأییدیه‌های کاربر در UI):
       ۱) اگر بک‌آپ خواسته شد، اول نسخهٔ امن از سرورِ فعلی گرفته می‌شود
          (و همان، مبدأِ انتقال است — فایل کهنه محلی هرگز مبدأ نیست).
-      ۲) انتقال = «ادغام» با سرور جدید: تازه‌ها اضافه، موجود‌ها حفظ.
+      ۲) UI اول با ``probe`` محتوای مقصد را نشان می‌دهد و با تأیید کاربر،
+         مقصد بازنویسی می‌شود (بک‌آپِ خودِ مقصد هم قبلش گرفته می‌شود).
     """
     target = "server" if str(target).lower() == "server" else "local"
     if target == "server":
@@ -673,9 +670,8 @@ def migrate(target, cfg=None, backup=True):
         if not result.get("ok"):
             return result
         save_config(cfg)
-        message = (f"انتقال و ادغام انجام شد — {result.get('added', 0)} "
-                   f"ردیف تازه اضافه شد، {result.get('kept', 0)} ردیف از "
-                   "قبل موجود حفظ شد.")
+        message = (f"بازنویسی انجام شد — {result.get('rows', 0)} ردیف "
+                   "روی سرور جدید نوشته شد.")
         if source_backup:
             message += f" — بک‌آپ سرور قبلی: {source_backup}"
         if result.get("safety_path"):

@@ -1164,3 +1164,44 @@ class TestSheetFooterTidy148(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+class TestFailReportWindow(unittest.TestCase):
+    """کلیک روی بارکد → پنجرهٔ جدید «گزارش‌های خطاها» در هر دو UI (۱.۶۶.۵۷)."""
+
+    @staticmethod
+    def _code(name):
+        with open(os.path.join(UI_DIR, "..", "Code", name),
+                  encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_web_barcode_click_opens_new_window(self):
+        js = read("app.js")
+        html = read("index.html")
+        self.assertIn('id="hist-barcode"', html)
+        self.assertIn("btn-hist-barcode", js)       # دکمهٔ جستجوی بارکد
+        self.assertIn("window.open", js)            # پنجرهٔ جدید
+        self.assertIn("history_fail_lines", js)
+        self.assertIn("گزارش‌های خطاها", js)
+        self.assertIn("زمان دور", js)               # ستون اول = اتصال به دور
+        self.assertIn("hist-barcode-summary", js)   # خطِ خلاصهٔ حالت بارکد
+
+    def test_tk_barcode_click_opens_new_window(self):
+        app = self._code("printer_app.py")
+        self.assertIn("گزارش‌های خطاها", app)
+        self.assertIn("fail_lines_for_serial", app)
+        self.assertIn("زمان دور", app)
+
+    def test_api_storage_and_ingest_contract(self):
+        api = self._code("desktop_api.py")
+        self.assertIn('def history_fail_lines(self, barcode="")', api)
+        self.assertIn("self._history_bridge.fail_lines(barcode)", api)
+        store = self._code("storage.py")
+        self.assertIn("CREATE TABLE IF NOT EXISTS fail_lines", store)
+        self.assertIn("def record_fail_lines", store)
+        self.assertIn("def fail_lines_for_serial", store)
+        core = self._code("app_core.py")
+        self.assertIn("record_fail_lines", core)
+        bridge = self._code("history_bridge.py")
+        self.assertIn("def fail_lines(self, barcode)", bridge)

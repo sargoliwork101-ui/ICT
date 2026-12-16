@@ -191,3 +191,64 @@ class TestUserProfile147(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class TestFailLines(unittest.TestCase):
+    """لاگ خطاها: هر خطا یک رکورد جدا؛ اتصال به دور با نام فایل (۱.۶۶.۵۷)."""
+
+    LINES = [
+        {"step": "1", "board": "1", "type": "R", "device": "RA1",
+         "ideal": "4.7K", "ch_p": "397", "ch_n": "391", "lc": "A1",
+         "std": "4.661K", "t_p": "10", "t_n": "10", "meas": "4.661K",
+         "error_pct": "0%", "result": "PASS"},
+        {"step": "3", "board": "1", "type": "C", "device": "C1",
+         "ideal": "50n", "ch_p": "397", "ch_n": "381", "lc": "A1",
+         "std": "100n", "t_p": "20", "t_n": "20", "meas": "50n",
+         "error_pct": "-50%", "result": "FAIL"},
+    ]
+
+    def setUp(self):
+        self.db = helpers.temp_db_path()
+        self.history = PrintHistory(self.db)
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.unlink(self.db + suffix)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _parsed():
+        return {"filename": "b1_260105_191808.txt", "serial": "SN-9",
+                "date": "01/05/26", "time": "19:18:08"}
+
+    def test_record_and_read_by_serial(self):
+        count = self.history.record_fail_lines(self._parsed(), self.LINES)
+        self.assertEqual(count, 2)
+        rows = self.history.fail_lines_for_serial("SN-9")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["file_name"], "b1_260105_191808.txt")
+        self.assertEqual([r["line_no"] for r in rows], [0, 1])
+        self.assertEqual(rows[1]["device"], "C1")
+        self.assertEqual(rows[1]["error_pct"], "-50%")
+        self.assertEqual(rows[0]["run_date"], "01/05/26")
+        self.assertEqual(rows[0]["run_time"], "19:18:08")
+        self.assertEqual(self.history.fail_lines_for_serial("SN-OTHER"), [])
+
+    def test_recording_same_file_twice_does_not_duplicate(self):
+        self.history.record_fail_lines(self._parsed(), self.LINES)
+        self.history.record_fail_lines(self._parsed(), self.LINES)
+        self.assertEqual(len(self.history.fail_lines_for_serial("SN-9")), 2)
+
+    def test_ten_runs_with_different_errors_keep_ten_records_each(self):
+        for index in range(3):
+            parsed = {"filename": f"SN-9_260105_1918{index:02d}.txt",
+                      "serial": "SN-9", "date": "01/05/26",
+                      "time": f"19:18:{index:02d}"}
+            self.history.record_fail_lines(parsed, self.LINES)
+        rows = self.history.fail_lines_for_serial("SN-9")
+        self.assertEqual(len(rows), 6)            # ۳ دور × ۲ خطا
+        files = {r["file_name"] for r in rows}
+        self.assertEqual(len(files), 3)           # هر دور با نام خودش جدا

@@ -1236,7 +1236,13 @@ function renderHistory(data) {
   if (data.barcode_mode) {
     const pass = rows.filter((row) => row.status === 'PASS').length;
     const fail = rows.filter((row) => row.status === 'FAIL').length;
-    summary.textContent = `رویدادهای ثبت‌شده: ${fa(rows.length)} — PASS: ${fa(pass)} — FAIL: ${fa(fail)} (رویداد چاپ، نه الزاماً تعداد تست‌ها)`;
+    summary.textContent = `رویدادهای ثبت‌شده: ${fa(rows.length)} — PASS: ${fa(pass)} — FAIL: ${fa(fail)} (رویداد چاپ، نه الزاماً تعداد تست‌ها) — کلیک برای باز کردن گزارش‌های خطاها`;
+    summary.style.cursor = 'pointer';
+    summary.title = 'باز کردن پنجرهٔ گزارش‌های خطاها';
+    summary.onclick = () => openFailReport(data.query || '');
+  } else {
+    summary.onclick = null;
+    summary.style.cursor = '';
   }
 }
 
@@ -2460,7 +2466,7 @@ async function loadDb() {
     dbStatus(await call('db_test', dbCfg()));
   });
   $('db-go-server').addEventListener('click', async () => {
-    /* ۱.۶۶.۵۶: دو سؤال — اول بک‌آپِ سرورِ فعلی، بعد انتقال/ادغام */
+    /* ۱.۶۶.۵۷: بک‌آپ (فقط از سرور) → پیدا کردن محتوای مقصد → تأیید → بازنویسی */
     let backup = true;
     if (dbMode === 'server') {
       backup = await askConfirm(
@@ -2468,9 +2474,16 @@ async function loadDb() {
         { title: 'بک‌آپ سرور فعلی', okLabel: 'بله، بگیر',
           cancelLabel: 'نه، بدون بک‌آپ' });
     }
-    const go = await askConfirm(
-      'داده‌ها روی سرور جدید ریخته شود؟\n(با داده‌های موجودِ سرور جدید ادغام می‌شود و چیزی از بین نمی‌رود)',
-      { title: 'انتقال به سرور', okLabel: 'ادغام و انتقال', danger: true });
+    const probe = await call('db_probe', 'server', dbCfg());
+    if (!probe || !probe.ok) {
+      dbStatus(probe || { ok: false, message: 'خواندن سرور جدید ناموفق بود.' });
+      return;
+    }
+    const msg = probe.empty
+      ? 'سرور جدید خالی است — داده‌ها ساخته شود؟'
+      : `سرور جدید ${probe.tables} جدول و ${probe.rows} ردیف دارد — بازنویسی شود؟`;
+    const go = await askConfirm(msg,
+      { title: 'بازنویسی سرور جدید', okLabel: 'بازنویسی', danger: true });
     if (!go) {
       dbStatus({ ok: false, message: 'انصراف — جابجایی انجام نشد.' });
       return;
@@ -3284,6 +3297,41 @@ $('hist-search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); loadHistory(); }
   if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
 });
+async function openFailReport(barcode) {
+  /* ۱.۶۶.۵۷ (درخواست صاحب پروژه): کلیک روی بارکد → پنجرهٔ جدید
+     «گزارش‌های خطاها» — هر خطا یک ردیف؛ ستون اول = زمانِ دور (اتصال). */
+  const value = String(barcode || '').trim();
+  if (!value) return;
+  const data = await call('history_fail_lines', value);
+  const lines = (data && data.ok && data.rows) ? data.rows : [];
+  const win = window.open('', '_blank', 'width=1060,height=640');
+  if (!win) return;
+  const headers = ['زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
+                   'CH+', 'CH-', 'LC', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
+  const keys = ['run_text', 'step', 'board', 'type', 'device', 'ideal',
+                'ch_p', 'ch_n', 'lc', 'std', 't_p', 't_n', 'meas',
+                'error_pct', 'result'];
+  const esc = (v) => String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const body = lines.map((r) =>
+    '<tr>' + keys.map((k) => '<td dir="ltr">' + esc(r[k]) + '</td>').join('') + '</tr>').join('');
+  const table = lines.length
+    ? '<table><thead><tr>' + headers.map((h) => '<th>' + h + '</th>').join('') +
+      '</tr></thead><tbody>' + body + '</tbody></table>'
+    : '<p class="muted">خطایی برای این بارکد ثبت نشده است.</p>';
+  win.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
+    '<title>گزارش‌های خطاها — ' + esc(value) + '</title><style>' +
+    'body{font-family:Vazirmatn,Tahoma,sans-serif;background:#12203a;color:#e8f1ff;padding:16px}' +
+    'h1{font-size:16px;margin:0 0 12px}.muted{color:#9db4d8}' +
+    'table{border-collapse:collapse;width:100%}' +
+    'th,td{border:1px solid #33476b;padding:6px 8px;font-size:13px}' +
+    'th{background:#1b2f52}tr:nth-child(even){background:#16294a}' +
+    '</style></head><body><h1>گزارش‌های خطاها — ' + esc(value) +
+    ' <span class="muted">(' + lines.length + ' خطا)</span></h1>' +
+    table + '</body></html>');
+  win.document.close();
+}
+
 function searchHistoryBarcode() {
   const value = $('hist-barcode').value.trim();
   if (!value) { $('hist-barcode').focus(); return; }
@@ -3292,6 +3340,7 @@ function searchHistoryBarcode() {
   $('hist-search').value = '';
   $('hist-from').value = ''; $('hist-to').value = '';
   loadHistory();
+  openFailReport(value);
 }
 $('btn-hist-barcode').addEventListener('click', searchHistoryBarcode);
 $('hist-barcode').addEventListener('keydown', (event) => {

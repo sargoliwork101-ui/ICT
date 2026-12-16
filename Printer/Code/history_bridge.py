@@ -83,6 +83,16 @@ class HistoryBridge:
                 "barcode_mode": True, "stats": self.history.stats(days=self.history.period_days()),
                 "stats_period": self._period()}
 
+    def fail_lines(self, barcode):
+        """گزارش خطاها برای یک بارکد — هر خطا یک ردیف با زمانِ دور (۱.۶۶.۵۷)."""
+        value = str(barcode or "").strip()
+        out = []
+        for row in self.history.fail_lines_for_serial(value):
+            item = dict(row)
+            item["run_text"] = storage.fail_run_text(item)
+            out.append(item)
+        return {"ok": True, "rows": out, "count": len(out), "query": value}
+
     def _period(self):
         """۱.۴۷.۰: بازهٔ شمارش کارت‌ها (پیش‌فرض: از نیمه‌شب امروز)."""
         days = self.history.period_days()

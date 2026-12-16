@@ -439,6 +439,11 @@ class DesktopApi:
         return self._history_bridge.barcode(barcode)
 
     @_requires("history")
+    def history_fail_lines(self, barcode=""):
+        """گزارش خطاها (هر خطا یک ردیف) — برای پنجرهٔ جداگانهٔ بارکد."""
+        return self._history_bridge.fail_lines(barcode)
+
+    @_requires("history")
     def history_stats(self):
         return self._history_bridge.stats()
 
@@ -536,6 +541,11 @@ class DesktopApi:
     def db_test(self, cfg=None):
         """«تست اتصال» — بدون ذخیرهٔ هیچ چیزی."""
         return db.test_connection(cfg)
+
+    @_admin_only
+    def db_probe(self, target="server", cfg=None):
+        """شمارش جدول‌ها/ردیف‌های سرور مقصد — قبل از تأیید بازنویسی."""
+        return db.probe(cfg)
 
     @_admin_only
     def db_migrate(self, target="server", cfg=None, backup=True):

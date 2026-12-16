@@ -181,6 +181,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     uid = parsed["unique_id"]
     status = parsed["status"]
     is_pass = status == "PASS"
+    # ۱.۶۶.۵۷ (درخواست صاحب پروژه): «هر بار که تست گرفته میشه لاگش ذخیره
+    # بشه» — هر خطای FAIL یک رکورد جدا؛ اتصال به تاریخچه با نام فایل.
+    if not is_pass:
+        history.record_fail_lines(parsed, parsed.get("rows") or [])
 
     # پروفایل جابجایی جدا برای PASS و FAIL (با fallback به آفست عمومی)
     if is_pass:

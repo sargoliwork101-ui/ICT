@@ -74,6 +74,19 @@ def _connect(db_path):
     return conn
 
 
+def fail_run_text(row):
+    """زمانِ دورِ یک ردیف لاگ خطا برای نمایش: تاریخ میلادی فایل → شمسی."""
+    date = str((row or {}).get("run_date") or "").strip()
+    time_ = str((row or {}).get("run_time") or "").strip()
+    try:
+        moment = datetime.strptime(f"{date} {time_}".strip(),
+                                   "%m/%d/%y %H:%M:%S")
+    except ValueError:
+        return f"{date} {time_}".strip()
+    import jalali
+    return jalali.format_datetime(moment)
+
+
 class PrintHistory:
     """تاریخچهٔ چاپ؛ هر «چاپ موفق» فقط یک‌بار per شناسه ثبت می‌شود (قانون ضدچاپ تکراری)."""
 
@@ -114,6 +127,20 @@ class PrintHistory:
                          "ON events(user, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
+            # ۱.۶۶.۵۷ (درخواست صاحب پروژه): «هر بار که تست گرفته میشه لاگش
+            # ذخیره بشه» — هر خطای هر بار تست یک رکورد جدا؛ اتصال به دورِ
+            # تاریخچه با نام فایل (کلید یکتای هر بار).
+            conn.execute("""CREATE TABLE IF NOT EXISTS fail_lines(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_name TEXT NOT NULL,
+                serial TEXT NOT NULL DEFAULT '',
+                run_date TEXT NOT NULL DEFAULT '',
+                run_time TEXT NOT NULL DEFAULT '',
+                line_no INTEGER NOT NULL DEFAULT 0,
+                step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT,
+                ch_p TEXT, ch_n TEXT, lc TEXT, std TEXT,
+                t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
+                UNIQUE(file_name, line_no))""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
                          "ON events(result, created_at DESC)")
         self._migrate_condition_keys()
@@ -221,6 +248,42 @@ class PrintHistory:
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
                           str(approval_reason or "")))
+
+    # ---- لاگ خطاها (۱.۶۶.۵۷) ----
+    FAIL_COLUMNS = ("step", "board", "type", "device", "ideal", "ch_p",
+                    "ch_n", "lc", "std", "t_p", "t_n", "meas", "error_pct",
+                    "result")
+
+    def record_fail_lines(self, parsed, lines):
+        """ذخیرهٔ هر خطای گزارش FAIL = یک رکورد جدا (کلید: نام فایلِ دور)."""
+        file_name = str((parsed or {}).get("filename") or "").strip()
+        if not file_name or not lines:
+            return 0
+        serial = str((parsed or {}).get("serial") or "").strip()
+        run_date = str((parsed or {}).get("date") or "").strip()
+        run_time = str((parsed or {}).get("time") or "").strip()
+        with _connect(self.db_path) as conn:
+            # پردازش دوبارهٔ همان فایل → جایگزینی، نه تکرار
+            conn.execute("DELETE FROM fail_lines WHERE file_name = ?",
+                         (file_name,))
+            for index, line in enumerate(lines):
+                conn.execute(
+                    "INSERT INTO fail_lines(file_name, serial, run_date, "
+                    "run_time, line_no, step, board, type, device, ideal, "
+                    "ch_p, ch_n, lc, std, t_p, t_n, meas, error_pct, result) "
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (file_name, serial, run_date, run_time, index,
+                     *[str(line.get(col) or "")
+                       for col in self.FAIL_COLUMNS]))
+        return len(lines)
+
+    def fail_lines_for_serial(self, serial):
+        """همهٔ خطاهای ثبت‌شده برای یک بارکد — مرتب‌شده به ترتیب دورها."""
+        value = str(serial or "").strip()
+        with _connect(self.db_path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM fail_lines WHERE serial = ? ORDER BY id",
+                (value,)).fetchall()]
 
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):

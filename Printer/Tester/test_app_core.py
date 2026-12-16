@@ -436,3 +436,48 @@ class TestPanelFonts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class TestFailLinesSave(unittest.TestCase):
+    """هر خطای هر بار تست موقع پردازش فایل ذخیره شود (۱.۶۶.۵۷)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="ict_fail_")
+        self.db = os.path.join(self.tmp, "test.db")
+        self.history = PrintHistory(self.db)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _write_fail(self, serial="SN-77"):
+        path = os.path.join(self.tmp, "SN-77_260105_191808.txt")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(f"Serial Number: {serial}\n"
+                     "Date: 01/05/26\nTime: 19:18:08\nStatus: FAIL\n"
+                     "Step\tBoard\tType\tDevice\tIdeal\tCH+\tCH-\tLC\tSTD\tT+\tT-\tMeas\tError%\n"
+                     "1\t1\tR\tRA1\t4.7K\t397\t391\tA1\t4.661K\t10\t10\t4.661K\t0%\n"
+                     "3\t1\tC\tC1\t50n\t397\t381\tA1\t100n\t20\t20\t50n\t-50%\n")
+        return path
+
+    def test_fail_file_saves_each_error_line(self):
+        path = self._write_fail()
+        result, _parsed = process_report(path, self.history, "PRN", "P", "F",
+                                         printer_module=FakePrinterModule())
+        self.assertIn(result, ("printed", "duplicate", "skipped"))
+        lines = self.history.fail_lines_for_serial("SN-77")
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["file_name"], "SN-77_260105_191808.txt")
+        self.assertEqual(lines[0]["device"], "RA1")
+        self.assertEqual(lines[1]["error_pct"], "-50%")
+        # اتصال به تاریخچه: همان نام فایل در رویدادهای همان بارکد هست
+        events = self.history.history_for_serial("SN-77")
+        self.assertTrue(any(e.get("filename") == lines[0]["file_name"]
+                            for e in events), events)
+
+    def test_pass_file_saves_no_fail_lines(self):
+        path = os.path.join(self.tmp, "p.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        process_report(path, self.history, "PRN", "P", "F",
+                       printer_module=FakePrinterModule())
+        self.assertEqual(self.history.fail_lines_for_serial(""), [])
