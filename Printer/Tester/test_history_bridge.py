@@ -82,6 +82,11 @@ class TestList(HistoryBase):
         self.assertNotIn("window.open", report)
         with open(os.path.join(ui, "index.html"), encoding="utf-8") as handle:
             self.assertIn('id="modal-fail-report"', handle.read())
+        with open(os.path.join(ui, "style.css"), encoding="utf-8") as handle:
+            css = handle.read()
+        self.assertIn("#modal-fail-report .modal-card{width:min(1200px,96vw)", css)
+        self.assertIn("overflow-x:hidden", css)
+        self.assertIn("table-layout:fixed", css)
 
     def test_rows_are_newest_first_with_display_fields(self):
         data = self.bridge.list()
