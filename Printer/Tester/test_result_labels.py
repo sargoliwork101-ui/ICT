@@ -137,7 +137,7 @@ class TestBridgesUseTheSameWords(unittest.TestCase):
         with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
             source = fh.read()
         self.assertIn("import result_labels", source)
-        self.assertIn("result_labels.label(r[\"result\"])", source)
+        self.assertIn("result_labels.history_item(", source)
         self.assertIn("راهنمای نتیجه‌ها", source)
         self.assertIn("ناموفق (خطای پرینتر، قابل تلاش دوباره)", source)
 

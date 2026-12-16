@@ -3250,16 +3250,21 @@ class PrinterApp:
             tree.heading(c, text=headers[c], anchor="e")
             tree.column(c, width=150 if c in ("filename", "unique_id") else 110, anchor="e")
         tree.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+        tree.tag_configure("err", foreground="#d32f4f")
 
         search_var = tk.StringVar()
 
         def reload_tree():
             tree.delete(*tree.get_children())
             for r in self.history.history(search=search_var.get().strip()):
+                display = result_labels.history_item(
+                    r["result"], r.get("test_status") or r.get("status"))
+                tags = ("err",) if display["tone"] == "err" and r["result"] == "skipped_empty" else ()
                 tree.insert("", "end", values=(jalali.format_datetime(r["created_at"]),
-                                               result_labels.label(r["result"]),
+                                               display["label"],
                                                r["status"],
-                                               r["unique_id"], r["filename"], r["printer"]))
+                                               r["unique_id"], r["filename"], r["printer"]),
+                            tags=tags)
 
         bar = tk.Frame(win, bg=_BG)
         bar.pack(fill="x", padx=10, pady=(0, 10))

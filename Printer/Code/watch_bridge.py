@@ -553,12 +553,17 @@ class WatchBridge:
                 message += " — قبل از تلاش دوباره تعداد نسخه‌های ارسال‌شده را بررسی کنید"
             ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
-            message, ok = (f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", None)
+            if str(parsed.get("status") or "").strip().upper() == "FAIL":
+                message = f"FAIL — متن خالی؛ رویداد ثبت شد و چیزی چاپ نشد: {filename}"
+            else:
+                message = f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}"
+            ok = None
         else:
             message, ok = f"فایل خوانا نبود: {filename}", False
         with self._events_lock:
             self._seq += 1
-            info = result_labels.item(result)
+            status = parsed.get("status", "") or ""
+            info = result_labels.history_item(result, status)
             event = {
                 "id": self._seq,
                 "result": result,
@@ -566,7 +571,7 @@ class WatchBridge:
                 "result_hint": info["hint"],
                 "result_tone": info["tone"],
                 "filename": filename,
-                "status": parsed.get("status", "") or "",
+                "status": status,
                 "unique_id": parsed.get("unique_id", "") or "",
                 "witness_code": parsed.get("witness_code", "") or "",
                 "message": message,

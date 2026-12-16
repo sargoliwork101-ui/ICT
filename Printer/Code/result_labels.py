@@ -110,6 +110,21 @@ def item(result):
     return {"key": key, "label": label(key), "hint": hint(key), "tone": tone(key)}
 
 
+def history_item(result, status=""):
+    """برچسب تاریخچه با توجه به PASS/FAIL گزارش.
+
+    قالب خالی برای FAIL هنوز یک FAIL واقعی است؛ آن را به‌جای «چاپ نشد»
+    با متن روشن و قرمز نشان می‌دهیم تا از نتیجهٔ PASS با قالب خالی جدا بماند.
+    """
+    info = item(result)
+    if (info["key"] == RESULT_SKIPPED_EMPTY and
+            str(status or "").strip().upper() == "FAIL"):
+        info["label"] = "FAIL — متن خالی"
+        info["hint"] = "تست FAIL بود، اما متن کادر FAIL خالی بود؛ چیزی برای چاپ وجود نداشت."
+        info["tone"] = "err"
+    return info
+
+
 def legend():
     """راهنمای کاملِ نتیجه‌ها — یک ردیف زیر جدول تاریخچه."""
     return [item(key) for key in KEYS]

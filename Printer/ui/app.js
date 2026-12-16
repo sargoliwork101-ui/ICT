@@ -1144,7 +1144,7 @@ function renderWatch(data) {
   shown.forEach((event) => {
     const item = document.createElement('li');
     item.appendChild(el('span', 'ev-time', event.at_text || ''));
-    const eventTag = el('span', 'result-tag ' + event.result,
+    const eventTag = el('span', 'result-tag ' + (event.result_tone || event.result),
       event.result_label || event.result);
     if (event.result_hint) eventTag.title = event.result_hint;
     item.appendChild(eventTag);
@@ -1200,7 +1200,7 @@ function renderHistory(data) {
     tr.appendChild(el('td', 'muted', row.test_date || '—'));
     tr.appendChild(el('td', 'muted', row.test_time || '—'));
     const result = el('td');
-    const tag = el('span', 'result-tag ' + row.result, row.result_label || row.result);
+    const tag = el('span', 'result-tag ' + (row.result_tone || row.result), row.result_label || row.result);
     /* ۱.۴۵.۰ (مورد ۲): هر برچسب، توضیح خودش را روی نشانگر ماوس دارد
        («چاپ PASS» و «چاپ برگهٔ شاهد» با هم اشتباه نشوند) */
     if (row.result_hint) tag.title = row.result_hint;
@@ -1208,7 +1208,17 @@ function renderHistory(data) {
     tr.appendChild(result);
     tr.appendChild(el('td', '', row.test_status || row.status || '—'));
     const id = el('td');
-    id.appendChild(el('span', 'code-tag', row.serial || '—'));
+    const rowStatus = String(row.test_status || row.status || '').trim().toUpperCase();
+    if (rowStatus === 'FAIL' && row.serial) {
+      const failLink = el('button', 'code-tag history-fail-link', row.serial);
+      failLink.type = 'button';
+      failLink.title = 'کلیک برای دیدن گزارش خطاهای همین FAIL';
+      failLink.setAttribute('aria-label', 'نمایش گزارش خطاهای FAIL برای ' + row.serial);
+      failLink.addEventListener('click', () => openFailReport(row.serial));
+      id.appendChild(failLink);
+    } else {
+      id.appendChild(el('span', 'code-tag', row.serial || '—'));
+    }
     tr.appendChild(id);
     tr.appendChild(el('td', '', row.user || '—'));
     tr.appendChild(el('td', '', row.confirmer || '—'));
@@ -3298,14 +3308,23 @@ $('hist-search').addEventListener('keydown', (event) => {
   if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
 });
 async function openFailReport(barcode) {
-  /* ۱.۶۶.۵۷ (درخواست صاحب پروژه): کلیک روی بارکد → پنجرهٔ جدید
-     «گزارش‌های خطاها» — هر خطا یک ردیف؛ ستون اول = زمانِ دور (اتصال). */
+  /* ۱.۶۶.۵۹: پنجره را در همان لحظهٔ کلیک باز می‌کنیم تا مسدودکنندهٔ popup
+     آن را نبندد؛ سپس گزارش خطاهای همان سریال را در آن بارگذاری می‌کنیم. */
   const value = String(barcode || '').trim();
   if (!value) return;
-  const data = await call('history_fail_lines', value);
-  const lines = (data && data.ok && data.rows) ? data.rows : [];
   const win = window.open('', '_blank', 'width=1060,height=640');
-  if (!win) return;
+  if (!win) {
+    toast('اجازهٔ بازشدن پنجرهٔ گزارش خطاها را در مرورگر فعال کنید.', 'err');
+    return;
+  }
+  win.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
+    '<title>گزارش‌های خطاها</title><style>body{font-family:Vazirmatn,Tahoma,sans-serif;' +
+    'background:#12203a;color:#e8f1ff;padding:16px}.muted{color:#9db4d8}</style></head>' +
+    '<body><p class="muted">در حال بارگذاری گزارش خطاها…</p></body></html>');
+  win.document.close();
+  const data = await call('history_fail_lines', value);
+  if (win.closed) return;
+  const lines = (data && data.ok && data.rows) ? data.rows : [];
   const headers = ['زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
                    'CH+', 'CH-', 'LC', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
   const keys = ['run_text', 'step', 'board', 'type', 'device', 'ideal',
@@ -3319,6 +3338,7 @@ async function openFailReport(barcode) {
     ? '<table><thead><tr>' + headers.map((h) => '<th>' + h + '</th>').join('') +
       '</tr></thead><tbody>' + body + '</tbody></table>'
     : '<p class="muted">خطایی برای این بارکد ثبت نشده است.</p>';
+  win.document.open();
   win.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
     '<title>گزارش‌های خطاها — ' + esc(value) + '</title><style>' +
     'body{font-family:Vazirmatn,Tahoma,sans-serif;background:#12203a;color:#e8f1ff;padding:16px}' +

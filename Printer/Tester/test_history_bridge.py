@@ -69,6 +69,15 @@ class TestSupervisorApprovedMark(HistoryBase):
 
 
 class TestList(HistoryBase):
+    def test_web_history_links_fail_serial_to_its_fail_report(self):
+        ui = os.path.abspath(os.path.join(HERE, "..", "ui"))
+        with open(os.path.join(ui, "app.js"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertIn("history-fail-link", source)
+        self.assertIn("openFailReport(row.serial)", source)
+        report = source[source.index("async function openFailReport"):]
+        self.assertLess(report.index("window.open"), report.index("await call('history_fail_lines'"))
+
     def test_rows_are_newest_first_with_display_fields(self):
         data = self.bridge.list()
         self.assertTrue(data["ok"])
@@ -90,6 +99,24 @@ class TestList(HistoryBase):
             self.assertIn("result_hint", row)
             self.assertTrue(row["result_hint"].strip())
             self.assertIn(row["result_tone"], ("ok", "warn", "err"))
+
+    def test_fail_with_empty_template_is_still_labeled_as_fail_and_red(self):
+        self.history.record_event("U-EMPTY-FAIL", "empty-fail.txt", "FAIL",
+                                  "skipped_empty", "POSTEK", "قالب FAIL خالی است",
+                                  serial="111123", test_status="FAIL")
+        row = next(r for r in self.bridge.list()["rows"]
+                   if r["unique_id"] == "U-EMPTY-FAIL")
+        self.assertEqual(row["result_label"], "FAIL — متن خالی")
+        self.assertEqual(row["result_tone"], "err")
+        self.assertIn("خالی بود", row["result_hint"])
+        self.assertEqual(row["serial"], "111123")
+        self.history.record_event("U-EMPTY-PASS", "empty-pass.txt", "PASS",
+                                  "skipped_empty", "POSTEK", serial="222234",
+                                  test_status="PASS")
+        pass_row = next(r for r in self.bridge.list()["rows"]
+                        if r["unique_id"] == "U-EMPTY-PASS")
+        self.assertEqual(pass_row["result_label"], "چاپ نشد — متن خالی")
+        self.assertEqual(pass_row["result_tone"], "warn")
 
     def test_every_row_carries_a_one_line_explanation(self):
         data = self.bridge.list()

@@ -283,6 +283,22 @@ class TestProcessing(WatchBase):
 
 
 class TestEvents(WatchBase):
+    def test_empty_fail_event_uses_fail_label_and_error_tone(self):
+        event = self.bridge._push("skipped_empty", {
+            "filename": "empty-fail.txt", "status": "FAIL",
+        })
+        self.assertEqual(event["result_label"], "FAIL — متن خالی")
+        self.assertEqual(event["result_tone"], "err")
+        self.assertIn("FAIL — متن خالی", event["message"])
+        self.assertEqual(event["status"], "FAIL")
+
+    def test_empty_pass_event_keeps_the_generic_label_and_warning_tone(self):
+        event = self.bridge._push("skipped_empty", {
+            "filename": "empty-pass.txt", "status": "PASS",
+        })
+        self.assertEqual(event["result_label"], "چاپ نشد — متن خالی")
+        self.assertEqual(event["result_tone"], "warn")
+
     def test_events_are_incremental(self):
         self.bridge.start()
         FakeWatcher.instances[0].deliver(self.report())

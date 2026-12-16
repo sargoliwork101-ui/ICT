@@ -327,6 +327,10 @@ class TestProcessReport(unittest.TestCase):
                                    "PASS-TEXT", "", printer_module=fake)
         self.assertEqual(result, "skipped_empty")
         self.assertEqual(fake.calls, [])
+        # چاپ لازم نیست تا نتیجهٔ FAIL در تاریخچه ثبت شود.
+        row = self.history.history()[0]
+        self.assertEqual(row["status"], "FAIL")
+        self.assertEqual(row["result"], "skipped_empty")
 
     def test_duplicate_pass_still_reports_after_empty_skip(self):
         # پرش اول: متن خالی ← رد چاپ؛ پرش دوم: تکرار PASS واقعی است، نه empty

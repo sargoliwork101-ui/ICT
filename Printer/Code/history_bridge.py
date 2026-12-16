@@ -43,7 +43,8 @@ class HistoryBridge:
     def _decorate(row):
         item = dict(row)
         item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
-        info = result_labels.item(row.get("result"))
+        info = result_labels.history_item(
+            row.get("result"), row.get("test_status") or row.get("status"))
         item["result_label"] = info["label"] or (row.get("result") or "")
         # ۱.۶۶.۴۱ (درخواست صاحب پروژه): چاپِ تکراریِ تأییدشده باید در تاریخچه
         # روشن بگوید «پرینت شده اما با تأیید سرپرست».
