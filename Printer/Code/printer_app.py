@@ -2959,9 +2959,6 @@ class PrinterApp:
         tk.Label(frame1, textvariable=var_quota, bg=_CARD, fg=_P["ACCENT"],
                  font=("Vazirmatn", 9, "bold"), justify="right").pack(
             fill="x", pady=(0, 8))
-        tk.Label(frame1, text=theme.ui("Enter: تأیید و ادامه به رمز سرپرست  ·  Escape: رد و بستن"),
-                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
-                 justify="right").pack(fill="x", pady=(0, 8))
         row1 = tk.Frame(frame1, bg=_CARD)
         row1.pack(fill="x")
         btn_yes = self._flat_button(row1, "بله — می‌خواهم چاپ شود",
