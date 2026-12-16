@@ -245,7 +245,8 @@ class TestPermissions(ApiBase):
     def setUp(self):
         super().setUp()
         self.store = auth.UserStore(self.db)
-        self.store.create_user("nina", "pass1234", "operator", permissions=["print", "history"])
+        self.store.create_user("nina", "pass1234", "operator",
+                               permissions=["print", "preview", "history"])
 
     def test_operator_cannot_open_settings_or_users(self):
         self.login("nina", "pass1234")
@@ -262,6 +263,14 @@ class TestPermissions(ApiBase):
         self.assertTrue(self.api.history_list()["ok"])
         self.assertTrue(self.api.position_preview("pass")["ok"])
         self.assertFalse(self.api.export_csv()["ok"])
+
+    def test_position_preview_needs_the_preview_permission(self):
+        # ۱.۶۶.۵۴: چاپ و پیش‌نمایش از هم جدا شدند
+        self.store.update_user("nina", permissions=["print", "history"])
+        self.login("nina", "pass1234")
+        result = self.api.position_preview("pass")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
 
     def test_granted_permission_opens_the_feature(self):
         self.store.update_user("nina", permissions=["print", "history", "export_csv", "settings"])
@@ -539,7 +548,7 @@ class TestPositionAndDriver(ApiBase):
     def test_font_without_templates_permission_is_not_saved(self):
         """۱.۴۳.۱: جایگاه ثبت می‌شود، ولی فونت فقط با مجوز «متن و فونت»."""
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
-                                            permissions=["print"])
+                                            permissions=["print", "preview"])
         self.login("nina", "pass1234")
         result = self.api.position_commit("pass", 1, 0, None, "", "46")
         self.assertTrue(result["ok"], result.get("message"))
@@ -547,7 +556,8 @@ class TestPositionAndDriver(ApiBase):
         self.assertIn("مجوز", result["message"])
 
     def test_render_mode_requires_edit_permission_to_persist(self):
-        auth.UserStore(self.db).create_user("nina", "pass1234", "operator", permissions=["print"])
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print", "preview"])
         self.login("nina", "pass1234")
         self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, "bold", "qr")["ok"])
         self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "text")

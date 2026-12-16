@@ -102,7 +102,7 @@
 
     <div class="nav-label">منوی برنامه</div>
     <nav class="nav" id="tabs">
-      <button class="tab active" data-view="print" type="button">
+      <button class="tab active" data-view="print" data-perm="print" type="button">
         <svg class="ico"><use href="#i-printer"/></svg><span>چاپ</span>
       </button>
       <button class="tab" data-view="history" data-perm="history" type="button">
@@ -120,8 +120,8 @@
       <button class="tab" data-view="users" data-perm="manage_users" type="button">
         <svg class="ico"><use href="#i-users"/></svg><span>کاربران</span>
       </button>
-      <!-- ۱.۴۵.۰: راهنما برای همهٔ کاربران است، پس مجوز ندارد -->
-      <button class="tab" data-view="guide" type="button">
+      <!-- ۱.۶۶.۵۴: راهنما هم مجوز خودش را دارد (کاربر عادی نمی‌بیند) -->
+      <button class="tab" data-view="guide" data-perm="guide" type="button">
         <svg class="ico"><use href="#i-file-text"/></svg><span>راهنما</span>
       </button>
     </nav>
@@ -254,7 +254,7 @@
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-pass" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض PASS">بازگردانی پیش‌فرض</button>
-              <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
+              <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="preview" type="button"
                       title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر PASS" aria-label="پیش‌نمایش و طراحی کادر PASS">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
@@ -281,7 +281,7 @@
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-fail" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض FAIL">بازگردانی پیش‌فرض</button>
-              <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
+              <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="preview" type="button"
                       title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر FAIL" aria-label="پیش‌نمایش و طراحی کادر FAIL">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
@@ -520,7 +520,7 @@
             </div>
             <div class="foot-actions">
               <button class="btn btn-sm btn-ghost" id="btn-default-witness" data-need="witness" type="button" title="بازگردانی متن پیش‌فرض نمونهٔ شاهد">بازگردانی پیش‌فرض</button>
-              <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
+              <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="preview" type="button"
                       title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
@@ -583,7 +583,7 @@
           <svg class="ico"><use href="#i-database"/></svg><span>پشتیبان و بازگردانی</span>
         </button>
         <!-- ۱.۴۵.۰ (درخواست صاحب پروژه): تنظیمات درایور داخل همین تب تنظیمات آمد -->
-        <button class="subtab" data-sub="driver" type="button">
+        <button class="subtab" data-sub="driver" data-perm="driver_settings" type="button">
           <svg class="ico"><use href="#i-sliders"/></svg><span>درایور پرینتر</span>
         </button>
       </div>
@@ -1305,7 +1305,7 @@
       </div>
     </div>
     <div class="pos-actions">
-      <button class="btn btn-primary" id="btn-pos-save" data-need="print" type="button">
+      <button class="btn btn-primary" id="btn-pos-save" data-need="preview" type="button">
         <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
       </button>
       <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">

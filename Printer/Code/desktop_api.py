@@ -526,12 +526,12 @@ class DesktopApi:
         return result
 
     # ============================================================ جایگاه چاپ
-    @_requires("print")
+    @_requires("preview")
     def position_preview(self, kind="pass", x=None, y=None, template=None,
                          sample_id=None, code="", font_px=None, style=None, render_mode=None):
         return self._position.preview(kind, x, y, template, sample_id, code, font_px, style, render_mode)
 
-    @_requires("print")
+    @_requires("preview")
     def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
                         font_px=None, style=None, render_mode=None, copies=None):
         """جایگاه (و در صورت ارسال، فونتِ) همان کادر را ذخیره می‌کند.
@@ -553,7 +553,7 @@ class DesktopApi:
             result["message"] = str(result.get("message", "")) + note
         return result
 
-    @_requires("print")
+    @_requires("preview")
     def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None,
                        sample_id=None, code="", font_px=None, style=None):
         return self._position.nudge(kind, direction, fine, x, y, sample_id, code, font_px,
@@ -566,11 +566,18 @@ class DesktopApi:
         return self._position.print_current(kind, x, y, template, sample_id, code, font_px,
                                             style, elements=elements, render_mode=render_mode, copies=copies)
 
-    @_requires("print")
+    @_requires_auth
     def position_preview_elements(self, kind="pass", elements=None, sample_id=None, code=""):
-        """پیش‌نمایش زندهٔ طراح چندالمانی (۱.۶۰.۰)."""
-        if str(kind or "").strip().lower() == "witness" and "witness" not in self._permissions():
-            return {"ok": False, "denied": True, "message": _denied("witness")}
+        """پیش‌نمایش زندهٔ طراح چندالمانی (۱.۶۰.۰).
+
+        ۱.۶۶.۵۴: نوع «شاهد» با مجوز `witness` باز می‌شود؛ بقیهٔ انواع مجوز
+        «پیش‌نمایش جایگاه» می‌خواهند.
+        """
+        if str(kind or "").strip().lower() == "witness":
+            if "witness" not in self._permissions():
+                return {"ok": False, "denied": True, "message": _denied("witness")}
+        elif "preview" not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied("preview")}
         return self._position.preview_elements(kind, elements, sample_id, code)
 
     @_requires_auth
@@ -627,11 +634,11 @@ class DesktopApi:
         return self._witness.set_style(sample_id, code, style)
 
     # ============================================================ تنظیمات درایور
-    @_requires("settings")
+    @_requires("driver_settings")
     def driver_summary(self):
         return self._driver.summary()
 
-    @_requires("settings")
+    @_requires("driver_settings")
     def driver_action(self, name):
         return self._driver.action(name)
 

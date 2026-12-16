@@ -366,12 +366,13 @@ function applyPermissions() {
   const can = SESSION.can || {};
   const user = SESSION.user || {};
   const canBackup = Boolean(can.settings) && user.role === 'admin';
-  document.querySelectorAll('#tabs .tab').forEach((tab) => {
-    const perm = tab.dataset.perm;
+  // ۱.۶۶.۵۴: هر گرهٔ data-perm (تب‌ها و زیرتب‌ها) با مجوز خودش پنهان می‌شود
+  document.querySelectorAll('[data-perm]').forEach((node) => {
+    const perm = node.dataset.perm;
     let hidden = Boolean(perm) && !can[perm];
     // ۱.۴۲.۰: صفحهٔ «نمونه‌های شاهد» یک کلید کلی هم دارد (تنظیمات ← چاپ و ابعاد)
-    if (tab.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
-    tab.hidden = hidden;
+    if (node.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
+    node.hidden = hidden;
   });
   document.querySelectorAll('[data-need]').forEach((node) => {
     const need = node.dataset.need;
@@ -515,6 +516,8 @@ function showGuide(id) {
 
 function showSub(name) {
   if (!SUBS.includes(name)) name = 'theme';
+  const subTab = document.querySelector(`#set-tabs .subtab[data-sub="${name}"]`);
+  if (subTab && subTab.hidden) name = 'theme';   // ۱.۶۶.۵۴: بدون مجوز درایور → تب ظاهر
   document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
     tab.classList.toggle('active', tab.dataset.sub === name);
   });
@@ -3548,8 +3551,8 @@ $('own-form').addEventListener('submit', saveOwnPassword);
 /* ------------------------------------------------------------ شروع */
 function demoApi() {
   /* داده‌ی نمونه برای دیدن ظاهر بدون پل (مثلاً در مرورگر) — هیچ چیزی ذخیره نمی‌شود. */
-  const perms = ['print', 'printer', 'folder', 'templates', 'witness', 'settings', 'history',
-                 'export_csv', 'manage_users', 'view_codes'];
+  const perms = ['print', 'preview', 'printer', 'folder', 'templates', 'witness', 'settings',
+                 'driver_settings', 'guide', 'history', 'export_csv', 'manage_users', 'view_codes'];
   const can = {};
   perms.forEach((key) => { can[key] = true; });
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
@@ -3616,8 +3619,8 @@ function demoApi() {
   const usersPayload = () => ({ ok: true, message: '', users, current: 'admin',
     roles: ['admin', 'operator', 'maintenance', 'network', 'quality'],
     role_labels: { admin: 'ادمین', operator: 'اپراتور', maintenance: 'تعمیرات', network: 'نت', quality: 'کیفیت' },
-    defaults_by_role: { admin: perms, operator: ['print', 'history', 'view_codes'], maintenance: [], network: [], quality: [] },
-    default_operator_permissions: ['print', 'history', 'view_codes'],
+    defaults_by_role: { admin: perms, operator: ['history', 'view_codes'], maintenance: [], network: [], quality: [] },
+    default_operator_permissions: ['history', 'view_codes'],
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
@@ -3796,7 +3799,7 @@ function demoApi() {
     list_users: (query) => Object.assign(usersPayload(), {
       visible: users.map((u) => u.username).filter((n) => !query || n.includes(query)),
       query, total: users.length }),
-    role_defaults: (role) => ({ ok: true, role, permissions: role === 'admin' ? perms : ['print'] }),
+    role_defaults: (role) => ({ ok: true, role, permissions: role === 'admin' ? perms : ['history', 'view_codes'] }),
     create_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کاربری ساخته نمی‌شود.' }),
     update_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ تغییری ذخیره نمی‌شود.' }),
     change_password: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ رمزی عوض نمی‌شود.' }),

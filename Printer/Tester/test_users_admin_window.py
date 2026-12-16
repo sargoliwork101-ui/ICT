@@ -427,7 +427,10 @@ class UsersWindowTest(unittest.TestCase):
     def test_select_operator_enables_boxes(self):
         self.select("operator")
         self.assertIn(self.perm_check("print").kw.get("state"), (None, "normal"))
-        self.assertTrue(self.perm_var("print").get())
+        # ۱.۶۶.۵۴: پیش‌فرض اپراتور دیگر چاپ نیست (فقط تاریخچه + خواندن کدها)
+        self.assertTrue(self.perm_var("history").get())
+        self.assertTrue(self.perm_var("view_codes").get())
+        self.assertFalse(self.perm_var("print").get())
         self.assertFalse(self.perm_var("settings").get())
 
     def test_save_updates_permissions(self):

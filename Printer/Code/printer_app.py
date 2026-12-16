@@ -530,9 +530,13 @@ class PrinterApp:
             self.btn_test.config(state="disabled")
             self.btn_test_pass.config(state="disabled")
             self.btn_test_fail.config(state="disabled")
-            # ۱.۴۳.۰: 🎯 کنار هر کادر (PASS/FAIL) هم مثل خودِ چاپ نیاز به مجوز چاپ دارد
+        if not self.can("preview"):
+            # ۱.۶۶.۵۴: 🎯 کنار هر کادر (PASS/FAIL) مجوز «پیش‌نمایش جایگاه» خودش را دارد
             self.btn_pos_pass.config(state="disabled")
             self.btn_pos_fail.config(state="disabled")
+        # ۱.۶۶.۵۴: راهنما هم مجوز خودش را دارد (کاربر عادی نمی‌بیند)
+        self.btn_guide.config(
+            state="normal" if self.can("guide") else "disabled")
         if not self.can("templates"):
             self.txt_pass.config(state="disabled")
             self.txt_fail.config(state="disabled")
@@ -963,7 +967,9 @@ class PrinterApp:
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
         tab_driver = tk.Frame(nb, bg=_CARD)
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
-        nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
+        # ۱.۶۶.۵۴: تب درایور فقط با مجوز «تنظیمات درایور پرینتر»
+        if self.can("driver_settings"):
+            nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
         tk.Label(tab_theme, text="تم رنگی برنامه:",
@@ -1396,7 +1402,7 @@ class PrinterApp:
         لوکیشن داد که آفست‌هاش ذخیره بشه برای همون کادر.» پس این پنجره برای
         PASS، FAIL یا برگهٔ یک «کد شاهد» (با متن/فونت/جایگاه خودش) باز می‌شود.
         """
-        if not self.can("print"):
+        if not self.can("preview"):
             return self._admin_only("پیش‌نمایش جایگاه")
         is_witness = sample is not None
         witness = dict(sample or {})
@@ -1851,6 +1857,8 @@ class PrinterApp:
         # هیچیو ذخیره نکنه» — چاپ با جایگاهِ روی صفحه، بدون commit و بدون بستن پنجره.
         def print_current():
             """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و هیچ چیز ذخیره نمی‌شود."""
+            if not self.can("print"):
+                return self._admin_only("چاپ از پیش‌نمایش")
             if not is_witness:
                 return self.test_template_print(var_kind.get(), (state["x"], state["y"]),
                                                 font_px=var_font_box.get().strip(),
@@ -1878,6 +1886,8 @@ class PrinterApp:
         btn_print = self._flat_button(bar, "🖨 چاپ همین",
                                       print_current,
                                       kind="accent", font=("Vazirmatn", 9, "bold"))
+        if not self.can("print"):
+            btn_print.config(state="disabled")
         btn_print.pack(side="left", padx=6)
         self._flat_button(bar, "صفر کردن", zero).pack(side="left", padx=6)
         def close():
@@ -2341,7 +2351,7 @@ class PrinterApp:
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
-        if not self.can("settings"):
+        if not self.can("driver_settings"):
             return self._admin_only("تنظیمات درایور")
         name = self.var_printer.get().strip()
         if not name:
@@ -3020,6 +3030,8 @@ class PrinterApp:
     # ------------------------------------------------ راهنمای کامل ------
     def open_guide(self, section_id=None):
         """پنجرهٔ «راهنمای کامل برنامه» — همان بخش‌های رابط وب، از `guide_content`."""
+        if not self.can("guide"):
+            return self._admin_only("راهنما")
         win = tk.Toplevel(self.root)
         win.title(theme.rtl(f"راهنمای کامل برنامه — نسخهٔ {guide_content.VERSION}"))
         win.configure(bg=_BG)

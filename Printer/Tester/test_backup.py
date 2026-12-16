@@ -328,8 +328,9 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(storage.PrintHistory(self.db).get_kv("folder", ""), "E:/old")
         restored_users = auth.UserStore(self.db)
         self.assertEqual(restored_users.verify("old", "pw123456"), "operator")
+        # ۱.۶۶.۵۴: بازگردانی نسخهٔ قدیمی هم مشمول مهاجرت «اپراتور بدون چاپ» می‌شود
         self.assertEqual(restored_users.permissions_for("old"),
-                         frozenset(("print", "history", "view_codes")))
+                         frozenset(("history", "view_codes")))
 
 
 class DriverQueueBackupTest(unittest.TestCase):

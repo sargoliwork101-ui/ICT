@@ -261,6 +261,26 @@ class UserStore:
             # Migration نقش‌های تازه (۱.۳۲.۰): جدول قدیمی CHECK دو‌نقشی دارد و اجازهٔ
             # INSERT نقش‌های تعمیرات/نت/کیفیت را نمی‌دهد → بازسازی امن با حفظ همهٔ داده‌ها
             self._migrate_roles(conn)
+            # Migration (۱.۶۶.۵۴، ریز کردن دسترسی‌ها): «چاپ» دیگر پیش‌فرض
+            # اپراتور نیست — یک‌بار از همهٔ ردیف‌های موجود برداشته می‌شود؛ علامت
+            # در user_meta می‌ماند (پشتیبان کامل همین جدول را می‌برد) تا بعداً
+            # ادمین بتواند برای فرد خاصی دوباره چاپ را روشن کند.
+            conn.execute("""CREATE TABLE IF NOT EXISTS user_meta(
+                key TEXT PRIMARY KEY, value TEXT NOT NULL)""")
+            if not conn.execute(
+                    "SELECT 1 FROM user_meta WHERE key='operator_print_v146'"
+            ).fetchone():
+                for row in conn.execute(
+                        "SELECT username, permissions FROM users "
+                        "WHERE role='operator'").fetchall():
+                    kept = perms.serialize(
+                        k for k in perms.parse(row["permissions"]) if k != "print")
+                    if kept != (row["permissions"] or ""):
+                        conn.execute(
+                            "UPDATE users SET permissions=? WHERE username=?",
+                            (kept, row["username"]))
+                conn.execute("INSERT OR REPLACE INTO user_meta(key, value) "
+                             "VALUES('operator_print_v146', '1')")
             # جدول «لاگ ورود/رویدادهای حساب» (۱.۳۲.۰)
             conn.execute("""CREATE TABLE IF NOT EXISTS account_events(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
