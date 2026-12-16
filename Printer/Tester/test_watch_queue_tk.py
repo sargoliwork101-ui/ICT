@@ -137,8 +137,8 @@ class TkQueueBase(unittest.TestCase):
 
 
 class TestQueueMethodIsDefault(TkQueueBase):
-    def test_default_method_is_queue_and_status_line_reports_it(self):
-        """پیش‌فرضِ تازه «جدید» است و یادداشت صف در نوار وضعیت دیده می‌شود."""
+    def test_default_method_is_queue_without_extra_status_banner(self):
+        """روش صف درونی فعال است، اما توضیح روش در نوار وضعیت نمایش داده نمی‌شود."""
         import storage
         fresh = storage.PrintHistory(os.path.join(TMP_DATA, "fresh_default.db"))
         self.assertEqual(watch_bridge.watch_method(fresh), "queue")
@@ -146,7 +146,9 @@ class TestQueueMethodIsDefault(TkQueueBase):
         self.assertTrue(self.app.watching)
         self.assertIsNotNone(self.app._queue, "با روش جدید صف باید ساخته شود")
         self.assertIsNotNone(self.app._queue_worker)
-        self.assertIn("صف پایدار", self.app.var_status.get())
+        self.assertIn("در حال پایش", self.app.var_status.get())
+        self.assertNotIn("روش جدید:", self.app.var_status.get())
+        self.assertNotIn("صف پایدار", self.app.var_status.get())
 
     def test_new_file_is_enqueued_and_processed_by_worker(self):
         """رویداد ← فقط ثبت سریع؛ پردازش/چاپ در کارگرِ جدا انجام می‌شود."""

@@ -339,8 +339,6 @@ class WatchBridge:
             self._worker = None
             self._message += f" — کارگر صف شروع نشد: {exc}"
             return
-        self._message += (" — روش جدید: کارها سریع در صف پایدار ثبت می‌شوند و "
-                          "پردازش/چاپشان جداگانه انجام می‌شود")
         if not result.get("ok"):
             self._message += f" — {result.get('message')}"
         elif result.get("requeued"):

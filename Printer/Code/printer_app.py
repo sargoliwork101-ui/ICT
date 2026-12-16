@@ -2778,8 +2778,7 @@ class PrinterApp:
             self._queue = None
             self._queue_worker = None
             return f" — صف پایدار شروع نشد ({exc})؛ پردازش مستقیم انجام می‌شود"
-        note = (" — روش جدید: فایل تازه سریع در صف پایدار ثبت می‌شود و "
-                "پردازش/چاپش جداگانه انجام می‌شود")
+        note = ""
         if not result.get("ok"):
             note += f" — {result.get('message')}"
         elif result.get("requeued"):

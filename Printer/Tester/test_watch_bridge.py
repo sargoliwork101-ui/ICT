@@ -623,7 +623,8 @@ class TestQueueMethod(WatchBase):
         self.assertIsNotNone(queue, "روش جدید باید وضعیت صف بدهد")
         self.assertTrue(queue["owner"], "کارگر باید مالک صف باشد")
         self.assertEqual(queue["pending"], 0)
-        self.assertIn("صف پایدار", status["message"])
+        self.assertNotIn("روش جدید:", status["message"])
+        self.assertNotIn("صف پایدار", status["message"])
 
     def test_delivered_file_is_processed_through_the_queue(self):
         self.bridge.start()
