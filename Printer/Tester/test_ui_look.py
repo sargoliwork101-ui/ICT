@@ -1016,11 +1016,12 @@ class TestStatsAndProfile147(unittest.TestCase):
         # انتخاب بازه هم بخشی از «تغییرات ذخیره‌نشده» است
         self.assertIn("$('set-stats-period').value,", self.js)
 
-    def test_period_note_is_shown_on_the_stat_card(self):
-        self.assertIn('id="stats-period"', self.html)
-        self.assertIn(".stats-period{", self.css)
-        self.assertIn("$('stats-period')", self.js)
-        self.assertIn("periodNote.textContent", self.js)
+    def test_extra_method_and_period_explanations_are_not_shown(self):
+        self.assertNotIn('id="watch-method-line"', self.html)
+        self.assertNotIn('id="stats-period"', self.html)
+        self.assertNotIn("watch-method-line", self.js)
+        self.assertNotIn("periodNote.textContent", self.js)
+        self.assertNotIn("شمارش: ${period.label}", self.js)
 
     def test_history_has_the_same_period_note(self):
         self.assertIn('id="hist-period"', self.html)

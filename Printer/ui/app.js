@@ -1119,33 +1119,6 @@ function renderWatch(data) {
   pill.textContent = data.watching ? 'در حال پایش' : 'متوقف';
   pill.className = 'watch-pill ' + (data.watching ? 'on' : 'off');
   $('watch-message').textContent = data.message || '';
-  /* ۱.۶۶.۳۶ (مورد۱): روشِ فعال + وضعیت صف + مسیر بازگشت اضطراری — واضح و زنده */
-  const methodLine = $('watch-method-line');
-  if (methodLine) {
-    const isInline = data.method === 'inline';
-    let text = 'روش فعال: ' + (data.method_label || (isInline ? 'فعلی — پردازش مستقیم' : 'جدید — صف پایدار'));
-    const q = data.queue;
-    if (!isInline && q) {
-      if (q.owner === false && q.owner_error) {
-        text += ' — ' + q.owner_error;
-      } else {
-        text += ' — صف: ' + fa(q.pending || 0) + ' در انتظار';
-        if (q.running) text += '، ' + fa(q.running) + ' در حال پردازش';
-        if (q.uncertain) text += '، ' + fa(q.uncertain) + ' نامطمئن';
-        if (q.failed) text += '، ' + fa(q.failed) + ' ناموفق';   /* ۱.۶۶.۵۰: خطاها هم دیده شوند */
-      }
-      const rec = q.last_recovery;
-      if (rec && rec.requeued) {
-        text += data.recovery_policy === 'manual'
-          ? ' — ' + fa(rec.requeued) + ' کار نامطمئن منتظر تصمیم شماست'
-          : ' — آخرین بازیابی خودکار: ' + fa(rec.requeued) + ' کار دوباره در صف (خطر چاپ تکراری)';
-      }
-    }
-    text += isInline
-      ? ' — برگشت به روش جدید: ⚙ تنظیمات ← «روش پایش» ← «جدید»'
-      : ' — بازگشت اضطراری: ⚙ تنظیمات ← «روش پایش» ← «فعلی»';
-    methodLine.textContent = text;
-  }
   const stats = data.stats || {};
   /* ۱.۴۷.۰: PASS و FAIL و برگهٔ شاهد جدا شمرده می‌شوند و همه در «بازهٔ کارت آمار»
      هستند (پیش‌فرض: از نیمه‌شب امروز ← روزبه‌روز از صفر). */
@@ -1158,10 +1131,6 @@ function renderWatch(data) {
   $('stat-failed').textContent = fa(stats.failed || 0);
   $('stat-duplicates').textContent = fa(stats.duplicates || 0);
   const period = data.stats_period || { days: 1, label: '۱ روز — از نیمه‌شب امروز' };
-  const periodNote = $('stats-period');
-  if (periodNote) {
-    periodNote.textContent = `شمارش: ${period.label} — برای عوض کردن بازه: ⚙ تنظیمات ← چاپ و ابعاد`;
-  }
   /* ۱.۴۵.۰ (مورد ۳): «ناموفق» فقط یک عدد نباشد — یعنی «خطای پرینتر» */
   $('stats').textContent = `PASS: ${fa(pass)}`
     + `   •   FAIL: ${fa(fail)}`
