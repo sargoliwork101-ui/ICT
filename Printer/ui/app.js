@@ -157,8 +157,7 @@ let DUP = { ev: null, pending: [] };
 
 function openDuplicate(ev) {
   DUP.ev = ev;
-  $('dup-file').textContent = ev.filename || '—';
-  $('dup-uid').textContent = ev.unique_id || '—';
+  $('dup-serial').textContent = ev.serial || '—';
   $('dup-step1').hidden = false;
   $('dup-step2').hidden = true;
   setError('dup-error', '');

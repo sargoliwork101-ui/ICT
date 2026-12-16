@@ -52,8 +52,11 @@ class TestDuplicateDialogMarkup(unittest.TestCase):
     def test_step2_has_supervisor_password_and_mandatory_reason(self):
         for element_id in ("dup-step2", "f-dup-user", "f-dup-pass",
                            "f-dup-reason", "btn-dup-print", "btn-dup-back",
-                           "dup-error", "dup-file", "dup-uid"):
+                           "dup-error", "dup-serial"):
             self.assertIn(f'id="{element_id}"', self.html, element_id)
+        self.assertIn("سریال برد:", self.html)
+        self.assertNotIn('id="dup-file"', self.html)
+        self.assertNotIn('id="dup-uid"', self.html)
         self.assertIn("رمز سرپرست", self.html)
         self.assertIn("دلیل چاپ تکراری (الزامی)", self.html)
 

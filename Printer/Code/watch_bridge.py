@@ -570,6 +570,7 @@ class WatchBridge:
                 "result_tone": info["tone"],
                 "filename": filename,
                 "status": status,
+                "serial": parsed.get("serial", "") or "",
                 "unique_id": parsed.get("unique_id", "") or "",
                 "witness_code": parsed.get("witness_code", "") or "",
                 "message": message,

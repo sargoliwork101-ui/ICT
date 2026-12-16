@@ -863,6 +863,10 @@ class TestDuplicateConfirmation(ApiBase):
 
         path = os.path.join(self.folder, "board.txt")
         shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        with open(path, encoding="utf-8-sig") as handle:
+            source = handle.read()
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(source.replace("Serial Number: ", "Serial Number: SN-4455", 1))
         FakeWatcher.instances[-1].deliver(path)
         self.assertTrue(self._wait_for(
             lambda: any(e["result"] == "printed"
@@ -879,6 +883,7 @@ class TestDuplicateConfirmation(ApiBase):
         self.assertTrue(dup.get("needs_auth"),
                         "رویداد تکراری باید پنجرهٔ تأیید را خبر کند")
         self.assertEqual(dup.get("path"), dup_path)
+        self.assertEqual(dup.get("serial"), "SN-4455")
 
         # دلیل خالی ← رد
         res = self.api.duplicate_print(dup_path, "admin", "admin", "   ")
