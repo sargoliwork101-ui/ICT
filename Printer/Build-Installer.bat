@@ -21,13 +21,12 @@ if not exist "dist\ICTPrinter.exe" (
 )
 
 if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
-  echo [INFO] Offline WebView2 Runtime x64 installer is missing.
-  echo [INFO] Attempting automatic download from Microsoft...
-  call "Packaging\Download-WebView2.bat" --no-pause
-  if errorlevel 1 (
-    pause
-    exit /b 1
-  )
+  echo [ERROR] Offline WebView2 Runtime x64 installer is missing.
+  echo Run Build-All.bat to download it automatically, or download the official
+  echo Evergreen Standalone Installer x64 from Microsoft, rename it
+  echo WebView2RuntimeInstallerX64.exe, and place it in Packaging.
+  pause
+  exit /b 1
 )
 
 REM ---------- ۲) پیدا کردن Inno Setup Compiler (ISCC.exe) ----------

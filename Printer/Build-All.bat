@@ -6,9 +6,7 @@ title ICT Printer - Build EXE and Offline Installer
 
 echo Build EXE and offline installer - Windows x64
 if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
-  echo [INFO] Microsoft WebView2 Evergreen Standalone Installer x64 is missing.
-  echo [INFO] Attempting automatic download from Microsoft...
-  call "Packaging\Download-WebView2.bat" --no-pause
+  call :ensure_webview2
   if errorlevel 1 (
     pause
     exit /b 1
@@ -42,3 +40,116 @@ echo For standalone EXE install dist\WebView2RuntimeInstallerX64.exe first if ne
 echo The target PC may also require .NET Framework and a printer driver.
 pause
 exit /b 0
+
+:ensure_webview2
+set "WV2_URL=https://go.microsoft.com/fwlink/?linkid=2124701"
+set "WV2_OUT=Packaging\WebView2RuntimeInstallerX64.exe"
+set "WV2_TMP=Packaging\WebView2RuntimeInstallerX64.exe.part"
+set "MAX_TRIES=5"
+set "TRY_NUM=0"
+set "FRESH_RETRIED=0"
+set "USE_CURL=0"
+
+where curl.exe >nul 2>nul
+if not errorlevel 1 set "USE_CURL=1"
+
+echo [INFO] Downloading Microsoft WebView2 Evergreen Standalone Installer x64:
+echo        %WV2_URL%
+echo [INFO] Please wait; interrupted downloads will automatically resume.
+echo.
+
+:wv2_start_attempts
+set "TRY_NUM=0"
+if "%USE_CURL%"=="1" goto :wv2_curl_loop
+goto :wv2_ps_loop
+
+:wv2_curl_loop
+set /a TRY_NUM+=1
+if exist "%WV2_TMP%" (
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming download^)...
+) else (
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading^)...
+)
+curl.exe -fL -C - --connect-timeout 20 --speed-limit 1024 --speed-time 30 -o "%WV2_TMP%" "%WV2_URL%"
+set "CURL_RC=%errorlevel%"
+if "%CURL_RC%"=="0" goto :wv2_verify
+if "%CURL_RC%"=="33" (
+  echo [INFO] Server rejected resume range; restarting partial file...
+  if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
+)
+if "%CURL_RC%"=="22" (
+  if exist "%WV2_TMP%" (
+    echo [INFO] Restarting partial file after HTTP %CURL_RC%...
+    del /f /q "%WV2_TMP%" >nul 2>nul
+  )
+)
+if %TRY_NUM% GEQ %MAX_TRIES% goto :wv2_ask_retry
+echo [INFO] Connection interrupted. Resuming in 5 seconds...
+ping -n 6 127.0.0.1 >nul
+goto :wv2_curl_loop
+
+:wv2_ps_loop
+set /a TRY_NUM+=1
+echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading with PowerShell^)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; try { Invoke-WebRequest -UseBasicParsing -Uri $env:WV2_URL -OutFile $env:WV2_TMP } catch { Write-Host ('[INFO] Download interrupted: ' + $_.Exception.Message); exit 1 }"
+if not errorlevel 1 goto :wv2_verify
+if %TRY_NUM% GEQ %MAX_TRIES% goto :wv2_ask_retry
+echo [INFO] Retrying in 5 seconds...
+ping -n 6 127.0.0.1 >nul
+goto :wv2_ps_loop
+
+:wv2_ask_retry
+echo.
+echo [INFO] Could not finish the download after %MAX_TRIES% attempts.
+if exist "%WV2_TMP%" (
+  echo [INFO] Progress was saved at %WV2_TMP% and will resume on retry.
+)
+echo Manual option ^(if this PC is offline^): download "Evergreen Standalone Installer" x64 from
+echo   https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+echo rename it WebView2RuntimeInstallerX64.exe and place it in Printer\Packaging\.
+echo.
+choice /c YN /n /m "Try downloading again? (Y = yes, N = exit): "
+if errorlevel 2 goto :wv2_cancelled
+if errorlevel 1 (
+  echo.
+  goto :wv2_start_attempts
+)
+goto :wv2_cancelled
+
+:wv2_cancelled
+echo [INFO] Stopped by user. Partial file ^(if any^) was kept for next time.
+exit /b 1
+
+:wv2_verify
+echo [INFO] Verifying installer size and Microsoft Authenticode signature...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; if (-not (Test-Path -LiteralPath $env:WV2_TMP)) { throw 'Downloaded file is missing.' }; $len=(Get-Item -LiteralPath $env:WV2_TMP).Length; if ($len -lt 52428800) { throw ('File is too small (' + $len + ' bytes). Expected full Evergreen Standalone x64 installer, not bootstrapper.') }; $sig=Get-AuthenticodeSignature -LiteralPath $env:WV2_TMP; if ($sig.Status -ne 'Valid') { throw ('Invalid digital signature status: ' + $sig.Status) }; if (-not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw ('Unexpected signer: ' + ($sig.SignerCertificate.Subject)) }; Write-Host ('[OK] Verified Microsoft signature (' + [math]::Round($len / 1MB, 1) + ' MB).')"
+if errorlevel 1 goto :wv2_fail_verify
+
+move /y "%WV2_TMP%" "%WV2_OUT%" >nul
+if errorlevel 1 goto :wv2_fail_move
+
+echo [OK] Saved to %WV2_OUT%
+exit /b 0
+
+:wv2_fail_verify
+if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
+if "%FRESH_RETRIED%"=="0" (
+  set "FRESH_RETRIED=1"
+  echo [INFO] Downloaded file could not be verified ^(possibly stale partial file^). Starting a fresh download...
+  goto :wv2_start_attempts
+)
+echo.
+echo [INFO] Downloaded WebView2 file failed size or signature verification and was removed.
+choice /c YN /n /m "Try downloading again from scratch? (Y = yes, N = exit): "
+if errorlevel 2 goto :wv2_cancelled
+if errorlevel 1 (
+  set "FRESH_RETRIED=0"
+  echo.
+  goto :wv2_start_attempts
+)
+goto :wv2_cancelled
+
+:wv2_fail_move
+echo.
+echo [ERROR] Could not move verified file to %WV2_OUT%.
+exit /b 1
