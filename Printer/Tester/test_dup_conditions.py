@@ -205,8 +205,8 @@ class TestIndependentConditions(Base):
 
 
 class TestCrossUserDedup(Base):
-    def test_switching_user_cannot_bypass_another_users_active_condition(self):
-        """تنظیم‌ها متفاوت‌اند؛ اجتماع سراسری باید سریالِ حساب اول را حفظ کند."""
+    def test_dedup_checks_are_applied_only_for_the_current_user(self):
+        """تیک‌های یک حساب نباید ضدتکرارِ حساب دیگر یا حسابِ خاموش را روشن کند."""
         users = auth.UserStore(self.history.db_path)
         for existing, _role in users.list_users():
             users.set_dedup_parts(existing, [])
@@ -214,9 +214,11 @@ class TestCrossUserDedup(Base):
             "operator_a", "pass1234", "operator", dedup_parts=["serial"])[0])
         self.assertTrue(users.create_user(
             "operator_b", "pass1234", "operator", dedup_parts=["date"])[0])
+        self.assertTrue(users.create_user(
+            "operator_off", "pass1234", "operator", dedup_parts=[])[0])
         self.assertEqual(users.dedup_parts_for("operator_a"), ["serial"])
         self.assertEqual(users.dedup_parts_for("operator_b"), ["date"])
-        self.assertEqual(users.dedup_parts_global(), ["serial", "date"])
+        self.assertEqual(users.dedup_parts_for("operator_off"), [])
 
         first = self.write("a.txt",
                            self.base_text.replace(SERIAL, SERIAL + "SHARED-1", 1))
@@ -224,14 +226,19 @@ class TestCrossUserDedup(Base):
                               self.base_text.replace(SERIAL, SERIAL + "SHARED-1", 1)
                               .replace("01/05/26", "02/05/26")
                               .replace("07:28:43", "09:30:00"))
+        same_report_new_name = self.write("c.txt",
+                           self.base_text.replace(SERIAL, SERIAL + "SHARED-1", 1))
         fake = FakePrinterModule()
-        # چاپ با حساب A؛ ثبت هم‌زمانِ همهٔ شروط فعال.
-        self.assertEqual(self.process(first, users.dedup_parts_global(), fake)[0],
+        self.assertEqual(self.process(first, users.dedup_parts_for("operator_a"), fake)[0],
                          app_core.RESULT_PRINTED)
-        # حساب B تنظیم سریال ندارد، اما تغییر حساب نباید اجازهٔ چاپ بدهد.
-        self.assertEqual(self.process(next_day, users.dedup_parts_global(), fake)[0],
-                         app_core.RESULT_DUPLICATE)
-        self.assertEqual(fake.calls, 1)
+        # B فقط تاریخ را تیک زده؛ تغییر تاریخ یعنی این گزارش برای B تکراری نیست.
+        self.assertEqual(self.process(next_day, users.dedup_parts_for("operator_b"), fake)[0],
+                         app_core.RESULT_PRINTED)
+        # حساب خاموش حتی با سریال و تاریخ یکسان هم ضدتکرار ندارد.
+        self.assertEqual(self.process(same_report_new_name,
+                                      users.dedup_parts_for("operator_off"), fake)[0],
+                         app_core.RESULT_PRINTED)
+        self.assertEqual(fake.calls, 3)
 
     def test_global_dedup_is_off_only_when_all_users_have_it_off(self):
         users = auth.UserStore(self.history.db_path)

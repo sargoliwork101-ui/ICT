@@ -419,7 +419,7 @@ class WatchBridge:
         if username:
             try:
                 code = self._store.code_for(username) or code
-                parts = self._store.dedup_parts_global()
+                parts = self._store.dedup_parts_for(username)
             except Exception:
                 parts = None
         return username, code, parts

@@ -407,8 +407,8 @@ class TestGuiSmoke(unittest.TestCase):
         app.open_settings()  # اگر API غایب/آرگومان تکراری باشد، همین‌جا می‌شکند
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تنظیمات ساخته نشد")
 
-    def test_dedup_parts_use_global_union_and_refresh_after_user_change(self):
-        """اجتماع شروط همهٔ حساب‌ها در نشست بار می‌شود و پس از تغییر تازه می‌شود."""
+    def test_dedup_parts_use_current_user_and_refresh_after_user_change(self):
+        """فقط تیک‌های حساب جاری در نشست بار می‌شود و پس از تغییر تازه می‌شود."""
         import auth
         import config
         import printer_app
@@ -419,10 +419,10 @@ class TestGuiSmoke(unittest.TestCase):
         users.create_user("net9", "pass1234", "network", dedup_parts=["date"])
         try:
             app = printer_app.PrinterApp(self.root, username="net9", role="network")
-            self.assertEqual(app._dedup_parts, ["serial", "date"])
-            users.update_user("net9", dedup_parts=[])       # ادمین خاموشش کرد
-            app._refresh_user_code()                        # شرطِ فعالِ admin باید بماند
-            self.assertEqual(app._dedup_parts, ["serial"])
+            self.assertEqual(app._dedup_parts, ["date"])
+            users.update_user("net9", dedup_parts=[])
+            app._refresh_user_code()
+            self.assertEqual(app._dedup_parts, [])
         finally:
             users.delete_user("net9", current_user="admin")
             users.set_dedup_parts("admin", [])

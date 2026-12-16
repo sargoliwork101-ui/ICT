@@ -212,12 +212,14 @@ class TestProcessing(WatchBase):
         events = self.bridge.events(0)["events"]
         self.assertEqual([e["result"] for e in events], ["printed", "duplicate"])
 
-    def test_switching_account_cannot_bypass_global_conditions_in_auto_watch(self):
+    def test_auto_watch_uses_only_the_current_accounts_dedup_checks(self):
         for username, _role in self.store.list_users():
             self.store.set_dedup_parts(username, [])
         self.store.set_dedup_parts("admin", ["serial"])
         self.assertTrue(self.store.create_user(
             "switch_user", "pass1234", "operator", dedup_parts=["date"])[0])
+        self.assertTrue(self.store.create_user(
+            "no_checks", "pass1234", "operator", dedup_parts=[])[0])
         with open(helpers.sample_path("pass_sample.txt"),
                   encoding="utf-8-sig") as handle:
             source = handle.read()
@@ -233,8 +235,16 @@ class TestProcessing(WatchBase):
         self.assertEqual(self.bridge._process_path(first)[0], "printed")
         self.main.username = "switch_user"
         self.main.code = "switch_user"
-        self.assertEqual(self.bridge._process_path(second)[0], "duplicate")
-        self.assertEqual(len(self.printer.calls), 1)
+        # فقط تاریخ برای این حساب فعال است و تاریخِ گزارش عوض شده؛ سریالِ تکراری
+        # که فقط حساب admin انتخاب کرده نباید روی این نشست اثر بگذارد.
+        self.assertEqual(self.bridge._process_path(second)[0], "printed")
+        third = os.path.join(self.folder, "third.txt")
+        with open(third, "w", encoding="utf-8") as handle:
+            handle.write(source.replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+        self.main.username = "no_checks"
+        self.main.code = "no_checks"
+        self.assertEqual(self.bridge._process_path(third)[0], "printed")
+        self.assertEqual(len(self.printer.calls), 3)
 
     def test_fail_file_uses_fail_template_and_no_box(self):
         self.history.set_kv("fail_template", "FAILED {date}")

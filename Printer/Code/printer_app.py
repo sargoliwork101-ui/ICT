@@ -130,8 +130,8 @@ class PrinterApp:
         self._printer_name = ""
         self._folder = ""
         self._offsets = {"pass": (0.0, 0.0), "fail": (0.0, 0.0)}   # پروفایل جدا برای هر کادر
-        # شروط ضدتکرار از اجتماع تنظیمات همهٔ حساب‌هاست تا تعویض حساب راه دورزدن نباشد.
-        self._dedup_parts = self.users.dedup_parts_global()
+        # شروط ضدتکرار فقط از تیک‌های حسابِ واردشده خوانده می‌شوند.
+        self._dedup_parts = self.users.dedup_parts_for(self.username)
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
@@ -311,7 +311,7 @@ class PrinterApp:
         except Exception:
             self.user_code = self.username
         try:
-            self._dedup_parts = self.users.dedup_parts_global()
+            self._dedup_parts = self.users.dedup_parts_for(self.username)
         except Exception:
             logger.debug("exception swallowed (A14)", exc_info=True)
             pass
