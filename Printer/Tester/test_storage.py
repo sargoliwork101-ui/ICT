@@ -272,6 +272,8 @@ class TestFailLines(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0]["report_name"], "b1_260105_191808.txt")
         self.assertEqual(rows[0]["source_folder"], "")
+        self.assertIn("board", rows[0])
+        self.assertIn("lc", rows[0])
         self.assertEqual([r["line_no"] for r in rows], [0, 1])
         self.assertEqual(rows[1]["device"], "C1")
         self.assertEqual(rows[1]["error_pct"], "-50%")

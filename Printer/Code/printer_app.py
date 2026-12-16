@@ -3313,19 +3313,17 @@ class PrinterApp:
         win.title(theme.rtl(f"گزارش‌های خطاها — {barcode}"))
         win.configure(bg=_BG)
         win.geometry("1120x520")
-        cols = ("folder_file", "run", "step", "board", "type", "device", "ideal", "ch_p",
-                "ch_n", "lc", "std", "t_p", "t_n", "meas", "error", "result")
-        headers = {"folder_file": "پوشه/فایل", "run": "آخرین زمان دور",
-                   "step": "مرحله", "board": "بورد",
+        cols = ("run", "step", "type", "device", "ideal", "ch_p",
+                "ch_n", "std", "t_p", "t_n", "meas", "error", "result")
+        headers = {"run": "آخرین زمان دور", "step": "مرحله",
                    "type": "نوع", "device": "دستگاه", "ideal": "ایده‌آل",
-                   "ch_p": "CH+", "ch_n": "CH-", "lc": "LC", "std": "STD",
+                   "ch_p": "CH+", "ch_n": "CH-", "std": "STD",
                    "t_p": "T+", "t_n": "T-", "meas": "اندازه",
                    "error": "خطا%", "result": "نتیجه"}
         tree = ttk.Treeview(win, columns=cols, show="headings")
         for c in cols:
             tree.heading(c, text=headers[c], anchor="e")
-            tree.column(c, width=(145 if c == "folder_file" else
-                                   135 if c == "run" else 54), anchor="e")
+            tree.column(c, width=(135 if c == "run" else 66), anchor="e")
         vsb = ttk.Scrollbar(win, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=vsb.set)
         tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=10)
@@ -3338,15 +3336,11 @@ class PrinterApp:
                         values=("خطایی برای این بارکد ثبت نشده است",)
                         + ("",) * (len(cols) - 1))
         for row in lines:
-            folder_file = " / ".join(part for part in (
-                row.get("source_folder") or "",
-                row.get("report_name") or row.get("file_name") or "") if part)
             tree.insert("", "end", values=(
-                folder_file, storage.fail_run_text(row), row.get("step") or "",
-                row.get("board") or "", row.get("type") or "",
-                row.get("device") or "", row.get("ideal") or "",
-                row.get("ch_p") or "", row.get("ch_n") or "",
-                row.get("lc") or "", row.get("std") or "",
+                storage.fail_run_text(row), row.get("step") or "",
+                row.get("type") or "", row.get("device") or "",
+                row.get("ideal") or "", row.get("ch_p") or "",
+                row.get("ch_n") or "", row.get("std") or "",
                 row.get("t_p") or "", row.get("t_n") or "",
                 row.get("meas") or "", row.get("error_pct") or "",
                 row.get("result") or ""))

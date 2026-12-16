@@ -3336,10 +3336,10 @@ async function openFailReport(barcode) {
     return;
   }
   const lines = Array.isArray(data.rows) ? data.rows : [];
-  const headers = ['پوشه / فایل', 'آخرین زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
-                   'CH+', 'CH-', 'LC', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
-  const keys = ['folder_file', 'run_text', 'step', 'board', 'type', 'device', 'ideal',
-                'ch_p', 'ch_n', 'lc', 'std', 't_p', 't_n', 'meas',
+  const headers = ['آخرین زمان دور', 'مرحله', 'نوع', 'دستگاه', 'ایده‌آل',
+                   'CH+', 'CH-', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
+  const keys = ['run_text', 'step', 'type', 'device', 'ideal',
+                'ch_p', 'ch_n', 'std', 't_p', 't_n', 'meas',
                 'error_pct', 'result'];
   head.textContent = '';
   headers.forEach((label) => head.appendChild(el('th', '', label)));
@@ -3354,9 +3354,7 @@ async function openFailReport(barcode) {
     lines.forEach((line) => {
       const row = document.createElement('tr');
       keys.forEach((key) => {
-        const value = key === 'folder_file'
-          ? [line.source_folder, line.report_name || line.file_name].filter(Boolean).join(' / ')
-          : line[key];
+        const value = line[key];
         const cell = el('td', '', value == null ? '' : String(value));
         if (key !== 'run_text') cell.dir = 'ltr';
         row.appendChild(cell);
