@@ -3315,7 +3315,7 @@ class PrinterApp:
         win.geometry("1120x520")
         cols = ("step", "type", "device", "ideal", "ch_p",
                 "ch_n", "std", "t_p", "t_n", "meas", "error")
-        headers = {"step": "مرحله", "type": "نوع", "device": "دستگاه",
+        headers = {"step": "مرحله", "type": "نوع", "device": "قطعه",
                    "ideal": "ایده‌آل", "ch_p": "CH+", "ch_n": "CH-",
                    "std": "STD", "t_p": "T+", "t_n": "T-",
                    "meas": "اندازه", "error": "خطا%"}

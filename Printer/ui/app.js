@@ -3336,7 +3336,7 @@ async function openFailReport(barcode) {
     return;
   }
   const lines = Array.isArray(data.rows) ? data.rows : [];
-  const headers = ['مرحله', 'نوع', 'دستگاه', 'ایده‌آل', 'CH+', 'CH-',
+  const headers = ['مرحله', 'نوع', 'قطعه', 'ایده‌آل', 'CH+', 'CH-',
                    'STD', 'T+', 'T-', 'اندازه', 'خطا%'];
   const keys = ['step', 'type', 'device', 'ideal',
                 'ch_p', 'ch_n', 'std', 't_p', 't_n', 'meas',

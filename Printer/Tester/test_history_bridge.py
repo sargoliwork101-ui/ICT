@@ -83,6 +83,8 @@ class TestList(HistoryBase):
         for hidden_header in ("پوشه / فایل", "'بورد'", "'LC'", "'آخرین زمان دور'", "'نتیجه'"):
             self.assertNotIn(hidden_header, report)
         self.assertIn("آخرین دور: ${latestRun.run_text", report)
+        self.assertIn("'قطعه'", report)
+        self.assertNotIn("'دستگاه'", report)
         with open(os.path.join(ui, "index.html"), encoding="utf-8") as handle:
             self.assertIn('id="modal-fail-report"', handle.read())
         with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as handle:
@@ -92,6 +94,7 @@ class TestList(HistoryBase):
         for hidden_column in ('"folder_file"', '"board"', '"lc"', '"run"', '"result"'):
             self.assertNotIn(hidden_column, tk_report)
         self.assertIn("آخرین دور: {latest_text}", tk_report)
+        self.assertIn('"device": "قطعه"', tk_report)
         with open(os.path.join(ui, "style.css"), encoding="utf-8") as handle:
             css = handle.read()
         self.assertIn("#modal-fail-report .modal-card{width:min(1200px,96vw)", css)
