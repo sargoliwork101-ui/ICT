@@ -2163,9 +2163,9 @@ class PrinterApp:
         status_row.pack(fill="x", pady=(6, 0))
         tk.Label(status_row, text="چاپ خودکار این نمونه:", bg=_CARD, fg=_TEXT,
                  font=("Vazirmatn", 9)).pack(side="right", padx=(0, 8))
-        ttk.Checkbutton(status_row, text="در نتیجهٔ PASS / اوکی", variable=var_print_pass,
+        ttk.Checkbutton(status_row, text="در نتیجهٔ PASS", variable=var_print_pass,
                         style="Dark.TCheckbutton").pack(side="right", padx=6)
-        ttk.Checkbutton(status_row, text="در نتیجهٔ FAIL / نات‌اوکی", variable=var_print_fail,
+        ttk.Checkbutton(status_row, text="در نتیجهٔ FAIL", variable=var_print_fail,
                         style="Dark.TCheckbutton").pack(side="right", padx=6)
 
         sheet_head = tk.Frame(form, bg=_CARD)
