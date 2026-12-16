@@ -3336,7 +3336,7 @@ async function openFailReport(barcode) {
     return;
   }
   const lines = Array.isArray(data.rows) ? data.rows : [];
-  const headers = ['زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
+  const headers = ['آخرین زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
                    'CH+', 'CH-', 'LC', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
   const keys = ['run_text', 'step', 'board', 'type', 'device', 'ideal',
                 'ch_p', 'ch_n', 'lc', 'std', 't_p', 't_n', 'meas',
@@ -3361,7 +3361,10 @@ async function openFailReport(barcode) {
       body.appendChild(row);
     });
   }
-  status.textContent = `گزارش‌های خطاها برای ${value} — ${fa(lines.length)} خطا`;
+  const totalCount = Number(data.total_count) || lines.length;
+  const mergedCount = Math.max(0, totalCount - lines.length);
+  status.textContent = `گزارش خطاهای یکتای ${value} — ${fa(lines.length)} مورد` +
+    (mergedCount ? `؛ ${fa(mergedCount)} تکرار از دورهای دیگر ادغام شد (زمان آخرین دور نمایش داده می‌شود).` : '');
   wrap.hidden = false;
 }
 

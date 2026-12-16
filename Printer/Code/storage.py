@@ -285,6 +285,32 @@ class PrintHistory:
                 "SELECT * FROM fail_lines WHERE serial = ? ORDER BY id",
                 (value,)).fetchall()]
 
+    def unique_fail_lines_for_serial(self, serial):
+        """نمایش یک‌بارهٔ خطاهای یکتای یک بارکد، مستقل از زمان/نام فایلِ دور.
+
+        لاگ خام هر دور دست‌نخورده در ``fail_lines_for_serial`` می‌ماند. در گزارش
+        نمایشی، خطاهایی که مقادیر خط‌شان یکسان است یکی می‌شوند؛ ردیفِ آخر (تازه‌ترین
+        دور) زمان نمایش را می‌دهد و ``repeat_count`` تعداد رخدادهای ادغام‌شده است.
+        """
+        rows = self.fail_lines_for_serial(serial)
+        positions = {}
+        unique = []
+        for row in rows:
+            signature = tuple(" ".join(str(row.get(key) or "").split()).casefold()
+                              for key in self.FAIL_COLUMNS)
+            if signature in positions:
+                index = positions[signature]
+                repeats = unique[index]["repeat_count"] + 1
+                latest = dict(row)
+                latest["repeat_count"] = repeats
+                unique[index] = latest
+            else:
+                positions[signature] = len(unique)
+                item = dict(row)
+                item["repeat_count"] = 1
+                unique.append(item)
+        return unique
+
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):
         sql = "SELECT * FROM events"

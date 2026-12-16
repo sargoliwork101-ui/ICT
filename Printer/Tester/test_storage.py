@@ -242,6 +242,24 @@ class TestFailLines(unittest.TestCase):
         self.history.record_fail_lines(self._parsed(), self.LINES)
         self.assertEqual(len(self.history.fail_lines_for_serial("SN-9")), 2)
 
+    def test_unique_report_rows_merge_same_error_across_distinct_run_times(self):
+        first = self._parsed()
+        self.history.record_fail_lines(first, self.LINES)
+        second = dict(first, filename="b1_260105_191909.txt", time="19:19:09")
+        changed_lines = [dict(self.LINES[0]), dict(self.LINES[1])]
+        changed_lines[1]["meas"] = "52n"
+        self.history.record_fail_lines(second, changed_lines)
+
+        # لاگ خام هر دو دور کامل و جدا باقی می‌ماند.
+        self.assertEqual(len(self.history.fail_lines_for_serial("SN-9")), 4)
+        unique = self.history.unique_fail_lines_for_serial("SN-9")
+        self.assertEqual(len(unique), 3)
+        repeated = next(row for row in unique if row["device"] == "RA1")
+        self.assertEqual(repeated["repeat_count"], 2)
+        self.assertEqual(repeated["file_name"], second["filename"])
+        self.assertEqual(repeated["run_time"], second["time"])
+        self.assertEqual(len({row["serial"] for row in unique}), 1)
+
     def test_ten_runs_with_different_errors_keep_ten_records_each(self):
         for index in range(3):
             parsed = {"filename": f"SN-9_260105_1918{index:02d}.txt",

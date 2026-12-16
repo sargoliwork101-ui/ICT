@@ -281,6 +281,18 @@ class TestFailLinesEndpoint(HistoryBase):
         self.assertEqual(self.bridge.fail_lines("SN-2")["rows"], [])
         self.assertEqual(self.bridge.fail_lines("")["rows"], [])
 
+    def test_api_merges_duplicate_error_lines_across_runs_for_same_serial(self):
+        first = {"filename": "SN-1_a.txt", "serial": "SN-1",
+                 "date": "01/05/26", "time": "19:18:08"}
+        second = dict(first, filename="SN-1_b.txt", time="19:19:08")
+        self.history.record_fail_lines(first, [self.LINE])
+        self.history.record_fail_lines(second, [self.LINE])
+        data = self.bridge.fail_lines("SN-1")
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["total_count"], 2)
+        self.assertEqual(data["rows"][0]["repeat_count"], 2)
+        self.assertEqual(data["rows"][0]["file_name"], "SN-1_b.txt")
+
     def test_run_text_is_jalali_when_date_is_parseable(self):
         self.history.record_fail_lines(
             {"filename": "f2.txt", "serial": "SN-3",

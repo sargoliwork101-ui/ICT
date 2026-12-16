@@ -3315,7 +3315,7 @@ class PrinterApp:
         win.geometry("1120x520")
         cols = ("run", "step", "board", "type", "device", "ideal", "ch_p",
                 "ch_n", "lc", "std", "t_p", "t_n", "meas", "error", "result")
-        headers = {"run": "زمان دور", "step": "مرحله", "board": "بورد",
+        headers = {"run": "آخرین زمان دور", "step": "مرحله", "board": "بورد",
                    "type": "نوع", "device": "دستگاه", "ideal": "ایده‌آل",
                    "ch_p": "CH+", "ch_n": "CH-", "lc": "LC", "std": "STD",
                    "t_p": "T+", "t_n": "T-", "meas": "اندازه",
@@ -3328,7 +3328,9 @@ class PrinterApp:
         tree.configure(yscrollcommand=vsb.set)
         tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=10)
         vsb.pack(side="left", fill="y", pady=10, padx=(0, 6))
-        lines = self.history.fail_lines_for_serial(barcode)
+        raw_count = len(self.history.fail_lines_for_serial(barcode))
+        lines = self.history.unique_fail_lines_for_serial(barcode)
+        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode} — {len(lines)} خطای یکتا از {raw_count} ثبت"))
         if not lines:
             tree.insert("", "end",
                         values=("خطایی برای این بارکد ثبت نشده است",)
