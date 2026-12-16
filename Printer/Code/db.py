@@ -161,7 +161,7 @@ def translate(sql):
                          segment, flags=re.I)
         segment = re.sub(
             r"ON\s+CONFLICT\s*\([^)]*\)\s+DO\s+UPDATE\s+SET\s+"
-            r"([^,]+(?:\s*,\s*[^,]+)*)",
+            r"((?:(?!\bWHERE\b|\bRETURNING\b|;).)+)",
             _upsert, segment, flags=re.I)
         if is_ddl:
             segment = re.sub(r"\bAUTOINCREMENT\b", "AUTO_INCREMENT",
@@ -177,8 +177,8 @@ def translate(sql):
             segment = re.sub(r"\bTEXT\s+DEFAULT\b", "VARCHAR(1000) DEFAULT",
                              segment, flags=re.I)
             segment = re.sub(r"\bTEXT\b", "MEDIUMTEXT", segment, flags=re.I)
-        # «key» کلمهٔ رزروشدهٔ MySQL است (قبلاً گیومه‌خورده را دست نمی‌زنیم)
-        segment = re.sub(r"(?<!`)key(?!`)", "`key`", segment)
+        # «key» کلمهٔ رزروشدهٔ MySQL است (نه زیررشتهٔ نام‌هایی مثل run_key)
+        segment = re.sub(r"(?<![`\w])key(?![`\w])", "`key`", segment)
         return segment
 
     parts = _STRING_RE.split(sql)
@@ -367,9 +367,20 @@ def server_tables(cfg=None):
 
 
 # ---------------------------------------------------------------- تست اتصال
+def _merge_saved_password(cfg):
+    cfg = dict(cfg or {})
+    if not cfg.get("password"):
+        saved = load_config()
+        if saved.get("password") and (
+            not cfg.get("host") or cfg.get("host") == saved.get("host")
+        ):
+            cfg["password"] = saved["password"]
+    return cfg
+
+
 def test_connection(cfg=None):
     """«تست اتصال» تب دیتابیس — بدون ذخیرهٔ هیچ چیزی."""
-    cfg = dict(cfg or load_config())
+    cfg = _merge_saved_password(cfg or load_config())
     if str(cfg.get("mode")) != "server":
         if os.path.isfile(config.DB_PATH):
             return {"ok": True, "mode": "local",
@@ -438,8 +449,9 @@ def export_to_file(dest_path, cfg=None):
     """سرور → یک فایل SQLite محلی (برای پشتیبان/برگشت به محلی)."""
     global _FORCE_LOCAL
     cfg = cfg or load_config()
-    if os.path.exists(dest_path):
-        os.remove(dest_path)
+    tmp_path = f"{dest_path}.tmp"
+    if os.path.exists(tmp_path):
+        os.remove(tmp_path)
     # اسکیمای محلی را همان کدهای خود برنامه می‌سازند (DDL بومی، بدون ترجمه)؛
     # پرچم محلی-اجباری چون مقصد ممکن است خودِ DB_PATH باشد (حالت سرور).
     import storage as _storage
@@ -447,11 +459,11 @@ def export_to_file(dest_path, cfg=None):
     previous_force = _FORCE_LOCAL
     _FORCE_LOCAL = True
     try:
-        _storage.PrintHistory(dest_path)
-        _auth.UserStore(dest_path)
+        _storage.PrintHistory(tmp_path)
+        _auth.UserStore(tmp_path)
     finally:
         _FORCE_LOCAL = previous_force
-    local = sqlite3.connect(dest_path)
+    local = sqlite3.connect(tmp_path)
     tables, total = [], 0
     try:
         with local:
@@ -485,9 +497,18 @@ def export_to_file(dest_path, cfg=None):
                 conn.commit()
             finally:
                 conn.close()
-        return {"ok": True, "tables": len(tables), "rows": total}
-    finally:
+    except Exception:
         local.close()
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
+    else:
+        local.close()
+    os.replace(tmp_path, dest_path)
+    return {"ok": True, "tables": len(tables), "rows": total}
 
 
 def _local_rows_from_server(conn, table):
@@ -567,11 +588,17 @@ def import_from_file(src_path, cfg=None, safety=True):
                 except sqlite3.Error:
                     pass    # ایندکس تکراری/ناسازگار مانع انتقال نمی‌شود
             conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
         finally:
             conn.close()
         return {"ok": True, "tables": len(tables), "rows": total,
                 "safety_path": safety_path}
-    except sqlite3.Error as exc:
+    except Exception as exc:
         return {"ok": False, "message": f"انتقال انجام نشد: {exc}"}
     finally:
         src.close()
@@ -579,7 +606,10 @@ def import_from_file(src_path, cfg=None, safety=True):
 
 def probe(cfg=None):
     """شمارش جدول‌ها و ردیف‌های سرور مقصد — قبل از تأیید بازنویسی (۱.۶۶.۵۷)."""
-    cfg = dict(cfg or load_config())
+    saved = load_config()
+    cfg = dict(cfg or saved)
+    if not cfg.get("password") and saved.get("password"):
+        cfg["password"] = saved["password"]
     check = test_connection(cfg)
     if not check.get("ok"):
         return {"ok": False,
@@ -602,6 +632,8 @@ def probe(cfg=None):
                 "empty": not tables}
     except Exception as exc:                # noqa: BLE001
         return {"ok": False, "message": f"خواندن سرور مقصد ناموفق: {exc}"}
+    finally:
+        conn.close()
 
 
 def migrate(target, cfg=None, backup=True):
@@ -615,7 +647,7 @@ def migrate(target, cfg=None, backup=True):
     """
     target = "server" if str(target).lower() == "server" else "local"
     if target == "server":
-        cfg = dict(cfg or load_config())
+        cfg = _merge_saved_password(cfg or load_config())
         cfg["mode"] = "server"
         check = test_connection(cfg)
         if not check.get("ok"):
@@ -720,7 +752,8 @@ def state():
         "host": cfg.get("host", ""),
         "port": cfg.get("port", 3306),
         "user": cfg.get("user", ""),
-        "password": cfg.get("password", ""),
+        "password": "",
+        "has_password": bool(cfg.get("password")),
         "name": cfg.get("name", ""),
         "db_path": config.DB_PATH,
         "local_exists": os.path.isfile(config.DB_PATH),

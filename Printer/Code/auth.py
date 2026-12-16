@@ -4,6 +4,7 @@
 # Version: 1.48.0
 # -------------------------------------------------------------------
 
+from contextlib import contextmanager
 import hashlib
 import os
 import re
@@ -29,6 +30,9 @@ ACTION_LABELS = {
     "user_create": "ساخت کاربر",
     "user_update": "ویرایش کاربر",
     "user_delete": "حذف کاربر",
+    "dup_denied": "رد چاپ تکراری",
+    "dup_printed": "چاپ تکراری موفق",
+    "dup_print_failed": "خطای چاپ تکراری",
 }
 ACTIONS = tuple(ACTION_LABELS)
 
@@ -98,12 +102,20 @@ def _hash(password, salt_hex):
         bytes.fromhex(salt_hex), _ITERATIONS).hex()
 
 
+@contextmanager
 def _connect(db_path):
     # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
     conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------- «آخرین کاربر»
@@ -118,7 +130,7 @@ def remembered_username(db_path):
     از ``account_events``. هر خطایی → رشتهٔ خالی (صفحهٔ ورود خالی باز می‌شود، نه کرش).
     """
     db_path = str(db_path or "")
-    if not db_path or not os.path.exists(db_path):
+    if not db_path or (not db.is_server_path(db_path) and not os.path.exists(db_path)):
         return ""
     try:
         with _connect(db_path) as conn:
@@ -443,7 +455,7 @@ class UserStore:
         try:
             with _connect(self.db_path) as conn:
                 row = conn.execute(
-                    "SELECT * FROM users WHERE username=? COLLATE NOCASE",
+                    "SELECT * FROM users WHERE LOWER(username)=LOWER(?)",
                     (username.strip(),)).fetchone()
         except Exception as exc:
             return None, f"db_error:{exc}"
@@ -461,7 +473,7 @@ class UserStore:
         salt = secrets.token_hex(16)
         with _connect(self.db_path) as conn:
             cur = conn.execute(
-                "UPDATE users SET salt=?, hash=? WHERE username=? COLLATE NOCASE",
+                "UPDATE users SET salt=?, hash=? WHERE LOWER(username)=LOWER(?)",
                 (salt, _hash(new_password, salt), normalize_username(username)))
         return cur.rowcount > 0
 
@@ -507,7 +519,7 @@ class UserStore:
             row = conn.execute(
                 "SELECT username, role, code, permissions, dedup_parts, "
                 "dup_quota_daily, created_at "
-                "FROM users WHERE username=? COLLATE NOCASE",
+                "FROM users WHERE LOWER(username)=LOWER(?)",
                 (normalize_username(username),)).fetchone()
         if row is None:
             return None
@@ -684,5 +696,5 @@ class UserStore:
             return False, "آخرین ادمین را نمی‌توان حذف کرد."
 
         with _connect(self.db_path) as conn:
-            conn.execute("DELETE FROM users WHERE username=? COLLATE NOCASE", (user["username"],))
+            conn.execute("DELETE FROM users WHERE LOWER(username)=LOWER(?)", (user["username"],))
         return True, "کاربر حذف شد."

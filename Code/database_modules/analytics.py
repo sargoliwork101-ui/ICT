@@ -122,13 +122,14 @@ class DatabaseAnalytics:
         with self.get_connection() as conn:
             where, params = self._build_filter_sql(filters)
             cursor = conn.cursor()
+            lower_op = ">=" if bin_label == "0-2%" else ">"
             sql = f"""
                 SELECT t.type, t.device
                 FROM test_rows t 
                 JOIN reports r ON t.report_id=r.id 
                 WHERE {where} 
                 AND t.result='FAIL' 
-                AND ABS(t.error_pct) > ? AND ABS(t.error_pct) <= ?
+                AND ABS(t.error_pct) {lower_op} ? AND ABS(t.error_pct) <= ?
             """
             cursor.execute(sql, params + [min_v, max_v])
             rows = cursor.fetchall()

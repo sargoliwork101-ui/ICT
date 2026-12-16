@@ -29,9 +29,9 @@ def get_stats():
 def get_reports():
     filters = get_filters_from_req()
     try:
-        start_row = int(request.args.get('start', 0))
-        end_row = int(request.args.get('end', 100))
-        limit = end_row - start_row
+        start_row = max(0, int(request.args.get('start', 0)))
+        end_row = int(request.args.get('end', start_row + 100))
+        limit = max(1, min(end_row - start_row, 1000))
     except ValueError:
         start_row = 0
         limit = 100

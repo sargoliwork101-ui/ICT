@@ -179,13 +179,14 @@ class TestHelpPage(unittest.TestCase):
     def test_index_includes_help(self):
         html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
         self.assertIn("components/help.html", html, "index.html include راهنما را لود نمی‌کند")
-        self.assertIn("js/help.js", html, "اسکریپت help.js در index.html لود نشده")
+        self.assertIn("JS/help.js", html, "اسکریپت help.js در index.html لود نشده")
+        # کمک صفحه‌ها از پوشهٔ واقعی JS/ بارگذاری می‌شود (سازگار با لینوکس)
         self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحه تزریق نمی‌شود")
 
     def test_compare_page_includes_help(self):
         html = open(repo_path("Code", "templates", "compare.html"), encoding="utf-8").read()
         self.assertIn("components/help.html", html, "صفحهٔ مقایسه include راهنما را لود نمی‌کند")
-        self.assertIn("js/help.js", html, "اسکریپت help.js در compare.html لود نشده")
+        self.assertIn("JS/help.js", html, "اسکریپت help.js در compare.html لود نشده")
         self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحهٔ مقایسه تزریق نمی‌شود")
 
     def test_help_js_has_f1_escape_and_features(self):

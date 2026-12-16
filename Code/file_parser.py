@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.24
+# Version: 27.25
 # Description: Text File Parser (Full Column Extraction: Board, LC)
 # -------------------------------------------------------------------
 

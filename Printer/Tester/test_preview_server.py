@@ -177,7 +177,10 @@ class TestPreviewApi(unittest.TestCase):
             status, body = self.get("/api/events")
             data = json.loads(body)
             self.assertEqual(status, 200)
-            self.assertEqual(len(data["actions"]), 7)
+            import auth as _auth
+            self.assertEqual(len(data["actions"]), len(_auth.ACTION_LABELS))
+            action_keys = {item["key"] for item in data["actions"]}
+            self.assertTrue({"dup_denied", "dup_printed", "dup_print_failed"} <= action_keys)
             self.assertEqual(data["actions"][0]["label"], "ورود موفق")
             self.assertIn("۱۴۰", data["now"])
             labels = [e["action_label"] for e in data["events"]]

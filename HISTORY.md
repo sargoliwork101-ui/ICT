@@ -10,12 +10,12 @@
 
 | ماژول | نسخه فعلی | توضیح |
 |---|---|---|
-| `app.py` | 27.24 | نقطه ورود Flask |
-| `database_manager.py` | 27.24 | Facade دیتابیس |
-| `file_parser.py` | 27.24 | پارسر فایل گزارش ICT |
-| `database_modules/optimizer.py` | 27.24 | بهینه‌ساز آماری |
-| `static/JS/optimizer.js` | 27.24 | فرانت‌اند بهینه‌ساز |
-| `Installer/setup.iss` | 27.24 | نصاب Inno Setup |
+| `app.py` | 27.25 | نقطه ورود Flask |
+| `database_manager.py` | 27.25 | Facade دیتابیس |
+| `file_parser.py` | 27.25 | پارسر فایل گزارش ICT |
+| `database_modules/optimizer.py` | 27.25 | بهینه‌ساز آماری |
+| `static/JS/optimizer.js` | 27.25 | فرانت‌اند بهینه‌ساز |
+| `Installer/setup.iss` | 27.25 | نصاب Inno Setup |
 | `scan_engine.py` | Refactored | موتور اسکن چندپردازشی |
 | `api_routes.py` | Refactored | Blueprint API |
 | `comparator_engine.py` | — | موتور مقایسه پترن |
@@ -1077,3 +1077,23 @@
 ## §۵۳) ICT Printer — پشتیبان تم و حفظ فایل قبلی (۱.۶۶.۴۸)
 
 تم در پشتیبان گنجانده شد و در صورت خطای ساخت، فایل مقصد قبلی حفظ می‌شود. صف عملیاتی و تنظیمات درایور در این پشتیبان نیستند؛ روش سریع پایش هنوز انجام نشده است. جزئیات در `Printer/HISTORY.md` §۱۹۶.
+
+
+## §۵۴) ICT Analyzer Pro — رفع باگ‌های امنیتی، آفلاین و منطقی (۲۷.۲۵ — ۲۰۲۶-۱۲-۱۶)
+
+- **امنیت و آفلاین:**
+  - `web_security.py`: بررسی تطابق پورت در `csrf_origin_guard()`.
+  - `tracked_folders.py` و `system_routes.py`: استفاده از `os.path.realpath` برای جلوگیری از فرار symlink، بررسی مجازبودن مسیر قبل از `os.path.exists` در `/api/open_file` (رفع oracle)، پشتیبانی `xdg-open` در لینوکس، و تغییر `/api/choose_folder_dialog` به `POST`.
+  - `api_routes/export.py`: ایمن‌سازی فرمول CSV؛ `api_routes/compare.py`: محدودیت حجم ۱۰ مگابایت و `errors="replace"`؛ `fix.py`: حذف `verify=False` و اصلاح `STATIC_DIR / "JS"`.
+  - `static/JS/dashboard.js`: حذف لینک بیرونی Google Fonts (کاملاً آفلاین)، افزودن `escapePrintHtml()` قبل از `win.document.write()` (رفع XSS چاپ)، و استفاده از نسخهٔ زندهٔ `ICT_APP_VERSION`.
+- **دیتابیس و API:**
+  - `database_modules/optimizer.py`: پشتیبانی هم‌زمان کلیدهای `device`/`type`/`step` و `dev`/`typ`/`stp`؛ `api_routes/optimizer.py`: برگرداندن HTTP 400/500 هنگام خطا.
+  - `api_routes/reports.py`: محدودسازی `start`/`limit` (جلوگیری از `LIMIT` منفی).
+  - `database_modules/core.py`: فعال‌سازی `PRAGMA foreign_keys = ON`.
+  - `database_modules/reader.py`: محافظت در برابر مقدار `None` در فیلترهای زمان.
+  - `database_modules/analytics.py`: شمول مقادیر دقیق `0%` در بازهٔ `0-2%`.
+  - `comparator_engine.py`: حفظ سلول‌های خالی و اندیس ستون‌ها و جلوگیری از بازنویسی ردیف‌های با نام `Device` تکراری.
+- **قالب‌ها، اسکریپت‌ها و تست‌ها:**
+  - `templates/index.html` و `templates/compare.html`: اصلاح نام پوشه‌های `CSS/` و `JS/` (سازگار با سیستم‌فایل حساس به حروف) و افزودن heartbeat در صفحهٔ مقایسه.
+  - `static/JS/main.js`: ارسال `X-CSRF-Token`، تغییر `addFolder()` به `POST` و بررسی `res.ok` در عملیات‌های شبکه.
+  - `Tester/test_security.py`: افزودن `skipUnless(FLASK_AVAILABLE)` به `TestOpenFileRestriction` (رفع ۳ خطا در محیط بدون Flask)؛ `Tester/test_frontend_static.py`: هم‌راستاسازی مسیر `JS/help.js`.

@@ -122,7 +122,7 @@ class SessionBridge:
 
     # ------------------------------------------------------------ بازیابی دسترسی
     def _backup_file(self, dest_path):
-        """کپی ایمن از دیتابیس (WAL-safe)؛ اگر نشد، کپی سادهٔ فایل."""
+        """کپی ایمن از دیتابیس (WAL-safe)؛ در حالت محلی اگر نشد، کپی سادهٔ فایل."""
         try:
             report = backup.create(self.db_path, dest_path)
             if report.get("ok"):
@@ -130,6 +130,8 @@ class SessionBridge:
         except Exception:
             logger.debug("exception swallowed (A14)", exc_info=True)
             pass
+        if backup.db.is_server_path(self.db_path):
+            raise RuntimeError("ساخت نسخهٔ ایمن از دیتابیس سرور ناموفق بود.")
         shutil.copy2(self.db_path, dest_path)
         return dest_path
 
@@ -137,7 +139,8 @@ class SessionBridge:
         """«رمز ادمین فراموش شده»: فقط با توکن معتبر `admin_recovery.token`.
 
         بدون توکنِ درست هیچ بازنشانی‌ای انجام نمی‌شود (امنیت — بازبینی ۲۰۲۶-۱۲-۱۳).
-        تاریخچهٔ چاپ و تنظیمات پروژه دست‌نخورده می‌مانند؛ فقط رمزها عوض می‌شوند.
+        تاریخچهٔ چاپ و تنظیمات پروژه دست‌نخورده می‌مانند؛ فقط رمزها عوض می‌شوند
+        و توکن پس از هر بازیابی موفق چرخانده می‌شود تا دوباره مصرف نشود.
         """
         path = token_path if token_path is not None else self.recovery_token_path
         if not recovery_token.verify_token(token, path):
@@ -149,6 +152,7 @@ class SessionBridge:
         try:
             self._backup_file(dest)
             self.store.reset_default_users()
+            recovery_token.rotate_token(path)
             auth.log_login_startup(self.db_path)
         except Exception as exc:
             return {"ok": False, "message": f"بازنشانی انجام نشد: {exc}", "backup": ""}
@@ -156,5 +160,5 @@ class SessionBridge:
             "ok": True,
             "backup": dest,
             "message": ("انجام شد ✅ — حساب‌ها به حالت اولیه بازنشانی شدند؛ "
-                        "حالا با admin / admin وارد شوید."),
+                        "حالا با admin / admin وارد شوید و رمز را فوراً عوض کنید."),
         }

@@ -551,9 +551,13 @@ def restore(db_path, src_path, printer_module=None, queue_db_path=None):
         # ۱.۶۶.۵۵ (حالت سرور): دادهٔ پشتیبان مستقیم روی سرور بازگردانی می‌شود
         # (فایل‌های صف پایش/درایور پایین‌تر همچنان محلی‌اند).
         try:
-            db.import_from_file(src_path)
+            res = db.import_from_file(src_path)
         except Exception as exc:
             return {"ok": False, "message": f"بازگردانی انجام نشد: {exc}",
+                    "safety_path": safety}
+        if isinstance(res, dict) and not res.get("ok"):
+            return {"ok": False,
+                    "message": res.get("message") or "بازگردانی روی سرور ناموفق بود.",
                     "safety_path": safety}
         after = report
     else:
@@ -639,7 +643,7 @@ def daily_backup_dir():
     import sys
     try:
         import config
-        base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else config.BASE_DIR
+        base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else config.BUNDLE_DIR
     except Exception:
         base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, "Backups")
@@ -690,18 +694,18 @@ def ensure_daily_backup(db_path, backup_dir=None, keep_days=30, now=None,
         res = create(db_path, target)
         if not res.get("ok"):
             return None
-    # پاک‌سازی فایل‌های قدیمی‌تر از keep_days
+    # پاک‌سازی فایل‌های قدیمی‌تر از keep_days (بر اساس زمان تغییر، نه صرفاً تعداد)
     try:
-        files = sorted(
-            f for f in os.listdir(target_dir)
-            if (f.startswith("ict_printer_daily_") or f.startswith("ict_printer_auto_"))
-            and f.endswith(".db"))
-        if keep_days and len(files) > keep_days:
-            for old in files[:-keep_days]:
-                try:
-                    os.remove(os.path.join(target_dir, old))
-                except OSError:
-                    pass
+        if keep_days and keep_days > 0:
+            cutoff = moment.timestamp() - (keep_days * 86400)
+            for fname in os.listdir(target_dir):
+                if (fname.startswith("ict_printer_daily_") or fname.startswith("ict_printer_auto_")) and fname.endswith(".db"):
+                    fpath = os.path.join(target_dir, fname)
+                    try:
+                        if os.path.getmtime(fpath) < cutoff:
+                            os.remove(fpath)
+                    except OSError:
+                        pass
     except OSError:
         pass
     return target

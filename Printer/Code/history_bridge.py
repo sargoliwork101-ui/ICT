@@ -114,12 +114,11 @@ class HistoryBridge:
         if not path:
             return {"ok": False, "message": "مسیر فایل انتخاب نشد.", "path": "", "rows": 0}
         try:
-            rows = len(self.history.history(limit=MAX_LIMIT))
-            self.history.export_csv(path)
+            rows = self.history.export_csv(path)
         except (OSError, sqlite3.Error, ValueError) as exc:
             return {"ok": False, "message": f"خروجی CSV ساخته نشد: {exc}", "path": path, "rows": 0}
         return {"ok": True, "message": f"تاریخچه در فایل زیر ذخیره شد:\n{path}",
-                "path": path, "rows": rows}
+                "path": path, "rows": rows if isinstance(rows, int) else 0}
 
     def clear(self):
         """۱.۵۱.۰: پاک‌کردن کامل تاریخچهٔ چاپ (فقط ادمین)."""

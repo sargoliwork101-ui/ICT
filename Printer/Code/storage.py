@@ -4,6 +4,7 @@
 # Version: 1.48.0
 # -------------------------------------------------------------------
 
+from contextlib import contextmanager
 import csv
 import hashlib
 import json
@@ -63,6 +64,15 @@ def _clean_user(user):
     return str(user or "").strip()
 
 
+def _csv_cell(value):
+    """جلوگیری از تزریق فرمول در خروجی CSV (Excel/Calc)."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return value
+
+
+@contextmanager
 def _connect(db_path):
     # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
     conn = db.connect(db_path)
@@ -73,7 +83,14 @@ def _connect(db_path):
     conn.execute("PRAGMA temp_store=MEMORY")
     conn.execute("PRAGMA cache_size=-8000")
     conn.execute("PRAGMA busy_timeout=5000")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def fail_run_text(row):
@@ -498,7 +515,8 @@ class PrintHistory:
                                                     "confirmer", "approval_reason"])
             writer.writeheader()
             for r in rows:
-                writer.writerow(r)
+                writer.writerow({k: _csv_cell(v) for k, v in r.items()})
+        return len(rows)
 
     # ---- تلاش دوباره برای چاپ‌های ناموفق ----
     def failed_items(self):

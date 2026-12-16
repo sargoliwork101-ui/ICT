@@ -20,8 +20,10 @@ def optimizer_analyze():
     try:
         results = db.get_optimization_data(filters)
         return jsonify(results)
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
     except Exception:
         logger.exception("optimizer analyze failed")
-        return jsonify({'error': 'خطای غیرمنتظره در تحلیل بهینه‌ساز'})
+        return jsonify({'error': 'خطای غیرمنتظره در تحلیل بهینه‌ساز'}), 500
 
 

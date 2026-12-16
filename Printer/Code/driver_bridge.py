@@ -14,7 +14,7 @@ import printing
 
 _ACTIONS = {
     "preferences": ("open_printer_preferences", "پنجرهٔ «Printing Preferences» باز شد."),
-    "properties": ("open_printer_properties", "پنجرهٔ «خصویات پرینتر» باز شد."),
+    "properties": ("open_printer_properties", "پنجرهٔ «خصوصیات پرینتر» باز شد."),
     "test_page": ("print_windows_test_page", "صفحهٔ تست ویندوز برای این پرینتر ارسال شد."),
 }
 _EMPTY_HINT = "(درایور این مقدارها را به برنامه نمی‌دهد — از دکمه‌های پایین استفاده کنید)"
@@ -73,7 +73,7 @@ class DriverBridge:
         try:
             getattr(printing, function_name)(printer)
         except Exception as exc:
-            return {"ok": False, "message": f"{message} ناموفق بود: {exc}", "action": key}
+            return {"ok": False, "message": f"اجرای عملیات «{key}» ناموفق بود: {exc}", "action": key}
         return {"ok": True, "message": message, "action": key}
 
     # ------------------------------------------------------------ لاگ چاپ

@@ -1395,8 +1395,12 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                         try:
                             x1, y1, x2, y2 = lay["box"]
                             pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
-                            hDC.SelectObject(pen)
-                            hDC.Rectangle(x1, y1, x2, y2)
+                            prev_pen = hDC.SelectObject(pen)
+                            try:
+                                hDC.Rectangle(x1, y1, x2, y2)
+                            finally:
+                                if prev_pen is not None:
+                                    hDC.SelectObject(prev_pen)
                         except Exception:
                             logger.debug("exception swallowed (A14)", exc_info=True)
                             pass
@@ -1420,7 +1424,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
     # شده باشد، کار در صف ویندوز مانده و ممکن است بعداً چاپ شود؛ صریح گزارش
     # می‌شود تا کاربر قبل از تلاش مجدد صف چاپ ویندوز را ببیند (خطر چاپ تکراری).
     ready, ready_code, ready_reason = check_printer_ready(printer_name)
-    if not ready and ready_code in ("offline", "unavailable"):
+    if not ready and ready_code in ("offline", "unavailable", "error", "paper_out"):
         debug_log(f"برگشتی درایور بعد از ارسال ناموفق ({ready_code}): {ready_reason}")
         raise PrinterNotReadyError(
             f"کار در صف چاپ ویندوز قرار گرفت اما پرینتر چاپ نکرد — {ready_reason}؛ "
@@ -1478,7 +1482,7 @@ def list_forms(printer_name):
 
 
 def _print_ui_entry(switch, printer_name):
-    """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصویات، /k صفحهٔ تست."""
+    """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصوصیات، /k صفحهٔ تست."""
     try:
         subprocess.Popen(["rundll32.exe", "printui.dll,PrintUIEntry", switch, "/n", printer_name])
     except Exception as exc:

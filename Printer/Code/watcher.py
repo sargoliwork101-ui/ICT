@@ -138,9 +138,23 @@ class _ChangeStream:
         k32.CreateEventW.restype = ctypes.c_void_p
         k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL,
                                      ctypes.c_void_p]
+        k32.ReadDirectoryChangesW.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, wintypes.BOOL,
+            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+            ctypes.POINTER(_OVERLAPPED), ctypes.c_void_p,
+        ]
         k32.ReadDirectoryChangesW.restype = wintypes.BOOL
+        k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, wintypes.DWORD]
         k32.WaitForSingleObject.restype = wintypes.DWORD
+        k32.GetOverlappedResult.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_OVERLAPPED),
+            ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
+        ]
         k32.GetOverlappedResult.restype = wintypes.BOOL
+        if hasattr(k32, "CancelIoEx"):
+            k32.CancelIoEx.argtypes = [ctypes.c_void_p, ctypes.POINTER(_OVERLAPPED)]
+            k32.CancelIoEx.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
         k32.CloseHandle.restype = wintypes.BOOL
 
     def open(self):
@@ -225,6 +239,17 @@ class _ChangeStream:
             k32 = self._kernel()
         except Exception:
             logger.debug("kernel unavailable while closing", exc_info=True)
+        if self._armed and self._handle is not None and k32 is not None:
+            try:
+                if hasattr(k32, "CancelIoEx") and self._overlapped is not None:
+                    k32.CancelIoEx(self._handle, ctypes.byref(self._overlapped))
+                    transferred = ctypes.c_uint32(0)
+                    k32.GetOverlappedResult(
+                        self._handle, ctypes.byref(self._overlapped),
+                        ctypes.byref(transferred), True)
+            except Exception:
+                logger.debug("CancelIoEx failed", exc_info=True)
+            self._armed = False
         for attr in ("_handle", "_event"):
             value = getattr(self, attr)
             if value is not None and k32 is not None:

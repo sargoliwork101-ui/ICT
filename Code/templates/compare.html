@@ -8,9 +8,9 @@
     
     
     <!-- لینک به استایل اصلی (برای متغیرهای رنگ و فونت) -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='CSS/style.css') }}">
     <!-- لینک به استایل اختصاصی ابزار مقایسه -->
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/compare.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='CSS/compare.css') }}">
     <link rel="stylesheet" href="/static/offline-assets/fonts/vazirmatn/vazirmatn.css">
     <link rel="stylesheet" href="/static/offline-assets/font-awesome/css/all.min.css">
     <link rel="stylesheet" href="/static/offline-assets/ag-grid.min.css">
@@ -110,7 +110,8 @@
 
     {% include 'components/help.html' %}
     <script>window.ICT_APP_VERSION = {{ app_version | tojson }};</script>
-    <script src="{{ url_for('static', filename='js/help.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/compare.js') }}"></script>
+    <script src="{{ url_for('static', filename='JS/help.js') }}"></script>
+    <script src="{{ url_for('static', filename='JS/compare.js') }}"></script>
+    <script>setInterval(() => fetch('/api/heartbeat', {method: 'POST'}).catch(() => {}), 20000);</script>
 </body>
 </html>

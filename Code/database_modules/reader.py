@@ -12,22 +12,22 @@ class DatabaseReader:
         params = []
         
         if filters.get('date_from'):
-            d_from = filters['date_from'].strip()
-            t_from = filters.get('time_from', '').strip() or "00:00:00"
+            d_from = (filters.get('date_from') or '').strip()
+            t_from = (filters.get('time_from') or '').strip() or "00:00:00"
             where_clauses.append("(r.report_date || ' ' || r.report_time) >= ?")
             params.append(f"{d_from} {t_from}")
         elif filters.get('time_from'):
             where_clauses.append("r.report_time >= ?")
-            params.append(filters['time_from'])
+            params.append((filters.get('time_from') or '').strip())
 
         if filters.get('date_to'):
-            d_to = filters['date_to'].strip()
-            t_to = filters.get('time_to', '').strip() or "23:59:59"
+            d_to = (filters.get('date_to') or '').strip()
+            t_to = (filters.get('time_to') or '').strip() or "23:59:59"
             where_clauses.append("(r.report_date || ' ' || r.report_time) <= ?")
             params.append(f"{d_to} {t_to}")
         elif filters.get('time_to'):
             where_clauses.append("r.report_time <= ?")
-            params.append(filters['time_to'])
+            params.append((filters.get('time_to') or '').strip())
 
         if filters.get('status'):
             sql_s, p_s = self._generate_smart_condition(filters['status'], 'r.status', None)

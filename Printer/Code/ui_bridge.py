@@ -144,10 +144,13 @@ class UsersBridge:
             target_now = self._target_user(shown_name) or {}
             quota_now = target_now.get("dup_quota_daily")
             quota_note = str(quota_now) if quota_now is not None else "—"
+            role_now = target_now.get("role") if target_now.get("role") else (role or "")
+            dedup_now = (target_now.get("dedup_parts")
+                         if "dedup_parts" in target_now else dedup_parts)
             self._log(shown_name, "user_update",
                       detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ تکراری: %s%s" % (
-                          auth.role_label(role or ""),
-                          dedup.summary(dedup_parts),
+                          auth.role_label(role_now),
+                          dedup.summary(dedup_now),
                           quota_note,
                           rename_note))
         return self._payload(message, ok)

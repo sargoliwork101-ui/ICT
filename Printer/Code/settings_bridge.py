@@ -230,7 +230,8 @@ class SettingsBridge:
                        for name in theme.theme_names()],
             "witness_enabled": witness_bridge.is_enabled(history),
             "auto_backup_enabled": history.get_kv("auto_backup_enabled", "1") != "0",
-            "auto_backup_interval_hours": int(history.get_kv("auto_backup_interval_hours", "24") or 24),
+            "auto_backup_interval_hours": self._safe_int(
+                history.get_kv("auto_backup_interval_hours", "24"), 24, minimum=1),
             # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
             "watch_limit": watch_bridge.watch_limit(history),
             # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
@@ -245,6 +246,16 @@ class SettingsBridge:
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
+
+    @staticmethod
+    def _safe_int(value, default, minimum=None):
+        try:
+            number = int(str(value).strip() or default)
+        except (TypeError, ValueError):
+            number = default
+        if minimum is not None and number < minimum:
+            number = minimum
+        return number
 
     def canvas_hint(self, paper_w, paper_h, canvas_w="", canvas_h=""):
         """راهنمای زندهٔ «حداقل ابعاد صفحهٔ سفید» — همان متن پنجرهٔ Tk."""

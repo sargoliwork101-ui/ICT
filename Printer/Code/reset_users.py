@@ -15,9 +15,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config
 import auth
 import db as db_gate
+import recovery_token
 
 
 def main():
+    token_path = recovery_token.default_token_path()
+    recovery_token.ensure_token(token_path)
+    entered = input("توکن بازیابی (از فایل admin_recovery.token) را وارد کنید: ").strip()
+    if not recovery_token.verify_token(entered, token_path):
+        print("[خطا] توکن نامعتبر است. عملیات بازنشانی لغو شد.")
+        return 1
+
     db = config.DB_PATH
     print(f"مسیر دیتابیس این برنامه: {db}")
 
@@ -29,6 +37,8 @@ def main():
             check = auth.UserStore(config.DB_PATH)
             ok = (check.verify("admin", "admin") == "admin"
                   and check.verify("operator", "operator") == "operator")
+            if ok:
+                recovery_token.rotate_token(token_path)
             print("حساب‌ها بازنشانی شدند: admin / admin  —  operator / operator")
             print("✅ خودبررسی تأیید شد." if ok else "❌ خودبررسی شکست خورد.")
             return 0 if ok else 4
@@ -49,8 +59,8 @@ def main():
             raise sqlite3.DatabaseError(f"integrity_check: {integrity}")
     except Exception as exc:
         print(f"\nدیتابیس ظاهراً خراب است ({exc}).")
-        print("راه‌حل: این فایل را تغییر نام دهید تا برنامه از نو بسازیدش:")
-        print(f'  rename "{db}" "ict_printer.db.bozorad"')
+        print("راه‌حل: این فایل را تغییر نام دهید تا برنامه از نو بسازدش:")
+        print(f'  rename "{db}" "ict_printer.db.broken"')
         print("(تاریخچهٔ چاپ در فایل پشتیبان و همین فایل باقی می‌ماند.)")
         return 2
 
@@ -72,6 +82,7 @@ def main():
     print("حساب‌ها بازنشانی شدند: admin / admin  —  operator / operator")
     print(f"تعداد حساب‌ها بعد از بازنشانی: {len(check.list_users())}")
     if ok:
+        recovery_token.rotate_token(token_path)
         print("✅ خودبررسی: ورود با admin/admin و operator/operator تأیید شد.")
     else:
         print("❌ خودبررسی شکست خورد — این فایل reset_users را با همین پوشهٔ Code اجرا کنید.")

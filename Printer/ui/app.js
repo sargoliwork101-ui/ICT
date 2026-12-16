@@ -2477,7 +2477,8 @@ async function loadDb() {
   $('db-host').value = data.host || '';
   $('db-port').value = String(data.port || 3306);
   $('db-user').value = data.user || '';
-  $('db-pass').value = data.password || '';
+  $('db-pass').value = '';
+  $('db-pass').placeholder = data.has_password ? 'رمز ذخیره‌شده (برای تغییر وارد کنید)' : '';
   $('db-name').value = data.name || '';
   if ($('db-path')) {
     $('db-path').textContent = 'مسیر فایل محلی: ' + (data.db_path || '');

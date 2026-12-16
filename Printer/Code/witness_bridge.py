@@ -91,7 +91,7 @@ def sheet_context(code, title="", user_code="", username="", now=None, barcode="
     if datetime_text.uses_jalali(datetime_mode):
         shown = datetime_text.convert(raw_dt, datetime_mode)
     else:
-        shown = {"date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S")}
+        shown = {"date": now.strftime("%Y/%m/%d"), "time": now.strftime("%H:%M:%S")}
     bc = str(barcode or "")
     return {
         "code": str(code or ""), "title": str(title or ""),
@@ -299,7 +299,7 @@ class WitnessBridge:
         sample = self.store.by_barcode(wanted)
         if sample is None:
             return {"ok": False, "sample": None,
-                    "message": f"هیچ نمونهٔ شاهی با بارکد «{wanted}» پیدا نشد."}
+                    "message": f"هیچ نمونهٔ شاهدی با بارکد «{wanted}» پیدا نشد."}
         row = self._decorate(sample)
         return {"ok": True, "sample": row, "how": witness_match.HOW_LABELS.get("serial", ""),
                 "message": f"کد شاهد «{row['code']}» با بارکد «{row['barcode']}» پیدا شد."}

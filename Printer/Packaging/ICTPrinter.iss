@@ -4,7 +4,7 @@
 ; Version: 1.54.2
 ; -------------------------------------------------------------------
 #define MyAppName "ICT Printer"
-#define MyAppVersion "1.66.52"
+#define MyAppVersion "1.66.67"
 #define MyAppExeName "ICTPrinter.exe"
 #define MyAppPublisher "ICT Production"
 
@@ -46,19 +46,32 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: no
 [Code]
 var RuntimeInstallSucceeded: Boolean;
 
+function IsWebView2Installed: Boolean;
+var Version: String;
+begin
+  Result :=
+    (RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+    (RegQueryStringValue(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0')) or
+    (RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
+end;
+
 function CanLaunchApp: Boolean;
 begin
-  Result := RuntimeInstallSucceeded;
+  Result := RuntimeInstallSucceeded or IsWebView2Installed;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    if IsWebView2Installed then begin
+      RuntimeInstallSucceeded := True;
+      Exit;
+    end;
     ResultCode := -1;
     RuntimeInstallSucceeded := Exec(ExpandConstant('{tmp}\WebView2RuntimeInstallerX64.exe'),
       '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    if RuntimeInstallSucceeded then RuntimeInstallSucceeded := (ResultCode = 0);
+    if RuntimeInstallSucceeded then RuntimeInstallSucceeded := (ResultCode = 0) or IsWebView2Installed;
     if not RuntimeInstallSucceeded then begin
       Log('WebView2 installer failed or reported nonzero exit code: ' + IntToStr(ResultCode));
       if not WizardSilent then

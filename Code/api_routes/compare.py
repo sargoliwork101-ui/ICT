@@ -14,6 +14,9 @@ from . import api_bp
 logger = logging.getLogger(__name__)
 
 
+MAX_COMPARE_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
 @api_bp.route('/compare_files', methods=['POST'])
 def api_compare_files():
     try:
@@ -28,9 +31,13 @@ def api_compare_files():
         # تبدیل رشته به لیست و حذف فاصله‌های اضافی
         ignored_list = [x.strip() for x in ignored_str.split(',') if x.strip()]
         
-        # خواندن محتوای فایل‌ها
-        old_content = old_file.read().decode('utf-8', errors='ignore')
-        new_content = new_file.read().decode('utf-8', errors='ignore')
+        # خواندن با سقف حجم برای جلوگیری از مصرف بیش از حد حافظه
+        old_bytes = old_file.read(MAX_COMPARE_FILE_BYTES + 1)
+        new_bytes = new_file.read(MAX_COMPARE_FILE_BYTES + 1)
+        if len(old_bytes) > MAX_COMPARE_FILE_BYTES or len(new_bytes) > MAX_COMPARE_FILE_BYTES:
+            return jsonify({'error': 'حجم هر فایل حداکثر ۱۰ مگابایت می‌تواند باشد'}), 413
+        old_content = old_bytes.decode('utf-8', errors='replace')
+        new_content = new_bytes.decode('utf-8', errors='replace')
         
         # ارسال به انجین مقایسه
         result = comparator_engine.compare_patterns(old_content, new_content, ignored_list)

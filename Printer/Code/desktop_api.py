@@ -324,6 +324,7 @@ class DesktopApi:
         """۱.۴۸.۰: «تاریخ و ساعت: مثل حالا / شمسی و فارسی» از صفحهٔ چاپ."""
         return self._main.set_datetime_mode(mode)
 
+    @_requires("templates")
     def save_templates(self, data=None):
         return self._main.save_templates(data)
 

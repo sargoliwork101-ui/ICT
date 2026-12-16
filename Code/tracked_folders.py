@@ -14,15 +14,15 @@ TRACKED_FOLDERS = []
 def is_tracked_file(filepath, folders=None):
     """آیا فایل داخل یکی از پوشه‌های ردیابی‌شده است؟ (A8 — منطق خالص و قابل تست)
 
-    با `os.path.commonpath` از حملهٔ پیشوندی جلوگیری می‌شود
-    (مثلاً `/d/reports_evil` در برابر پوشهٔ `/d/reports` پذیرفته نمی‌شود).
+    با `os.path.realpath` از فرار symlink و با `os.path.commonpath` از حملهٔ پیشوندی
+    جلوگیری می‌شود (مثلاً `/d/reports_evil` در برابر پوشهٔ `/d/reports` پذیرفته نمی‌شود).
     """
     folders = TRACKED_FOLDERS if folders is None else folders
     if not filepath or not folders:
         return False
-    abs_path = os.path.abspath(filepath)
+    abs_path = os.path.realpath(filepath)
     for folder in folders:
-        base = os.path.abspath(folder)
+        base = os.path.realpath(folder)
         try:
             if os.path.commonpath([abs_path, base]) == base:
                 return True

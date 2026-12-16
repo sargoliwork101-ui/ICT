@@ -273,7 +273,11 @@ class TestWitnessEditing(unittest.TestCase):
         self.assertIn("if (row.template !== undefined && row.template !== null)", self.js)
 
     def test_page_tells_the_user_how_to_edit(self):
-        self.assertIn("روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف", self.html)
+        # کاربر خواسته متن راهنمای زیر عنوان «نمونه‌های شاهد» حذف شود؛
+        # توضیح ویرایش روی عنوان کارت جدول باقی می‌ماند.
+        self.assertNotIn("روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف", self.html)
+        self.assertNotIn("هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد", self.html)
+        self.assertIn("برای ویرایش روی ردیف بزنید", self.html)
 
 
 class TestWitnessLayout145(unittest.TestCase):

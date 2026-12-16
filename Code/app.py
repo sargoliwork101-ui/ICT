@@ -1,6 +1,6 @@
 # -------------------------------------------------------------------
 # Project: ICT Analyzer Pro (Web Edition)
-# Version: 27.24
+# Version: 27.25
 # Description: Main Entry Point
 # -------------------------------------------------------------------
 
@@ -38,7 +38,7 @@ app.register_blueprint(system_bp, url_prefix='/api')
 # --------------------------------------------------------------
 
 # نسخهٔ برنامه — هماهنگ با هِدر «# Version:» همین فایل و همهٔ فایل‌های نسخه‌دار (قانون ۱۰)
-APP_VERSION = "27.24"
+APP_VERSION = "27.25"
 
 @app.route('/')
 def index():

@@ -115,10 +115,15 @@ def history_item(result, status=""):
 
     قالب خالی برای FAIL هنوز یک FAIL واقعی است؛ آن را به‌جای «چاپ نشد»
     با متن روشن و قرمز نشان می‌دهیم تا از نتیجهٔ PASS با قالب خالی جدا بماند.
+    چاپِ موفق FAIL هم باید «چاپ FAIL» برچسب بخورد نه «چاپ PASS».
     """
     info = item(result)
-    if (info["key"] == RESULT_SKIPPED_EMPTY and
-            str(status or "").strip().upper() == "FAIL"):
+    status_upper = str(status or "").strip().upper()
+    if info["key"] == RESULT_PRINTED and status_upper == "FAIL":
+        info["label"] = "چاپ FAIL"
+        info["hint"] = "گزارش FAIL خوانده شد و متن کادر FAIL روی لیبل چاپ شد."
+        info["tone"] = "ok"
+    elif info["key"] == RESULT_SKIPPED_EMPTY and status_upper == "FAIL":
         info["label"] = "FAIL — متن خالی"
         info["hint"] = "تست FAIL بود، اما متن کادر FAIL خالی بود؛ چیزی برای چاپ وجود نداشت."
         info["tone"] = "err"

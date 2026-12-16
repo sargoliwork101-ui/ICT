@@ -53,11 +53,18 @@ def _pid_alive(pid):
     if os.name == "nt":
         try:
             import ctypes
+            from ctypes import wintypes
             k32 = ctypes.windll.kernel32
+            k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k32.OpenProcess.restype = ctypes.c_void_p
+            k32.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+            k32.GetExitCodeProcess.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = [ctypes.c_void_p]
+            k32.CloseHandle.restype = wintypes.BOOL
             PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
             handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
             if handle:
-                code = ctypes.c_ulong(0)
+                code = wintypes.DWORD(0)
                 got = k32.GetExitCodeProcess(handle, ctypes.byref(code))
                 k32.CloseHandle(handle)
                 if not got:

@@ -125,6 +125,7 @@ class TestSecurityGuards(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
 
 
+@unittest.skipUnless(FLASK_AVAILABLE, "flask نصب نیست")
 class TestOpenFileRestriction(unittest.TestCase):
     """A8 (27.23): باز کردن فایل فقط برای فایل‌های داخل پوشه‌های ردیابی‌شده."""
 

@@ -15,6 +15,7 @@
 پیام‌های فارسی و بازه‌ها یک‌جا و یک‌دست بمانند. تغییر ساختار دیتابیس با
 `CREATE TABLE IF NOT EXISTS` انجام می‌شود — هیچ داده‌ای پاک نمی‌شود (قانون ۵).
 """
+from contextlib import contextmanager
 import re
 import sqlite3
 
@@ -46,12 +47,20 @@ def default_template():
     return _DEFAULT_TEMPLATE
 
 
+@contextmanager
 def _connect(db_path):
     # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
     conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -114,7 +123,7 @@ def _ensure_id_column(conn):
     اگر جدولی از قبل بوده و ستون یکتای عددی ندارد، همان داده‌ها (کد، عنوان، متن، فونت،
     جایگاه، تاریخ‌ها) به جدولِ تازه منتقل می‌شوند؛ هیچ ردیفی دور ریخته نمی‌شود (قانون ۵).
     """
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if not columns or "id" in columns:
         return
     if "code" not in columns or "template" not in columns:
@@ -124,7 +133,7 @@ def _ensure_id_column(conn):
     conn.execute("ALTER TABLE witness_samples RENAME TO witness_samples_old")
     conn.execute("""CREATE TABLE witness_samples(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        code TEXT NOT NULL UNIQUE,
         title TEXT NOT NULL DEFAULT '',
         template TEXT NOT NULL,
         font_px TEXT NOT NULL DEFAULT '',
@@ -153,7 +162,7 @@ def _ensure_id_column(conn):
 
 def _ensure_barcode_column(conn):
     """۱.۴۴.۰: ستون «بارکد قطعه» را به جدول‌های قدیمی هم اضافه می‌کند (بدون از دست‌دادن داده)."""
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if columns and "part_barcode" not in columns:
         conn.execute("ALTER TABLE witness_samples "
                      "ADD COLUMN part_barcode TEXT NOT NULL DEFAULT ''")
@@ -161,7 +170,7 @@ def _ensure_barcode_column(conn):
 
 def _ensure_style_column(conn):
     """۱.۴۵.۰: ستون «سبک متن» (ضخیم/مورب/زیرخط/خط‌خورده) برای جدول‌های قدیمی."""
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if columns and "style" not in columns:
         conn.execute("ALTER TABLE witness_samples "
                      "ADD COLUMN style TEXT NOT NULL DEFAULT ''")
@@ -169,7 +178,7 @@ def _ensure_style_column(conn):
 
 def _ensure_status_print_columns(conn):
     """گزینه‌های چاپ PASS/FAIL؛ نمونه‌های قدیمی هر دو را فعال نگه می‌دارند."""
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")}
     for name in ("print_on_pass", "print_on_fail"):
         if columns and name not in columns:
             conn.execute(f"ALTER TABLE witness_samples ADD COLUMN {name} INTEGER NOT NULL DEFAULT 1")
@@ -224,7 +233,7 @@ class WitnessStore:
         with _connect(self.db_path) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS witness_samples(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                code TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL DEFAULT '',
                 template TEXT NOT NULL,
                 font_px TEXT NOT NULL DEFAULT '',
@@ -237,7 +246,7 @@ class WitnessStore:
             _ensure_barcode_column(conn)
             _ensure_style_column(conn)
             _ensure_status_print_columns(conn)
-            columns = {row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")}
             if "elements" not in columns:
                 conn.execute("ALTER TABLE witness_samples ADD COLUMN elements TEXT NOT NULL DEFAULT ''")
             if "render_mode" not in columns:
@@ -259,7 +268,7 @@ class WitnessStore:
         if query:
             sql += " WHERE code LIKE ? OR title LIKE ? OR template LIKE ? OR part_barcode LIKE ?"
             params = [f"%{query}%"] * 4
-        sql += " ORDER BY code COLLATE NOCASE"
+        sql += " ORDER BY LOWER(code)"
         with _connect(self.db_path) as conn:
             return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
@@ -293,7 +302,7 @@ class WitnessStore:
         if not text:
             return None
         with _connect(self.db_path) as conn:
-            row = conn.execute("SELECT * FROM witness_samples WHERE code=? COLLATE NOCASE",
+            row = conn.execute("SELECT * FROM witness_samples WHERE LOWER(code)=LOWER(?)",
                                (text,)).fetchone()
         return dict(row) if row else None
 
@@ -371,6 +380,13 @@ class WitnessStore:
                                           (row["id"],)).fetchone()
                     if not exists:
                         return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+                    conflict = conn.execute(
+                        "SELECT id FROM witness_samples WHERE LOWER(code)=LOWER(?) AND id<>?",
+                        (row["code"], row["id"])).fetchone()
+                    if conflict:
+                        return {"ok": False,
+                                "message": f"کد «{row['code']}» قبلاً ثبت شده است.",
+                                "sample": None}
                     conn.execute(
                         "UPDATE witness_samples SET code=?, title=?, template=?, font_px=?, "
                         "offset_x_mm=?, offset_y_mm=?, part_barcode=?, style=?, "
@@ -382,6 +398,13 @@ class WitnessStore:
                     sample_id = row["id"]
                     created = False
                 else:
+                    conflict = conn.execute(
+                        "SELECT id FROM witness_samples WHERE LOWER(code)=LOWER(?)",
+                        (row["code"],)).fetchone()
+                    if conflict:
+                        return {"ok": False,
+                                "message": f"کد «{row['code']}» قبلاً ثبت شده است.",
+                                "sample": None}
                     cursor = conn.execute(
                         "INSERT INTO witness_samples(code, title, template, font_px, "
                         "offset_x_mm, offset_y_mm, part_barcode, style, print_on_pass, "

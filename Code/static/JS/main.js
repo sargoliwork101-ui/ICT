@@ -170,12 +170,20 @@ function closeSidePanel() {
 }
 
 // --- Action Logic ---
+function getCsrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+}
+
 function addFolder() { 
-    fetch('/api/choose_folder_dialog').then(r=>r.json()).then(d=> {
-        if(d.path) {
-            showPath(d.path);
-        }
-    }); 
+    fetch('/api/choose_folder_dialog', {
+        method: 'POST',
+        headers: {'X-CSRF-Token': getCsrfToken()}
+    })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(d => {
+            if (d.path) showPath(d.path);
+        })
+        .catch(() => showModal('خطا', 'خطا در انتخاب پوشه.', 'alert'));
 }
 
 function confirmDelete() {
@@ -191,9 +199,12 @@ function confirmDelete() {
             overlay.style.display = 'flex';
         }
 
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        fetch('/api/delete_db', {method:'POST', headers: {'X-CSRF-Token': csrfToken}})
-            .then(() => {
+        fetch('/api/delete_db', {method:'POST', headers: {'X-CSRF-Token': getCsrfToken()}})
+            .then(async res => {
+                if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    throw new Error(err.error || ('HTTP ' + res.status));
+                }
                 refreshData();
                 if(gridDet) gridDet.setGridOption('rowData', []);
                 if (overlay) {
@@ -207,18 +218,21 @@ function confirmDelete() {
             })
             .catch(err => {
                 if (overlay) overlay.style.display = 'none';
-                showModal('خطا', 'مشکل در ارتباط با سرور هنگام حذف.', 'alert');
+                showModal('خطا', err.message || 'مشکل در ارتباط با سرور هنگام حذف.', 'alert');
             });
     });
 }
 
 async function confirmSync() {
     try {
-        const res = await fetch('/api/scan/start', {method:'POST'});
-        const data = await res.json();
+        const res = await fetch('/api/scan/start', {
+            method:'POST',
+            headers: {'X-CSRF-Token': getCsrfToken()}
+        });
+        const data = await res.json().catch(() => ({}));
         
-        if(data.error) {
-            showModal('خطا', 'لطفاً ابتدا یک پوشه لاگ انتخاب کنید.', 'alert');
+        if (!res.ok || data.error) {
+            showModal('خطا', data.error === 'Busy' ? 'اسکن قبلی هنوز در حال اجراست.' : 'لطفاً ابتدا یک پوشه لاگ انتخاب کنید.', 'alert');
             return;
         }
         
@@ -568,9 +582,15 @@ async function onReportClick(e) {
 async function onReportDoubleClk(e) {
     if(e.data && e.data.filepath) {
         fetch('/api/open_file', {
-            method:'POST', headers:{'Content-Type':'application/json'},
+            method:'POST',
+            headers:{'Content-Type':'application/json', 'X-CSRF-Token': getCsrfToken()},
             body:JSON.stringify({filepath: e.data.filepath})
-        });
+        }).then(async res => {
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                showModal('خطا', err.error || 'باز کردن فایل ناموفق بود.', 'alert');
+            }
+        }).catch(() => showModal('خطا', 'خطا در ارتباط با سرور هنگام باز کردن فایل.', 'alert'));
     }
 }
 

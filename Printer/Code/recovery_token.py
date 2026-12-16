@@ -21,7 +21,7 @@ TOKEN_FILENAME = "admin_recovery.token"
 
 def default_token_path():
     """مسیر پیش‌فرض فایل توکن کنار برنامه (پوشهٔ Printer یا کنار exe)."""
-    base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else config.BASE_DIR
+    base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else config.BUNDLE_DIR
     return os.path.join(base, TOKEN_FILENAME)
 
 
@@ -72,11 +72,15 @@ if __name__ == "__main__":
         print("[خطا] توکن نامعتبر است. عملیات لغو شد.")
         sys.exit(1)
     try:
-        backup.create_backup(config.DB_PATH)
+        from datetime import datetime
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_dest = os.path.join(os.path.dirname(os.path.abspath(config.DB_PATH)),
+                                   f"ict_printer.before-recovery-{stamp}.db")
+        backup.create(config.DB_PATH, backup_dest)
     except Exception as exc:
         print(f"[هشدار] ساخت پشتیبان ناموفق بود: {exc}")  # CLI — خطا نباید بی‌صدا بلعیده شود
     store = auth.UserStore(config.DB_PATH)
     store.reset_default_users()
-    new_tok = rotate_token(path)
-    print("انجام شد — حساب admin به حالت اولیه (admin/admin) بازنشانی شد.")
-    print(f"توکن جدید در {path} ذخیره شد: {new_tok}")
+    rotate_token(path)
+    print("انجام شد — حساب admin به حالت اولیه (admin/admin) بازنشانی شد؛ بلافاصله رمز را عوض کنید.")
+    print(f"توکن جدید تولید و در فایل {path} ذخیره شد.")

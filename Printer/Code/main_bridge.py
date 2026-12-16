@@ -236,6 +236,9 @@ class MainBridge:
         فونت با `printing.parse_font_px` نرمال می‌شود تا «۴۸» فارسی هم ذخیره شود و
         مقدار نامعتبر **بی‌صدا** به پیش‌فرض برنگردد (شکایت «فونت ذخیره نمی‌شود و چاپ نمی‌شود»).
         """
+        if not self.can("templates"):
+            return dict(self.state(), ok=False,
+                        message="ذخیرهٔ قالب‌ها مجوز «قالب‌ها» می‌خواهد.")
         data = data if isinstance(data, dict) else {}
         text_keys = {"pass_template": PASS_TEMPLATE_KEY, "fail_template": FAIL_TEMPLATE_KEY}
         font_keys = {"pass_font_px": "pass_font_px", "fail_font_px": "fail_font_px"}

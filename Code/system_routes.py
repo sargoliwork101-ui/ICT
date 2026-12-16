@@ -119,17 +119,23 @@ def discard_incomplete():
 @system_bp.route('/open_file', methods=['POST'])
 def open_file_on_host():
     try:
-        data = request.json
+        data = request.get_json(silent=True) or {}
         filepath = data.get('filepath')
-        if filepath and os.path.exists(filepath):
-            abs_path = os.path.abspath(filepath)
-            # A8: فقط فایل‌های داخل پوشه‌های ردیابی‌شده قابل باز کردن‌اند
-            if not is_tracked_file(abs_path):
-                return jsonify({'error': 'فقط فایل‌های داخل پوشه انتخاب‌شده قابل باز کردن‌اند'}), 403
-            if os.name == 'nt': os.startfile(abs_path)
-            elif os.name == 'posix': subprocess.call(('open', abs_path))
-            return jsonify({'status': 'opened'})
-        return jsonify({'error': 'File not found'}), 404
+        if not filepath:
+            return jsonify({'error': 'File not found'}), 404
+        real_path = os.path.realpath(filepath)
+        # A8: قبل از بررسی وجود فایل، داخل بودن در پوشه ردیابی‌شده چک شود (جلوگیری از oracle)
+        if not is_tracked_file(real_path):
+            return jsonify({'error': 'فقط فایل‌های داخل پوشه انتخاب‌شده قابل باز کردن‌اند'}), 403
+        if not os.path.exists(real_path):
+            return jsonify({'error': 'File not found'}), 404
+        if os.name == 'nt':
+            os.startfile(real_path)
+        elif os.name == 'posix':
+            import sys
+            opener = 'open' if sys.platform == 'darwin' else 'xdg-open'
+            subprocess.call((opener, real_path))
+        return jsonify({'status': 'opened'})
     except Exception:
         logger.exception("open_file failed")
         return jsonify({'error': 'خطای غیرمنتظره هنگام باز کردن فایل'}), 500
@@ -146,7 +152,7 @@ def delete_database():
         logger.exception("delete_db failed")
         return jsonify({'error': 'خطای غیرمنتظره هنگام پاک‌سازی دیتابیس'}), 500
 
-@system_bp.route('/choose_folder_dialog', methods=['GET'])
+@system_bp.route('/choose_folder_dialog', methods=['POST'])
 def choose_folder_dialog():
     try:
         import tkinter as tk          # A16: فقط همین‌جا لازم است — در شروع برنامه بار نمی‌شود
