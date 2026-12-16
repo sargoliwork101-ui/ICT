@@ -1,6 +1,6 @@
 # ICT Printer — چاپ خودکار نتیجهٔ تست ICT
 
-[![Version](https://img.shields.io/badge/Version-1.66.54-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.66.55-green.svg)](#)
 
 
 تعداد چاپ در پیش‌نمایش PASS، FAIL و هر نمونهٔ شاهد جداگانه (۱ تا ۱۰۰، پیش‌فرض ۱) ذخیره می‌شود و در چاپ دستی و خودکار به کار می‌رود؛ «چاپ همین» مقدار موقت را بدون ذخیره اجرا می‌کند.

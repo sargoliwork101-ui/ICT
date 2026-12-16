@@ -503,7 +503,9 @@ class SettingsBridge:
         except (sqlite3.Error, OSError) as exc:
             migration_warning = f" بازگردانی انجام شد اما به‌روزرسانی تاریخچه ناموفق بود: {exc}. برنامه را مجدداً اجرا کنید."
         try:
-            report["size"] = os.path.getsize(self.history.db_path)     # backup.describe به اندازه نیاز دارد
+            # ۱.۶۶.۵۵: در حالت سرور ممکن است فایل محلی نباشد
+            report["size"] = (os.path.getsize(self.history.db_path)
+                              if os.path.exists(self.history.db_path) else 0)
         except OSError:
             report["size"] = 0
         return {

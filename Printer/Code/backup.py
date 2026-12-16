@@ -28,6 +28,8 @@
 import json
 import os
 import sqlite3
+
+import db
 import tempfile
 import time
 from contextlib import closing
@@ -433,6 +435,23 @@ def create(db_path, dest_path, printer_module=None, queue_db_path=None):
     خروجی: dict با ``ok``، ``message``، ``path``، ``users``، ``history``، ``settings``، ``size``
     و در صورت وجود ``driver``/``queue``.
     """
+    snapshot = None
+    if db.is_server_path(db_path):
+        # ۱.۶۶.۵۵ (حالت سرور): اول یک تصویر محلی از سرور می‌گیریم و با همان
+        # ادامه می‌دهیم — بقیهٔ جریان پشتیبان کاملاً محلی و دست‌نخورده می‌ماند.
+        try:
+            fd, snapshot = tempfile.mkstemp(prefix=".ict-server-snap-",
+                                            suffix=".db")
+            os.close(fd)
+            db.export_to_file(snapshot)
+            db_path = snapshot
+        except Exception as exc:
+            if snapshot and os.path.exists(snapshot):
+                try:
+                    os.remove(snapshot)
+                except OSError:
+                    pass
+            return {"ok": False, "message": f"خواندن از سرور ناموفق بود: {exc}"}
     if not db_path or not os.path.isfile(db_path):
         return {"ok": False, "message": "دیتابیس برنامه پیدا نشد."}
     dest_path = os.path.abspath(dest_path)
@@ -471,14 +490,27 @@ def create(db_path, dest_path, printer_module=None, queue_db_path=None):
                 os.remove(tmp_path)
             except OSError:
                 pass
+        if snapshot and os.path.exists(snapshot):
+            try:
+                os.remove(snapshot)
+            except OSError:
+                pass
 
 
 def safety_copy(db_path):
     """نسخهٔ «قبل از بازگردانی» از دیتابیس فعلی؛ مسیر فایل یا None."""
-    if not os.path.isfile(db_path):
-        return None
     folder = os.path.dirname(os.path.abspath(db_path)) or "."
     dest = os.path.join(folder, default_name("ict_printer.before-restore"))
+    if db.is_server_path(db_path):
+        # ۱.۶۶.۵۵ (حالت سرور): نسخهٔ ایمن = خروجی گرفتن از سرور
+        try:
+            db.export_to_file(dest)
+            _snapshot_theme(dest)
+            return dest
+        except Exception:
+            return None
+    if not os.path.isfile(db_path):
+        return None
     try:
         _copy_via_backup(db_path, dest)
         _snapshot_theme(dest)
@@ -510,39 +542,49 @@ def restore(db_path, src_path, printer_module=None, queue_db_path=None):
     except (sqlite3.DatabaseError, OSError) as exc:
         return {"ok": False, "message": f"خواندن تنظیمات پشتیبان ناموفق بود: {exc}"}
     safety = safety_copy(db_path)
-    if os.path.isfile(db_path) and not safety:
+    if (os.path.isfile(db_path) or db.is_server_path(db_path)) and not safety:
         # بدون نسخهٔ ایمن، ریسک نمی‌کنیم
         return {"ok": False,
                 "message": "نسخهٔ ایمن از دیتابیس فعلی ساخته نشد؛ بازگردانی انجام نشد."}
 
-    try:
-        # ۱.۵۷.۱ (رفع ریشه‌ای بازگردانی در حالت WAL روی ویندوز):
-        # به‌جای os.replace که در ویندوز ممکن است با فایل -wal قدیمی تداخل کند
-        # و رکوردهای تاریخچه/لاگ را از بین ببرد، از API رسمی SQLite (src.backup(dst))
-        # مستقیم روی دیتابیس مقصد استفاده می‌کنیم و سپس WAL را checkpoint می‌کنیم.
-        _prepare_for_replace(db_path)
-        _copy_via_backup(src_path, db_path)
+    if db.is_server_path(db_path):
+        # ۱.۶۶.۵۵ (حالت سرور): دادهٔ پشتیبان مستقیم روی سرور بازگردانی می‌شود
+        # (فایل‌های صف پایش/درایور پایین‌تر همچنان محلی‌اند).
         try:
-            conn = sqlite3.connect(db_path)
+            db.import_from_file(src_path)
+        except Exception as exc:
+            return {"ok": False, "message": f"بازگردانی انجام نشد: {exc}",
+                    "safety_path": safety}
+        after = report
+    else:
+        try:
+            # ۱.۵۷.۱ (رفع ریشه‌ای بازگردانی در حالت WAL روی ویندوز):
+            # به‌جای os.replace که در ویندوز ممکن است با فایل -wal قدیمی تداخل کند
+            # و رکوردهای تاریخچه/لاگ را از بین ببرد، از API رسمی SQLite (src.backup(dst))
+            # مستقیم روی دیتابیس مقصد استفاده می‌کنیم و سپس WAL را checkpoint می‌کنیم.
+            _prepare_for_replace(db_path)
+            _copy_via_backup(src_path, db_path)
             try:
-                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                conn.execute("PRAGMA journal_mode=DELETE")
-            finally:
-                conn.close()
-        except sqlite3.DatabaseError:
-            pass
-        _remove_side_files(db_path)
-    except (sqlite3.DatabaseError, OSError) as exc:
-        return {"ok": False, "message": f"بازگردانی انجام نشد: {exc}",
-                "safety_path": safety}
+                conn = sqlite3.connect(db_path)
+                try:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                    conn.execute("PRAGMA journal_mode=DELETE")
+                finally:
+                    conn.close()
+            except sqlite3.DatabaseError:
+                pass
+            _remove_side_files(db_path)
+        except (sqlite3.DatabaseError, OSError) as exc:
+            return {"ok": False, "message": f"بازگردانی انجام نشد: {exc}",
+                    "safety_path": safety}
 
-    after = inspect(db_path)
-    _remove_side_files(db_path)
-    if not after.get("ok"):
-        return {"ok": False,
-                "message": "فایل روی دیتابیس نوشته شد ولی خواندنش ناموفق بود؛ "
-                           f"از نسخهٔ ایمن استفاده کنید: {safety}",
-                "safety_path": safety}
+        after = inspect(db_path)
+        _remove_side_files(db_path)
+        if not after.get("ok"):
+            return {"ok": False,
+                    "message": "فایل روی دیتابیس نوشته شد ولی خواندنش ناموفق بود؛ "
+                               f"از نسخهٔ ایمن استفاده کنید: {safety}",
+                    "safety_path": safety}
 
     # ---- ۱.۶۶.۵۰ (مورد۲): صف پایش + تنظیمات درایور (بهترین‌تلاش، گزارش شفاف)
     notes = []
@@ -610,7 +652,9 @@ def ensure_daily_backup(db_path, backup_dir=None, keep_days=30, now=None,
     اگر `enabled=False` باشد، هیچ پشتیبانی نمی‌گیرد.
     `interval_hours`: بازهٔ زمانی به ساعت (۱، ۶، ۱۲، ۲۴=روزانه، ۱۶۸=هفتگی).
     """
-    if not enabled or not db_path or not os.path.isfile(db_path):
+    if not enabled or not db_path:
+        return None
+    if not os.path.isfile(db_path) and not db.is_server_path(db_path):
         return None
     try:
         hours = max(1, int(interval_hours or 24))

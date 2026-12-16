@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import auth
+import db
 import theme
 try:
     import fonts
@@ -95,7 +96,17 @@ def run_login(db_path):
     lbl_error = tk.Label(inner, text="", bg=_CARD, fg=_ERROR, font=("Vazirmatn", 9))
     lbl_error.pack(pady=(6, 0))
 
-    users = auth.UserStore(db_path)
+    try:
+        users = auth.UserStore(db_path)
+    except Exception as exc:
+        if not db.is_server_path(db_path):
+            raise
+        # ۱.۶۶.۵۵ (حالت سرور): بدون سرور نمی‌توان ورود را باز کرد — پیام فارسی
+        from tkinter import messagebox as _mb
+        _mb.showerror("ورود",
+                      f"اتصال به دیتابیس سرور ممکن نشد:\n{exc}\n\n"
+                      "اتصال شبکه و سرور را بررسی کنید و دوباره تلاش کنید.")
+        raise SystemExit(3)
     auth.log_login_startup(db_path)
 
     def submit(event=None):

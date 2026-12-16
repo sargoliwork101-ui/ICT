@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atexit
 import config
 import auth
+import db
 import login
 import printing
 import fonts
@@ -83,7 +84,18 @@ class PrinterApp:
         theme.init_window(root, _P)
         theme.apply_app_icon(root)          # ۱.۴۸.۰: آیکون مرتب برنامه (همان .ico)
 
-        self.history = PrintHistory(config.DB_PATH)
+        try:
+            self.history = PrintHistory(config.DB_PATH)
+        except Exception as exc:
+            if not db.is_server_path(config.DB_PATH):
+                raise
+            # ۱.۶۶.۵۵ (حالت سرور): سرور در دسترس نیست — توقف تمیز با پیام فارسی
+            from tkinter import messagebox as _mb
+            _mb.showerror(
+                config.APP_NAME,
+                f"اتصال به دیتابیس سرور ممکن نشد:\n{exc}\n\n"
+                "اتصال شبکه و سرور را بررسی کنید و دوباره برنامه را باز کنید.")
+            raise SystemExit(3)
         try:
             backup.ensure_daily_backup(config.DB_PATH)
         except Exception:
@@ -966,10 +978,13 @@ class PrinterApp:
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
         tab_driver = tk.Frame(nb, bg=_CARD)
+        tab_db = tk.Frame(nb, bg=_CARD)
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
         # ۱.۶۶.۵۴: تب درایور فقط با مجوز «تنظیمات درایور پرینتر»
         if self.can("driver_settings"):
             nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
+        # ۱.۶۶.۵۵: تب «دیتابیس» (محلی/سرور) — فقط ادمین، مثل پشتیبان
+        nb.add(tab_db, text=" 🗄 دیتابیس ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
         tk.Label(tab_theme, text="تم رنگی برنامه:",
@@ -1264,6 +1279,108 @@ class PrinterApp:
                       "درایور اعمال می‌شود؛ این‌جا فقط تنظیمات خودِ درایور ویندوز باز می‌شود.",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(10, 0))
+
+        # --- دیتابیس (۱.۶۶.۵۵): محلی (پیش‌فرض) یا سرور (MySQL) — فقط ادمین ---
+        db_state = db.state()
+        tk.Label(tab_db, text="محل دیتابیس فعلی:",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"),
+                 justify="right").pack(anchor="e", padx=20, pady=(14, 2))
+        var_db_mode = tk.StringVar(
+            value=("سرور (MySQL روی شبکه)" if db_state.get("mode") == "server"
+                   else "محلی (فایل روی همین کامپیوتر)"))
+        tk.Label(tab_db, textvariable=var_db_mode, bg=_CARD, fg=_OK,
+                 font=("Vazirmatn", 10, "bold")).pack(anchor="e", padx=20)
+        tk.Label(tab_db,
+                 text="برای انتخاب سرور، فیلدها را پر کنید، «تست اتصال» بزنید و "
+                      "سپس «انتقال به سرور»؛ داده‌های محلی ساخته می‌شوند و جدول‌ها "
+                      "روی سرور از نو ساخته و پر می‌شوند. پیش‌فرض همیشه «محلی» است.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(4, 0))
+        db_vars = {}
+        for label_text, db_key, db_show in (
+                ("آدرس سرور (IP یا نام):", "host", ""),
+                ("پورت:", "port", ""),
+                ("نام کاربری:", "user", ""),
+                ("رمز عبور:", "password", "•"),
+                ("نام دیتابیس:", "name", "")):
+            row_dbf = tk.Frame(tab_db, bg=_CARD)
+            row_dbf.pack(anchor="e", padx=20, pady=(6, 0), fill="x")
+            tk.Label(row_dbf, text=label_text, bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9), width=17, justify="right",
+                     ).pack(side="right")
+            var_f = tk.StringVar(value=str(db_state.get(db_key, "")))
+            ent_f = tk.Entry(row_dbf, textvariable=var_f, width=30,
+                             show=db_show, font=("Vazirmatn", 10),
+                             justify="right",
+                             **theme.entry_widget_kwargs(_P))
+            ent_f.pack(side="right", padx=6, ipady=2, fill="x", expand=True)
+            db_vars[db_key] = var_f
+        lbl_db_status = tk.Label(tab_db, text="", bg=_CARD, fg=_MUTED,
+                                 font=("Vazirmatn", 8), justify="right",
+                                 wraplength=430)
+        lbl_db_status.pack(anchor="e", padx=20, pady=(10, 0))
+
+        def _db_cfg():
+            try:
+                port = int(str(db_vars["port"].get()).strip() or 3306)
+            except ValueError:
+                port = 3306
+            return {"mode": "server",
+                    "host": db_vars["host"].get().strip(),
+                    "port": port,
+                    "user": db_vars["user"].get().strip(),
+                    "password": db_vars["password"].get(),
+                    "name": db_vars["name"].get().strip()}
+
+        def _db_show(result):
+            text = str((result or {}).get("message") or "")
+            note = str((result or {}).get("note") or "")
+            if note:
+                text = (text + " — " + note) if text else note
+            lbl_db_status.config(
+                text=text,
+                fg=_OK if (result or {}).get("ok") else _ERR)
+
+        def _db_test():
+            _db_show(db.test_connection(_db_cfg()))
+
+        def _db_to_server():
+            if not messagebox.askyesno(
+                    "دیتابیس",
+                    theme.ui("همهٔ داده‌های محلی به سرور منتقل شود و برنامه از "
+                             "سرور کار کند؟\n(قبل از بازنویسی، نسخهٔ امن از سرور "
+                             "فعلی ذخیره می‌شود)"),
+                    parent=win):
+                return
+            _db_show(db.migrate("server", cfg=_db_cfg()))
+
+        def _db_to_local():
+            if not messagebox.askyesno(
+                    "دیتابیس",
+                    theme.ui("برنامه به دیتابیس محلی برگردد؟\n(نسخهٔ امن از "
+                             "دیتابیس فعلی ذخیره می‌شود)"),
+                    parent=win):
+                return
+            _db_show(db.migrate("local"))
+
+        row_db_btns = tk.Frame(tab_db, bg=_CARD)
+        row_db_btns.pack(anchor="e", padx=20, pady=(8, 0))
+        btn_db_test = self._flat_button(row_db_btns, "تست اتصال", _db_test,
+                                        kind="accent")
+        btn_db_test.pack(side="right", padx=4)
+        btn_db_to_server = self._flat_button(row_db_btns, "انتقال به سرور…",
+                                             _db_to_server)
+        btn_db_to_server.pack(side="right", padx=4)
+        btn_db_to_local = self._flat_button(row_db_btns, "بازگشت به محلی…",
+                                            _db_to_local)
+        btn_db_to_local.pack(side="right", padx=4)
+        db_admin = self.is_admin
+        if not db_admin:
+            for widget in (btn_db_test, btn_db_to_server, btn_db_to_local):
+                widget.config(state="disabled")
+            lbl_db_status.config(
+                text="مدیریت دیتابیس فقط با حساب ادمین ممکن است.",
+                fg=_ERR)
 
         # --- متن چاپ آزمایشی ---
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",

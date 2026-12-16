@@ -14,11 +14,27 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import config
 import auth
+import db as db_gate
 
 
 def main():
     db = config.DB_PATH
     print(f"مسیر دیتابیس این برنامه: {db}")
+
+    # ۱.۶۶.۵۵ (حالت سرور): بدون فایل محلی — بازنشانی مستقیم روی سرور
+    if db_gate.is_server_path(config.DB_PATH):
+        print("حالت سرور انتخاب شده است؛ بازنشانی حساب‌ها روی سرور انجام می‌شود.")
+        try:
+            auth.UserStore(config.DB_PATH).reset_default_users()
+            check = auth.UserStore(config.DB_PATH)
+            ok = (check.verify("admin", "admin") == "admin"
+                  and check.verify("operator", "operator") == "operator")
+            print("حساب‌ها بازنشانی شدند: admin / admin  —  operator / operator")
+            print("✅ خودبررسی تأیید شد." if ok else "❌ خودبررسی شکست خورد.")
+            return 0 if ok else 4
+        except Exception as exc:
+            print(f"بازنشانی انجام نشد: {exc}")
+            return 3
 
     if not os.path.exists(db):
         print("دیتابیس هنوز ساخته نشده است؛ با اجرای خود برنامه، حساب‌های پیش‌فرض ساخته می‌شوند.")

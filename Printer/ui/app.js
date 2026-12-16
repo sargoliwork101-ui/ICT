@@ -11,7 +11,7 @@ const API = () => (window.pywebview && window.pywebview.api) || DEMO;
 
 /* ۱.۴۵.۰: «تنظیمات درایور» تب جدا نیست — زیرتبِ همان «تنظیمات» است */
 const VIEWS = ['print', 'history', 'witness', 'settings', 'logs', 'users', 'guide'];
-const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];
+const SUBS = ['theme', 'print', 'text', 'backup', 'driver', 'db'];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 /* ۱.۴۵.۰: فضای‌نام SVG از خودِ اسپرایت خوانده می‌شود — فایل آفلاین می‌ماند (آزمون
    TestOffline هر نشانی اینترنتی در ui/ را رد می‌کند) */
@@ -527,6 +527,8 @@ function showSub(name) {
   });
   /* ۱.۴۵.۰: اطلاعات درایور تازه خوانده می‌شود (مثل تب قبلی) */
   if (name === 'driver') loadDriver();
+  /* ۱.۶۶.۵۵: تب دیتابیس (محلی/سرور) */
+  if (name === 'db') loadDb();
 }
 
 /* ============================================================ نمای چاپ */
@@ -2406,6 +2408,76 @@ async function driverAction(name) {
 }
 
 /* ============================================================ تنظیمات */
+/* ============================================================ دیتابیس (۱.۶۶.۵۵)
+   تب «دیتابیس»: انتخاب محلی/سرور، تست اتصال، انتقال داده‌ها — فقط ادمین.
+   پیش‌فرض همیشه «محلی» است؛ همهٔ فراخوانی‌ها از پل desktop_api می‌آیند. */
+let dbWired = false;
+
+function dbCfg() {
+  const port = parseInt($('db-port').value, 10);
+  return {
+    mode: 'server',                     // فیلدهای روی صفحه برای سرورند
+    host: ($('db-host').value || '').trim(),
+    port: Number.isFinite(port) && port > 0 ? port : 3306,
+    user: ($('db-user').value || '').trim(),
+    password: $('db-pass').value || '',
+    name: ($('db-name').value || '').trim(),
+  };
+}
+
+function dbStatus(res) {
+  const node = $('db-status');
+  if (!node) return;
+  const parts = [];
+  if (res && res.message) parts.push(res.message);
+  if (res && res.note) parts.push(res.note);
+  if (res && res.safety_path) parts.push('نسخهٔ امن: ' + res.safety_path);
+  node.textContent = parts.join(' — ');
+  node.hidden = !parts.length;
+  node.classList.toggle('error-text', Boolean(res && res.ok === false));
+  if (res) toast(res.message || (res.ok ? 'انجام شد.' : 'ناموفق'),
+                 res.ok ? 'ok' : 'err');
+}
+
+async function loadDb() {
+  const data = await call('db_state');
+  if (!data) return;
+  if (data.ok === false) { dbStatus(data); return; }
+  $('db-mode').value = data.mode === 'server' ? 'server' : 'local';
+  $('db-host').value = data.host || '';
+  $('db-port').value = String(data.port || 3306);
+  $('db-user').value = data.user || '';
+  $('db-pass').value = data.password || '';
+  $('db-name').value = data.name || '';
+  if ($('db-path')) {
+    $('db-path').textContent = 'مسیر فایل محلی: ' + (data.db_path || '');
+  }
+  if (dbWired) return;
+  dbWired = true;
+  $('db-test').addEventListener('click', async () => {
+    dbStatus(await call('db_test', dbCfg()));
+  });
+  $('db-go-server').addEventListener('click', async () => {
+    const go = await askConfirm(
+      'همهٔ داده‌های محلی به سرور منتقل شود و برنامه از سرور کار کند؟\n' +
+      '(قبل از بازنویسی، نسخهٔ امن از سرور فعلی ذخیره می‌شود)',
+      { title: 'انتقال به سرور', okLabel: 'انتقال', danger: true });
+    if (!go) return;
+    const res = await call('db_migrate', 'server', dbCfg());
+    dbStatus(res);
+    if (res && res.ok) loadDb();
+  });
+  $('db-go-local').addEventListener('click', async () => {
+    const go = await askConfirm(
+      'برنامه به دیتابیس محلی برگردد؟\n(نسخهٔ امن از دیتابیس فعلی ذخیره می‌شود)',
+      { title: 'بازگشت به محلی', okLabel: 'بازگشت' });
+    if (!go) return;
+    const res = await call('db_migrate', 'local');
+    dbStatus(res);
+    if (res && res.ok) loadDb();
+  });
+}
+
 async function loadSettings() {
   const data = await call('settings_state');
   if (data) applySettings(data);

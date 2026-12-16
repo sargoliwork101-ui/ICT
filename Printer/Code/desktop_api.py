@@ -24,6 +24,7 @@ import threading
 import auth
 import backup
 import config
+import db
 import db_setup
 import default_templates
 import driver_bridge
@@ -524,6 +525,22 @@ class DesktopApi:
         self._close_session(logout=True)
         result["state"] = self.app_state()
         return result
+
+    # ============================================================ دیتابیس (فقط ادمین)
+    @_admin_only
+    def db_state(self):
+        """وضعیت تب «دیتابیس» (حالت فعلی + فیلدها)."""
+        return db.state()
+
+    @_admin_only
+    def db_test(self, cfg=None):
+        """«تست اتصال» — بدون ذخیرهٔ هیچ چیزی."""
+        return db.test_connection(cfg)
+
+    @_admin_only
+    def db_migrate(self, target="server", cfg=None):
+        """انتقال به سرور یا بازگشت به محلی (پیش‌فرض: محلی)."""
+        return db.migrate(target, cfg=cfg)
 
     # ============================================================ جایگاه چاپ
     @_requires("preview")

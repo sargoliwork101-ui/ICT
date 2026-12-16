@@ -9,6 +9,8 @@ import os
 import re
 import secrets
 import sqlite3
+
+import db
 from datetime import datetime
 
 import dedup
@@ -97,7 +99,8 @@ def _hash(password, salt_hex):
 
 
 def _connect(db_path):
-    conn = sqlite3.connect(db_path)
+    # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
+    conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
@@ -297,6 +300,8 @@ class UserStore:
     @staticmethod
     def _migrate_roles(conn):
         """اگر CHECK جدول قدیمی فقط admin/operator باشد، جدول را امن بازسازی می‌کند."""
+        if not isinstance(conn, sqlite3.Connection):
+            return False   # حالت سرور: اسکیما همیشه از کدِ تازه ساخته می‌شود
         row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"
                            ).fetchone()
         sql = (row["sql"] or "") if row else ""

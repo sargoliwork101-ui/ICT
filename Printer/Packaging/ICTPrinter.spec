@@ -34,6 +34,7 @@ HIDDEN = [
     "win32print", "win32ui", "win32con", "win32api", "pywintypes",
     "PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont", "PIL.ImageWin",                                        # آیکون/تصویر ویندوز
     "segno",                                                   # تولید QR Code
+    "pymysql",                                                 # اتصال دیتابیس سرور (۱.۶۶.۵۵)
 ]
 
 # چیزهایی که هیچ‌وقت لازم نمی‌شوند و حجم exe را چند برابر می‌کنند

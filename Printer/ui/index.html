@@ -586,6 +586,9 @@
         <button class="subtab" data-sub="driver" data-perm="driver_settings" type="button">
           <svg class="ico"><use href="#i-sliders"/></svg><span>درایور پرینتر</span>
         </button>
+        <button class="subtab" data-sub="db" type="button">
+          <svg class="ico"><use href="#i-database"/></svg><span>دیتابیس</span>
+        </button>
       </div>
 
       <section class="card subpanel" id="set-theme">
@@ -735,6 +738,41 @@
           </div>
         </section>
       </div>
+
+      <section class="card subpanel" id="set-db" hidden>
+        <div class="card-head">
+          <h2><svg class="ico"><use href="#i-database"/></svg><span>دیتابیس</span></h2>
+          <span class="muted">فقط با حساب ادمین</span>
+        </div>
+        <div class="card-body">
+          <p class="muted">محل دیتابیس برنامه: «محلی» (پیش‌فرض — فایل روی همین
+            کامپیوتر) یا «سرور» (MySQL روی شبکهٔ داخلی). «انتقال به سرور» اول
+            جدول‌ها را روی سرور می‌سازد و بعد همهٔ داده‌های محلی را می‌برد آنجا.</p>
+          <label class="field"><span>حالت فعلی</span>
+            <select id="db-mode" disabled>
+              <option value="local">محلی (فایل روی همین کامپیوتر)</option>
+              <option value="server">سرور (MySQL)</option>
+            </select>
+          </label>
+          <label class="field"><span>آدرس سرور (IP یا نام)</span>
+            <input id="db-host" placeholder="192.168.1.10" autocomplete="off"></label>
+          <label class="field"><span>پورت</span>
+            <input id="db-port" inputmode="numeric" placeholder="3306"></label>
+          <label class="field"><span>نام کاربری</span>
+            <input id="db-user" autocomplete="off"></label>
+          <label class="field"><span>رمز عبور</span>
+            <input id="db-pass" type="password" autocomplete="new-password"></label>
+          <label class="field"><span>نام دیتابیس (روی سرور)</span>
+            <input id="db-name" placeholder="ict_printer" autocomplete="off"></label>
+          <p class="muted" id="db-path"></p>
+          <p class="muted" id="db-status" hidden></p>
+          <div class="row-inline">
+            <button class="btn btn-primary" id="db-test" type="button">تست اتصال</button>
+            <button class="btn btn-ghost" id="db-go-server" type="button">انتقال به سرور…</button>
+            <button class="btn btn-ghost" id="db-go-local" type="button">بازگشت به محلی…</button>
+          </div>
+        </div>
+      </section>
 
       <section class="card subpanel" id="set-backup" hidden>
         <div class="card-head">

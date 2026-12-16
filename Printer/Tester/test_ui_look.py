@@ -336,7 +336,7 @@ class TestSettingsDriverTab(unittest.TestCase):
         self.assertNotIn('id="view-driver"', self.html)
         self.assertIn('data-sub="driver"', self.html)
         self.assertIn('id="set-driver"', self.html)
-        self.assertIn("const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];", self.js)
+        self.assertIn("const SUBS = ['theme', 'print', 'text', 'backup', 'driver', 'db'];", self.js)
 
     def test_driver_controls_live_inside_that_pane(self):
         pane = re.search(r'<div class="subpanel subpanel-stack" id="set-driver".*?\n      </div>',

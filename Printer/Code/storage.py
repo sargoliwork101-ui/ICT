@@ -9,6 +9,8 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta
 
+import db
+
 # ۱.۴۷.۰ (درخواست صاحب پروژه): «این تعداد روزبه‌روز از صفر شروع بشه و در
 # تنظیمات قابل تنظیم باشه (۷ روزه، یک ماهه…) — دیفالتش ۱ روز.»
 PERIOD_KEY = "stats_period_days"
@@ -60,7 +62,8 @@ def _clean_user(user):
 
 
 def _connect(db_path):
-    conn = sqlite3.connect(db_path)
+    # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
+    conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     # ۱.۵۴.۰: بهینه‌سازی سرعت خواندن/نوشتن هم‌زمان و جلوگیری از کند شدن با رشد دیتابیس

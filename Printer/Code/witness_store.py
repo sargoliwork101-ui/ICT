@@ -17,6 +17,8 @@
 """
 import re
 import sqlite3
+
+import db
 from datetime import datetime
 
 import jalali
@@ -45,7 +47,8 @@ def default_template():
 
 
 def _connect(db_path):
-    conn = sqlite3.connect(db_path)
+    # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
+    conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     return conn
