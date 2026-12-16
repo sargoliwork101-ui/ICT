@@ -43,6 +43,14 @@ class TestDuplicateDialogMarkup(unittest.TestCase):
         self.assertIn("این لیبل تکراری است", self.html)
         self.assertIn("می‌خواهید چاپش کنید؟", self.html)
 
+    def test_duplicate_history_result_uses_a_colored_badge(self):
+        css = read_ui("style.css")
+        js = read_ui("app.js")
+        self.assertIn(".result-tag.warn", css)
+        self.assertIn("border:1px solid rgba(255,204,0,.35)", css)
+        self.assertIn("'result-tag ' + (row.result_tone || row.result)", js)
+        self.assertEqual(result_labels.tone(result_labels.RESULT_DUPLICATE), "warn")
+
     def test_step1_has_yes_and_no(self):
         self.assertIn('id="btn-dup-yes"', self.html)
         self.assertIn("بله — می‌خواهم چاپ شود", self.html)

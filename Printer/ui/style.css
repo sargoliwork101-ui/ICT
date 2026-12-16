@@ -486,7 +486,7 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .result-tag.duplicate{color:var(--primary-soft);background:rgba(var(--accent-rgb),.1);
   border:1px solid rgba(var(--accent-rgb),.3)}
 .result-tag.failed,.result-tag.error,.result-tag.err{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
-.result-tag.skipped_empty{color:var(--warning);background:rgba(255,204,0,.1);border:1px solid rgba(255,204,0,.35)}
+.result-tag.warn,.result-tag.skipped_empty{color:var(--warning);background:rgba(255,204,0,.1);border:1px solid rgba(255,204,0,.35)}
 .result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
   border:1px solid rgba(var(--accent-rgb),.35)}
 
