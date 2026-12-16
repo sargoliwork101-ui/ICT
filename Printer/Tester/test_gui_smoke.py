@@ -740,6 +740,17 @@ class TestGuiSmoke(unittest.TestCase):
         self.assertIn("باقی‌مانده", quota)
         self.assertIn("۵", quota)
 
+    def test_enter_advances_to_auth_and_escape_declines_duplicate(self):
+        """Enter به فرم رمز می‌رود؛ Escape تصمیم را رد می‌کند و چاپ نمی‌شود."""
+        app = self._make_app()
+        self._open_dup_dialog(app)
+        app._dup_ui["key_accept"]()
+        self.assertTrue(app._dup_ui["step2"], "Enter باید فرم تأیید سرپرست را باز کند")
+        app._dup_ui["key_cancel"]()
+        self.assertIsNone(app._dup_ui, "Escape باید پنجره را ببندد")
+        self.assertIn("رد شده", app.var_status.get())
+        self.assertEqual(len(self._events("dup_declined")), 1)
+
     def test_duplicate_dialog_decline_logs_and_marks_status(self):
         """«خیر» ← «رد شده» در نوار وضعیت + ثبت dup_declined (بدون چاپ)."""
         app = self._make_app()

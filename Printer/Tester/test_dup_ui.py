@@ -103,13 +103,22 @@ class TestDuplicateDialogWiring(unittest.TestCase):
                       self.js)
         self.assertIn("user.dup_quota_daily || 0", self.js)
 
-    def test_dialog_is_wired_to_buttons_and_form(self):
+    def test_dialog_is_wired_to_buttons_form_and_keyboard(self):
         for listener in ("$('btn-dup-no').addEventListener",
                          "$('btn-dup-x').addEventListener",
                          "$('btn-dup-back').addEventListener",
-                         "$('dup-step2').addEventListener('submit'"):
+                         "$('dup-step2').addEventListener('submit'",
+                         "document.addEventListener('keydown', handleDuplicateKeydown, true)",
+                         "event.key === 'Escape'", "event.key !== 'Enter'",
+                         "$('dup-step2').requestSubmit()"):
             self.assertIn(listener, self.js, listener)
 
+    def test_desktop_duplicate_dialog_is_topmost_and_has_enter_escape(self):
+        with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            source = fh.read()
+        self.assertIn('win.attributes("-topmost", True)', source)
+        self.assertIn('win.bind("<Return>", _key_accept)', source)
+        self.assertIn('win.bind("<Escape>", _key_cancel)', source)
     def test_every_duplicate_event_asks_again(self):
         """درخواست صاحب پروژه (۱.۶۶.۴۰): «هر بار که تکراری میاد باید بپرسه» —
         هیچ حافظه‌ای (localStorage و…) جلوی پرسیدن را نمی‌گیرد؛ فقط لاگ ثبت

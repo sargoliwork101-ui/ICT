@@ -2939,7 +2939,10 @@ class PrinterApp:
         var_quota = tk.StringVar(value="")
         tk.Label(frame1, textvariable=var_quota, bg=_CARD, fg=_P["ACCENT"],
                  font=("Vazirmatn", 9, "bold"), justify="right").pack(
-            fill="x", pady=(0, 12))
+            fill="x", pady=(0, 8))
+        tk.Label(frame1, text=theme.ui("Enter: تأیید و ادامه به رمز سرپرست  ·  Escape: رد و بستن"),
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
+                 justify="right").pack(fill="x", pady=(0, 8))
         row1 = tk.Frame(frame1, bg=_CARD)
         row1.pack(fill="x")
         btn_yes = self._flat_button(row1, "بله — می‌خواهم چاپ شود",
@@ -2968,13 +2971,15 @@ class PrinterApp:
             tk.Label(row, text=theme.ui(label), bg=_CARD, fg=_TEXT,
                      font=("Vazirmatn", 9), width=20, anchor="e").pack(
                 side="right", padx=(0, 6))
-            tk.Entry(row, textvariable=var, show=show, width=30, justify="right",
-                     font=("Vazirmatn", 10),
-                     **theme.entry_widget_kwargs(_P)).pack(side="right", ipady=2)
+            entry = tk.Entry(row, textvariable=var, show=show, width=30, justify="right",
+                             font=("Vazirmatn", 10),
+                             **theme.entry_widget_kwargs(_P))
+            entry.pack(side="right", ipady=2)
+            return entry
 
-        _field("نام کاربری تأییدکننده", var_user)
-        _field("رمز سرپرست", var_pass, show="●")
-        _field("دلیل چاپ تکراری (الزامی)", var_reason)
+        entry_user = _field("نام کاربری تأییدکننده", var_user)
+        entry_pass = _field("رمز سرپرست", var_pass, show="●")
+        entry_reason = _field("دلیل چاپ تکراری (الزامی)", var_reason)
         tk.Label(frame2, textvariable=var_err, bg=_CARD, fg=_ERR,
                  font=("Vazirmatn", 9, "bold"), justify="right",
                  wraplength=500).pack(fill="x", pady=(6, 0))
@@ -2991,6 +2996,8 @@ class PrinterApp:
             "win": win, "frame1": frame1, "frame2": frame2, "step2": False,
             "quota": var_quota, "err": var_err,
             "var_user": var_user, "var_pass": var_pass, "var_reason": var_reason,
+            "entry_user": entry_user, "entry_pass": entry_pass,
+            "entry_reason": entry_reason,
             "btn_yes": btn_yes, "btn_no": btn_no,
             "btn_submit": btn_submit, "btn_back": btn_back,
             # همان‌هایی که دکمه‌ها صدا می‌زنند — برای تست و دسترسی بعدی
@@ -3001,6 +3008,34 @@ class PrinterApp:
             "close": lambda: self._dup_close(win),
         }
         self._dup_dialog = win
+
+        def _key_accept(_event=None):
+            """Enter: ورود به مرحلهٔ رمز، یا تأیید و چاپ از فرم رمز."""
+            ui = self._dup_ui
+            if not ui:
+                return "break"
+            (ui["submit"] if ui["step2"] else ui["to_step2"])()
+            return "break"
+
+        def _key_cancel(_event=None):
+            """Escape: ردکردن لیبل تکراری و ثبت تصمیم، بدون چاپ."""
+            ui = self._dup_ui
+            if ui:
+                ui["decline"]()
+            return "break"
+
+        self._dup_ui["key_accept"] = _key_accept
+        self._dup_ui["key_cancel"] = _key_cancel
+        win.bind("<Return>", _key_accept)
+        win.bind("<Escape>", _key_cancel)
+        try:
+            # پنجره باید حتی اگر تمرکز روی پنجرهٔ دیگری باشد جلوی چشم بیاید.
+            win.attributes("-topmost", True)
+            win.lift()
+            win.focus_force()
+        except Exception:
+            logger.debug("could not raise duplicate dialog", exc_info=True)
+
         # سهمیهٔ باقی‌ماندهٔ امروزِ همین کاربر — کاربر باید قبل از تصمیم بداند
         try:
             status = dup_auth.status(self.users, self.history, self.username)
@@ -3026,6 +3061,10 @@ class PrinterApp:
         self._dup_ui["frame1"].pack_forget()
         self._dup_ui["frame2"].pack(fill="both", expand=True)
         self._dup_ui["step2"] = True
+        try:
+            self._dup_ui["entry_user"].focus_set()
+        except Exception:
+            logger.debug("could not focus duplicate approver field", exc_info=True)
 
     def _dup_back(self):
         """بازگشت از مرحلهٔ ۲ به سؤالِ بله/خیر."""

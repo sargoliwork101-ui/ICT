@@ -213,6 +213,29 @@ function closeDuplicate() {
   if (next) openDuplicate(next);
 }
 
+function handleDuplicateKeydown(event) {
+  if ($('modal-duplicate').hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    const ev = DUP.ev;
+    closeDuplicate();
+    markDuplicateDeclined(ev);
+    toast('تکراری — رد شد؛ چاپی انجام نشد.', '');
+    return;
+  }
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!$('dup-step1').hidden) {
+    // مرحلهٔ اول: Enter فقط به فرم تأیید سرپرست می‌رود؛ خودش چاپ نمی‌کند.
+    $('btn-dup-yes').click();
+  } else if (!$('dup-step2').hidden) {
+    // مرحلهٔ دوم: Enter همان اعتبارسنجی رمز و دلیلِ دکمهٔ «تأیید و چاپ» را اجرا می‌کند.
+    $('dup-step2').requestSubmit();
+  }
+}
+
 /* ۱.۶۶.۴۰ (درخواست صاحب پروژه): بعد از «خیر» نوشتهٔ «نیاز به تأیید» نباید
    بماند — «رد شده» می‌شود و تصمیم در لاگِ رویدادهای حساب ثبت می‌شود. */
 function markDuplicateDeclined(ev) {
@@ -3714,6 +3737,7 @@ $('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
 $('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
 
 /* ۱.۶۶.۳۸: سیم‌کشی پنجرهٔ «تأیید چاپ تکراری» */
+document.addEventListener('keydown', handleDuplicateKeydown, true);
 $('btn-dup-yes').addEventListener('click', () => {
   $('dup-step1').hidden = true;
   $('dup-step2').hidden = false;
