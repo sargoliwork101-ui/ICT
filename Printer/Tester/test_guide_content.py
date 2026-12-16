@@ -142,7 +142,7 @@ class TestContentCoversTheFeatures(unittest.TestCase):
     def test_server_and_fail_report_features_are_documented(self):
         """درخواست صاحب پروژه (۱.۶۶.۵۸): راهنما باید قابلیت‌های تازه را بگوید."""
         for word in ("«دیتابیس»", "تست اتصال", "بازگردانی", "قبل از بازنویسی",
-                     "گزارش‌های خطاها", "زمان دور", "before-switch",
+                     "گزارش‌های خطاها", "آخرین دور", "before-switch",
                      "شش زیرتب"):
             self.assertIn(word, self.all_text, word)
 

@@ -3336,11 +3336,11 @@ async function openFailReport(barcode) {
     return;
   }
   const lines = Array.isArray(data.rows) ? data.rows : [];
-  const headers = ['آخرین زمان دور', 'مرحله', 'نوع', 'دستگاه', 'ایده‌آل',
-                   'CH+', 'CH-', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
-  const keys = ['run_text', 'step', 'type', 'device', 'ideal',
+  const headers = ['مرحله', 'نوع', 'دستگاه', 'ایده‌آل', 'CH+', 'CH-',
+                   'STD', 'T+', 'T-', 'اندازه', 'خطا%'];
+  const keys = ['step', 'type', 'device', 'ideal',
                 'ch_p', 'ch_n', 'std', 't_p', 't_n', 'meas',
-                'error_pct', 'result'];
+                'error_pct'];
   head.textContent = '';
   headers.forEach((label) => head.appendChild(el('th', '', label)));
   body.textContent = '';
@@ -3362,10 +3362,11 @@ async function openFailReport(barcode) {
       body.appendChild(row);
     });
   }
-  const totalCount = Number(data.total_count) || lines.length;
-  const mergedCount = Math.max(0, totalCount - lines.length);
-  status.textContent = `گزارش خطاهای یکتای ${value} — ${fa(lines.length)} مورد` +
-    (mergedCount ? `؛ ${fa(mergedCount)} تکرار از دورهای دیگر ادغام شد (زمان آخرین دور نمایش داده می‌شود).` : '');
+  const latestRun = lines.reduce((latest, line) =>
+    (!latest || Number(line.id || 0) > Number(latest.id || 0)) ? line : latest, null);
+  status.textContent = lines.length
+    ? `گزارش ${value} — ${fa(lines.length)} خطای یکتا — آخرین دور: ${latestRun.run_text || '—'}`
+    : `گزارش ${value} — خطایی ثبت نشده است.`;
   wrap.hidden = false;
 }
 

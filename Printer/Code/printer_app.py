@@ -3313,37 +3313,40 @@ class PrinterApp:
         win.title(theme.rtl(f"گزارش‌های خطاها — {barcode}"))
         win.configure(bg=_BG)
         win.geometry("1120x520")
-        cols = ("run", "step", "type", "device", "ideal", "ch_p",
-                "ch_n", "std", "t_p", "t_n", "meas", "error", "result")
-        headers = {"run": "آخرین زمان دور", "step": "مرحله",
-                   "type": "نوع", "device": "دستگاه", "ideal": "ایده‌آل",
-                   "ch_p": "CH+", "ch_n": "CH-", "std": "STD",
-                   "t_p": "T+", "t_n": "T-", "meas": "اندازه",
-                   "error": "خطا%", "result": "نتیجه"}
+        cols = ("step", "type", "device", "ideal", "ch_p",
+                "ch_n", "std", "t_p", "t_n", "meas", "error")
+        headers = {"step": "مرحله", "type": "نوع", "device": "دستگاه",
+                   "ideal": "ایده‌آل", "ch_p": "CH+", "ch_n": "CH-",
+                   "std": "STD", "t_p": "T+", "t_n": "T-",
+                   "meas": "اندازه", "error": "خطا%"}
         tree = ttk.Treeview(win, columns=cols, show="headings")
         for c in cols:
             tree.heading(c, text=headers[c], anchor="e")
-            tree.column(c, width=(135 if c == "run" else 66), anchor="e")
+            tree.column(c, width=78, anchor="e")
+        lines = self.history.unique_fail_lines_for_serial(barcode)
+        latest = max(lines, key=lambda row: int(row.get("id") or 0), default=None)
+        latest_text = storage.fail_run_text(latest) if latest else "—"
+        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode} — {len(lines)} خطای یکتا"))
+        tk.Label(win,
+                 text=theme.rtl(f"{len(lines)} خطای یکتا — آخرین دور: {latest_text}"),
+                 bg=_BG, fg=_MUTED, font=("Vazirmatn", 9), anchor="e").pack(
+            fill="x", padx=12, pady=(10, 4))
         vsb = ttk.Scrollbar(win, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=vsb.set)
-        tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=10)
-        vsb.pack(side="left", fill="y", pady=10, padx=(0, 6))
-        raw_count = len(self.history.fail_lines_for_serial(barcode))
-        lines = self.history.unique_fail_lines_for_serial(barcode)
-        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode} — {len(lines)} خطای یکتا از {raw_count} ثبت"))
+        tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=(0, 10))
+        vsb.pack(side="left", fill="y", pady=(0, 10), padx=(0, 6))
         if not lines:
             tree.insert("", "end",
                         values=("خطایی برای این بارکد ثبت نشده است",)
                         + ("",) * (len(cols) - 1))
         for row in lines:
             tree.insert("", "end", values=(
-                storage.fail_run_text(row), row.get("step") or "",
-                row.get("type") or "", row.get("device") or "",
-                row.get("ideal") or "", row.get("ch_p") or "",
-                row.get("ch_n") or "", row.get("std") or "",
-                row.get("t_p") or "", row.get("t_n") or "",
-                row.get("meas") or "", row.get("error_pct") or "",
-                row.get("result") or ""))
+                row.get("step") or "", row.get("type") or "",
+                row.get("device") or "", row.get("ideal") or "",
+                row.get("ch_p") or "", row.get("ch_n") or "",
+                row.get("std") or "", row.get("t_p") or "",
+                row.get("t_n") or "", row.get("meas") or "",
+                row.get("error_pct") or ""))
 
     def export_csv(self):
         if not self.can("export_csv"):
