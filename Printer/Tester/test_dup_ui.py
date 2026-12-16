@@ -51,6 +51,12 @@ class TestDuplicateDialogMarkup(unittest.TestCase):
         self.assertIn("'result-tag ' + (row.result_tone || row.result)", js)
         self.assertEqual(result_labels.tone(result_labels.RESULT_DUPLICATE), "warn")
 
+    def test_success_result_badges_use_green_border(self):
+        css = read_ui("style.css")
+        self.assertIn(".result-tag.printed,.result-tag.ok", css)
+        self.assertIn("color:var(--success)", css)
+        self.assertIn("border:1px solid rgba(0,255,153,.35)", css)
+
     def test_step1_has_yes_and_no(self):
         self.assertIn('id="btn-dup-yes"', self.html)
         self.assertIn("بله — می‌خواهم چاپ شود", self.html)

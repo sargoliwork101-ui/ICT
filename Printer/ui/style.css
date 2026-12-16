@@ -482,7 +482,7 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 /* ---------- برچسب نتیجهٔ چاپ ---------- */
 .result-tag{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;
   font-size:11px;font-weight:700;white-space:nowrap}
-.result-tag.printed{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
+.result-tag.printed,.result-tag.ok{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
 .result-tag.duplicate{color:var(--primary-soft);background:rgba(var(--accent-rgb),.1);
   border:1px solid rgba(var(--accent-rgb),.3)}
 .result-tag.failed,.result-tag.error,.result-tag.err{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
