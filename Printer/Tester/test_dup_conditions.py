@@ -34,6 +34,7 @@ import helpers            # noqa: E402
 import dedup              # noqa: E402
 import storage            # noqa: E402
 import app_core           # noqa: E402
+import auth                # noqa: E402
 
 SERIAL = "Serial Number: "
 ALL = ["serial", "date", "time", "filename"]
@@ -201,6 +202,48 @@ class TestIndependentConditions(Base):
             rows = conn.execute(
                 "SELECT COUNT(*) FROM printed_ids WHERE unique_id LIKE 'g:%'").fetchone()
         self.assertEqual(rows[0], 0, "FAIL نباید شرطی ثبت کند")
+
+
+class TestCrossUserDedup(Base):
+    def test_switching_user_cannot_bypass_another_users_active_condition(self):
+        """تنظیم‌ها متفاوت‌اند؛ اجتماع سراسری باید سریالِ حساب اول را حفظ کند."""
+        users = auth.UserStore(self.history.db_path)
+        for existing, _role in users.list_users():
+            users.set_dedup_parts(existing, [])
+        self.assertTrue(users.create_user(
+            "operator_a", "pass1234", "operator", dedup_parts=["serial"])[0])
+        self.assertTrue(users.create_user(
+            "operator_b", "pass1234", "operator", dedup_parts=["date"])[0])
+        self.assertEqual(users.dedup_parts_for("operator_a"), ["serial"])
+        self.assertEqual(users.dedup_parts_for("operator_b"), ["date"])
+        self.assertEqual(users.dedup_parts_global(), ["serial", "date"])
+
+        first = self.write("a.txt",
+                           self.base_text.replace(SERIAL, SERIAL + "SHARED-1", 1))
+        next_day = self.write("b.txt",
+                              self.base_text.replace(SERIAL, SERIAL + "SHARED-1", 1)
+                              .replace("01/05/26", "02/05/26")
+                              .replace("07:28:43", "09:30:00"))
+        fake = FakePrinterModule()
+        # چاپ با حساب A؛ ثبت هم‌زمانِ همهٔ شروط فعال.
+        self.assertEqual(self.process(first, users.dedup_parts_global(), fake)[0],
+                         app_core.RESULT_PRINTED)
+        # حساب B تنظیم سریال ندارد، اما تغییر حساب نباید اجازهٔ چاپ بدهد.
+        self.assertEqual(self.process(next_day, users.dedup_parts_global(), fake)[0],
+                         app_core.RESULT_DUPLICATE)
+        self.assertEqual(fake.calls, 1)
+
+    def test_global_dedup_is_off_only_when_all_users_have_it_off(self):
+        users = auth.UserStore(self.history.db_path)
+        for existing, _role in users.list_users():
+            users.set_dedup_parts(existing, [])
+        self.assertTrue(users.create_user(
+            "operator_a", "pass1234", "operator", dedup_parts=[])[0])
+        self.assertTrue(users.create_user(
+            "operator_b", "pass1234", "operator", dedup_parts=["filename"])[0])
+        self.assertEqual(users.dedup_parts_global(), ["filename"])
+        self.assertTrue(users.set_dedup_parts("operator_b", [])[0])
+        self.assertEqual(users.dedup_parts_global(), [])
 
 
 class TestLegacyMigration(Base):

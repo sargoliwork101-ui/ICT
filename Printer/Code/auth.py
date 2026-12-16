@@ -347,6 +347,22 @@ class UserStore:
             return list(dedup.DEFAULT)
         return list(user["dedup_parts"])
 
+    def dedup_parts_global(self):
+        """شرط‌های ضدتکرارِ فعال در کل دیتابیس، مستقل از حسابِ واردشده.
+
+        تنظیمات هر حساب می‌توانند متفاوت باشند؛ ترکیبِ آن‌ها با اجتماع باعث می‌شود
+        جابه‌جایی حساب، شرطی را که حساب دیگری فعال کرده دور نزند. فقط اگر همهٔ
+        حساب‌ها ضدتکرار را خاموش کرده باشند، نتیجه خالی و ضدتکرار خاموش است.
+        """
+        with _connect(self.db_path) as conn:
+            rows = conn.execute("SELECT dedup_parts FROM users").fetchall()
+        if not rows:
+            return list(dedup.DEFAULT)
+        active = set()
+        for row in rows:
+            active.update(dedup.parse(row["dedup_parts"]))
+        return list(dedup.normalize(active))
+
     def set_dedup_parts(self, username, values):
         """ذخیرهٔ بخش‌های شناسهٔ تکرار PASS؛ خروجی: (موفق؟, پیام فارسی)."""
         return self.update_user(username, dedup_parts=values)

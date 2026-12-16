@@ -212,6 +212,30 @@ class TestProcessing(WatchBase):
         events = self.bridge.events(0)["events"]
         self.assertEqual([e["result"] for e in events], ["printed", "duplicate"])
 
+    def test_switching_account_cannot_bypass_global_conditions_in_auto_watch(self):
+        for username, _role in self.store.list_users():
+            self.store.set_dedup_parts(username, [])
+        self.store.set_dedup_parts("admin", ["serial"])
+        self.assertTrue(self.store.create_user(
+            "switch_user", "pass1234", "operator", dedup_parts=["date"])[0])
+        with open(helpers.sample_path("pass_sample.txt"),
+                  encoding="utf-8-sig") as handle:
+            source = handle.read()
+        first = os.path.join(self.folder, "first.txt")
+        second = os.path.join(self.folder, "second.txt")
+        with open(first, "w", encoding="utf-8") as handle:
+            handle.write(source.replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+        with open(second, "w", encoding="utf-8") as handle:
+            handle.write(source.replace("07:28:43", "09:30:00")
+                         .replace("01/05/26", "02/05/26")
+                         .replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+
+        self.assertEqual(self.bridge._process_path(first)[0], "printed")
+        self.main.username = "switch_user"
+        self.main.code = "switch_user"
+        self.assertEqual(self.bridge._process_path(second)[0], "duplicate")
+        self.assertEqual(len(self.printer.calls), 1)
+
     def test_fail_file_uses_fail_template_and_no_box(self):
         self.history.set_kv("fail_template", "FAILED {date}")
         self.bridge.start()

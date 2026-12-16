@@ -407,21 +407,25 @@ class TestGuiSmoke(unittest.TestCase):
         app.open_settings()  # اگر API غایب/آرگومان تکراری باشد، همین‌جا می‌شکند
         self.assertGreater(len(CREATED_WINDOWS), before, "پنجرهٔ تنظیمات ساخته نشد")
 
-    def test_dedup_parts_come_from_logged_in_user(self):
-        """بخش‌های شناسهٔ تکرار از تنظیمات همان کاربر خوانده می‌شود (۱.۳۳.۰)."""
+    def test_dedup_parts_use_global_union_and_refresh_after_user_change(self):
+        """اجتماع شروط همهٔ حساب‌ها در نشست بار می‌شود و پس از تغییر تازه می‌شود."""
         import auth
         import config
         import printer_app
         users = auth.UserStore(config.DB_PATH)
+        for existing, _role in users.list_users():
+            users.set_dedup_parts(existing, [])
+        users.set_dedup_parts("admin", ["serial"])
         users.create_user("net9", "pass1234", "network", dedup_parts=["date"])
         try:
             app = printer_app.PrinterApp(self.root, username="net9", role="network")
-            self.assertEqual(app._dedup_parts, ["date"])
+            self.assertEqual(app._dedup_parts, ["serial", "date"])
             users.update_user("net9", dedup_parts=[])       # ادمین خاموشش کرد
-            app._refresh_user_code()                        # تغییر کاربران → تازه‌سازی
-            self.assertEqual(app._dedup_parts, [])
+            app._refresh_user_code()                        # شرطِ فعالِ admin باید بماند
+            self.assertEqual(app._dedup_parts, ["serial"])
         finally:
             users.delete_user("net9", current_user="admin")
+            users.set_dedup_parts("admin", [])
 
     def test_new_file_passes_user_dedup_parts(self):
         """مسیر واقعی چاپ باید بخش‌های همین کاربر را به process_report بدهد.

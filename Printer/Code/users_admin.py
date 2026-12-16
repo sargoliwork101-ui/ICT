@@ -275,9 +275,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=3, column=0, columnspan=3, sticky="e", padx=6, pady=(4, 0))
 
-    # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
-    # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
-    dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
+    # ---------------- تنظیم‌های شناسهٔ تکرار PASS این کاربر ----------------
+    # تیک‌های کاربران در زمان چاپ با هم جمع می‌شوند تا تعویض حساب ضدتکرار را دور نزند.
+    dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS این کاربر "),
                               bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 10, "bold"), bd=0,
                               relief="flat", highlightthickness=1,
                               highlightbackground=_BORDER, labelanchor="ne",
@@ -308,9 +308,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
     tk.Entry(quota_row, textvariable=var_quota, width=6,
              font=(_UI_FONT, 10), **theme.entry_widget_kwargs(_P)).pack(
         side="right", ipady=2)
-    tk.Label(dedup_grid, text=theme.ui("هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ "
-                                       "می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر "
-                                       "خاموش است."),
+    tk.Label(dedup_grid, text=theme.ui("شرط‌های تیک‌خوردهٔ همهٔ کاربران با هم اعمال می‌شوند؛ "
+                                       "تغییر حساب ضدتکرار را دور نمی‌زند. FAIL همیشه چاپ می‌شود؛ "
+                                       "فقط وقتی همهٔ کاربران بدون تیک باشند، ضدتکرار خاموش است."),
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right",
              wraplength=300).grid(row=len(dedup.CATALOG) + 1, column=0,
                                   sticky="e", padx=8, pady=(4, 0))
