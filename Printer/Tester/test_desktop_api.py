@@ -802,6 +802,58 @@ class TestDuplicateConfirmation(ApiBase):
         FakeWatcher.instances[-1].deliver(path)
         return path
 
+    def test_printer_failure_allows_exactly_one_retry_for_same_event(self):
+        self.login()
+        self.api._store.update_user("admin", dup_quota_daily=3)
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "retry.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
+
+        self.printer.print_label = mock.Mock(side_effect=RuntimeError("printer offline"))
+        first = self.api.duplicate_print(path, "admin", "admin", "آزمون چاپ", "retry-event-1")
+        self.assertFalse(first["ok"])
+        self.assertTrue(first["retry_allowed"])
+        self.assertEqual(first["attempts_used"], 1)
+        second = self.api.duplicate_print(path, "admin", "admin", "آزمون دوباره", "retry-event-1")
+        self.assertFalse(second["ok"])
+        self.assertFalse(second["retry_allowed"])
+        self.assertEqual(second["attempts_used"], 2)
+        self.assertEqual(self.printer.print_label.call_count, 2)
+        third = self.api.duplicate_print(path, "admin", "admin", "نباید چاپ کند", "retry-event-1")
+        self.assertEqual(third.get("code"), "retry_limit")
+        self.assertEqual(self.printer.print_label.call_count, 2)
+
+    def test_partial_printer_failure_does_not_allow_duplicate_retry(self):
+        self.login()
+        self.api._store.update_user("admin", dup_quota_daily=3)
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "partial-retry.txt")
+        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
+
+        self.api._history.set_kv("pass_copies", "2")
+        self.printer.print_label = mock.Mock(side_effect=[None, RuntimeError("paper jam")])
+        result = self.api.duplicate_print(path, "admin", "admin", "نقص نسخه", "partial-event")
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["retry_allowed"])
+        self.assertEqual(result["attempts_used"], 2)
+        again = self.api.duplicate_print(path, "admin", "admin", "تلاش اضافی", "partial-event")
+        self.assertEqual(again.get("code"), "retry_limit")
+        self.assertEqual(self.printer.print_label.call_count, 2)
+
+    def test_duplicate_window_topmost_callback_is_exposed(self):
+        self.login()
+        callback = mock.Mock(return_value=True)
+        self.api._duplicate_window_topmost = callback
+        self.assertTrue(self.api.set_duplicate_dialog_topmost(True)["ok"])
+        self.assertTrue(self.api.set_duplicate_dialog_topmost(False)["ok"])
+        self.assertEqual(callback.call_args_list, [mock.call(True), mock.call(False)])
+
     def test_quota_password_reason_gate_end_to_end(self):
         self.login()
         self.api.set_folder(self.folder)

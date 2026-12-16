@@ -87,7 +87,7 @@ class TestDuplicateDialogWiring(unittest.TestCase):
         self.assertIn("$('dup-step2').hidden = false", self.js)
 
     def test_submit_calls_duplicate_print_with_all_arguments(self):
-        self.assertIn("call('duplicate_print', ev.path, user, pass, reason)",
+        self.assertIn("call('duplicate_print', ev.path, user, pass, reason, ev.id)",
                       self.js)
         # اعتبارسنجی سمت رابط: رمز و دلیل قبل از فراخوانی
         self.assertIn("دلیل چاپ تکراری الزامی است", self.js)
@@ -112,6 +112,18 @@ class TestDuplicateDialogWiring(unittest.TestCase):
                          "event.key === 'Escape'", "event.key !== 'Enter'",
                          "$('dup-step2').requestSubmit()"):
             self.assertIn(listener, self.js, listener)
+
+    def test_web_dialog_raises_native_window_and_limits_printer_retry_once(self):
+        launcher = open(os.path.join(CODE_DIR, "ui_launcher.py"), encoding="utf-8").read()
+        api = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        self.assertIn("_set_native_window_topmost", launcher)
+        self.assertIn("HWND_TOPMOST", launcher)
+        self.assertIn("api._duplicate_window_topmost = _set_native_window_topmost", launcher)
+        self.assertIn("call('set_duplicate_dialog_topmost', true)", self.js)
+        self.assertIn("call('set_duplicate_dialog_topmost', false)", self.js)
+        self.assertIn("attempts_used >= 2", self.js)
+        self.assertIn("attempt_id=None", api)
+        self.assertIn("prior_attempts >= 2", api)
 
     def test_desktop_duplicate_dialog_is_topmost_and_has_enter_escape(self):
         with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:

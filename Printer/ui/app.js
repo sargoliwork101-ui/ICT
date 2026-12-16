@@ -166,6 +166,9 @@ function openDuplicate(ev) {
   $('f-dup-reason').value = '';
   $('f-dup-user').value = (SESSION.user && SESSION.user.username) || '';
   $('modal-duplicate').hidden = false;
+  $('btn-dup-print').disabled = false;
+  $('btn-dup-print').textContent = 'تأیید و چاپ';
+  call('set_duplicate_dialog_topmost', true);
   loadDupQuota();
   try { $('btn-dup-yes').focus(); } catch (err) { /* بی‌اهمیت */ }
 }
@@ -211,6 +214,7 @@ function closeDuplicate() {
   DUP.ev = null;
   const next = DUP.pending.shift();
   if (next) openDuplicate(next);
+  else call('set_duplicate_dialog_topmost', false);
 }
 
 function handleDuplicateKeydown(event) {
@@ -269,10 +273,20 @@ async function confirmDuplicatePrint(event) {
     return;
   }
   setError('dup-error', '');
-  const result = await call('duplicate_print', ev.path, user, pass, reason);
-  if (!result) return;                       // خطا/اتصال — پنجره باز بماند
+  $('btn-dup-print').disabled = true;
+  const result = await call('duplicate_print', ev.path, user, pass, reason, ev.id);
+  if (!result) { $('btn-dup-print').disabled = false; return; } // خطا/اتصال
   if (!result.ok) {
     setError('dup-error', result.message || 'چاپ انجام نشد.');
+    $('btn-dup-print').disabled = false;
+    if (result.attempts_used !== undefined && result.attempts_used !== null) {
+      if (result.retry_allowed) {
+        $('btn-dup-print').textContent = 'تلاش دوباره — فقط یک بار';
+      } else if (result.attempts_used >= 2 || result.code === 'retry_limit') {
+        $('btn-dup-print').disabled = true;
+        $('btn-dup-print').textContent = 'تلاش دوباره مجاز نیست';
+      }
+    }
     return;
   }
   closeDuplicate();
@@ -306,6 +320,7 @@ function witnessSignature() {
     $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
     $('wit-barcode').value, $('wit-template').value, $('mode-witness').value,
     styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
+    $('wit-print-pass').checked, $('wit-print-fail').checked,
   ]);
 }
 
@@ -2297,6 +2312,8 @@ function selectWitness(target) {
   paintStyleButtons('witness');
   WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
   $('wit-barcode').value = row.part_barcode || '';
+  $('wit-print-pass').checked = row.print_on_pass === undefined ? true : Boolean(Number(row.print_on_pass));
+  $('wit-print-fail').checked = row.print_on_fail === undefined ? true : Boolean(Number(row.print_on_fail));
   resetBarcodeHint();
   updateWitnessSummary();
   /* متن برگه هرگز نباید با مقدار نامعلوم پاک شود (وگرنه ذخیرهٔ بعدی برگه را خالی می‌کرد) */
@@ -2321,6 +2338,8 @@ function clearWitnessForm() {
   paintStyleButtons('witness');
   WITNESS.offset = [0, 0];
   $('wit-barcode').value = '';
+  $('wit-print-pass').checked = true;
+  $('wit-print-fail').checked = true;
   resetBarcodeHint();
   $('wit-template').value = WITNESS.defaultTemplate || '';
   updateWitnessSummary();
@@ -2345,6 +2364,8 @@ async function saveWitness(event, options) {
     offset_x_mm: String(WITNESS.offset[0]),
     offset_y_mm: String(WITNESS.offset[1]),
     part_barcode: cleanBarcode($('wit-barcode').value),
+    print_on_pass: $('wit-print-pass').checked,
+    print_on_fail: $('wit-print-fail').checked,
     template: $('wit-template').value,
   });
   if (!data) return false;

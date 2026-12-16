@@ -2125,6 +2125,8 @@ class PrinterApp:
         form.pack(fill="x", pady=(8, 0))
         var_code, var_title = tk.StringVar(), tk.StringVar()
         var_barcode = tk.StringVar()          # ۱.۴۴.۰: «بارکد قطعه» — جدا از کد شاهد
+        var_print_pass = tk.IntVar(value=1)
+        var_print_fail = tk.IntVar(value=1)
         var_font = tk.StringVar()
         # ۱.۴۵.۰: سبک متن همین برگه (ضخیم/مورب/زیرخط/خط‌خورده)
         var_style = tk.StringVar(value="")
@@ -2157,6 +2159,14 @@ class PrinterApp:
         tk.Label(form, text="{barcode,2,10} = از کاراکتر ۲ تا ۱۰ بارکد قطعه (شمارش از ۱، دو سر بسته)",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
                  justify="right").pack(anchor="e", pady=(2, 0))
+        status_row = tk.Frame(form, bg=_CARD)
+        status_row.pack(fill="x", pady=(6, 0))
+        tk.Label(status_row, text="چاپ خودکار این نمونه:", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="right", padx=(0, 8))
+        ttk.Checkbutton(status_row, text="در نتیجهٔ PASS / اوکی", variable=var_print_pass,
+                        style="Dark.TCheckbutton").pack(side="right", padx=6)
+        ttk.Checkbutton(status_row, text="در نتیجهٔ FAIL / نات‌اوکی", variable=var_print_fail,
+                        style="Dark.TCheckbutton").pack(side="right", padx=6)
 
         sheet_head = tk.Frame(form, bg=_CARD)
         sheet_head.pack(fill="x", pady=(8, 4))
@@ -2240,6 +2250,8 @@ class PrinterApp:
             var_code.set(row_data["code"])
             var_title.set(row_data["title"] or "")
             var_barcode.set(row_data.get("part_barcode") or "")
+            var_print_pass.set(int(row_data.get("print_on_pass", 1)))
+            var_print_fail.set(int(row_data.get("print_on_fail", 1)))
             var_font.set(row_data["font_px"] or "")
             var_style.set(text_style.to_string(row_data.get("style")))
             var_x.set(row_data["offset_x_mm"] or "0")
@@ -2287,6 +2299,8 @@ class PrinterApp:
             var_code.set("")
             var_title.set("")
             var_barcode.set("")
+            var_print_pass.set(1)
+            var_print_fail.set(1)
             var_font.set("")
             var_style.set("")
             var_x.set("0")
@@ -2321,6 +2335,8 @@ class PrinterApp:
                                  "style": var_style.get(),
                                  "offset_x_mm": var_x.get(), "offset_y_mm": var_y.get(),
                                  "part_barcode": var_barcode.get(),
+                                 "print_on_pass": var_print_pass.get(),
+                                 "print_on_fail": var_print_fail.get(),
                                  "template": txt.get("1.0", "end-1c")})
             set_status(result.get("message", ""), ok=result.get("ok"))
             if not result.get("ok"):
@@ -2428,6 +2444,8 @@ class PrinterApp:
             var_code.set(clone.get("code", ""))
             var_title.set(clone.get("title", ""))
             var_barcode.set(clone.get("part_barcode", ""))
+            var_print_pass.set(int(clone.get("print_on_pass", 1)))
+            var_print_fail.set(int(clone.get("print_on_fail", 1)))
             var_font.set(clone.get("font_px", ""))
             var_style.set(text_style.to_string(clone.get("style")))
             var_x.set(clone.get("offset_x_mm", "0"))
@@ -2442,7 +2460,8 @@ class PrinterApp:
             return [var_code.get().strip(), var_title.get().strip(),
                     var_barcode.get().strip(), var_font.get().strip(),
                     text_style.to_string(var_style.get()),
-                    txt.get("1.0", "end-1c"), var_x.get(), var_y.get()]
+                    txt.get("1.0", "end-1c"), var_x.get(), var_y.get(),
+                    var_print_pass.get(), var_print_fail.get()]
 
         guard = {"saved": form_signature()}
 

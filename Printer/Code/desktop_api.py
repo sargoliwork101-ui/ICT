@@ -128,6 +128,9 @@ class DesktopApi:
         self._printer_module = printer_module or printing
         self._watcher_factory = watcher_factory
         self._lock = threading.RLock()
+        self._duplicate_attempt_lock = threading.Lock()
+        self._duplicate_attempts = {}
+        self._duplicate_window_topmost = None
         self._user = None
         self._main = None
         self._users = None
@@ -349,7 +352,20 @@ class DesktopApi:
             return "", "فایلِ گزارش پیدا نشد یا معتبر نیست."
         return real, None
 
-    def duplicate_print(self, path, username="", password="", reason=""):
+    def set_duplicate_dialog_topmost(self, visible=True):
+        """فراخوانی پنجرهٔ اصلی برنامه به لایهٔ بالایی ویندوز برای مودال تکراری."""
+        if self._user is None:
+            return {"ok": False, "auth_required": True, "message": _LOGIN_FIRST}
+        handler = self._duplicate_window_topmost
+        if not callable(handler):
+            return {"ok": False, "message": "کنترل پنجرهٔ بومی در این محیط در دسترس نیست."}
+        try:
+            return {"ok": bool(handler(bool(visible)))}
+        except Exception as exc:
+            logger.debug("duplicate modal topmost failed", exc_info=True)
+            return {"ok": False, "message": str(exc)}
+
+    def duplicate_print(self, path, username="", password="", reason="", attempt_id=None):
         """چاپِ تکراریِ «تأییدشده» (درخواست مستقیم صاحب پروژه).
 
         شرط‌ها (هر سه با هم): رمزِ کاربرِ دارای سهمیهٔ روزانهٔ بیشتر از صفر،
@@ -369,8 +385,30 @@ class DesktopApi:
                     "code": info.get("code", "")}
         if self._watch is None:
             return {"ok": False, "message": "پل پایش در دسترس نیست."}
+        attempt_key = str(attempt_id or "").strip()
+        prior_attempts = None
+        if attempt_key:
+            with self._duplicate_attempt_lock:
+                prior_attempts = int(self._duplicate_attempts.get(attempt_key, 0))
+                if prior_attempts >= 2:
+                    return {"ok": False, "code": "retry_limit", "attempts_used": prior_attempts,
+                            "retry_allowed": False,
+                            "message": "برای این گزارش، چاپ اولیه و یک تلاش دوباره انجام شده است؛ تلاش دیگری مجاز نیست."}
+                self._duplicate_attempts[attempt_key] = prior_attempts + 1
+                if len(self._duplicate_attempts) > 1000:
+                    oldest = next(iter(self._duplicate_attempts))
+                    self._duplicate_attempts.pop(oldest, None)
         result, parsed, event = self._watch.process_duplicate(real, info)
         filename = (parsed or {}).get("filename") or os.path.basename(real)
+        printer_failed = (result == app_core.RESULT_FAILED
+                          and bool((parsed or {}).get("print_error"))
+                          and int((parsed or {}).get("print_completed", 0) or 0) == 0)
+        if attempt_key and result != app_core.RESULT_PRINTED and not printer_failed:
+            # شکستِ جزئی یعنی یک یا چند لیبل واقعاً به پرینتر ارسال شده؛ آن را
+            # دوباره نمی‌فرستیم تا چاپ تکراری/اضافی ساخته نشود.
+            with self._duplicate_attempt_lock:
+                self._duplicate_attempts[attempt_key] = 2
+        attempts_used = (self._duplicate_attempts.get(attempt_key, 0) if attempt_key else None)
         if result == app_core.RESULT_PRINTED:
             used = dup_auth.consume(self._store, self._history, info,
                                     detail=f"{filename} · {real}")
@@ -380,10 +418,12 @@ class DesktopApi:
                        f"«{info['confirmer']}»")
             return {"ok": True, "result": result, "used": used,
                     "limit": info["limit"], "remaining": remaining,
-                    "confirmer": info["confirmer"],
+                    "confirmer": info["confirmer"], "attempts_used": attempts_used,
+                    "retry_allowed": bool(attempt_key and attempts_used < 2),
                     "message": message, "event": event}
         dup_auth.log_print_failed(self._store, info, detail=f"{filename} · {result}")
-        return {"ok": False, "result": result,
+        return {"ok": False, "result": result, "attempts_used": attempts_used,
+                "retry_allowed": bool(printer_failed and attempt_key and attempts_used < 2),
                 "message": (event or {}).get("message") or "چاپِ تکراری انجام نشد.",
                 "event": event}
 

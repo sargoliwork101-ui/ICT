@@ -344,6 +344,9 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .form-card{min-height:0;overflow:auto}
 #form{display:flex;flex-direction:column;gap:12px;padding:16px 18px 18px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wit-status-options{margin:8px 0 14px}
+.wit-status-options .check-row{display:flex;align-items:center;gap:8px;color:var(--text);font-size:13px;cursor:pointer}
+.wit-status-options input{accent-color:var(--primary);width:16px;height:16px}
 .group-title{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:12px;font-weight:700}
 .group-title .ico{width:16px;height:16px;color:var(--primary)}
 .group-title small{margin-inline-start:4px;color:var(--faint);font-weight:400;font-size:10.5px}

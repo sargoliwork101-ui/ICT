@@ -156,7 +156,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     if witness_store is not None:
         probe = ict_parser.parse_ict_text(text)
         probe["filename"] = filename
-        hit = witness_match.match_text(text, probe, witness_store)
+        # وضعیت در دسترس پیش از تطبیق شاهد است تا انتخاب نمونه با PASS/FAIL سازگار باشد.
+        hit = witness_match.match_text(text, probe, witness_store, status=probe.get("status"))
         if hit is not None:
             result, detail = print_witness_report(
                 hit, history, printer_name, filename=filename, user=user, username=username,
@@ -258,6 +259,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                    **extra_kw)
     except Exception as exc:
         # جلوگیری از تکرار خودکار نسخه‌هایی که پیش از خطا ارسال شده‌اند.
+        if isinstance(exc, printing.PartialPrintError):
+            parsed["print_completed"] = int(exc.completed)
         if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
                 history.record_printed(uid, parsed["filename"], status, printer_name,

@@ -52,6 +52,65 @@ INDEX_PATH = os.path.join(UI_DIR, "index.html")
 WINDOW_TITLE = "ICT Printer — چاپ خودکار نتیجهٔ تست ICT"
 
 
+def _set_native_window_topmost(visible):
+    """بالاآوردن پنجرهٔ بومی WebView2 روی پنجره‌های ویندوز برای مودال تأیید.
+
+    z-index در CSS فقط داخل WebView اثر دارد؛ این مسیر مستقیماً HWND اصلی را
+    TOPMOST می‌کند و پس از بستن آخرین مودال، وضعیت عادی پنجره را برمی‌گرداند.
+    """
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    found = []
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+
+    def visit(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        title = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, title, length + 1)
+        if title.value == WINDOW_TITLE:
+            found.append(hwnd)
+            return False
+        return True
+
+    callback = enum_proc(visit)
+    user32.EnumWindows(callback, 0)
+    if not found:
+        return False
+    hwnd = found[0]
+    user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    flags = 0x0002 | 0x0001 | 0x0040  # NOMOVE | NOSIZE | SHOWWINDOW
+    if visible:
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE اگر کوچک شده باشد
+        insert_after = wintypes.HWND(-1)  # HWND_TOPMOST
+    else:
+        insert_after = wintypes.HWND(-2)  # HWND_NOTOPMOST
+    ok = bool(user32.SetWindowPos(hwnd, insert_after, 0, 0, 0, 0, flags))
+    if visible:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    return ok
+
+
 def _first(result):
     """خروجی دیالوگ‌های pywebview گاهی تاپل است و گاهی رشته."""
     if isinstance(result, (list, tuple)):
@@ -142,6 +201,8 @@ def build_window(webview, api=None):
         width=1240, height=860, min_size=(1000, 660),
         background_color="#0b1120",
     )
+    if hasattr(api, "_duplicate_window_topmost"):
+        api._duplicate_window_topmost = _set_native_window_topmost
     try:
         # بستن پنجره = توقف پایش و ثبت خروج (مثل بستن پنجرهٔ Tk)
         window.events.closed += api.shutdown

@@ -113,10 +113,11 @@ def find_match(text, parsed, samples):
             "barcode": str((sample or {}).get("part_barcode") or "").strip()}
 
 
-def match_text(text, parsed, store):
+def match_text(text, parsed, store, status=None):
     """متن گزارش را با نمونه‌های شاهدِ همین انبار مقایسه می‌کند.
 
-    `store=None` (وقتی «نمونه‌های شاهد» خاموش است) → هیچ تطبیقی انجام نمی‌شود.
+    `status` در صورت تعیین، نمونه‌هایی را نگه می‌دارد که چاپشان برای همان نتیجه
+    فعال است. ردیف‌های قدیمیِ فاقد این فیلدها رفتار قبلی را حفظ می‌کنند.
     """
     if store is None:
         return None
@@ -124,4 +125,9 @@ def match_text(text, parsed, store):
         samples = store.list("")
     except Exception:          # هر خطای دیتابیس نباید چاپ خودکار را بخواباند
         return None
+    normalized = str(status or "").strip().upper()
+    if normalized in ("PASS", "FAIL"):
+        flag = "print_on_pass" if normalized == "PASS" else "print_on_fail"
+        samples = [sample for sample in samples
+                   if bool(int(sample.get(flag, 1) or 0))]
     return find_match(text, parsed, samples)

@@ -27,8 +27,32 @@ class TestWitnessDesigner(PositionBase):
         self.assertFalse(self.witness.store.get(other['id'])['elements'])
         self.witness.store.save({'id':self.sid,'code':'W-1','template':'{title}\n{code}'})
         self.assertTrue(self.witness.store.get(self.sid)['elements'])
+        self.witness.store.save({'id': self.sid, 'code': 'W-1', 'template': '{title}',
+                                 'print_on_pass': False, 'print_on_fail': True})
         clone = self.witness.store.copy(self.sid)['sample']
         self.assertEqual(clone['elements'], self.witness.store.get(self.sid)['elements'])
+        self.assertEqual((clone['print_on_pass'], clone['print_on_fail']), (0, 1))
+
+    def test_status_checkboxes_filter_automatic_witness_matching(self):
+        import witness_match
+        report = os.path.join(os.path.dirname(__file__), 'sample_data', 'witness_sample.txt')
+        text = Path(report).read_text(encoding='utf8')
+        parsed = app_core.ict_parser.parse_ict_text(text)
+        self.assertIsNotNone(witness_match.match_text(text, parsed, self.witness.store, 'PASS'))
+        self.witness.store.save({'id': self.sid, 'code': 'W-1', 'template': '{code}',
+                                 'part_barcode': 'SN-2601-0042',
+                                 'print_on_pass': False, 'print_on_fail': True})
+        row = self.witness.store.get(self.sid)
+        self.assertEqual(row['print_on_pass'], 0)
+        self.assertEqual(row['print_on_fail'], 1)
+        self.assertIsNone(witness_match.match_text(text, parsed, self.witness.store, 'PASS'))
+        self.assertIsNotNone(witness_match.match_text(text, parsed, self.witness.store, 'FAIL'))
+        fake = mock.Mock()
+        result, outcome = app_core.process_report(report, self.history, 'POSTEK', 'PASS', 'FAIL',
+            witness_store=self.witness.store, printer_module=fake)
+        self.assertNotEqual(result, 'witness')
+        self.assertEqual(outcome.get('status'), 'PASS')
+        self.assertEqual(fake.print_label.call_count, 1)
 
     def test_preview_and_manual_and_auto_use_same_saved_layout(self):
         self.assertTrue(self.bridge.save_elements('witness', self.els, None, self.sid, 'W-1')['ok'])
@@ -183,6 +207,7 @@ class TestWitnessDesigner(PositionBase):
             db.execute("INSERT INTO witness_samples VALUES(1,'OLD','original','name','','3','2','BC','bold','old','old')")
         store=WitnessStore(path); row=store.get(1)
         self.assertEqual((row['template'],row['offset_x_mm'],row['elements'],row['render_mode'],row['copies']),('original','3','','text',1))
+        self.assertEqual((row['print_on_pass'], row['print_on_fail']), (1, 1))
 
     def test_witness_variables_and_multiline_qr_stay_live_after_move(self):
         template='QR{\n{code}\n{barcode}\n}\n{title}'
@@ -213,6 +238,10 @@ class TestWitnessDesigner(PositionBase):
     def test_ui_exposes_witness_designer_and_print_mode(self):
         html=(UI/'index.html').read_text(encoding='utf8');js=(UI/'app.js').read_text(encoding='utf8')
         self.assertIn('id="mode-witness"',html)
+        self.assertIn('id="wit-print-pass"', html)
+        self.assertIn('id="wit-print-fail"', html)
+        self.assertIn("print_on_pass: $('wit-print-pass').checked", js)
+        self.assertIn("print_on_fail: $('wit-print-fail').checked", js)
         self.assertNotIn("if (POS.kind === 'witness') return false;",js)
         self.assertNotIn("if (POS.kind === 'witness') wrap.style.pointerEvents = 'none';",js)
 

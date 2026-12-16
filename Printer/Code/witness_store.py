@@ -167,6 +167,22 @@ def _ensure_style_column(conn):
                      "ADD COLUMN style TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_status_print_columns(conn):
+    """گزینه‌های چاپ PASS/FAIL؛ نمونه‌های قدیمی هر دو را فعال نگه می‌دارند."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+    for name in ("print_on_pass", "print_on_fail"):
+        if columns and name not in columns:
+            conn.execute(f"ALTER TABLE witness_samples ADD COLUMN {name} INTEGER NOT NULL DEFAULT 1")
+
+
+def _checkbox(value, default=1):
+    if value is None:
+        return int(default)
+    if isinstance(value, str):
+        return int(value.strip().lower() not in ("", "0", "false", "off", "no"))
+    return int(bool(value))
+
+
 def clean(data):
     """ورودی فرم → ردیف آمادهٔ ذخیره (بدون side-effect؛ برای تست مستقیم).
 
@@ -189,6 +205,8 @@ def clean(data):
         "offset_x_mm": f"{_number(data.get('offset_x_mm'), printing.parse_offset):g}",
         "offset_y_mm": f"{_number(data.get('offset_y_mm'), printing.parse_offset):g}",
         "part_barcode": _barcode(data.get("part_barcode")),
+        "print_on_pass": _checkbox(data.get("print_on_pass"), 1),
+        "print_on_fail": _checkbox(data.get("print_on_fail"), 1),
         # ۱.۴۵.۰: سبک متن — «bold,italic»؛ ناشناخته‌ها بی‌صدا کنار گذاشته می‌شوند
         "style": text_style.to_string(data.get("style")),
     }
@@ -218,6 +236,7 @@ class WitnessStore:
             _ensure_id_column(conn)
             _ensure_barcode_column(conn)
             _ensure_style_column(conn)
+            _ensure_status_print_columns(conn)
             columns = {row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")}
             if "elements" not in columns:
                 conn.execute("ALTER TABLE witness_samples ADD COLUMN elements TEXT NOT NULL DEFAULT ''")
@@ -333,6 +352,9 @@ class WitnessStore:
         target = self.find(row["id"], reference)
         if target is not None:
             row["id"] = int(target["id"])
+        for flag in ("print_on_pass", "print_on_fail"):
+            if flag not in data:
+                row[flag] = _checkbox((target or {}).get(flag), 1)
         mode = str(data.get("render_mode", (target or {}).get("render_mode", "text")) or "text").lower()
         if mode not in ("text", "qr", "barcode"):
             return {"ok": False, "message": "نوع چاپ نامعتبر است.", "sample": None}
@@ -352,20 +374,22 @@ class WitnessStore:
                     conn.execute(
                         "UPDATE witness_samples SET code=?, title=?, template=?, font_px=?, "
                         "offset_x_mm=?, offset_y_mm=?, part_barcode=?, style=?, "
-                        "updated_at=? WHERE id=?",
+                        "print_on_pass=?, print_on_fail=?, updated_at=? WHERE id=?",
                         (row["code"], row["title"], row["template"], row["font_px"],
                          row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
-                         row["style"], now, row["id"]))
+                         row["style"], row["print_on_pass"], row["print_on_fail"],
+                         now, row["id"]))
                     sample_id = row["id"]
                     created = False
                 else:
                     cursor = conn.execute(
                         "INSERT INTO witness_samples(code, title, template, font_px, "
-                        "offset_x_mm, offset_y_mm, part_barcode, style, created_at, "
-                        "updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "offset_x_mm, offset_y_mm, part_barcode, style, print_on_pass, "
+                        "print_on_fail, created_at, updated_at) "
+                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (row["code"], row["title"], row["template"], row["font_px"],
                          row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
-                         row["style"], now, now))
+                         row["style"], row["print_on_pass"], row["print_on_fail"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
                 conn.execute("UPDATE witness_samples SET elements=?, render_mode=?, copies=? WHERE id=?", (elements, mode, copies, sample_id))
@@ -547,7 +571,9 @@ class WitnessStore:
                             "style": source.get("style") or "",
                             "elements": source.get("elements") or "",
                             "render_mode": source.get("render_mode") or "text",
-                            "copies": source.get("copies", 1)})
+                            "copies": source.get("copies", 1),
+                            "print_on_pass": source.get("print_on_pass", 1),
+                            "print_on_fail": source.get("print_on_fail", 1)})
         if not result.get("ok"):
             return result
         row = result.get("sample") or {}
