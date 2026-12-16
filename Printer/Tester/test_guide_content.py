@@ -139,6 +139,13 @@ class TestContentCoversTheFeatures(unittest.TestCase):
         self.assertIn("پرینتر خطا داد", joined)
         self.assertIn("تلاش دوباره", joined)
 
+    def test_server_and_fail_report_features_are_documented(self):
+        """درخواست صاحب پروژه (۱.۶۶.۵۸): راهنما باید قابلیت‌های تازه را بگوید."""
+        for word in ("«دیتابیس»", "تست اتصال", "بازگردانی", "قبل از بازنویسی",
+                     "گزارش‌های خطاها", "زمان دور", "before-switch",
+                     "شش زیرتب"):
+            self.assertIn(word, self.all_text, word)
+
     def test_main_features_are_named(self):
         for word in ("{user}", "تلاش دوباره", "بارکد قطعه", "ضدتکرار", "خروجی CSV",
                      "درایور پرینتر", "پشتیبان", "لاگ", "کلیدهای جهت‌دار"):
