@@ -3307,50 +3307,81 @@ $('hist-search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); loadHistory(); }
   if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
 });
+let failReportPreviousFocus = null;
 async function openFailReport(barcode) {
-  /* ۱.۶۶.۵۹: پنجره را در همان لحظهٔ کلیک باز می‌کنیم تا مسدودکنندهٔ popup
-     آن را نبندد؛ سپس گزارش خطاهای همان سریال را در آن بارگذاری می‌کنیم. */
+  /* ۱.۶۶.۶۰: گزارش خطا در خود برنامه و داخل مودال نمایش داده می‌شود؛
+     پنجره یا تب جداگانه باز نمی‌کنیم. */
   const value = String(barcode || '').trim();
   if (!value) return;
-  const win = window.open('', '_blank', 'width=1060,height=640');
-  if (!win) {
-    toast('اجازهٔ بازشدن پنجرهٔ گزارش خطاها را در مرورگر فعال کنید.', 'err');
+  const modal = $('modal-fail-report');
+  const title = $('fail-report-title');
+  const status = $('fail-report-status');
+  const wrap = $('fail-report-table-wrap');
+  const head = $('fail-report-head');
+  const body = $('fail-report-rows');
+  failReportPreviousFocus = document.activeElement;
+  title.textContent = 'گزارش خطاها — ' + value;
+  status.textContent = 'در حال بارگذاری گزارش خطاها…';
+  status.hidden = false;
+  wrap.hidden = true;
+  head.textContent = '';
+  body.textContent = '';
+  modal.hidden = false;
+  $('fail-report-close').focus();
+
+  const data = await call('history_fail_lines', value);
+  if (modal.hidden) return;
+  if (!data || !data.ok) {
+    status.textContent = (data && data.message) || 'گزارش خطاها بارگذاری نشد.';
     return;
   }
-  win.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
-    '<title>گزارش‌های خطاها</title><style>body{font-family:Vazirmatn,Tahoma,sans-serif;' +
-    'background:#12203a;color:#e8f1ff;padding:16px}.muted{color:#9db4d8}</style></head>' +
-    '<body><p class="muted">در حال بارگذاری گزارش خطاها…</p></body></html>');
-  win.document.close();
-  const data = await call('history_fail_lines', value);
-  if (win.closed) return;
-  const lines = (data && data.ok && data.rows) ? data.rows : [];
+  const lines = Array.isArray(data.rows) ? data.rows : [];
   const headers = ['زمان دور', 'مرحله', 'بورد', 'نوع', 'دستگاه', 'ایده‌آل',
                    'CH+', 'CH-', 'LC', 'STD', 'T+', 'T-', 'اندازه', 'خطا%', 'نتیجه'];
   const keys = ['run_text', 'step', 'board', 'type', 'device', 'ideal',
                 'ch_p', 'ch_n', 'lc', 'std', 't_p', 't_n', 'meas',
                 'error_pct', 'result'];
-  const esc = (v) => String(v == null ? '' : v)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const body = lines.map((r) =>
-    '<tr>' + keys.map((k) => '<td dir="ltr">' + esc(r[k]) + '</td>').join('') + '</tr>').join('');
-  const table = lines.length
-    ? '<table><thead><tr>' + headers.map((h) => '<th>' + h + '</th>').join('') +
-      '</tr></thead><tbody>' + body + '</tbody></table>'
-    : '<p class="muted">خطایی برای این بارکد ثبت نشده است.</p>';
-  win.document.open();
-  win.document.write('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
-    '<title>گزارش‌های خطاها — ' + esc(value) + '</title><style>' +
-    'body{font-family:Vazirmatn,Tahoma,sans-serif;background:#12203a;color:#e8f1ff;padding:16px}' +
-    'h1{font-size:16px;margin:0 0 12px}.muted{color:#9db4d8}' +
-    'table{border-collapse:collapse;width:100%}' +
-    'th,td{border:1px solid #33476b;padding:6px 8px;font-size:13px}' +
-    'th{background:#1b2f52}tr:nth-child(even){background:#16294a}' +
-    '</style></head><body><h1>گزارش‌های خطاها — ' + esc(value) +
-    ' <span class="muted">(' + lines.length + ' خطا)</span></h1>' +
-    table + '</body></html>');
-  win.document.close();
+  head.textContent = '';
+  headers.forEach((label) => head.appendChild(el('th', '', label)));
+  body.textContent = '';
+  if (!lines.length) {
+    const row = document.createElement('tr');
+    const cell = el('td', 'fail-report-empty', 'برای این سریال خطایی ثبت نشده است.');
+    cell.colSpan = headers.length;
+    row.appendChild(cell);
+    body.appendChild(row);
+  } else {
+    lines.forEach((line) => {
+      const row = document.createElement('tr');
+      keys.forEach((key) => {
+        const cell = el('td', '', line[key] == null ? '' : String(line[key]));
+        if (key !== 'run_text') cell.dir = 'ltr';
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+  status.textContent = `گزارش‌های خطاها برای ${value} — ${fa(lines.length)} خطا`;
+  wrap.hidden = false;
 }
+
+function closeFailReport() {
+  $('modal-fail-report').hidden = true;
+  if (failReportPreviousFocus && typeof failReportPreviousFocus.focus === 'function') {
+    failReportPreviousFocus.focus();
+  }
+  failReportPreviousFocus = null;
+}
+$('fail-report-close').addEventListener('click', closeFailReport);
+$('modal-fail-report').addEventListener('click', (event) => {
+  if (event.target === $('modal-fail-report')) closeFailReport();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('modal-fail-report').hidden) {
+    event.preventDefault();
+    closeFailReport();
+  }
+});
 
 function searchHistoryBarcode() {
   const value = $('hist-barcode').value.trim();

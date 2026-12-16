@@ -492,6 +492,13 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 /* ۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» پیش از ترکِ تنظیمات/نمونه‌های شاهد */
 #modal-unsaved .modal-card{max-width:520px}
+.fail-report-card{width:min(1200px,96vw);max-height:88vh;overflow:hidden;display:flex;flex-direction:column}
+.fail-report-body{min-height:0;overflow:hidden}
+.fail-report-table-wrap{max-height:65vh;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.fail-report-table{min-width:1000px;font-size:12px}
+.fail-report-table thead th{padding:9px 10px}
+.fail-report-table tbody td{padding:8px 10px}
+.fail-report-empty{text-align:center;color:var(--muted);padding:24px !important}
 #unsaved-hint{margin:0 0 14px;font-size:12px;line-height:1.8}
 #modal-unsaved .confirm-actions{flex-wrap:wrap;gap:8px}
 #modal-unsaved #btn-unsaved-stay{order:3}

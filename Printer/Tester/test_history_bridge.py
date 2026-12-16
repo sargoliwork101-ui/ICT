@@ -76,7 +76,12 @@ class TestList(HistoryBase):
         self.assertIn("history-fail-link", source)
         self.assertIn("openFailReport(row.serial)", source)
         report = source[source.index("async function openFailReport"):]
-        self.assertLess(report.index("window.open"), report.index("await call('history_fail_lines'"))
+        report = report[:report.index("function closeFailReport")]
+        self.assertIn("modal.hidden = false", report)
+        self.assertIn("await call('history_fail_lines'", report)
+        self.assertNotIn("window.open", report)
+        with open(os.path.join(ui, "index.html"), encoding="utf-8") as handle:
+            self.assertIn('id="modal-fail-report"', handle.read())
 
     def test_rows_are_newest_first_with_display_fields(self):
         data = self.bridge.list()
