@@ -8,6 +8,9 @@ set "WV2_URL=https://go.microsoft.com/fwlink/?linkid=2124701"
 set "WV2_OUT=Packaging\WebView2RuntimeInstallerX64.exe"
 set "WV2_TMP=Packaging\WebView2RuntimeInstallerX64.exe.part"
 set "NO_PAUSE=0"
+set "MAX_TRIES=5"
+set "TRY_NUM=0"
+set "FRESH_RETRIED=0"
 if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 if exist "%WV2_OUT%" (
@@ -15,27 +18,46 @@ if exist "%WV2_OUT%" (
   goto :ok
 )
 
-echo [INFO] Microsoft WebView2 Evergreen Standalone Installer x64 is missing.
-echo [INFO] Downloading from official Microsoft link:
+echo [INFO] Downloading Microsoft WebView2 Evergreen Standalone Installer x64:
 echo        %WV2_URL%
 echo.
-
-if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
 
 where curl.exe >nul 2>nul
 if errorlevel 1 goto :download_ps
 
-echo [INFO] Downloading with curl.exe...
-curl.exe -fL --retry 2 --connect-timeout 20 -o "%WV2_TMP%" "%WV2_URL%"
-if errorlevel 1 (
-  echo [WARN] curl.exe failed; trying PowerShell...
+:curl_loop
+set /a TRY_NUM+=1
+if exist "%WV2_TMP%" (
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming partial download with curl.exe^)...
+) else (
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading with curl.exe^)...
+)
+curl.exe -fL -C - --connect-timeout 20 --speed-limit 1024 --speed-time 30 -o "%WV2_TMP%" "%WV2_URL%"
+set "CURL_RC=%errorlevel%"
+if "%CURL_RC%"=="0" goto :verify
+if "%CURL_RC%"=="33" (
+  echo [WARN] Server rejected resume range ^(code 33^); restarting partial file...
   if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
+)
+if "%CURL_RC%"=="22" (
+  if exist "%WV2_TMP%" (
+    echo [WARN] HTTP error ^(code 22^) while resuming; restarting partial file...
+    del /f /q "%WV2_TMP%" >nul 2>nul
+  )
+)
+if %TRY_NUM% GEQ %MAX_TRIES% (
+  echo [WARN] curl.exe failed after %MAX_TRIES% attempts; trying PowerShell...
   goto :download_ps
 )
-goto :verify
+echo [WARN] Download interrupted ^(curl code %CURL_RC%^). Keeping partial file and retrying in 5s...
+ping -n 6 127.0.0.1 >nul
+goto :curl_loop
 
 :download_ps
 echo [INFO] Downloading with PowerShell (this may take a few minutes)...
+if exist "%WV2_TMP%" (
+  echo [INFO] Note: PowerShell fallback restarts from the beginning.
+)
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri $env:WV2_URL -OutFile $env:WV2_TMP"
 if errorlevel 1 goto :fail_download
 
@@ -53,24 +75,35 @@ goto :ok
 :fail_download
 echo.
 echo [ERROR] Automatic download failed.
+if exist "%WV2_TMP%" (
+  echo [INFO] Partial file was kept at %WV2_TMP% so the next run can resume.
+)
 echo If this build PC is offline or behind a proxy, download it manually on an online PC:
 echo   https://developer.microsoft.com/en-us/microsoft-edge/webview2/
 echo Choose "Evergreen Standalone Installer" (x64), NOT the small online bootstrapper.
 echo Rename it WebView2RuntimeInstallerX64.exe and place it in Printer\Packaging\.
-goto :fail_cleanup
+goto :fail_exit
 
 :fail_verify
+if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
+if "%FRESH_RETRIED%"=="0" (
+  set "FRESH_RETRIED=1"
+  set "TRY_NUM=0"
+  echo [WARN] Verification failed ^(possibly stale/mixed partial file^). Retrying clean download once...
+  where curl.exe >nul 2>nul
+  if not errorlevel 1 goto :curl_loop
+  goto :download_ps
+)
 echo.
 echo [ERROR] Downloaded WebView2 file failed size or signature verification and was removed.
-goto :fail_cleanup
+goto :fail_exit
 
 :fail_move
 echo.
 echo [ERROR] Could not move verified file to %WV2_OUT%.
-goto :fail_cleanup
+goto :fail_exit
 
-:fail_cleanup
-if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
+:fail_exit
 if "%NO_PAUSE%"=="0" pause
 endlocal
 exit /b 1
