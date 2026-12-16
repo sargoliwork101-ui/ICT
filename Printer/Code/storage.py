@@ -424,10 +424,14 @@ class PrintHistory:
         return counts
 
     # ---- پروندهٔ یک کاربر (۱.۴۷.۰) ----
-    def user_profile(self, username, since=None, recent_days=7):
+    def user_profile(self, username, since=None, recent_days=7, recent_limit=500):
         """همه‌چیزِ یک کاربر از تاریخچهٔ چاپ: چند تست، چند OK/FAIL/شاهد، آخرین کارها."""
         name = _clean_user(username)
-        where = " WHERE user = ?"
+        try:
+            limit = max(1, min(int(recent_limit), 5000))
+        except (TypeError, ValueError):
+            limit = 500
+        where = " WHERE LOWER(user) = LOWER(?)"
         params = [name]
         if since:
             where += " AND created_at >= ?"
@@ -437,8 +441,8 @@ class PrintHistory:
                 "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
                 + where + " GROUP BY result, status", params).fetchall()
             totals = conn.execute(
-                "SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN unique_id <> '' THEN 1 ELSE 0 END), 0) u"
-                " FROM events" + where, params).fetchone()
+                "SELECT COUNT(*) c, COUNT(DISTINCT CASE WHEN COALESCE(unique_id, '') <> '' "
+                "THEN unique_id END) u FROM events" + where, params).fetchone()
             first_last = conn.execute(
                 "SELECT MIN(created_at) a, MAX(created_at) b FROM events" + where,
                 params).fetchone()
@@ -447,7 +451,8 @@ class PrintHistory:
                 " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
                 params).fetchall()
             recent = conn.execute(
-                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT 12", params).fetchall()
+                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT ?",
+                params + [limit]).fetchall()
         counts = {"pass_printed": 0, "fail_printed": 0, "witness": 0, "failed": 0,
                   "duplicates": 0, "errors": 0, "skipped_empty": 0, "printed": 0}
         for row in rows:
@@ -490,7 +495,7 @@ class PrintHistory:
         with _connect(self.db_path) as conn:
             rows = conn.execute(
                 "SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM events"
-                " WHERE user = ? AND created_at >= ? AND result IN ('printed', 'witness')"
+                " WHERE LOWER(user) = LOWER(?) AND created_at >= ? AND result IN ('printed', 'witness')"
                 " GROUP BY d", (username, since)).fetchall()
         found = {str(r["d"]): int(r["c"]) for r in rows}
         out = []

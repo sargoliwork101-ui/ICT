@@ -212,12 +212,14 @@ class TestRecover(SessionBase):
 
 class TestPure(unittest.TestCase):
     def test_bridge_has_no_gui_imports(self):
-        src = open(os.path.join(CODE_DIR, "session_bridge.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "session_bridge.py"), encoding="utf-8") as fh:
+            src = fh.read()
         for banned in ("import tkinter", "import webview", "http.server", "import webbrowser"):
             self.assertNotIn(banned, src, f"{banned} نباید در پل نشست باشد")
 
     def test_password_is_never_returned(self):
-        src = open(os.path.join(CODE_DIR, "session_bridge.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "session_bridge.py"), encoding="utf-8") as fh:
+            src = fh.read()
         self.assertNotIn('"password"', src, "پل نباید رمز را در خروجی برگرداند")
 
 

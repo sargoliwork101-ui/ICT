@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ICT Printer — چاپ و کاربران</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -1441,7 +1442,7 @@
       </div>
       <div class="prof-stats" id="prof-stats"></div>
       <p class="muted" id="prof-account">—</p>
-      <h3 class="prof-heading">آخرین چاپ‌های این کاربر</h3>
+      <h3 class="prof-heading"><span>آخرین چاپ‌های این کاربر</span><span class="muted prof-note" id="prof-prints-note"></span></h3>
       <div class="table-wrap prof-table">
         <table>
           <thead><tr><th>تاریخ و ساعت</th><th>نتیجه</th><th>شناسه</th><th>فایل</th><th>پرینتر</th></tr></thead>
@@ -1449,12 +1450,13 @@
         </table>
         <p class="muted" id="prof-prints-empty" hidden>هنوز چاپی برای این کاربر ثبت نشده است.</p>
       </div>
-      <h3 class="prof-heading">آخرین رویدادهای حساب</h3>
+      <h3 class="prof-heading"><span>آخرین رویدادهای حساب</span><span class="muted prof-note" id="prof-account-note"></span></h3>
       <div class="table-wrap prof-table">
         <table>
           <thead><tr><th>تاریخ و ساعت</th><th>رویداد</th><th>توسط</th><th>توضیح</th></tr></thead>
           <tbody id="prof-account-rows"></tbody>
         </table>
+        <p class="muted" id="prof-account-empty" hidden>رویدادی برای این کاربر ثبت نشده است.</p>
       </div>
     </div>
   </div>

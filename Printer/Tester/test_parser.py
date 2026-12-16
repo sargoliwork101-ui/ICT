@@ -36,7 +36,8 @@ class TestParseReport(unittest.TestCase):
         self.assertTrue(parsed["error"])
 
     def test_bom_is_tolerated(self):
-        text = open(helpers.sample_path("pass_sample.txt"), "rb").read()
+        with open(helpers.sample_path("pass_sample.txt"), "rb") as fh:
+            text = fh.read()
         parsed = ict_parser.parse_ict_text((b"\xef\xbb\xbf" + text).decode("utf-8-sig"))
         self.assertTrue(parsed["ok"])
 

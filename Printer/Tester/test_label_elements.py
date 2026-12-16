@@ -46,10 +46,16 @@ class TestLabelElements(unittest.TestCase):
         ]
         prev = label_elements.preview_elements(raw, {"serial": "123456"})
         self.assertEqual(prev[0]["rendered_text"], "SN:123456")
-        self.assertTrue(prev[1]["code_svg"].startswith("data:image/svg+xml;utf8,"))
         self.assertTrue(prev[2]["code_svg"].startswith("data:image/svg+xml;utf8,"))
+        import importlib.util
+        if importlib.util.find_spec("segno") is None:
+            self.skipTest("segno نصب نیست")
+        self.assertTrue(prev[1]["code_svg"].startswith("data:image/svg+xml;utf8,"))
 
     def test_draw_elements_on_dc_with_rotation(self):
+        import importlib.util
+        if importlib.util.find_spec("segno") is None:
+            self.skipTest("segno نصب نیست")
         dc = FakeDC()
         made_fonts = []
 
@@ -88,6 +94,9 @@ class TestLabelElements(unittest.TestCase):
         self.assertEqual(els[2]["rotation"], 270)
 
     def test_render_elements_image_qr_and_vertical_text(self):
+        import importlib.util
+        if importlib.util.find_spec("PIL") is None or importlib.util.find_spec("segno") is None:
+            self.skipTest("PIL یا segno نصب نیست")
         els = [
             {"id": "e1", "type": "qr", "text": "{serial}", "x_mm": -4, "y_mm": 0, "w_mm": 12, "h_mm": 12, "rotation": 0},
             {"id": "e2", "type": "text", "text": "12/13/26", "x_mm": 6, "y_mm": 0, "font_px": 25, "rotation": 90},
@@ -103,6 +112,9 @@ class TestLabelElements(unittest.TestCase):
         self.assertGreater(txt_black, 100)
 
     def test_render_elements_image_qr_size_and_font_size_change(self):
+        import importlib.util
+        if importlib.util.find_spec("PIL") is None or importlib.util.find_spec("segno") is None:
+            self.skipTest("PIL یا segno نصب نیست")
         def count_black(img):
             return sum(1 for p in img.getdata() if p[0] < 128)
 

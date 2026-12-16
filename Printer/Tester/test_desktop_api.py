@@ -721,7 +721,8 @@ class TestWitness(ApiBase):
 
 class TestStaticContract(unittest.TestCase):
     def test_no_gui_or_server_imports(self):
-        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8") as fh:
+            src = fh.read()
         for banned in ("import tkinter", "import webview", "http.server", "import webbrowser",
                        "serve_forever"):
             self.assertNotIn(banned, src, f"{banned} نباید در لایهٔ API باشد")
@@ -731,7 +732,8 @@ class TestStaticContract(unittest.TestCase):
         self.assertIs(ui_launcher.DesktopApi, desktop_api.DesktopApi)
 
     def test_passwords_are_never_logged(self):
-        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8") as fh:
+            src = fh.read()
         self.assertNotIn("log_login_failure(self.db_path, username, password)", src)
 
 

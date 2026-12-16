@@ -62,13 +62,10 @@ class TestComparePatterns(unittest.TestCase):
         self.assertEqual(result["summary"]["total_changes"], 0)
 
     def test_invalid_input(self):
-        # ورودی None باید خطای قابل فهم بدهد، نه کرش
-        try:
-            result = compare_patterns(None, NEW)
-            self.assertIn("error", result)
-        except Exception:
-            # اگر اکسپشن داد هم قابل قبول است (فقط نباید کرش غیرمنتظره بدهد)
-            self.assertTrue(True)
+        # ورودی None باید خطای قابل فهم برگرداند، نه اکسپشن غیرمنتظره
+        result = compare_patterns(None, NEW)
+        self.assertIsInstance(result, dict)
+        self.assertIn("error", result)
 
     def test_utf8_bom(self):
         patterns, headers = parse_pattern_content("\ufeff" + OLD)

@@ -1,4 +1,5 @@
 """تست واحد تولید QR Code و بارکد Code 128 (۱.۵۸.۰)."""
+import importlib.util
 import sys
 import unittest
 from pathlib import Path
@@ -6,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from Code import codes
+
+_HAS_SEGNO = importlib.util.find_spec("segno") is not None
 
 
 class FakeDC:
@@ -26,6 +29,7 @@ class TestCodes(unittest.TestCase):
         self.assertEqual(codes.normalize_mode("unknown"), "text")
         self.assertEqual(codes.normalize_mode(None), "text")
 
+    @unittest.skipUnless(_HAS_SEGNO, "segno نصب نیست")
     def test_qr_matrix_and_svg(self):
         matrix, warn = codes.qr_matrix("SN-123456-PASS")
         self.assertEqual(warn, "")
@@ -50,13 +54,14 @@ class TestCodes(unittest.TestCase):
             codes.code128_modules("سلام")
 
     def test_draw_qr_and_barcode_on_dc(self):
-        dc_qr = FakeDC()
-        codes.draw_code_on_dc(dc_qr, "qr", "SN-999", 200, 120)
-        self.assertGreater(len(dc_qr.rects), 20)
-
         dc_bc = FakeDC()
         codes.draw_code_on_dc(dc_bc, "barcode", "SN-999", 200, 120)
         self.assertGreater(len(dc_bc.rects), 10)
+        if not _HAS_SEGNO:
+            self.skipTest("segno نصب نیست")
+        dc_qr = FakeDC()
+        codes.draw_code_on_dc(dc_qr, "qr", "SN-999", 200, 120)
+        self.assertGreater(len(dc_qr.rects), 20)
 
 
 if __name__ == "__main__":

@@ -1543,6 +1543,13 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
       img.style.imageRendering = 'pixelated';
       img.style.pointerEvents = 'none';
       wrap.appendChild(img);
+    } else if ((item.type === 'qr' || item.type === 'barcode') && item.code_warn) {
+      wrap.textContent = item.code_warn;
+      wrap.title = item.code_warn;
+      wrap.style.fontSize = '10px';
+      wrap.style.color = '#ff8fb0';
+      wrap.style.maxWidth = Math.max(40, (Number(item.w_mm) || 18) * scale) + 'px';
+      wrap.style.textAlign = 'center';
     } else {
       wrap.textContent = item.rendered_text || item.text || '';
       const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
@@ -2745,22 +2752,26 @@ function renderLogs(data) {
     tr.addEventListener('click', () => { openUserProfile(tr.dataset.user); });
     body.appendChild(tr);
   });
-  $('log-count').textContent = `${fa(rows.length)} رویداد`;
+  const total = Number(data.total !== undefined ? data.total : rows.length);
+  $('log-count').textContent = total > rows.length
+    ? `نمایش ${fa(rows.length)} از ${fa(total)} رویداد`
+    : `${fa(rows.length)} رویداد`;
 }
 
 /* ================================================ ۱.۴۷.۰ و ۱.۵۴.۱: پروندهٔ کاربر */
-const PROF_STATE = { username: '', data: null };
+const PROF_STATE = { username: '', data: null, reqId: 0 };
 
 async function openUserProfile(username) {
   const name = String(username || '').trim();
   if (!name) return;
+  const reqId = ++PROF_STATE.reqId;
   const data = await call('log_user_profile', name, 0);
-  if (!data) return;
+  if (!data || reqId !== PROF_STATE.reqId) return;
   if (!data.ok) {
     toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
     return;
   }
-  PROF_STATE.username = name;
+  PROF_STATE.username = (data.user && data.user.username) || name;
   PROF_STATE.data = data;
   if ($('prof-search')) $('prof-search').value = '';
   if ($('prof-from')) $('prof-from').value = '';
@@ -2778,11 +2789,18 @@ function profileStat(label, value, tone) {
 }
 
 function profileResultBucket(row) {
+  const rawResult = String(row.result || '').trim().toLowerCase();
+  const rawStatus = String(row.status || '').trim().toUpperCase();
+  if (rawResult === 'witness') return 'witness';
+  if (rawResult === 'duplicate') return 'dup';
+  if (rawResult === 'printed') return rawStatus === 'FAIL' ? 'fail' : 'pass';
+  if (rawResult === 'skipped_empty') return rawStatus === 'FAIL' ? 'fail' : 'error';
+  if (rawResult === 'failed' || rawResult === 'error') return 'error';
   const tone = String(row.result_tone || '').toLowerCase();
   const label = String(row.result_label || '');
   if (tone.includes('witness') || label.includes('شاهد')) return 'witness';
-  if (tone.includes('pass') || label.includes('PASS')) return 'pass';
-  if (tone.includes('fail') || label.includes('FAIL')) return 'fail';
+  if (label.includes('FAIL')) return 'fail';
+  if (label.includes('PASS')) return 'pass';
   if (tone.includes('dup') || label.includes('تکراری')) return 'dup';
   if (tone.includes('err') || tone.includes('warn') || label.includes('ناموفق') || label.includes('خطا')) return 'error';
   return '';
@@ -2813,104 +2831,76 @@ function profileTimeBounds() {
 function inProfileTimeRange(jalaliText, fromKey, toKey) {
   if (!fromKey && !toKey) return true;
   const rowKey = normalizeJalaliKey(jalaliText, false);
-  if (!rowKey) return true;
+  if (!rowKey) return false;
   if (fromKey && rowKey < fromKey) return false;
   if (toKey && rowKey > toKey) return false;
   return true;
 }
 
-function renderUserProfileTables() {
-  const data = PROF_STATE.data;
-  if (!data) return;
-  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
+function profileFilterState() {
+  const q = toAsciiDigits(($('prof-search') ? $('prof-search').value : '').trim().toLowerCase());
   const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
-  const [fromMs, toMs] = profileTimeBounds();
-
-  const printsBody = $('prof-prints');
-  printsBody.textContent = '';
-  const filteredPrints = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (resFilter && profileResultBucket(row) !== resFilter) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
-  });
-  $('prof-prints-empty').hidden = filteredPrints.length > 0;
-  const pFrag = document.createDocumentFragment();
-  filteredPrints.forEach((row) => {
-    const tr = document.createElement('tr');
-    tr.className = 'static';
-    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
-    const result = el('td');
-    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
-    tr.appendChild(result);
-    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
-    tr.appendChild(el('td', 'muted', row.filename || '—'));
-    tr.appendChild(el('td', 'muted', row.printer || '—'));
-    pFrag.appendChild(tr);
-  });
-  printsBody.appendChild(pFrag);
-
-  const accountBody = $('prof-account-rows');
-  accountBody.textContent = '';
-  const account = data.account || {};
-  const aFrag = document.createDocumentFragment();
-  (account.recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
-  }).forEach((row) => {
-    const tr = document.createElement('tr');
-    tr.className = 'static';
-    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
-    const action = el('td');
-    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
-    tr.appendChild(action);
-    tr.appendChild(el('td', 'muted', row.actor || '—'));
-    tr.appendChild(el('td', 'muted', row.detail || '—'));
-    aFrag.appendChild(tr);
-  });
-  accountBody.appendChild(aFrag);
+  const [fromKey, toKey] = profileTimeBounds();
+  return { q, resFilter, fromKey, toKey };
 }
 
-function exportUserProfileCsv() {
-  const data = PROF_STATE.data;
-  if (!data) return;
-  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
-  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
-  const [fromMs, toMs] = profileTimeBounds();
-  const rows = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (resFilter && profileResultBucket(row) !== resFilter) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
+function filterProfilePrints(data, state) {
+  const f = state || profileFilterState();
+  return (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, f.fromKey, f.toKey)) return false;
+    if (f.resFilter && profileResultBucket(row) !== f.resFilter) return false;
+    if (!f.q) return true;
+    const hay = toAsciiDigits([row.created_at_text, row.result_label, row.result, row.status,
+      row.unique_id, row.filename, row.printer, row.detail].join(' ').toLowerCase());
+    return hay.includes(f.q);
   });
-  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const lines = [['تاریخ و ساعت', 'نتیجه', 'شناسه', 'فایل', 'پرینتر'].map(esc).join(',')];
-  rows.forEach((r) => lines.push([r.created_at_text, r.result_label, r.unique_id, r.filename, r.printer].map(esc).join(',')));
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `profile_${PROF_STATE.username || 'user'}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-function renderUserProfile(data) {
-  const user = data.user || {};
-  const prints = data.prints || {};
+function filterProfileAccount(data, state) {
+  const f = state || profileFilterState();
   const account = data.account || {};
-  $('prof-title-text').textContent = `پروندهٔ ${user.username || ''}`;
-  $('prof-identity').textContent =
-    `${user.role_label || '—'} · کد کاربر: ${user.code || '—'}`
-    + ` · مجوزها: ${(user.permissions || []).length}`
-    + ` · آخرین ورود: ${user.last_login_text || '—'}`
-    + ` · عضو از: ${user.created_at_text || '—'}`;
+  return (account.recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, f.fromKey, f.toKey)) return false;
+    if (!f.q) return true;
+    const hay = toAsciiDigits([row.created_at_text, row.action_label, row.action,
+      row.actor, row.detail].join(' ').toLowerCase());
+    return hay.includes(f.q);
+  });
+}
+
+function summarizeProfilePrints(rows) {
+  const out = { pass_printed: 0, fail_printed: 0, witness: 0, failed: 0, duplicates: 0, tests: 0, unique_ids: 0 };
+  const ids = new Set();
+  rows.forEach((row) => {
+    const rawResult = String(row.result || '').trim().toLowerCase();
+    const rawStatus = String(row.status || '').trim().toUpperCase();
+    const uid = String(row.unique_id || '').trim();
+    if (uid) ids.add(uid);
+    if (rawResult === 'printed') {
+      if (rawStatus === 'FAIL') out.fail_printed += 1;
+      else out.pass_printed += 1;
+    } else if (rawResult === 'witness') out.witness += 1;
+    else if (rawResult === 'failed') out.failed += 1;
+    else if (rawResult === 'duplicate') out.duplicates += 1;
+  });
+  out.tests = out.pass_printed + out.fail_printed;
+  out.unique_ids = ids.size;
+  return out;
+}
+
+function summarizeProfileAccount(rows) {
+  const out = { logins: 0, failed_logins: 0, logouts: 0, password_changes: 0, total: rows.length };
+  rows.forEach((row) => {
+    const action = String(row.action || '');
+    if (action === 'login_ok') out.logins += 1;
+    else if (action === 'login_fail') out.failed_logins += 1;
+    else if (action === 'logout') out.logouts += 1;
+    else if (action === 'password_change') out.password_changes += 1;
+  });
+  return out;
+}
+
+function renderProfileStats(prints, account, suffix) {
   const stats = $('prof-stats');
   stats.textContent = '';
   const tests = Number(prints.tests || 0);
@@ -2932,7 +2922,127 @@ function renderUserProfile(data) {
     + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
     + ` · خروج: ${fa(account.logouts || 0)}`
     + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
-    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`;
+    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`
+    + (suffix || '');
+}
+
+function renderUserProfileTables() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const f = profileFilterState();
+  const hasPrintFilter = Boolean(f.q || f.fromKey || f.toKey || f.resFilter);
+  const hasAccountFilter = Boolean(f.q || f.fromKey || f.toKey);
+
+  const loadedPrints = data.prints_recent || [];
+  const filteredPrints = filterProfilePrints(data, f);
+  const totalPrints = Number((data.prints && data.prints.total_events) || loadedPrints.length);
+  const printsBody = $('prof-prints');
+  printsBody.textContent = '';
+  const printsEmpty = $('prof-prints-empty');
+  printsEmpty.hidden = filteredPrints.length > 0;
+  if (!filteredPrints.length) {
+    printsEmpty.textContent = loadedPrints.length
+      ? 'چاپی با این فیلتر پیدا نشد.'
+      : 'هنوز چاپی برای این کاربر ثبت نشده است.';
+  }
+  const printsNote = $('prof-prints-note');
+  if (printsNote) {
+    let note = `نمایش ${fa(filteredPrints.length)} از ${fa(totalPrints)}`;
+    if (totalPrints > loadedPrints.length) {
+      note += ` (${fa(loadedPrints.length)} مورد اخیر بارگذاری شده)`;
+    }
+    printsNote.textContent = note;
+  }
+
+  const pFrag = document.createDocumentFragment();
+  filteredPrints.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const result = el('td');
+    result.appendChild(el('span', 'result-tag ' + (row.result_tone || ''), row.result_label || '—'));
+    tr.appendChild(result);
+    tr.appendChild(el('td', 'code-cell', row.unique_id || '—'));
+    tr.appendChild(el('td', 'muted', row.filename || '—'));
+    tr.appendChild(el('td', 'muted', row.printer || '—'));
+    pFrag.appendChild(tr);
+  });
+  printsBody.appendChild(pFrag);
+
+  const account = data.account || {};
+  const loadedAccount = account.recent || [];
+  const filteredAccount = filterProfileAccount(data, f);
+  const totalAccount = Number(account.total || loadedAccount.length);
+  const accountBody = $('prof-account-rows');
+  accountBody.textContent = '';
+  const accountEmpty = $('prof-account-empty');
+  if (accountEmpty) {
+    accountEmpty.hidden = filteredAccount.length > 0;
+    if (!filteredAccount.length) {
+      accountEmpty.textContent = loadedAccount.length
+        ? 'رویدادی با این فیلتر پیدا نشد.'
+        : 'رویدادی برای این کاربر ثبت نشده است.';
+    }
+  }
+  const accountNote = $('prof-account-note');
+  if (accountNote) {
+    let note = `نمایش ${fa(filteredAccount.length)} از ${fa(totalAccount)}`;
+    if (totalAccount > loadedAccount.length) {
+      note += ` (${fa(loadedAccount.length)} مورد اخیر بارگذاری شده)`;
+    }
+    accountNote.textContent = note;
+  }
+  const aFrag = document.createDocumentFragment();
+  filteredAccount.forEach((row) => {
+    const tr = document.createElement('tr');
+    tr.className = 'static';
+    tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
+    const action = el('td');
+    action.appendChild(el('span', 'role-tag', row.action_label || row.action || '—'));
+    tr.appendChild(action);
+    tr.appendChild(el('td', 'muted', row.actor || '—'));
+    tr.appendChild(el('td', 'muted', row.detail || '—'));
+    aFrag.appendChild(tr);
+  });
+  accountBody.appendChild(aFrag);
+
+  const shownPrintStats = hasPrintFilter ? summarizeProfilePrints(filteredPrints) : (data.prints || {});
+  const shownAccountStats = hasAccountFilter ? summarizeProfileAccount(filteredAccount) : account;
+  const suffix = (hasPrintFilter || hasAccountFilter)
+    ? (totalPrints > loadedPrints.length ? ' · (فیلترشده از موارد اخیر)' : ' · (فیلترشده)')
+    : '';
+  renderProfileStats(shownPrintStats, shownAccountStats, suffix);
+}
+
+function exportUserProfileCsv() {
+  const data = PROF_STATE.data;
+  if (!data) return;
+  const rows = filterProfilePrints(data);
+  const esc = (v) => {
+    const text = String(v == null ? '' : v);
+    const safe = (text && '=+-@\t\r'.includes(text[0])) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const lines = [['تاریخ و ساعت', 'نتیجه', 'شناسه', 'فایل', 'پرینتر'].map(esc).join(',')];
+  rows.forEach((r) => lines.push([r.created_at_text, r.result_label, r.unique_id, r.filename, r.printer].map(esc).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `profile_${PROF_STATE.username || 'user'}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function renderUserProfile(data) {
+  const user = data.user || {};
+  const period = data.period || {};
+  $('prof-title-text').textContent = `پروندهٔ ${user.username || ''}`;
+  $('prof-identity').textContent =
+    `${user.role_label || '—'} · کد کاربر: ${user.code || '—'}`
+    + ` · مجوزها: ${(user.permissions || []).length}`
+    + ` · آخرین ورود: ${user.last_login_text || '—'}`
+    + ` · عضو از: ${user.created_at_text || '—'}`
+    + (period.label ? ` · بازه: ${period.label}` : '');
   renderUserProfileTables();
 }
 
@@ -3975,20 +4085,34 @@ function demoApi() {
               code: 'A-1', permissions: ['print', 'history', 'settings'],
               created_at_text: '۱۴۰۴/۰۱/۰۲ ۰۸:۱۰', last_login_text: '۱۴۰۵/۰۹/۱۸ ۰۸:۱۲',
               exists: true },
-      prints: { user: name || 'admin', tests: 128, pass_printed: 105, fail_printed: 23,
-                witness: 6, failed: 2, duplicates: 7, errors: 0, skipped_empty: 0,
-                printed: 128, total_events: 143, unique_ids: 120,
-                first_at: '2026-11-01T08:00:00', last_at: '2026-12-09T09:00:00',
-                printers: [{ printer: 'POSTEK', count: 90 }],
-                recent_days: [{ date: '2026-12-03', count: 12 }, { date: '2026-12-04', count: 9 },
-                              { date: '2026-12-05', count: 0 }, { date: '2026-12-06', count: 15 },
-                              { date: '2026-12-07', count: 8 }, { date: '2026-12-08', count: 11 },
-                              { date: '2026-12-09', count: 4 }],
+      prints: { user: name || 'admin', tests: 4, pass_printed: 2, fail_printed: 2,
+                witness: 1, failed: 1, duplicates: 1, errors: 0, skipped_empty: 0,
+                printed: 4, total_events: 7, unique_ids: 6,
+                first_at: '2026-12-03T08:00:00', last_at: '2026-12-09T09:00:00',
+                printers: [{ printer: 'POSTEK', count: 7 }],
+                recent_days: [{ date: '2026-12-03', count: 1 }, { date: '2026-12-04', count: 1 },
+                              { date: '2026-12-05', count: 1 }, { date: '2026-12-06', count: 1 },
+                              { date: '2026-12-07', count: 1 }, { date: '2026-12-08', count: 1 },
+                              { date: '2026-12-09', count: 1 }],
                 recent: [] },
-      account: { actions: { login_ok: 12, login_fail: 1, logout: 8, password_change: 1 },
-                 logins: 12, failed_logins: 1, logouts: 8, password_changes: 1, total: 22,
-                 recent: [] },
-      prints_recent: [], period: { days: 1, label: '۱ روز — از نیمه‌شب امروز' },
+      account: { actions: { login_ok: 2, login_fail: 1, logout: 1, password_change: 0 },
+                 logins: 2, failed_logins: 1, logouts: 1, password_changes: 0, total: 4,
+                 recent: [
+                   { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', action: 'login_ok', action_label: 'ورود موفق', actor: '', detail: '' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', action: 'logout', action_label: 'خروج', actor: '', detail: '' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۵ — ۰۹:۱۰', action: 'login_fail', action_label: 'ورود ناموفق', actor: '', detail: 'wrong_password' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۲ — ۰۸:۰۰', action: 'login_ok', action_label: 'ورود موفق', actor: '', detail: '' },
+                 ] },
+      prints_recent: [
+        { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۹:۰۲', result: 'printed', status: 'PASS', result_label: 'چاپ PASS', result_tone: 'ok', unique_id: 'SN-1007', filename: 'r7.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۵:۴۵', result: 'printed', status: 'FAIL', result_label: 'چاپ FAIL', result_tone: 'ok', unique_id: 'SN-1006', filename: 'r6.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۶ — ۱۲:۲۰', result: 'witness', status: 'WITNESS', result_label: 'چاپ برگهٔ شاهد', result_tone: 'ok', unique_id: 'W-01', filename: 'w1.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۵ — ۱۰:۱۱', result: 'duplicate', status: 'PASS', result_label: 'تکراری — چاپ نشد', result_tone: 'warn', unique_id: 'SN-1001', filename: 'r5.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۴ — ۰۹:۳۰', result: 'failed', status: 'PASS', result_label: 'چاپ نشد — خطای پرینتر', result_tone: 'err', unique_id: 'SN-1004', filename: 'r4.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۳ — ۱۱:۰۰', result: 'printed', status: 'FAIL', result_label: 'چاپ FAIL', result_tone: 'ok', unique_id: 'SN-1002', filename: 'r2.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۲ — ۰۸:۰۵', result: 'printed', status: 'PASS', result_label: 'چاپ PASS', result_tone: 'ok', unique_id: 'SN-1001', filename: 'r1.txt', printer: 'POSTEK' },
+      ],
+      period: { days: 0, label: 'همهٔ تاریخچه (بدون صفر شدن)' },
     }),
     login_log: (search, action) => ({ ok: true, query: search, action, only_me: false,
       filters: [{ label: 'همهٔ رویدادها', value: '' }, { label: 'ورود موفق', value: 'login_ok' },

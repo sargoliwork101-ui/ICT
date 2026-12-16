@@ -31,6 +31,7 @@ ACTION_LABELS = {
     "user_update": "ویرایش کاربر",
     "user_delete": "حذف کاربر",
     "dup_denied": "رد چاپ تکراری",
+    "dup_declined": "انصراف از چاپ تکراری",
     "dup_printed": "چاپ تکراری موفق",
     "dup_print_failed": "خطای چاپ تکراری",
 }
@@ -397,12 +398,10 @@ class UserStore:
             cur = conn.execute("DELETE FROM account_events")
             return cur.rowcount
 
-    def list_events(self, limit=500, username=None, search="", actions=None):
-        """رویدادهای حساب، تازه‌ترین اول. جستجو در نام کاربری/عامل/نوع/توضیح/تاریخ."""
-        query = "SELECT * FROM account_events"
+    def _event_clauses(self, username=None, search="", actions=None):
         clauses, params = [], []
         if username:
-            clauses.append("username = ?")
+            clauses.append("LOWER(username) = LOWER(?)")
             params.append(username)
         if actions:
             clauses.append("action IN (%s)" % ",".join("?" * len(actions)))
@@ -412,18 +411,45 @@ class UserStore:
             clauses.append("(username LIKE ? OR actor LIKE ? OR action LIKE ? OR detail LIKE ? "
                            "OR created_at LIKE ?)")
             params.extend([like] * 5)
-        if clauses:
-            query += " WHERE " + " AND ".join(clauses)
-        query += " ORDER BY id DESC LIMIT ?"
-        params.append(int(limit))
+        return (" WHERE " + " AND ".join(clauses)) if clauses else "", params
+
+    def list_events(self, limit=500, username=None, search="", actions=None, offset=0):
+        """رویدادهای حساب، تازه‌ترین اول. limit=None/<=0 یعنی همهٔ رکوردها بدون سقف."""
+        where, params = self._event_clauses(username=username, search=search, actions=actions)
+        query = "SELECT * FROM account_events" + where + " ORDER BY id DESC"
+        if limit is not None:
+            lim = int(limit)
+            if lim > 0:
+                query += " LIMIT ?"
+                params.append(lim)
+                off = max(0, int(offset or 0))
+                if off > 0:
+                    query += " OFFSET ?"
+                    params.append(off)
         with _connect(self.db_path) as conn:
             return [dict(row) for row in conn.execute(query, params)]
+
+    def count_events(self, username=None, search="", actions=None):
+        """تعداد دقیق کل رویدادهای حساب منطبق با فیلترها (بدون سقف)."""
+        where, params = self._event_clauses(username=username, search=search, actions=actions)
+        with _connect(self.db_path) as conn:
+            row = conn.execute("SELECT COUNT(*) c FROM account_events" + where, params).fetchone()
+        return int(row["c"] or 0) if row else 0
+
+    def action_counts(self, username=None):
+        """شمارش دقیق رویدادها به تفکیک action روی کل جدول (بدون سقف)."""
+        where, params = self._event_clauses(username=username)
+        with _connect(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT action, COUNT(*) c FROM account_events" + where + " GROUP BY action",
+                params).fetchall()
+        return {str(row["action"] or ""): int(row["c"] or 0) for row in rows}
 
     def last_login(self, username):
         """زمان آخرین ورود موفق (رشتهٔ میلادی) یا رشتهٔ خالی."""
         with _connect(self.db_path) as conn:
             row = conn.execute("""SELECT created_at FROM account_events
-                                  WHERE username=? AND action='login_ok'
+                                  WHERE LOWER(username) = LOWER(?) AND action='login_ok'
                                   ORDER BY id DESC LIMIT 1""",
                                (normalize_username(username) or username,)).fetchone()
         return row["created_at"] if row else ""

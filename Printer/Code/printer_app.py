@@ -3467,6 +3467,7 @@ def main():
             permissions = creds.get("permissions")
         else:
             username, role, code, permissions = "admin", "admin", "", None
+        theme.set_app_user_model_id()       # آیکون مستقل در نوار وظیفهٔ ویندوز
         root = tk.Tk()
         app = PrinterApp(root, username=username, role=role, code=code,
                          permissions=permissions)

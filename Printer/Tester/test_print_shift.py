@@ -241,7 +241,8 @@ class TestWebViewShift(unittest.TestCase):
     """رابط WebView: فیلد در تنظیمات + اعمال در رندر + ارسال هنگام ذخیره."""
 
     def _read(self, rel):
-        return open(os.path.join(UI_DIR, rel), encoding="utf-8").read()
+        with open(os.path.join(UI_DIR, rel), encoding="utf-8") as fh:
+            return fh.read()
 
     def test_settings_has_shift_fields(self):
         html = self._read("index.html")
@@ -276,7 +277,8 @@ class TestTkShift(unittest.TestCase):
     """پنجرهٔ Tk: فیلد در همان تنظیمات + اعمال در پیش‌نمایش جایگاه."""
 
     def _src(self):
-        return open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
 
     def test_settings_row_exists(self):
         src = self._src()

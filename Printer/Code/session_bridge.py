@@ -92,9 +92,10 @@ class SessionBridge:
             auth.log_login_failure(self.db_path, username, reason)
             return {"ok": False, "message": _LOGIN_FAILED, "reason": reason or ""}
         previous = self.store.last_login(username)       # قبل از ثبت ورود تازه
-        self._log(username, "login_ok")
-        auth.remember_username(self.db_path, username)    # فقط نام کاربری، هرگز رمز
         user = self.profile(username, role=role, last_login=previous)
+        canonical = user["username"] or username
+        self._log(canonical, "login_ok")
+        auth.remember_username(self.db_path, canonical)    # فقط نام کاربری، هرگز رمز
         return {"ok": True, "message": f"خوش آمدید {user['username']}", "user": user}
 
     def logout(self, username):

@@ -49,7 +49,149 @@ def _find_bundle_dir():
 _BUNDLE = _find_bundle_dir()
 UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))
 INDEX_PATH = os.path.join(UI_DIR, "index.html")
+ICON_PATH = os.path.join(_BUNDLE, "Assets", "ICTPrinter.ico")
+if not os.path.isfile(ICON_PATH):
+    ICON_PATH = getattr(config, "ICON_PATH", ICON_PATH)
+APP_USER_MODEL_ID = "ICT.Printer.App"
 WINDOW_TITLE = "ICT Printer — چاپ خودکار نتیجهٔ تست ICT"
+_ICON_REFS = []
+
+
+def _find_window_hwnd(title=WINDOW_TITLE):
+    """یافتن HWND پنجرهٔ اصلی برنامه از روی عنوان پنجره (فقط ویندوز)."""
+    if os.name != "nt":
+        return 0
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    found = []
+    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+
+    def visit(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        if buf.value == title:
+            found.append(hwnd)
+            return False
+        return True
+
+    callback = enum_proc(visit)
+    user32.EnumWindows(callback, 0)
+    return found[0] if found else 0
+
+
+def _set_windows_app_id(app_id=APP_USER_MODEL_ID):
+    """جداسازی پنجره از آیکون پیش‌فرض python.exe در نوار وظیفهٔ ویندوز."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(str(app_id))
+        return True
+    except Exception:
+        logger.debug("SetCurrentProcessExplicitAppUserModelID failed", exc_info=True)
+        return False
+
+
+def _apply_native_window_icon(window, icon_path=None):
+    """گذاشتن آیکون برنامه روی نوار عنوان، Alt+Tab و نوار وظیفهٔ پنجرهٔ WebView2."""
+    path = icon_path or ICON_PATH
+    if os.name != "nt" or not path or not os.path.isfile(path):
+        return False
+    applied = False
+    hwnd = 0
+    native = getattr(window, "native", None) if window is not None else None
+    if native is not None:
+        try:
+            def _assign_winforms_icon():
+                import clr
+                clr.AddReference("System.Drawing")
+                from System.Drawing import Icon as WinFormsIcon
+                icon_obj = WinFormsIcon(path)
+                native.Icon = icon_obj
+                try:
+                    native.ShowIcon = True
+                except Exception:
+                    pass
+                _ICON_REFS.append(icon_obj)
+
+            if getattr(native, "InvokeRequired", False):
+                from System import Action
+                native.Invoke(Action(_assign_winforms_icon))
+            else:
+                _assign_winforms_icon()
+            applied = True
+        except Exception:
+            logger.debug("WinForms icon assignment failed", exc_info=True)
+        try:
+            handle = getattr(native, "Handle", None)
+            if handle is not None:
+                hwnd = int(handle.ToInt64())
+        except Exception:
+            hwnd = 0
+
+    if not hwnd:
+        hwnd = _find_window_hwnd(getattr(window, "title", None) or WINDOW_TITLE)
+    if hwnd:
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+            user32.GetSystemMetrics.restype = ctypes.c_int
+            user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                                          ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            user32.LoadImageW.restype = wintypes.HANDLE
+            user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT,
+                                            wintypes.WPARAM, wintypes.LPARAM]
+            user32.SendMessageW.restype = wintypes.LPARAM
+
+            image_icon = 1
+            lr_loadfromfile = 0x0010
+            wm_seticon = 0x0080
+            icon_small, icon_big = 0, 1
+            sm_w = user32.GetSystemMetrics(49) or 16   # SM_CXSMICON
+            sm_h = user32.GetSystemMetrics(50) or 16   # SM_CYSMICON
+            bg_w = user32.GetSystemMetrics(11) or 32   # SM_CXICON
+            bg_h = user32.GetSystemMetrics(12) or 32   # SM_CYICON
+            h_small = user32.LoadImageW(None, path, image_icon, sm_w, sm_h, lr_loadfromfile)
+            h_big = user32.LoadImageW(None, path, image_icon, bg_w, bg_h, lr_loadfromfile)
+            if h_small:
+                user32.SendMessageW(hwnd, wm_seticon, icon_small, h_small)
+                _ICON_REFS.append(h_small)
+                applied = True
+            if h_big:
+                user32.SendMessageW(hwnd, wm_seticon, icon_big, h_big)
+                _ICON_REFS.append(h_big)
+                applied = True
+            set_class = (getattr(user32, "SetClassLongPtrW", None)
+                         if ctypes.sizeof(ctypes.c_void_p) == 8
+                         else getattr(user32, "SetClassLongW", None))
+            if set_class is not None:
+                set_class.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+                set_class.restype = ctypes.c_ssize_t
+                if h_big:
+                    set_class(hwnd, -14, h_big)    # GCLP_HICON
+                if h_small:
+                    set_class(hwnd, -34, h_small)  # GCLP_HICONSM
+        except Exception:
+            logger.debug("Win32 WM_SETICON failed", exc_info=True)
+    return applied
 
 
 def _set_native_window_topmost(visible):
@@ -63,39 +205,13 @@ def _set_native_window_topmost(visible):
     import ctypes
     from ctypes import wintypes
 
+    hwnd = _find_window_hwnd(WINDOW_TITLE)
+    if not hwnd:
+        return False
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    user32.IsWindowVisible.argtypes = [wintypes.HWND]
-    user32.IsWindowVisible.restype = wintypes.BOOL
-    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    user32.GetWindowTextLengthW.restype = ctypes.c_int
-    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    user32.GetWindowTextW.restype = ctypes.c_int
     user32.BringWindowToTop.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    found = []
-    enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
-    user32.EnumWindows.restype = wintypes.BOOL
-
-    def visit(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd):
-            return True
-        length = user32.GetWindowTextLengthW(hwnd)
-        if length <= 0:
-            return True
-        title = ctypes.create_unicode_buffer(length + 1)
-        user32.GetWindowTextW(hwnd, title, length + 1)
-        if title.value == WINDOW_TITLE:
-            found.append(hwnd)
-            return False
-        return True
-
-    callback = enum_proc(visit)
-    user32.EnumWindows(callback, 0)
-    if not found:
-        return False
-    hwnd = found[0]
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
                                     ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
     flags = 0x0002 | 0x0001 | 0x0040  # NOMOVE | NOSIZE | SHOWWINDOW
@@ -204,6 +320,19 @@ def build_window(webview, api=None):
     if hasattr(api, "_duplicate_window_topmost"):
         api._duplicate_window_topmost = _set_native_window_topmost
     try:
+        icon_state = {"done": False}
+
+        def _sync_icon(*_args, **_kwargs):
+            if icon_state["done"]:
+                return
+            if _apply_native_window_icon(window):
+                icon_state["done"] = True
+
+        window.events.shown += _sync_icon
+        window.events.loaded += _sync_icon
+    except Exception:
+        logger.debug("binding window icon events failed", exc_info=True)
+    try:
         # بستن پنجره = توقف پایش و ثبت خروج (مثل بستن پنجرهٔ Tk)
         window.events.closed += api.shutdown
     except Exception:
@@ -263,12 +392,20 @@ def main(argv=None):
     if sys.platform != "win32":
         print("این پنجره برای WebView2 ویندوز ساخته شده است؛ روی این سیستم تست نشد.")
     try:
+        import inspect
         fonts.register_fonts()
+        _set_windows_app_id()
         if sys.platform == "win32":
             import clr  # noqa: F401  (اگر pythonnet/clr خطایی داشت، خطای واقعی نمایش داده شود)
         build_window(webview, api=create_api(login_required="--no-login" not in argv))
         # روی ویندوز صریحاً موتور Edge/WebView2 را می‌خواهیم؛ نه MSHTML قدیمی و نه مرورگر.
         kwargs = {"gui": "edgechromium"} if sys.platform == "win32" else {}
+        if os.path.isfile(ICON_PATH):
+            try:
+                if "icon" in inspect.signature(webview.start).parameters:
+                    kwargs["icon"] = ICON_PATH
+            except (TypeError, ValueError):
+                pass
         webview.start(**kwargs)
     except Exception as exc:
         import traceback

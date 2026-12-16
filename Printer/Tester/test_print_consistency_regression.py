@@ -1,8 +1,12 @@
 """Regression tests for label printing and preview consistency."""
+import importlib.util
 import sys
 import unittest
 from unittest import mock
 from pathlib import Path
+
+_HAS_PIL = importlib.util.find_spec('PIL') is not None
+_HAS_SEGNO = importlib.util.find_spec('segno') is not None
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -45,17 +49,20 @@ class TestPreviewDpi(PositionBase):
 
 
 class TestElementFont(unittest.TestCase):
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_bundled_font_is_used(self):
         font = label_elements._load_pil_font(24)
         self.assertEqual(Path(font.path).name, 'Vazirmatn-Regular.ttf')
         self.assertEqual(Path(font.path).parent.name, 'fonts')
         self.assertEqual(Path(font.path).parent.parent.name, 'Assets')
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_bitmap_failure_is_not_silently_swallowed(self):
         with mock.patch.object(label_elements, 'render_elements_image', side_effect=RuntimeError('render failed')):
             with self.assertRaisesRegex(RuntimeError, 'render failed'):
                 label_elements.draw_elements_on_dc(mock.Mock(GetHandleOutput=lambda: 1), [{'text': 'x'}], {}, 320, 160, 40, 20)
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_text_styles_change_bitmap(self):
         def render(style):
             return label_elements.render_elements_image(
@@ -66,6 +73,7 @@ class TestElementFont(unittest.TestCase):
             with self.subTest(style=style):
                 self.assertNotEqual(plain, render(style))
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_later_code_does_not_erase_earlier_text(self):
         text = {'type': 'text', 'text': 'TEST', 'font_px': 36}
         barcode = {'type': 'barcode', 'text': '123456', 'w_mm': 30, 'h_mm': 14}
@@ -95,6 +103,7 @@ class TestGuideBoundaryDoesNotCrop(unittest.TestCase):
         self.assertNotIn('متن قرمز یعنی روی کاغذ بریده می‌شود', html)
         self.assertIn('درایور و محدودهٔ فیزیکی چاپگر', html)
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_print_bitmap_contains_text_and_codes_beyond_each_edge(self):
         cases = [
             {'type': 'text', 'text': 'PASS', 'font_px': 36, 'x_mm': 25},
@@ -103,6 +112,8 @@ class TestGuideBoundaryDoesNotCrop(unittest.TestCase):
             {'type': 'qr', 'text': '123456', 'w_mm': 10, 'h_mm': 10, 'y_mm': -15},
         ]
         for element in cases:
+            if element['type'] == 'qr' and not _HAS_SEGNO:
+                continue
             with self.subTest(element=element):
                 image, left, top = label_elements.render_elements_for_print([element], {}, 320, 160, 40, 20)
                 self.assertLessEqual(left, 0)
@@ -118,11 +129,13 @@ class TestGuideBoundaryDoesNotCrop(unittest.TestCase):
                     region = pixels.crop((0, 160-top, image.width, image.height))
                 self.assertLess(region.getextrema()[0], 255)
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_extreme_element_fails_without_allocating_unbounded_bitmap(self):
         element = {'type': 'barcode', 'text': '1', 'w_mm': 1000000, 'h_mm': 10}
         with self.assertRaises(ValueError):
             label_elements.render_elements_for_print([element], {}, 320, 160, 40, 20)
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_expanded_bitmap_preserves_original_page_coordinates(self):
         elements = [{'type': 'text', 'text': 'PASS', 'x_mm': 19, 'font_px': 40},
                     {'type': 'text', 'text': 'QC', 'x_mm': -23, 'font_px': 24}]
@@ -130,6 +143,7 @@ class TestGuideBoundaryDoesNotCrop(unittest.TestCase):
         expanded, left, top = label_elements.render_elements_for_print(elements, {}, 320, 160, 40, 20)
         self.assertEqual(old.tobytes(), expanded.crop((-left, -top, 320-left, 160-top)).tobytes())
 
+    @unittest.skipUnless(_HAS_PIL, 'PIL نصب نیست')
     def test_windows_bitmap_draw_uses_expanded_coordinates(self):
         from PIL import ImageWin
         dc = mock.Mock()

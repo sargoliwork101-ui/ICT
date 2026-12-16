@@ -92,6 +92,9 @@ class TestLinkedPreview(PositionBase):
         data = self.bridge.preview('pass', template=template)
         self.assertEqual([el['type'] for el in data['elements']], ['qr', 'text'])
         self.assertEqual(data['elements'][0]['rendered_text'], 'QC PASS\n123456')
+        import importlib.util
+        if importlib.util.find_spec('segno') is None:
+            self.skipTest('segno نصب نیست')
         self.assertTrue(data['elements'][0]['code_svg'].startswith('data:image/svg+xml'))
 
     def test_directives_preserve_variables_for_print(self):

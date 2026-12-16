@@ -1097,3 +1097,8 @@
   - `templates/index.html` و `templates/compare.html`: اصلاح نام پوشه‌های `CSS/` و `JS/` (سازگار با سیستم‌فایل حساس به حروف) و افزودن heartbeat در صفحهٔ مقایسه.
   - `static/JS/main.js`: ارسال `X-CSRF-Token`، تغییر `addFolder()` به `POST` و بررسی `res.ok` در عملیات‌های شبکه.
   - `Tester/test_security.py`: افزودن `skipUnless(FLASK_AVAILABLE)` به `TestOpenFileRestriction` (رفع ۳ خطا در محیط بدون Flask)؛ `Tester/test_frontend_static.py`: هم‌راستاسازی مسیر `JS/help.js`.
+
+## §۵۵) ICT Analyzer Pro — اعتبارسنجی ورودی غیرمتنی در مقایسه‌گر پترن (۲۷.۲۶ — ۲۰۲۶-۱۲-۱۶)
+
+- `Code/comparator_engine.py`: بررسی `isinstance(file_content_str, str)` در ابتدای `parse_pattern_content()` تا ورودی‌هایی مثل `None` به‌جای پذیرش خاموش به عنوان فایل خالی در `io.StringIO(None)`، خروجی `(None, None)` برگردانند و `compare_patterns()` خطای مشخص `{'error': ...}` بدهد.
+- `Tester/test_comparator.py`: حذف `except Exception: self.assertTrue(True)` در `test_invalid_input()` و بررسی صریح دیکشنری `{'error': ...}`.

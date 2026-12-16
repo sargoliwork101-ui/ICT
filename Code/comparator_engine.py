@@ -14,6 +14,8 @@ def parse_pattern_content(file_content_str):
     تبدیل محتوای متنی به دیکشنری با کلید Device
     خروجی: (patterns_dict, headers_list)
     """
+    if not isinstance(file_content_str, str):
+        return None, None
     patterns = {}
     headers = []
     header_indices = []

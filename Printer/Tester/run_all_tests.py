@@ -73,7 +73,10 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_watch_queue_tk.py",
          "test_dup_auth.py",
          "test_dup_ui.py",
-         "test_dup_conditions.py"]
+         "test_dup_conditions.py",
+         "test_codes.py",
+         "test_user_mgmt_rules.py",
+         "test_applog.py"]
 
 def main():
     failed = 0

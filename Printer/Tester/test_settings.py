@@ -26,7 +26,8 @@ class TestSettingsTextHygiene(unittest.TestCase):
     """
 
     def _src(self):
-        return open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        with open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
 
     def test_no_placeholder_question_marks_in_driver_status(self):
         src = self._src()
@@ -84,7 +85,8 @@ class TestSettingsFieldAlignment(unittest.TestCase):
     """
 
     def _src(self):
-        return open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        with open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
 
     def _dims_block(self):
         src = self._src()
@@ -143,7 +145,8 @@ class TestPhysicalCapsLineRemoved(unittest.TestCase):
     """درخواست: «اون یک خط آفست فیزیکی ... پاک کن»."""
 
     def _src(self):
-        return open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        with open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8") as fh:
+            return fh.read()
 
     def test_driver_hint_removed(self):
         src = self._src()

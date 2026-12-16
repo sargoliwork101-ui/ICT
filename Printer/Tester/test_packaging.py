@@ -205,6 +205,55 @@ class TestIconIsApplied(unittest.TestCase):
                                                                      "printer_app.py")))
         self.assertIn("theme.apply_app_icon(win)", read(os.path.join(helpers.CODE_DIR,
                                                                     "login.py")))
+        self.assertIn("theme.set_app_user_model_id()", read(os.path.join(helpers.CODE_DIR,
+                                                                         "printer_app.py")))
+        self.assertIn("theme.set_app_user_model_id()", read(os.path.join(helpers.CODE_DIR,
+                                                                         "login.py")))
+
+    def test_small_ico_layers_are_bmp_dib_for_tk_and_win32(self):
+        for width, height, payload in ico_entries(ICO):
+            if min(width, height) <= 48:
+                self.assertTrue(payload.startswith(b"\x28\x00\x00\x00"),
+                                f"لایهٔ {width}×{height} باید BMP/DIB باشد")
+
+    def test_webview_launcher_applies_window_icon_and_app_id(self):
+        from unittest import mock
+        import ui_launcher
+        self.assertTrue(os.path.isfile(ui_launcher.ICON_PATH))
+        self.assertTrue(ui_launcher.ICON_PATH.endswith(os.path.join("Assets", "ICTPrinter.ico")))
+        self.assertTrue(callable(ui_launcher._set_windows_app_id))
+        self.assertTrue(callable(ui_launcher._apply_native_window_icon))
+
+        class FakeEvent:
+            def __init__(self):
+                self.handlers = []
+
+            def __iadd__(self, fn):
+                self.handlers.append(fn)
+                return self
+
+        class FakeWindow:
+            def __init__(self):
+                self.events = type("Events", (), {
+                    "shown": FakeEvent(), "loaded": FakeEvent(), "closed": FakeEvent()})()
+
+        fake_win = FakeWindow()
+        fake_webview = mock.Mock()
+        fake_webview.create_window.return_value = fake_win
+        fake_api = mock.Mock()
+        built = ui_launcher.build_window(fake_webview, api=fake_api)
+        self.assertIs(built, fake_win)
+        self.assertEqual(len(fake_win.events.shown.handlers), 1)
+        self.assertEqual(len(fake_win.events.loaded.handlers), 1)
+        with mock.patch.object(ui_launcher, "_apply_native_window_icon") as apply_icon:
+            fake_win.events.shown.handlers[0]()
+            apply_icon.assert_called_once_with(fake_win)
+
+    def test_ui_favicon_exists_and_is_linked_offline(self):
+        favicon = os.path.join(ROOT, "ui", "favicon.png")
+        html = read(os.path.join(ROOT, "ui", "index.html"))
+        self.assertTrue(os.path.isfile(favicon))
+        self.assertIn('<link rel="icon" type="image/png" href="favicon.png">', html)
 
 
 class TestFrozenPaths(unittest.TestCase):

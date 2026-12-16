@@ -21,7 +21,7 @@
 """
 import result_labels
 
-VERSION = "1.66.67"
+VERSION = "1.66.68"
 
 
 def _result_items():

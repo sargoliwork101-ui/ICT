@@ -544,7 +544,8 @@ class TestGuiSmoke(unittest.TestCase):
     def test_position_print_button_does_not_save(self):
         """«چاپ همین» در ۱.۴۲.۰ فقط چاپ می‌کند — نه ثبت، نه بستن پنجره."""
         import printer_app
-        source = open(printer_app.__file__, encoding="utf-8").read()
+        with open(printer_app.__file__, encoding="utf-8") as fh:
+            source = fh.read()
         self.assertNotIn("lambda: (commit(), self.test_template_print", source)
         self.assertIn('(state["x"], state["y"])', source)
         self.assertNotIn("askyesnocancel(", source,

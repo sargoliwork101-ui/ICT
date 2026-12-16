@@ -189,6 +189,25 @@ class TestUserProfile147(unittest.TestCase):
         self.assertEqual(profile["total_events"], 0)
         self.assertEqual(profile["recent"], [])
 
+    def test_profile_returns_more_than_12_rows_across_days_and_case_insensitive(self):
+        with sqlite3.connect(self.history.db_path) as conn:
+            for i in range(16):
+                day = "2026-12-16" if i >= 4 else "2026-12-10"
+                user_name = "Admin" if i == 0 else "admin"
+                conn.execute(
+                    "INSERT INTO events(unique_id, filename, status, result, printer, detail, "
+                    "created_at, user) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                    (f"U-{i % 10}", f"f{i}.txt", "FAIL" if i == 1 else "PASS", "printed",
+                     "POSTEK", "", f"{day}T10:{i:02d}:00", user_name))
+        profile = self.history.user_profile("admin", since=None)
+        self.assertEqual(profile["total_events"], 16)
+        self.assertEqual(len(profile["recent"]), 16)
+        self.assertEqual(profile["unique_ids"], 10)
+        self.assertEqual({row["created_at"][:10] for row in profile["recent"]},
+                         {"2026-12-10", "2026-12-16"})
+        self.assertEqual(profile["fail_printed"], 1)
+        self.assertEqual(profile["pass_printed"], 15)
+
 
 if __name__ == "__main__":
     unittest.main()

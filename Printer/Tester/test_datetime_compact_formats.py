@@ -38,6 +38,9 @@ class TestCompactFormats(unittest.TestCase):
         self.assertEqual(self.render('{date} {time} {serial,2,4}'), '01/05/26 07:28:43 BCD')
 
     def test_real_qr_payload_reduces_matrix_in_example(self):
+        import importlib.util
+        if importlib.util.find_spec('segno') is None:
+            self.skipTest('segno نصب نیست')
         original = self.render('{serial} {date} {time}').replace('ABCDEFG', '123456')
         compact = self.render('{serial} {date,compact} {time,short}').replace('ABCDEFG', '123456')
         full_qr, _ = codes.qr_matrix(original)
@@ -51,6 +54,9 @@ class TestPreview(PositionBase):
         data = self.bridge.preview('pass', template='QR{{date,compact} {time,short}}')
         self.assertEqual(len(data['elements']), 1)
         self.assertNotIn('{date', data['elements'][0]['rendered_text'])
+        import importlib.util
+        if importlib.util.find_spec('segno') is None:
+            self.skipTest('segno نصب نیست')
         self.assertTrue(data['elements'][0]['code_svg'].startswith('data:image/svg+xml'))
 
 
