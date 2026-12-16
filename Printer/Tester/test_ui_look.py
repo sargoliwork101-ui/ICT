@@ -1168,7 +1168,7 @@ if __name__ == "__main__":
 
 
 class TestFailReportWindow(unittest.TestCase):
-    """کلیک روی بارکد → پنجرهٔ جدید «گزارش‌های خطاها» در هر دو UI (۱.۶۶.۵۷)."""
+    """گزارش بارکد داخل خود برنامه نمایش داده می‌شود، نه در پنجره/تب جدا."""
 
     @staticmethod
     def _code(name):
@@ -1176,31 +1176,36 @@ class TestFailReportWindow(unittest.TestCase):
                   encoding="utf-8") as fh:
             return fh.read()
 
-    def test_web_barcode_click_opens_new_window(self):
+    def test_web_barcode_report_is_an_in_app_modal(self):
         js = read("app.js")
         html = read("index.html")
         self.assertIn('id="hist-barcode"', html)
-        self.assertIn("btn-hist-barcode", js)       # دکمهٔ جستجوی بارکد
-        self.assertIn("window.open", js)            # پنجرهٔ جدید
-        self.assertIn("history_fail_lines", js)
-        self.assertIn("گزارش‌های خطاها", js)
-        self.assertIn("زمان دور", js)               # ستون اول = اتصال به دور
-        self.assertIn("hist-barcode-summary", js)   # خطِ خلاصهٔ حالت بارکد
+        self.assertIn('id="modal-fail-report"', html)
+        self.assertIn("openFailReport", js)
+        self.assertIn("call('history_fail_lines', value)", js)
+        self.assertNotIn("window.open", js)
+        self.assertIn("گزارش خطاها", js)
+        self.assertIn("آخرین دور:", js)
+        self.assertNotIn("'زمان دور'", js)
+        self.assertIn("'قطعه'", js)
 
-    def test_tk_barcode_click_opens_new_window(self):
+    def test_tk_barcode_report_is_embedded_in_history_window(self):
         app = self._code("printer_app.py")
-        self.assertIn("گزارش‌های خطاها", app)
-        self.assertIn("fail_lines_for_serial", app)
-        self.assertIn("زمان دور", app)
+        self.assertIn("_show_fail_report(barcode, parent=win)", app)
+        self.assertIn("def _show_fail_report(self, barcode, parent=None)", app)
+        self.assertIn("frame = tk.Frame(parent", app)
+        self.assertNotIn("def _show_fail_window", app)
 
-    def test_api_storage_and_ingest_contract(self):
+    def test_api_storage_and_ingest_contract_uses_new_table_without_backfill(self):
         api = self._code("desktop_api.py")
         self.assertIn('def history_fail_lines(self, barcode="")', api)
         self.assertIn("self._history_bridge.fail_lines(barcode)", api)
         store = self._code("storage.py")
-        self.assertIn("CREATE TABLE IF NOT EXISTS fail_lines", store)
+        self.assertIn("CREATE TABLE IF NOT EXISTS fail_run_lines", store)
+        self.assertNotIn("CREATE TABLE IF NOT EXISTS fail_lines", store)
         self.assertIn("def record_fail_lines", store)
         self.assertIn("def fail_lines_for_serial", store)
+        self.assertIn("FROM fail_run_lines WHERE serial", store)
         core = self._code("app_core.py")
         self.assertIn("record_fail_lines", core)
         bridge = self._code("history_bridge.py")

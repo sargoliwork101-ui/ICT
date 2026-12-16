@@ -33,21 +33,35 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import helpers  # noqa: F401,E402
 
-helpers.install_fake_tkinter()
+_TK_MODULES = ("tkinter", "tkinter.ttk", "tkinter.messagebox", "tkinter.filedialog",
+               "tkinter.font", "tkinter.constants")
+_saved_tk_modules = {name: sys.modules.get(name) for name in _TK_MODULES}
+_test_tk_modules = helpers.fake_tkinter()
+sys.modules.update(_test_tk_modules)
+_test_tk = _test_tk_modules["tkinter"]
 
 import config  # noqa: E402
 
-TMP_DATA = tempfile.mkdtemp(prefix="ict_print_ready_")
-config.DB_PATH = os.path.join(TMP_DATA, "ready.db")
-config.APP_DATA_DIR = TMP_DATA
-config.LOGIN_REQUIRED = False
-for _mod in ("printer_app", "login", "fonts"):
+_saved_app_modules = {name: sys.modules.get(name) for name in ("printer_app", "login", "fonts")}
+for _mod in _saved_app_modules:
     sys.modules.pop(_mod, None)
 
 import app_core  # noqa: E402
 import printing  # noqa: E402
 import storage  # noqa: E402
 import printer_app  # noqa: E402
+
+# GUI جعلی را فقط برای importِ printer_app استفاده می‌کنیم؛ نباید آن را به تست‌های دیگر نشت دهیم.
+for _name, _module in _saved_tk_modules.items():
+    if _module is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _module
+for _name, _module in _saved_app_modules.items():
+    if _module is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _module
 
 
 # ------------------------------------------------------------ ابزارهای جعلی
@@ -223,7 +237,13 @@ class TestFailureReasonReachesReports(unittest.TestCase):
     """دلیل شکست باید به تاریخچه، نوار وضعیت و جزئیات کارِ صف برسد."""
 
     def setUp(self):
+        self._tk_before = {name: sys.modules.get(name) for name in _TK_MODULES}
+        sys.modules.update(_test_tk_modules)
+        self._saved_config = (config.DB_PATH, config.APP_DATA_DIR, config.LOGIN_REQUIRED)
         self.tmp = tempfile.mkdtemp(prefix="ict_ready_reports_")
+        config.DB_PATH = os.path.join(self.tmp, "gui.db")
+        config.APP_DATA_DIR = self.tmp
+        config.LOGIN_REQUIRED = False
         self.db = os.path.join(self.tmp, "events.db")
         self.history = storage.PrintHistory(self.db)
         self.report = os.path.join(self.tmp, "pass.txt")
@@ -231,6 +251,12 @@ class TestFailureReasonReachesReports(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+        config.DB_PATH, config.APP_DATA_DIR, config.LOGIN_REQUIRED = self._saved_config
+        for name, module in self._tk_before.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
 
     def _process_with_offline_printer(self):
         module = mock.Mock()
@@ -253,8 +279,7 @@ class TestFailureReasonReachesReports(unittest.TestCase):
         self.assertIn("آفلاین", row[1])
 
     def test_after_process_shows_the_reason_in_status_line(self):
-        import tkinter
-        root = tkinter.Tk()
+        root = _test_tk.Tk()
         app = printer_app.PrinterApp(root, username="admin", role="admin")
         app._after_process("failed", {
             "filename": "pass.txt",
@@ -263,8 +288,7 @@ class TestFailureReasonReachesReports(unittest.TestCase):
         self.assertIn("pass.txt", app.var_status.get())
 
     def test_after_process_shows_witness_detail_on_failure(self):
-        import tkinter
-        root = tkinter.Tk()
+        root = _test_tk.Tk()
         app = printer_app.PrinterApp(root, username="admin", role="admin")
         app._after_process("failed", {
             "filename": "w.txt", "witness_code": "W1",
@@ -273,15 +297,13 @@ class TestFailureReasonReachesReports(unittest.TestCase):
 
     def test_after_process_survives_non_dict_payload(self):
         # قاعدهٔ دفاعی: هیچ نتیجه‌ای نباید نوار وضعیت را کرش بدهد
-        import tkinter
-        root = tkinter.Tk()
+        root = _test_tk.Tk()
         app = printer_app.PrinterApp(root, username="admin", role="admin")
         app._after_process("witness", "جزئیاتِ متنی")
         self.assertTrue(app.var_status.get())
 
     def test_worker_failed_detail_carries_reason(self):
-        import tkinter
-        root = tkinter.Tk()
+        root = _test_tk.Tk()
         app = printer_app.PrinterApp(root, username="admin", role="admin")
         with mock.patch.object(
                 printing, "print_label",

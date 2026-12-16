@@ -28,7 +28,7 @@ import helpers  # noqa: F401,E402
 import theme  # noqa: E402  (قبل از نصب tkinter جعلی؛ وگرنه configure_ttk با no-op عوض می‌شود)
 
 # مرجع واقعی استایل‌دهی را نگه می‌داریم تا با tkinter جعلی هم واقعاً اجرا شود
-REAL_CONFIGURE_TTK = theme.configure_ttk
+REAL_CONFIGURE_TTK = getattr(theme, "_ict_original_configure_ttk", theme.configure_ttk)
 
 import tk_stubs  # noqa: E402
 
@@ -64,6 +64,7 @@ class RecordingStyle:
 
 class TestNeonStripHelper(unittest.TestCase):
     def setUp(self):
+        tk_stubs.install()
         CREATED.clear()
 
     def test_strip_is_a_gradient_canvas_bound_to_resize(self):
@@ -118,6 +119,14 @@ class TestEveryWindowUsesTheSharedStrip(unittest.TestCase):
 
 
 class TestModernTtkRhythm(unittest.TestCase):
+    def setUp(self):
+        # تست‌های قبلی ممکن است theme.configure_ttk را به no-op تبدیل کرده باشند.
+        self._previous_configure_ttk = theme.configure_ttk
+        theme.configure_ttk = REAL_CONFIGURE_TTK
+
+    def tearDown(self):
+        theme.configure_ttk = self._previous_configure_ttk
+
     def test_treeview_rows_are_taller(self):
         style = RecordingStyle()
         REAL_CONFIGURE_TTK(style, theme.current())

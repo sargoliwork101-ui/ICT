@@ -120,6 +120,7 @@ class PrinterApp:
         self._dup_dialog = None
         self._dup_pending = []
         self._dup_ui = None
+        self._fail_report_frame = None
         self._center_note = None
         # «خروج» = رفتن به صفحهٔ ورود (نه بستن برنامه)؛ ضربدر پنجره برنامه را می‌بندد (۱.۳۴.۰)
         self.logged_out = False
@@ -3313,8 +3314,7 @@ class PrinterApp:
             side="right", fill="x", expand=True, padx=6, ipady=3)
         self._flat_button(bar, "نمایش", reload_tree).pack(side="right", ipady=2, ipadx=10)
 
-        # ۱.۶۶.۵۷ (درخواست صاحب پروژه): کلیک روی بارکد → پنجرهٔ جدید
-        # «گزارش‌های خطاها» — هر خطا یک ردیف با زمانِ دورِ خودش.
+        # کلیک روی بارکد → نمایش گزارش در همان پنجرهٔ تاریخچه؛ نه پنجرهٔ جدا.
         bc_row = tk.Frame(win, bg=_BG)
         bc_row.pack(fill="x", padx=10, pady=(0, 6))
         tk.Label(bc_row, text=theme.rtl("بارکد/سریال:"), bg=_BG, fg=_MUTED,
@@ -3330,7 +3330,7 @@ class PrinterApp:
                 return
             search_var.set(barcode)
             reload_tree()
-            self._show_fail_window(barcode)
+            self._show_fail_report(barcode, parent=win)
 
         self._flat_button(bc_row, "گزارش‌های خطاها", open_fail_report).pack(
             side="left", ipady=2, ipadx=8)
@@ -3346,34 +3346,56 @@ class PrinterApp:
                      anchor="e", wraplength=900).pack(fill="x")
         reload_tree()
 
-    def _show_fail_window(self, barcode):
-        """پنجرهٔ جدید «گزارش‌های خطاها» — هر خطا یک ردیف (۱.۶۶.۵۷)."""
-        win = tk.Toplevel(self.root)
-        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode}"))
-        win.configure(bg=_BG)
-        win.geometry("1120x520")
+    def _close_fail_report(self):
+        """پنهان‌کردن گزارش تعبیه‌شده در همان پنجرهٔ تاریخچه."""
+        frame, self._fail_report_frame = self._fail_report_frame, None
+        if frame is not None:
+            try:
+                frame.destroy()
+            except Exception:
+                logger.debug("fail report frame destroy failed", exc_info=True)
+
+    def _show_fail_report(self, barcode, parent=None):
+        """گزارش سریال را داخل همان پنجرهٔ تاریخچه نشان می‌دهد؛ Toplevel تازه نمی‌سازد."""
+        parent = parent or self.root
+        self._close_fail_report()
+        frame = tk.Frame(parent, bg=_BG, bd=0)
+        frame.place(relx=0, rely=0, relwidth=1, relheight=1)
+        frame.lift()
+        self._fail_report_frame = frame
+
+        head = tk.Frame(frame, bg=_CARD)
+        head.pack(fill="x", padx=10, pady=(10, 4))
+        tk.Label(head, text=theme.rtl(f"گزارش خطاها — {barcode}"),
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 11, "bold"),
+                 anchor="e").pack(side="right", fill="x", expand=True, padx=8)
+        close = self._flat_button(head, "بازگشت به تاریخچه",
+                                  self._close_fail_report, kind="neutral")
+        close.pack(side="left", padx=6, pady=4)
+
         cols = ("step", "type", "device", "ideal", "ch_p",
                 "ch_n", "std", "t_p", "t_n", "meas", "error")
         headers = {"step": "مرحله", "type": "نوع", "device": "قطعه",
                    "ideal": "ایده‌آل", "ch_p": "CH+", "ch_n": "CH-",
                    "std": "STD", "t_p": "T+", "t_n": "T-",
                    "meas": "اندازه", "error": "خطا%"}
-        tree = ttk.Treeview(win, columns=cols, show="headings")
-        for c in cols:
-            tree.heading(c, text=headers[c], anchor="e")
-            tree.column(c, width=78, anchor="e")
         lines = self.history.unique_fail_lines_for_serial(barcode)
         latest = max(lines, key=lambda row: int(row.get("id") or 0), default=None)
         latest_text = storage.fail_run_text(latest) if latest else "—"
-        win.title(theme.rtl(f"گزارش‌های خطاها — {barcode} — {len(lines)} خطای یکتا"))
-        tk.Label(win,
+        tk.Label(frame,
                  text=theme.rtl(f"{len(lines)} خطای یکتا — آخرین دور: {latest_text}"),
                  bg=_BG, fg=_MUTED, font=("Vazirmatn", 9), anchor="e").pack(
-            fill="x", padx=12, pady=(10, 4))
-        vsb = ttk.Scrollbar(win, orient="vertical", command=tree.yview)
+            fill="x", padx=12, pady=(4, 8))
+        table = tk.Frame(frame, bg=_BG)
+        table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        tree = ttk.Treeview(table, columns=cols, show="headings")
+        for c in cols:
+            tree.heading(c, text=headers[c], anchor="e")
+            tree.column(c, width=78, anchor="e")
+        vsb = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=vsb.set)
-        tree.pack(side="left", fill="both", expand=True, padx=(10, 0), pady=(0, 10))
-        vsb.pack(side="left", fill="y", pady=(0, 10), padx=(0, 6))
+        tree.pack(side="left", fill="both", expand=True)
+        vsb.pack(side="left", fill="y")
         if not lines:
             tree.insert("", "end",
                         values=("خطایی برای این بارکد ثبت نشده است",)
@@ -3386,6 +3408,10 @@ class PrinterApp:
                 row.get("std") or "", row.get("t_p") or "",
                 row.get("t_n") or "", row.get("meas") or "",
                 row.get("error_pct") or ""))
+        frame.bind("<Escape>", lambda _event: self._close_fail_report())
+        tree.bind("<Escape>", lambda _event: self._close_fail_report())
+        close.bind("<Escape>", lambda _event: self._close_fail_report())
+        close.focus_set()
 
     def export_csv(self):
         if not self.can("export_csv"):

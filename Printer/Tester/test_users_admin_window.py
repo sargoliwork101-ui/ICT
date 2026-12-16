@@ -23,6 +23,10 @@ from tk_stubs import (CREATED, MESSAGEBOX, Button, Canvas, Checkbutton, Combobox
                       Frame, Label, LabelFrame, Toplevel, Treeview, Widget)
 import tk_stubs      # noqa: E402
 tk_stubs.install()
+# ماژول‌های پنجره ممکن است قبلاً با Tk جعلیِ تست دیگری وارد شده باشند؛ این‌جا
+# باید هر دو از همین کلاس‌های ویجت/لیست CREATED استفاده کنند.
+for _module in ("users_admin", "login_log"):
+    sys.modules.pop(_module, None)
 
 import auth          # noqa: E402
 import dedup         # noqa: E402
@@ -34,6 +38,12 @@ import users_admin   # noqa: E402
 
 class UsersWindowTest(unittest.TestCase):
     def setUp(self):
+        # تست‌های Tk دیگر ممکن است tkinter را جایگزین کنند؛ پنجره باید با همان
+        # کلاس‌های جعلی‌ای ساخته شود که این تست برای بررسی CREATED استفاده می‌کند.
+        tk_stubs.install()
+        sys.modules.pop("login_log", None)
+        import importlib
+        importlib.reload(users_admin)
         CREATED.clear()
         MESSAGEBOX["answer"] = True
         MESSAGEBOX["calls"].clear()
@@ -180,7 +190,7 @@ class UsersWindowTest(unittest.TestCase):
         """دو کادر «سطح دسترسی» و «شناسهٔ تکرار» باید هم‌ردیف باشند (نه پشت هم)."""
         labels = {w.kw.get("text"): w for w in CREATED if isinstance(w, LabelFrame)}
         perm = labels[theme.ui(" سطح دسترسی ")]
-        dedup_box = labels[theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر ")]
+        dedup_box = labels[theme.ui(" بخش‌های شناسهٔ تکرار PASS این کاربر ")]
         self.assertIs(perm.master, dedup_box.master)
         self.assertEqual(perm.geometry_info, {"row": 0, "column": 0, "sticky": "nsew",
                                               "padx": (0, 8)})
@@ -189,7 +199,7 @@ class UsersWindowTest(unittest.TestCase):
     def test_status_and_buttons_are_anchored_to_bottom(self):
         self.assertEqual(self.status.pack_info.get("side"), "bottom")
         buttons = next(w for w in CREATED if isinstance(w, Button)
-                       and w.kw.get("text") == "بستن").master
+                       and theme.strip_bidi(w.kw.get("text", "")) == "بستن").master
         self.assertEqual(buttons.pack_info.get("side"), "bottom")
 
     def test_window_lists_existing_users(self):

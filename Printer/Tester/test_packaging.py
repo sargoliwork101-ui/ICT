@@ -237,7 +237,8 @@ class TestBundledFontsForExe(unittest.TestCase):
 
     def test_webview_launcher_registers_fonts_for_printing_and_cleans_up(self):
         from unittest import mock
-        import ui_launcher, fonts
+        import ui_launcher
+        fonts = ui_launcher.fonts
         webview = mock.Mock()
         with mock.patch.dict(sys.modules, {'webview': webview}), \
              mock.patch.object(ui_launcher, 'INDEX_PATH', __file__), \

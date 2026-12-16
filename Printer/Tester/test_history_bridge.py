@@ -89,12 +89,14 @@ class TestList(HistoryBase):
             self.assertIn('id="modal-fail-report"', handle.read())
         with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as handle:
             tk_source = handle.read()
-        tk_report = tk_source[tk_source.index("def _show_fail_window"):]
+        tk_report = tk_source[tk_source.index("def _show_fail_report"):]
         tk_report = tk_report[:tk_report.index("def export_csv", 1)]
         for hidden_column in ('"folder_file"', '"board"', '"lc"', '"run"', '"result"'):
             self.assertNotIn(hidden_column, tk_report)
+        self.assertIn("frame = tk.Frame(parent", tk_report)
         self.assertIn("آخرین دور: {latest_text}", tk_report)
         self.assertIn('"device": "قطعه"', tk_report)
+        self.assertNotIn("tk.Toplevel", tk_report)
         with open(os.path.join(ui, "style.css"), encoding="utf-8") as handle:
             css = handle.read()
         self.assertIn("#modal-fail-report .modal-card{width:min(1200px,96vw)", css)

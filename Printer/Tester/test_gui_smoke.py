@@ -726,6 +726,16 @@ class TestGuiSmoke(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_fail_report_is_embedded_and_does_not_create_a_window(self):
+        """گزارش سریال داخل پنجرهٔ فعلی است و Toplevel تازه نمی‌سازد."""
+        app = self._make_app()
+        before = len(CREATED_WINDOWS)
+        app._show_fail_report("SER-42", parent=self.root)
+        self.assertEqual(len(CREATED_WINDOWS), before)
+        self.assertIs(app._fail_report_frame.master, self.root)
+        app._close_fail_report()
+        self.assertIsNone(app._fail_report_frame)
+
     def test_duplicate_dialog_opens_with_quota_line(self):
         """رویداد تکراری باید پنجرهٔ تأیید را باز کند و سهمیهٔ باقی‌مانده را بگوید."""
         app = self._make_app()

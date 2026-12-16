@@ -440,7 +440,7 @@ class DesktopApi:
 
     @_requires("history")
     def history_fail_lines(self, barcode=""):
-        """گزارش خطاها (هر خطا یک ردیف) — برای پنجرهٔ جداگانهٔ بارکد."""
+        """گزارش درون‌برنامه‌ای خطاهای هر بارکد (هر خطای یکتا یک ردیف)."""
         return self._history_bridge.fail_lines(barcode)
 
     @_requires("history")

@@ -26,20 +26,35 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import helpers  # noqa: F401,E402
 
-helpers.install_fake_tkinter()
+_TK_MODULES = ("tkinter", "tkinter.ttk", "tkinter.messagebox", "tkinter.filedialog",
+               "tkinter.font", "tkinter.constants")
+_saved_tk_modules = {name: sys.modules.get(name) for name in _TK_MODULES}
+_test_tk_modules = helpers.fake_tkinter()
+sys.modules.update(_test_tk_modules)
+_test_tk = _test_tk_modules["tkinter"]
 
 import config  # noqa: E402
 import watch_bridge  # noqa: E402
 import watch_job_queue  # noqa: E402
 
 TMP_DATA = tempfile.mkdtemp(prefix="ict_tk_queue_")
-config.DB_PATH = os.path.join(TMP_DATA, "tk_queue.db")
-config.APP_DATA_DIR = TMP_DATA
-config.LOGIN_REQUIRED = False
-for _mod in ("printer_app", "login", "fonts"):
+_saved_app_modules = {name: sys.modules.get(name) for name in ("printer_app", "login", "fonts")}
+for _mod in _saved_app_modules:
     sys.modules.pop(_mod, None)
 
 import printer_app  # noqa: E402
+
+# tkinter جعلی فقط برای import پنجرهٔ مورد تست است؛ به سایر ماژول‌های تست نشت نکند.
+for _name, _module in _saved_tk_modules.items():
+    if _module is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _module
+for _name, _module in _saved_app_modules.items():
+    if _module is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _module
 
 
 def _wait_until(predicate, timeout=5.0):
@@ -54,9 +69,14 @@ def _wait_until(predicate, timeout=5.0):
 
 class TkQueueBase(unittest.TestCase):
     def setUp(self):
-        import tkinter
-        self.tk = tkinter
-        self.root = tkinter.Tk()
+        self._tk_before = {name: sys.modules.get(name) for name in _TK_MODULES}
+        sys.modules.update(_test_tk_modules)
+        self._saved_config = (config.DB_PATH, config.APP_DATA_DIR, config.LOGIN_REQUIRED)
+        config.DB_PATH = os.path.join(TMP_DATA, "tk_queue.db")
+        config.APP_DATA_DIR = TMP_DATA
+        config.LOGIN_REQUIRED = False
+        self.tk = _test_tk
+        self.root = _test_tk.Tk()
         # صف بین تست‌های همین فایل مشترک است ← هر تست با صفِ تمیز شروع می‌کند
         # (در پایانِ تست قبلی کارگر متوقف شده؛ حذف امن است)
         for suffix in ("", ".lock"):
@@ -89,6 +109,12 @@ class TkQueueBase(unittest.TestCase):
         finally:
             printer_app.app_core.process_report = self._saved_process
             shutil.rmtree(self.reports, ignore_errors=True)
+            config.DB_PATH, config.APP_DATA_DIR, config.LOGIN_REQUIRED = self._saved_config
+            for name, module in self._tk_before.items():
+                if module is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = module
 
     # ------------------------------------------------------------ ابزار
     def _start(self):

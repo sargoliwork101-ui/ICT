@@ -380,6 +380,10 @@ def install():
     if code_dir not in sys.path:
         sys.path.insert(0, code_dir)
     import theme as real_theme      # noqa: E402  (بدون tkinter در سطح ماژول)
+    if not hasattr(real_theme, "_ict_original_init_window"):
+        real_theme._ict_original_init_window = real_theme.init_window
+    if not hasattr(real_theme, "_ict_original_configure_ttk"):
+        real_theme._ict_original_configure_ttk = real_theme.configure_ttk
     real_theme.init_window = _noop
     real_theme.configure_ttk = _noop
     real_theme.darken_window_frame = _noop
