@@ -1345,14 +1345,25 @@ class PrinterApp:
             _db_show(db.test_connection(_db_cfg()))
 
         def _db_to_server():
+            # ۱.۶۶.۵۶: دو سؤال — اول بک‌آپِ سرورِ فعلی، بعد انتقال/ادغام
+            backup = True
+            if db.state().get("mode") == "server":
+                backup = messagebox.askyesno(
+                    "دیتابیس",
+                    theme.ui("در حال جابجایی از سرور فعلی هستید. قبل از "
+                             "جابجایی، نسخهٔ امن (بک‌آپ) از سرور فعلی گرفته "
+                             "شود؟"),
+                    parent=win)
             if not messagebox.askyesno(
                     "دیتابیس",
-                    theme.ui("همهٔ داده‌های محلی به سرور منتقل شود و برنامه از "
-                             "سرور کار کند؟\n(قبل از بازنویسی، نسخهٔ امن از سرور "
-                             "فعلی ذخیره می‌شود)"),
+                    theme.ui("داده‌ها روی سرور جدید ریخته شود؟ (با داده‌های "
+                             "موجودِ سرور جدید ادغام می‌شود و چیزی از بین "
+                             "نمی‌رود)"),
                     parent=win):
+                lbl_db_status.config(text="انصراف — جابجایی انجام نشد.",
+                                     fg=_MUTED)
                 return
-            _db_show(db.migrate("server", cfg=_db_cfg()))
+            _db_show(db.migrate("server", cfg=_db_cfg(), backup=backup))
 
         def _db_to_local():
             if not messagebox.askyesno(

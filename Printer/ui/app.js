@@ -2412,6 +2412,7 @@ async function driverAction(name) {
    تب «دیتابیس»: انتخاب محلی/سرور، تست اتصال، انتقال داده‌ها — فقط ادمین.
    پیش‌فرض همیشه «محلی» است؛ همهٔ فراخوانی‌ها از پل desktop_api می‌آیند. */
 let dbWired = false;
+let dbMode = 'local';            // حالتِ نمایش‌داده‌شده (برای سؤال بک‌آپ)
 
 function dbCfg() {
   const port = parseInt($('db-port').value, 10);
@@ -2443,7 +2444,8 @@ async function loadDb() {
   const data = await call('db_state');
   if (!data) return;
   if (data.ok === false) { dbStatus(data); return; }
-  $('db-mode').value = data.mode === 'server' ? 'server' : 'local';
+  dbMode = data.mode === 'server' ? 'server' : 'local';
+  $('db-mode').value = dbMode;
   $('db-host').value = data.host || '';
   $('db-port').value = String(data.port || 3306);
   $('db-user').value = data.user || '';
@@ -2458,12 +2460,22 @@ async function loadDb() {
     dbStatus(await call('db_test', dbCfg()));
   });
   $('db-go-server').addEventListener('click', async () => {
+    /* ۱.۶۶.۵۶: دو سؤال — اول بک‌آپِ سرورِ فعلی، بعد انتقال/ادغام */
+    let backup = true;
+    if (dbMode === 'server') {
+      backup = await askConfirm(
+        'در حال جابجایی از سرور فعلی هستید. قبل از جابجایی، نسخهٔ امن (بک‌آپ) از سرور فعلی گرفته شود؟',
+        { title: 'بک‌آپ سرور فعلی', okLabel: 'بله، بگیر',
+          cancelLabel: 'نه، بدون بک‌آپ' });
+    }
     const go = await askConfirm(
-      'همهٔ داده‌های محلی به سرور منتقل شود و برنامه از سرور کار کند؟\n' +
-      '(قبل از بازنویسی، نسخهٔ امن از سرور فعلی ذخیره می‌شود)',
-      { title: 'انتقال به سرور', okLabel: 'انتقال', danger: true });
-    if (!go) return;
-    const res = await call('db_migrate', 'server', dbCfg());
+      'داده‌ها روی سرور جدید ریخته شود؟\n(با داده‌های موجودِ سرور جدید ادغام می‌شود و چیزی از بین نمی‌رود)',
+      { title: 'انتقال به سرور', okLabel: 'ادغام و انتقال', danger: true });
+    if (!go) {
+      dbStatus({ ok: false, message: 'انصراف — جابجایی انجام نشد.' });
+      return;
+    }
+    const res = await call('db_migrate', 'server', dbCfg(), backup);
     dbStatus(res);
     if (res && res.ok) loadDb();
   });

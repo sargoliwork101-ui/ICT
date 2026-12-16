@@ -74,17 +74,22 @@ class _FakeServer:
         if buf.strip():
             cols.append(buf.strip())
         names = []
+        pk = None
         for col in cols:
             first_raw = col.split()[0]
             first = first_raw.strip("`")
             if first_raw.startswith("`"):
                 names.append(first)   # نامِ گیومه‌خورده = ستون (مثل `key`)
+                if "PRIMARY KEY" in col.upper() and pk is None:
+                    pk = first
                 continue
             if first.upper() in ("PRIMARY", "UNIQUE", "CONSTRAINT", "CHECK",
                                  "FOREIGN", "KEY", "INDEX"):
                 continue
+            if "PRIMARY KEY" in col.upper() and pk is None:
+                pk = first
             names.append(first)
-        return name, names
+        return name, names, pk
 
 
 class _FakeCursor:
@@ -141,9 +146,12 @@ class _FakeCursor:
             self.description = (("name",), ("type",))
             return len(self._rows)
         if upper.startswith("CREATE TABLE"):
-            name, cols = self.server._parse_create(sql)
+            name, cols, pk = self.server._parse_create(sql)
             if name:
-                self.server.tables.setdefault(name, {"cols": cols, "rows": []})
+                info = self.server.tables.setdefault(
+                    name, {"cols": cols, "rows": []})
+                if pk and not info.get("pk"):
+                    info["pk"] = pk
             return 0
         if upper.startswith("CREATE INDEX") or upper.startswith("CREATE UNIQUE"):
             return 0
@@ -170,6 +178,14 @@ class _FakeCursor:
                 values_list = [args]
             for values in values_list:
                 row = dict(zip(cols, values))
+                # کلید اصلی تکراری → همان خطای IntegrityError واقعی
+                pk_col = info.get("pk")
+                err_ns = getattr(self.server, "err_ns", None)
+                if (pk_col and pk_col in row and err_ns is not None
+                        and any(r.get(pk_col) == row.get(pk_col)
+                                for r in info["rows"])):
+                    raise err_ns.IntegrityError(
+                        f"Duplicate entry for key '{pk_col}'")
                 if upper.startswith("REPLACE INTO"):
                     info["rows"] = [r for r in info["rows"]
                                     if all(r.get(c) != row.get(c)
@@ -251,7 +267,11 @@ class _FakePymysqlConn:
 
 
 def make_fake_pymysql(server, fail_with=None):
-    """یک ماژول pymysql قلابی برای تزریق به sys.modules."""
+    """یک ماژول pymysql قلابی برای تزریق به sys.modules.
+
+    ``server`` می‌تواند یک سرور تنها یا دیکشنری ``{host: server}``
+    باشد (برای تستِ جابجایی بین دو سرور).
+    """
     import types
     module = types.ModuleType("pymysql")
     err = types.ModuleType("pymysql.err")
@@ -280,11 +300,20 @@ def make_fake_pymysql(server, fail_with=None):
     def connect(**kwargs):
         if fail_with:
             raise fail_with
-        server.connect_kwargs = kwargs
-        return _FakePymysqlConn(server)
+        if isinstance(server, dict):
+            chosen = server.get(kwargs.get("host"))
+            if chosen is None and server:
+                chosen = next(iter(server.values()))
+        else:
+            chosen = server
+        chosen.connect_kwargs = kwargs
+        return _FakePymysqlConn(chosen)
 
     module.connect = connect
     module.__fake__ = True
+    for target in (list(server.values()) if isinstance(server, dict)
+                   else [server]):
+        target.err_ns = err
     return module
 
 
@@ -655,6 +684,155 @@ class TestMigrate(unittest.TestCase):
         self.assertIn("db_path", state)
 
 
+class TestMergeSwitch(unittest.TestCase):
+    """جابجایی بین سرورها: دو سؤال کاربر + ادغام (Union) + بک‌آپ هر دو طرف.
+
+    قاعدهٔ صاحب پروژه (۱.۶۶.۵۶): «هر جابجایی دو سرور را با هم یکی کند و
+    بک‌آپ هم از قبلی‌ها بگیرد که چیزی از دست نرود.»
+    """
+
+    def setUp(self):
+        self._saved = sys.modules.get("pymysql")
+        self._tmp = tempfile.mkdtemp(prefix="dbmerge-")
+        self._db_path = config.DB_PATH
+        self._cfg_path = db._config_path
+        config.DB_PATH = os.path.join(self._tmp, "ict_printer.db")
+        db._config_path = lambda: os.path.join(self._tmp, "db_config.json")
+        conn = sqlite3.connect(config.DB_PATH)
+        with conn:
+            conn.execute("CREATE TABLE kv(key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("INSERT INTO kv(key, value) VALUES('a', '1')")
+            conn.execute("INSERT INTO kv(key, value) VALUES('b', '2')")
+        conn.close()
+        self.server_a = _FakeServer()
+        self.server_b = _FakeServer()
+        sys.modules["pymysql"] = make_fake_pymysql(
+            {"10.0.0.1": self.server_a, "10.0.0.2": self.server_b})
+        self.cfg_a = db.default_config()
+        self.cfg_a.update({"mode": "server", "host": "10.0.0.1",
+                           "user": "u", "name": "ict"})
+        self.cfg_b = db.default_config()
+        self.cfg_b.update({"mode": "server", "host": "10.0.0.2",
+                           "user": "u", "name": "ict"})
+
+    def tearDown(self):
+        if self._saved is None:
+            sys.modules.pop("pymysql", None)
+        else:
+            sys.modules["pymysql"] = self._saved
+        config.DB_PATH = self._db_path
+        db._config_path = self._cfg_path
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    @staticmethod
+    def _keys(server, table="kv"):
+        info = server.tables.get(table) or {"rows": []}
+        return {row.get("key") for row in info["rows"]}
+
+    def test_switch_a_to_b_merges_both_servers(self):
+        # محلی → A
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        # A پیشرفت می‌کند (ردیف تازه فقط روی A)
+        self.server_a.tables["kv"]["rows"].append({"key": "z", "value": "9"})
+        # B از قبل دادهٔ خودش را دارد
+        self.server_b.tables["kv"] = {"cols": ["key", "value"], "rows": [
+            {"key": "b0", "value": "B"}], "pk": "key"}
+        # جابجایی A → B
+        result = db.migrate("server", cfg=self.cfg_b, backup=True)
+        self.assertTrue(result["ok"], result)
+        # ادغام: هر چهار کلید در B هستند (A: a,b,z + B: b0)
+        self.assertEqual(self._keys(self.server_b), {"a", "b", "z", "b0"})
+        # A دست‌نخورده باقی می‌ماند (چیزی از بین نمی‌رود)
+        self.assertEqual(self._keys(self.server_a), {"a", "b", "z"})
+        # حالت ذخیره شد → سرور جدید
+        self.assertEqual(db.load_config()["host"], "10.0.0.2")
+
+    def test_switch_takes_backup_of_previous_server(self):
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        self.server_a.tables["kv"]["rows"].append({"key": "z", "value": "9"})
+        result = db.migrate("server", cfg=self.cfg_b, backup=True)
+        self.assertTrue(result["ok"], result)
+        backups = [name for name in os.listdir(self._tmp)
+                   if "before-switch" in name and name.endswith(".db")]
+        self.assertEqual(len(backups), 1, backups)
+        # بک‌آپ شامل دادهٔ سرور قبلی است
+        conn = sqlite3.connect(os.path.join(self._tmp, backups[0]))
+        try:
+            keys = {row[0] for row in conn.execute("SELECT key FROM kv")}
+        finally:
+            conn.close()
+        self.assertEqual(keys, {"a", "b", "z"})
+
+    def test_switch_without_backup_keeps_no_extra_file(self):
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        result = db.migrate("server", cfg=self.cfg_b, backup=False)
+        self.assertTrue(result["ok"], result)
+        backups = [name for name in os.listdir(self._tmp)
+                   if "before-switch" in name]
+        self.assertEqual(backups, [])
+        # ولی ادغام همچنان انجام شده
+        self.assertEqual(self._keys(self.server_b), {"a", "b"})
+
+    def test_merge_is_idempotent(self):
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        first = len(self.server_a.tables["kv"]["rows"])
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        self.assertEqual(len(self.server_a.tables["kv"]["rows"]), first)
+
+    def test_merge_keeps_target_version_on_key_conflict(self):
+        # مقصد از قبل کاربرِ هم‌نام با نسخهٔ دیگری دارد
+        self.server_a.tables["kv"] = {"cols": ["key", "value"], "pk": "key",
+                                      "rows": [{"key": "a",
+                                                "value": "keep-me"}]}
+        result = db.migrate("server", cfg=self.cfg_a, backup=False)
+        self.assertTrue(result["ok"], result)
+        rows = {row.get("key"): row.get("value")
+                for row in self.server_a.tables["kv"]["rows"]}
+        self.assertEqual(rows, {"a": "keep-me", "b": "2"})
+
+    def test_merge_auto_id_table_appends_new_rows(self):
+        # شکل واقعی جدول events برنامه (ستون‌های NOT NULL هم هست)
+        cols = ("id INTEGER PRIMARY KEY AUTOINCREMENT, unique_id TEXT, "
+                "filename TEXT, status TEXT, result TEXT NOT NULL, "
+                "printer TEXT, detail TEXT, created_at TEXT NOT NULL, "
+                "user TEXT NOT NULL DEFAULT '', "
+                "serial TEXT NOT NULL DEFAULT '', "
+                "test_date TEXT NOT NULL DEFAULT '', "
+                "test_time TEXT NOT NULL DEFAULT '', "
+                "test_status TEXT NOT NULL DEFAULT '', "
+                "confirmer TEXT NOT NULL DEFAULT '', "
+                "approval_reason TEXT NOT NULL DEFAULT ''")
+        conn = sqlite3.connect(config.DB_PATH)
+        with conn:
+            conn.execute(f"CREATE TABLE IF NOT EXISTS events({cols})")
+            conn.execute("INSERT INTO events(id, unique_id, result, "
+                         "created_at) VALUES(1, 'r1', 'printed', "
+                         "'2026-01-01')")
+            conn.execute("INSERT INTO events(id, unique_id, result, "
+                         "created_at) VALUES(2, 'r2', 'printed', "
+                         "'2026-01-01')")
+        conn.close()
+        # مقصد از قبل هم‌شکلِ متفاوت دارد (id=1 با محتوای دیگر)
+        dst_cols = [c.split()[0] for c in cols.split(",")]
+        self.server_a.tables["events"] = {
+            "cols": dst_cols, "pk": "id",
+            "rows": [dict(zip(dst_cols,
+                              (1, "rZ", None, None, "failed", None, None,
+                               "2026-01-02", "", "", "", "", "", "", "")))]}
+        result = db.migrate("server", cfg=self.cfg_a, backup=False)
+        self.assertTrue(result["ok"], result)
+        ids = {row.get("unique_id")
+               for row in self.server_a.tables["events"]["rows"]}
+        self.assertEqual(ids, {"rZ", "r1", "r2"})   # هیچ‌چیز از دست نرفت
+
+    def test_result_reports_added_and_kept(self):
+        self.assertTrue(db.migrate("server", cfg=self.cfg_a)["ok"])
+        result = db.migrate("server", cfg=self.cfg_a, backup=False)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result.get("added"), 0)
+        self.assertEqual(result.get("kept"), 2)   # فقط kv با دو ردیف a,b
+
+
 class TestWiringContracts(unittest.TestCase):
     """سیم‌کشی: پل، UI، انتقال داده در پشتیبان/راه‌انداز."""
 
@@ -704,6 +882,26 @@ class TestWiringContracts(unittest.TestCase):
         self.assertIn('nb.add(tab_db', src)
         self.assertIn("db.test_connection", src)
         self.assertIn("db.migrate", src)
+
+    def test_switch_flow_asks_twice_and_merges(self):
+        """دو سؤال کاربر (بک‌آپ + انتقال) و ادغام به‌جای بازنویسی."""
+        root = os.path.abspath(os.path.join(CODE_DIR, ".."))
+        js = open(os.path.join(root, "ui", "app.js"), encoding="utf-8").read()
+        self.assertIn("dbMode === 'server'", js)
+        self.assertIn("نسخهٔ امن (بک‌آپ) از سرور فعلی", js)
+        self.assertIn("ادغام می‌شود و چیزی از بین نمی‌رود", js)
+        self.assertIn("call('db_migrate', 'server', dbCfg(), backup)", js)
+        app = _read("printer_app.py")
+        self.assertIn("نسخهٔ امن (بک‌آپ)", app)
+        self.assertIn('db.migrate("server", cfg=_db_cfg(), backup=backup)',
+                      app)
+        api = _read("desktop_api.py")
+        self.assertIn('def db_migrate(self, target="server", cfg=None, '
+                      'backup=True)', api)
+        self.assertIn("db.migrate(target, cfg=cfg, backup=backup)", api)
+        gate = _read("db.py")
+        self.assertIn("def migrate(target, cfg=None, backup=True)", gate)
+        self.assertNotIn("DELETE FROM `{table}`", gate)  # ادغام، نه پاک‌سازی
 
     def test_requirements_include_pymysql(self):
         root = os.path.abspath(os.path.join(CODE_DIR, ".."))

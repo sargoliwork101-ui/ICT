@@ -538,9 +538,9 @@ class DesktopApi:
         return db.test_connection(cfg)
 
     @_admin_only
-    def db_migrate(self, target="server", cfg=None):
-        """انتقال به سرور یا بازگشت به محلی (پیش‌فرض: محلی)."""
-        return db.migrate(target, cfg=cfg)
+    def db_migrate(self, target="server", cfg=None, backup=True):
+        """انتقال به سرور یا بازگشت به محلی — با بک‌آپ و ادغام (۱.۶۶.۵۶)."""
+        return db.migrate(target, cfg=cfg, backup=backup)
 
     # ============================================================ جایگاه چاپ
     @_requires("preview")
