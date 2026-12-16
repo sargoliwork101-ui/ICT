@@ -11,6 +11,7 @@ set "NO_PAUSE=0"
 set "MAX_TRIES=5"
 set "TRY_NUM=0"
 set "FRESH_RETRIED=0"
+set "USE_CURL=0"
 if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
 
 if exist "%WV2_OUT%" (
@@ -18,48 +19,76 @@ if exist "%WV2_OUT%" (
   goto :ok
 )
 
+where curl.exe >nul 2>nul
+if not errorlevel 1 set "USE_CURL=1"
+
 echo [INFO] Downloading Microsoft WebView2 Evergreen Standalone Installer x64:
 echo        %WV2_URL%
+echo [INFO] Please wait; interrupted downloads will automatically resume.
 echo.
 
-where curl.exe >nul 2>nul
-if errorlevel 1 goto :download_ps
+:start_attempts
+set "TRY_NUM=0"
+if "%USE_CURL%"=="1" goto :curl_loop
+goto :ps_loop
 
 :curl_loop
 set /a TRY_NUM+=1
 if exist "%WV2_TMP%" (
-  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming partial download with curl.exe^)...
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming download^)...
 ) else (
-  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading with curl.exe^)...
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading^)...
 )
 curl.exe -fL -C - --connect-timeout 20 --speed-limit 1024 --speed-time 30 -o "%WV2_TMP%" "%WV2_URL%"
 set "CURL_RC=%errorlevel%"
 if "%CURL_RC%"=="0" goto :verify
 if "%CURL_RC%"=="33" (
-  echo [WARN] Server rejected resume range ^(code 33^); restarting partial file...
+  echo [INFO] Server rejected resume range; restarting partial file...
   if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
 )
 if "%CURL_RC%"=="22" (
   if exist "%WV2_TMP%" (
-    echo [WARN] HTTP error ^(code 22^) while resuming; restarting partial file...
+    echo [INFO] Restarting partial file after HTTP %CURL_RC%...
     del /f /q "%WV2_TMP%" >nul 2>nul
   )
 )
-if %TRY_NUM% GEQ %MAX_TRIES% (
-  echo [WARN] curl.exe failed after %MAX_TRIES% attempts; trying PowerShell...
-  goto :download_ps
-)
-echo [WARN] Download interrupted ^(curl code %CURL_RC%^). Keeping partial file and retrying in 5s...
+if %TRY_NUM% GEQ %MAX_TRIES% goto :ask_retry
+echo [INFO] Connection interrupted. Resuming in 5 seconds...
 ping -n 6 127.0.0.1 >nul
 goto :curl_loop
 
-:download_ps
-echo [INFO] Downloading with PowerShell (this may take a few minutes)...
+:ps_loop
+set /a TRY_NUM+=1
+echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading with PowerShell^)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; try { Invoke-WebRequest -UseBasicParsing -Uri $env:WV2_URL -OutFile $env:WV2_TMP } catch { Write-Host ('[INFO] Download interrupted: ' + $_.Exception.Message); exit 1 }"
+if not errorlevel 1 goto :verify
+if %TRY_NUM% GEQ %MAX_TRIES% goto :ask_retry
+echo [INFO] Retrying in 5 seconds...
+ping -n 6 127.0.0.1 >nul
+goto :ps_loop
+
+:ask_retry
+echo.
+echo [INFO] Could not finish the download after %MAX_TRIES% attempts.
 if exist "%WV2_TMP%" (
-  echo [INFO] Note: PowerShell fallback restarts from the beginning.
+  echo [INFO] Progress was saved at %WV2_TMP% and will resume on retry.
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri $env:WV2_URL -OutFile $env:WV2_TMP"
-if errorlevel 1 goto :fail_download
+echo Manual option ^(if this PC is offline^): download "Evergreen Standalone Installer" x64 from
+echo   https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+echo rename it WebView2RuntimeInstallerX64.exe and place it in Printer\Packaging\.
+echo.
+choice /c YN /n /m "Try downloading again? (Y = yes, N = exit): "
+if errorlevel 2 goto :cancelled
+if errorlevel 1 (
+  echo.
+  goto :start_attempts
+)
+goto :cancelled
+
+:cancelled
+echo [INFO] Stopped by user. Partial file ^(if any^) was kept for next time.
+endlocal
+exit /b 1
 
 :verify
 echo [INFO] Verifying installer size and Microsoft Authenticode signature...
@@ -72,38 +101,27 @@ if errorlevel 1 goto :fail_move
 echo [OK] Saved to %WV2_OUT%
 goto :ok
 
-:fail_download
-echo.
-echo [ERROR] Automatic download failed.
-if exist "%WV2_TMP%" (
-  echo [INFO] Partial file was kept at %WV2_TMP% so the next run can resume.
-)
-echo If this build PC is offline or behind a proxy, download it manually on an online PC:
-echo   https://developer.microsoft.com/en-us/microsoft-edge/webview2/
-echo Choose "Evergreen Standalone Installer" (x64), NOT the small online bootstrapper.
-echo Rename it WebView2RuntimeInstallerX64.exe and place it in Printer\Packaging\.
-goto :fail_exit
-
 :fail_verify
 if exist "%WV2_TMP%" del /f /q "%WV2_TMP%" >nul 2>nul
 if "%FRESH_RETRIED%"=="0" (
   set "FRESH_RETRIED=1"
-  set "TRY_NUM=0"
-  echo [WARN] Verification failed ^(possibly stale/mixed partial file^). Retrying clean download once...
-  where curl.exe >nul 2>nul
-  if not errorlevel 1 goto :curl_loop
-  goto :download_ps
+  echo [INFO] Downloaded file could not be verified ^(possibly stale partial file^). Starting a fresh download...
+  goto :start_attempts
 )
 echo.
-echo [ERROR] Downloaded WebView2 file failed size or signature verification and was removed.
-goto :fail_exit
+echo [INFO] Downloaded WebView2 file failed size or signature verification and was removed.
+choice /c YN /n /m "Try downloading again from scratch? (Y = yes, N = exit): "
+if errorlevel 2 goto :cancelled
+if errorlevel 1 (
+  set "FRESH_RETRIED=0"
+  echo.
+  goto :start_attempts
+)
+goto :cancelled
 
 :fail_move
 echo.
 echo [ERROR] Could not move verified file to %WV2_OUT%.
-goto :fail_exit
-
-:fail_exit
 if "%NO_PAUSE%"=="0" pause
 endlocal
 exit /b 1
