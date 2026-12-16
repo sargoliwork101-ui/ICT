@@ -4,6 +4,8 @@
 # Version: 1.48.0
 # -------------------------------------------------------------------
 
+import os
+
 import templates_text
 import datetime_text
 import parser as ict_parser
@@ -181,6 +183,10 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     uid = parsed["unique_id"]
     status = parsed["status"]
     is_pass = status == "PASS"
+    # ۱.۶۶.۶۳: نام پوشهٔ منبع کنار سریال/تاریخ/ساعت ذخیره شود؛ خودِ فایل‌های
+    # قدیمی بازنویسی یا backfill نمی‌شوند.
+    parsed["source_folder"] = os.path.basename(
+        os.path.dirname(os.path.abspath(str(path))))
     # ۱.۶۶.۵۷ (درخواست صاحب پروژه): «هر بار که تست گرفته میشه لاگش ذخیره
     # بشه» — هر خطای FAIL یک رکورد جدا؛ اتصال به تاریخچه با نام فایل.
     if not is_pass:

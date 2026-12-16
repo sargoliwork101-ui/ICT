@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import csv
 import os
+import sqlite3
 import sys
 import unittest
 
@@ -194,6 +195,46 @@ if __name__ == "__main__":
 
 
 
+class TestLegacyFailLinesRemainUntouched(unittest.TestCase):
+    def test_schema_addition_does_not_backfill_existing_server_rows(self):
+        db_path = helpers.temp_db_path()
+        try:
+            with sqlite3.connect(db_path) as conn:
+                conn.execute("""CREATE TABLE fail_lines(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_name TEXT NOT NULL, serial TEXT NOT NULL DEFAULT '',
+                    run_date TEXT NOT NULL DEFAULT '', run_time TEXT NOT NULL DEFAULT '',
+                    line_no INTEGER NOT NULL DEFAULT 0,
+                    step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT,
+                    ch_p TEXT, ch_n TEXT, lc TEXT, std TEXT,
+                    t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
+                    UNIQUE(file_name, line_no))""")
+                conn.execute("INSERT INTO fail_lines(file_name, serial, run_date, run_time, "
+                             "line_no, step, board, type, device, ideal, ch_p, ch_n, lc, std, "
+                             "t_p, t_n, meas, error_pct, result) "
+                             "VALUES('legacy.txt', 'SN-OLD', '01/05/26', '12:00:00', 1, "
+                             "'1', '1', 'R', 'R1', '10K', '20', '20', 'B1', '10K', "
+                             "'20', '20', '10K', '0%', 'PASS')")
+            history = PrintHistory(db_path)
+            # نه backfill و نه خواندن از جدول قدیمی: فقط جدول v2 برای آینده است.
+            self.assertEqual(history.fail_lines_for_serial("SN-OLD"), [])
+            with sqlite3.connect(db_path) as conn:
+                old = conn.execute("SELECT file_name, serial FROM fail_lines").fetchall()
+            self.assertEqual(old, [("legacy.txt", "SN-OLD")])
+            history.record_fail_lines({"filename": "new.txt", "serial": "SN-NEW",
+                                       "source_folder": "Line-New", "date": "01/06/26",
+                                       "time": "13:00:00"}, TestFailLines.LINES)
+            new = history.fail_lines_for_serial("SN-NEW")
+            self.assertEqual(len(new), len(TestFailLines.LINES))
+            self.assertEqual(new[0]["source_folder"], "Line-New")
+        finally:
+            for suffix in ("", "-wal", "-shm"):
+                try:
+                    os.unlink(db_path + suffix)
+                except OSError:
+                    pass
+
+
 class TestFailLines(unittest.TestCase):
     """لاگ خطاها: هر خطا یک رکورد جدا؛ اتصال به دور با نام فایل (۱.۶۶.۵۷)."""
 
@@ -229,7 +270,8 @@ class TestFailLines(unittest.TestCase):
         self.assertEqual(count, 2)
         rows = self.history.fail_lines_for_serial("SN-9")
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0]["file_name"], "b1_260105_191808.txt")
+        self.assertEqual(rows[0]["report_name"], "b1_260105_191808.txt")
+        self.assertEqual(rows[0]["source_folder"], "")
         self.assertEqual([r["line_no"] for r in rows], [0, 1])
         self.assertEqual(rows[1]["device"], "C1")
         self.assertEqual(rows[1]["error_pct"], "-50%")
@@ -241,6 +283,17 @@ class TestFailLines(unittest.TestCase):
         self.history.record_fail_lines(self._parsed(), self.LINES)
         self.history.record_fail_lines(self._parsed(), self.LINES)
         self.assertEqual(len(self.history.fail_lines_for_serial("SN-9")), 2)
+
+    def test_same_barcode_and_filename_in_different_folders_are_kept_separate(self):
+        first = dict(self._parsed(), source_folder="Line-A")
+        second = dict(self._parsed(), source_folder="Line-B")
+        self.history.record_fail_lines(first, self.LINES)
+        self.history.record_fail_lines(second, self.LINES)
+        rows = self.history.fail_lines_for_serial("SN-9")
+        self.assertEqual(len(rows), 4)
+        self.assertEqual({row["source_folder"] for row in rows}, {"Line-A", "Line-B"})
+        unique = self.history.unique_fail_lines_for_serial("SN-9")
+        self.assertEqual(len(unique), 4)  # folder is part of the identity
 
     def test_unique_report_rows_merge_same_error_across_distinct_run_times(self):
         first = self._parsed()

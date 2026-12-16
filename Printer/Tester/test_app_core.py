@@ -300,12 +300,18 @@ class TestProcessReport(unittest.TestCase):
 
     def test_fail_prints_every_time_no_dedup(self):
         fake = FakePrinterModule()
-        for _ in range(3):
-            result, _ = process_report(self.fail_file, self.history, "PRN",
-                                       "PASS-TEXT {date}", "FAIL-TEXT {date}",
-                                       printer_module=fake)
+        for index in range(3):
+            result, parsed = process_report(self.fail_file, self.history, "PRN",
+                                           "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                           printer_module=fake)
             self.assertEqual(result, "printed")
+            if index == 0:
+                self.assertEqual(parsed["source_folder"], os.path.basename(self.tmp))
         self.assertEqual(len(fake.calls), 3)
+        fail_lines = self.history.fail_lines_for_serial(parsed["serial"] or "")
+        self.assertTrue(fail_lines)
+        self.assertEqual(fail_lines[0]["source_folder"], os.path.basename(self.tmp))
+        self.assertEqual(fail_lines[0]["report_name"], os.path.basename(self.fail_file))
         # FAIL در جدول ضدتکرار ثبت نمی‌شود
         self.assertFalse(self.history.is_printed("01/05/26 19:18:08"))
 

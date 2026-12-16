@@ -269,7 +269,7 @@ class TestFailLinesEndpoint(HistoryBase):
 
     def test_fail_lines_for_barcode(self):
         self.history.record_fail_lines(
-            {"filename": "f1.txt", "serial": "SN-1",
+            {"filename": "f1.txt", "serial": "SN-1", "source_folder": "Line-A",
              "date": "01/05/26", "time": "19:18:08"}, [self.LINE])
         data = self.bridge.fail_lines("SN-1")
         self.assertTrue(data["ok"])
@@ -277,6 +277,8 @@ class TestFailLinesEndpoint(HistoryBase):
         row = data["rows"][0]
         self.assertEqual(row["device"], "C1")
         self.assertEqual(row["error_pct"], "-50%")
+        self.assertEqual(row["source_folder"], "Line-A")
+        self.assertEqual(row["report_name"], "f1.txt")
         self.assertTrue(row.get("run_text"))       # زمان دور برای نمایش
         self.assertEqual(self.bridge.fail_lines("SN-2")["rows"], [])
         self.assertEqual(self.bridge.fail_lines("")["rows"], [])

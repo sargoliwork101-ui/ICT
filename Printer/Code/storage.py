@@ -5,6 +5,8 @@
 # -------------------------------------------------------------------
 
 import csv
+import hashlib
+import json
 import os
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -127,20 +129,24 @@ class PrintHistory:
                          "ON events(user, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
-            # ۱.۶۶.۵۷ (درخواست صاحب پروژه): «هر بار که تست گرفته میشه لاگش
-            # ذخیره بشه» — هر خطای هر بار تست یک رکورد جدا؛ اتصال به دورِ
-            # تاریخچه با نام فایل (کلید یکتای هر بار).
-            conn.execute("""CREATE TABLE IF NOT EXISTS fail_lines(
+            # ۱.۶۶.۶۳: جدول مستقل برای رکوردهای جدید؛ جدول قدیمی fail_lines
+            # نه تغییر می‌کند، نه backfill می‌شود و نه در گزارش‌های جدید خوانده می‌شود.
+            # db.connect مسیر نوشتن/خواندن را به دیتابیس فعال (محلی یا سرور) می‌برد.
+            conn.execute("""CREATE TABLE IF NOT EXISTS fail_run_lines(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                file_name TEXT NOT NULL,
-                serial TEXT NOT NULL DEFAULT '',
+                run_key CHAR(64) NOT NULL,
+                source_folder TEXT NOT NULL DEFAULT '',
+                report_name TEXT NOT NULL DEFAULT '',
+                serial VARCHAR(191) NOT NULL DEFAULT '',
                 run_date TEXT NOT NULL DEFAULT '',
                 run_time TEXT NOT NULL DEFAULT '',
                 line_no INTEGER NOT NULL DEFAULT 0,
                 step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT,
                 ch_p TEXT, ch_n TEXT, lc TEXT, std TEXT,
                 t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
-                UNIQUE(file_name, line_no))""")
+                UNIQUE(run_key, line_no))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_run_lines_serial "
+                         "ON fail_run_lines(serial, id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
                          "ON events(result, created_at DESC)")
         self._migrate_condition_keys()
@@ -256,48 +262,56 @@ class PrintHistory:
 
     def record_fail_lines(self, parsed, lines):
         """ذخیرهٔ هر خطای گزارش FAIL = یک رکورد جدا (کلید: نام فایلِ دور)."""
-        file_name = str((parsed or {}).get("filename") or "").strip()
-        if not file_name or not lines:
+        report_name = str((parsed or {}).get("filename") or "").strip()
+        if not report_name or not lines:
             return 0
         serial = str((parsed or {}).get("serial") or "").strip()
         run_date = str((parsed or {}).get("date") or "").strip()
         run_time = str((parsed or {}).get("time") or "").strip()
+        source_folder = str((parsed or {}).get("source_folder") or "").strip()
+        # اثر انگشت مرکب مانع برخورد نام فایل یکسان در پوشه‌ها/دورهای متفاوت است.
+        identity = json.dumps([serial, source_folder, run_date, run_time, report_name],
+                              ensure_ascii=False, separators=(",", ":"))
+        run_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         with _connect(self.db_path) as conn:
-            # پردازش دوبارهٔ همان فایل → جایگزینی، نه تکرار
-            conn.execute("DELETE FROM fail_lines WHERE file_name = ?",
-                         (file_name,))
+            # پردازش دوبارهٔ همان فایل در همان پوشه/دور → جایگزینی فقط در جدول تازه.
+            conn.execute("DELETE FROM fail_run_lines WHERE run_key = ?", (run_key,))
             for index, line in enumerate(lines):
                 conn.execute(
-                    "INSERT INTO fail_lines(file_name, serial, run_date, "
-                    "run_time, line_no, step, board, type, device, ideal, "
+                    "INSERT INTO fail_run_lines(run_key, source_folder, report_name, "
+                    "serial, run_date, run_time, line_no, step, board, type, device, ideal, "
                     "ch_p, ch_n, lc, std, t_p, t_n, meas, error_pct, result) "
-                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (file_name, serial, run_date, run_time, index,
-                     *[str(line.get(col) or "")
-                       for col in self.FAIL_COLUMNS]))
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (run_key, source_folder, report_name, serial, run_date, run_time, index,
+                     *[str(line.get(col) or "") for col in self.FAIL_COLUMNS]))
         return len(lines)
 
     def fail_lines_for_serial(self, serial):
         """همهٔ خطاهای ثبت‌شده برای یک بارکد — مرتب‌شده به ترتیب دورها."""
         value = str(serial or "").strip()
         with _connect(self.db_path) as conn:
-            return [dict(r) for r in conn.execute(
-                "SELECT * FROM fail_lines WHERE serial = ? ORDER BY id",
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM fail_run_lines WHERE serial = ? ORDER BY id",
                 (value,)).fetchall()]
+        # نام فایل خوانا را برای سازگاری پل‌های قبلی با کلید ``file_name`` هم می‌دهیم.
+        for row in rows:
+            row["file_name"] = row.get("report_name") or ""
+        return rows
 
     def unique_fail_lines_for_serial(self, serial):
         """نمایش یک‌بارهٔ خطاهای یکتای یک بارکد، مستقل از زمان/نام فایلِ دور.
 
-        لاگ خام هر دور دست‌نخورده در ``fail_lines_for_serial`` می‌ماند. در گزارش
-        نمایشی، خطاهایی که مقادیر خط‌شان یکسان است یکی می‌شوند؛ ردیفِ آخر (تازه‌ترین
-        دور) زمان نمایش را می‌دهد و ``repeat_count`` تعداد رخدادهای ادغام‌شده است.
+        لاگ خام هر دور در جدول تازه و ``fail_lines_for_serial`` می‌ماند؛ جدول قدیمی
+        اصلاً خوانده یا تغییر داده نمی‌شود. در گزارش، خطاهای با پوشه و مقادیر خط
+        یکسان ادغام می‌شوند؛ ردیف آخر زمان آخرین دور و ``repeat_count`` شمار تکرار را می‌دهد.
         """
         rows = self.fail_lines_for_serial(serial)
         positions = {}
         unique = []
         for row in rows:
-            signature = tuple(" ".join(str(row.get(key) or "").split()).casefold()
-                              for key in self.FAIL_COLUMNS)
+            signature = (" ".join(str(row.get("source_folder") or "").split()).casefold(),) + tuple(
+                " ".join(str(row.get(key) or "").split()).casefold()
+                for key in self.FAIL_COLUMNS)
             if signature in positions:
                 index = positions[signature]
                 repeats = unique[index]["repeat_count"] + 1

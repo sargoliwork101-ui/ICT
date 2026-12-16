@@ -497,17 +497,15 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .fail-report-table-wrap{max-height:65vh;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:var(--radius-sm)}
 .fail-report-table{width:100%;min-width:0;table-layout:fixed;font-size:12px}
 .fail-report-table th,.fail-report-table td{white-space:normal;overflow-wrap:anywhere;word-break:break-word;padding:7px 5px;text-align:center}
-.fail-report-table th:nth-child(1),.fail-report-table td:nth-child(1){width:15%}
-.fail-report-table th:nth-child(2),.fail-report-table td:nth-child(2),
-.fail-report-table th:nth-child(3),.fail-report-table td:nth-child(3),
-.fail-report-table th:nth-child(4),.fail-report-table td:nth-child(4),
-.fail-report-table th:nth-child(5),.fail-report-table td:nth-child(5),
-.fail-report-table th:nth-child(6),.fail-report-table td:nth-child(6){width:7%}
-.fail-report-table th:nth-child(n+7):nth-child(-n+12),
-.fail-report-table td:nth-child(n+7):nth-child(-n+12){width:4.5%}
-.fail-report-table th:nth-child(13),.fail-report-table td:nth-child(13),
-.fail-report-table th:nth-child(14),.fail-report-table td:nth-child(14){width:8%}
-.fail-report-table th:nth-child(15),.fail-report-table td:nth-child(15){width:7%}
+.fail-report-table th:nth-child(1),.fail-report-table td:nth-child(1){width:14%}
+.fail-report-table th:nth-child(2),.fail-report-table td:nth-child(2){width:14%}
+.fail-report-table th:nth-child(n+3):nth-child(-n+7),
+.fail-report-table td:nth-child(n+3):nth-child(-n+7){width:6%}
+.fail-report-table th:nth-child(n+8):nth-child(-n+13),
+.fail-report-table td:nth-child(n+8):nth-child(-n+13){width:4.5%}
+.fail-report-table th:nth-child(14),.fail-report-table td:nth-child(14){width:7%}
+.fail-report-table th:nth-child(15),.fail-report-table td:nth-child(15),
+.fail-report-table th:nth-child(16),.fail-report-table td:nth-child(16){width:4%}
 .fail-report-empty{text-align:center;color:var(--muted);padding:24px !important}
 #unsaved-hint{margin:0 0 14px;font-size:12px;line-height:1.8}
 #modal-unsaved .confirm-actions{flex-wrap:wrap;gap:8px}
