@@ -12,6 +12,7 @@
 """
 import os
 import threading
+import time
 
 import app_core
 import config
@@ -223,8 +224,13 @@ class WatchBridge:
         self._events_lock = threading.Lock()
         self._events = []
         self._seq = 0
-        # ۱.۶۶.۸۳: تایمرهای «فایل ناقص» — با stop() لغو می‌شوند
-        self._incomplete_timers = []
+        # ۱.۶۶.۸۳: زمان‌بندِ واحدِ «فایل ناقص» — یک ترد برای همهٔ انتظارها،
+        # نه یک تایمر/ترد برای هر فایل (روشِ برنامه‌های دائم‌کار).
+        self._retry_lock = threading.Lock()
+        self._retry_event = threading.Event()
+        self._retry_stop = threading.Event()
+        self._retry_items = []          # [(due_monotonic, path, signature)]
+        self._retry_thread = None
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
@@ -385,13 +391,14 @@ class WatchBridge:
                 "last_recovery": None}
 
     def stop(self):
-        with self._events_lock:
-            timers, self._incomplete_timers = self._incomplete_timers, []
-        for timer in timers:
-            try:
-                timer.cancel()
-            except Exception:
-                logger.debug("exception swallowed (A14)", exc_info=True)
+        # ۱.۶۶.۸۳: زمان‌بندِ «فایل ناقص» خاموش می‌شود (تردِ daemon؛ بدون معطلی)
+        self._retry_stop.set()
+        self._retry_event.set()
+        with self._retry_lock:
+            self._retry_items = []
+            thread, self._retry_thread = self._retry_thread, None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=0.2)
         current, self._watcher = self._watcher, None
         self._watching = False
         if current is not None:
@@ -533,19 +540,64 @@ class WatchBridge:
                 "filename": os.path.basename(str(path)), "error": str(exc)}
         return result, parsed or {}
 
-    # ---- ۱.۶۶.۸۳: گزارش ناقص — هیچ چاپی، و یک تلاش دوبارهٔ بی‌خطر ----
-    def _schedule_incomplete_retry(self, path):
-        """اگر فایل ناقص به نظر رسید و دیگر تغییر نکرد، یک‌بار دیگر (با اجازهٔ چاپ)."""
+    # ---- ۱.۶۶.۸۳: گزارش ناقص — یک زمان‌بندِ واحد برای همهٔ انتظارها ----
+    MAX_PENDING_INCOMPLETE = 200   # سقفِ انتظارهای هم‌زمان (حافظه هرگز بی‌پایان رشد نمی‌کند)
+
+    def _schedule_incomplete_retry(self, path, wait=None):
+        """اگر فایل ناقص به نظر رسید و دیگر تغییر نکرد، یک‌بار دیگر (با اجازهٔ چاپ).
+
+        یک فهرستِ کوچک + یک تردِ daemon: همان مسیر دوباره زمان‌بندی شود، فقط یک
+        مورد می‌ماند؛ و فهرست از ``MAX_PENDING_INCOMPLETE`` بیشتر نمی‌شود.
+        """
         sig = watch_queue_worker.signature_of(path)
         if not sig:
             return
-        wait = float(getattr(config, "WATCH_INCOMPLETE_WAIT_SEC", 10.0) or 10.0)
-        timer = threading.Timer(wait, self._retry_incomplete, args=(path, sig))
-        timer.daemon = True
-        with self._events_lock:
-            self._incomplete_timers = [t for t in self._incomplete_timers if t.is_alive()]
-            self._incomplete_timers.append(timer)
-        timer.start()
+        if wait is None:
+            wait = float(getattr(config, "WATCH_INCOMPLETE_WAIT_SEC", 10.0) or 10.0)
+        due = time.monotonic() + max(0.0, float(wait))
+        with self._retry_lock:
+            items = [item for item in self._retry_items if item[1] != path]
+            items.append((due, path, sig))
+            items.sort(key=lambda item: item[0])
+            if len(items) > self.MAX_PENDING_INCOMPLETE:
+                items = items[-self.MAX_PENDING_INCOMPLETE:]
+            self._retry_items = items
+            start_thread = self._retry_thread is None or not self._retry_thread.is_alive()
+        self._retry_event.set()
+        if start_thread:
+            self._start_retry_thread()
+
+    def _start_retry_thread(self):
+        with self._retry_lock:
+            if self._retry_thread is not None and self._retry_thread.is_alive():
+                return
+            self._retry_stop.clear()
+            self._retry_thread = threading.Thread(target=self._retry_loop,
+                                                  name="ict-incomplete-retry",
+                                                  daemon=True)
+            thread = self._retry_thread
+        thread.start()
+
+    def _retry_loop(self):
+        """تردِ واحد: هر مورد در وقتش پردازش می‌شود؛ با stop() تمام می‌شود."""
+        while not self._retry_stop.is_set():
+            item, wait = None, 1.0
+            now = time.monotonic()
+            with self._retry_lock:
+                if self._retry_items and self._retry_items[0][0] <= now:
+                    item = self._retry_items.pop(0)
+                elif self._retry_items:
+                    wait = min(1.0, max(0.01, self._retry_items[0][0] - now))
+            if item is not None:
+                self._retry_incomplete(item[1], item[2])
+                continue
+            self._retry_event.wait(wait)
+            self._retry_event.clear()
+
+    def pending_retries(self):
+        """تعداد انتظارهای فعلی (برای تست/نمایش وضعیت)."""
+        with self._retry_lock:
+            return len(self._retry_items)
 
     def _retry_incomplete(self, path, sig):
         """فایل همان‌جور مانده (کامل نشد) ⇒ برای اینکه بی‌چاپ نماند، همین‌جا چاپ شود.

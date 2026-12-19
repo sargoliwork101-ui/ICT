@@ -18,6 +18,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -219,41 +221,78 @@ class TestWatchRetry(unittest.TestCase):
 
     def test_half_file_prints_nothing_and_schedules_a_retry(self):
         text = report_text()
-        path = self.write(text[:60])
-        with mock.patch.object(watch_bridge.threading, "Timer") as timer:
-            self.bridge._on_new_file(path)
-        self.assertEqual(self.printer.calls, [])
-        self.assertEqual(self.bridge.events(0)["events"][-1]["result"], "incomplete")
-        self.assertTrue(timer.called, "برای فایل ناقص باید یک تلاش دوباره زمان‌بندی شود")
-        self.assertTrue(timer.return_value.start.called)
-
-    def test_retry_prints_when_the_file_never_completes(self):
-        text = report_text()
         path = self.write(half_text(text))
         self.bridge._on_new_file(path)
         self.assertEqual(self.printer.calls, [])
-        sig = watch_bridge.watch_queue_worker.signature_of(path)
-        self.bridge._retry_incomplete(path, sig)
+        self.assertEqual(self.bridge.events(0)["events"][-1]["result"], "incomplete")
+        self.assertEqual(self.bridge.pending_retries(), 1,
+                         "برای فایل ناقص باید یک انتظار ثبت شود")
+
+    def test_scheduler_prints_a_file_that_never_completes(self):
+        """پس از WATCH_INCOMPLETE_WAIT_SEC همان یک‌بار چاپ می‌شود (fail-open)."""
+        text = report_text()
+        path = self.write(half_text(text))
+        with mock.patch.object(watch_bridge.config, "WATCH_INCOMPLETE_WAIT_SEC", 0.05):
+            self.bridge._on_new_file(path)
+            self.assertEqual(self.printer.calls, [])
+            deadline = time.time() + 5.0
+            while time.time() < deadline and not self.printer.calls:
+                time.sleep(0.02)
         self.assertEqual(len(self.printer.calls), 1, "فایلِ رهاشده باید یک‌بار چاپ شود")
         self.assertEqual(self.bridge.events(0)["events"][-1]["result"], "printed")
 
     def test_retry_does_nothing_when_the_file_changed(self):
         text = report_text()
-        path = self.write(text[:60])
+        path = self.write(half_text(text))
         self.bridge._on_new_file(path)
         stale = watch_bridge.watch_queue_worker.signature_of(path)
         complete = self.write(text)                        # فایل کامل شد
         self.bridge._retry_incomplete(path, stale)         # امضای کهنه ← کاری نمی‌کند
-        self.assertEqual(self.printer.calls, [], "چاپ با رویداد تازه انجام می‌شود، نه تایمر")
+        self.assertEqual(self.printer.calls, [], "چاپ با رویداد تازه انجام می‌شود، نه انتظار")
         self.bridge._on_new_file(complete)
         self.assertEqual(len(self.printer.calls), 1)
 
-    def test_complete_file_prints_at_once_without_retry(self):
+    def test_complete_file_prints_at_once_without_any_retry(self):
         path = self.write(report_text())
-        with mock.patch.object(watch_bridge.threading, "Timer") as timer:
-            self.bridge._on_new_file(path)
+        self.bridge._on_new_file(path)
         self.assertEqual(len(self.printer.calls), 1)
-        self.assertFalse(timer.called, "فایل کامل هیچ تایمری لازم ندارد")
+        self.assertEqual(self.bridge.pending_retries(), 0)
+        self.assertIsNone(self.bridge._retry_thread, "برای فایل کامل هیچ ترد/انتظاری لازم نیست")
+
+    def test_many_incomplete_files_share_one_thread(self):
+        """کارِ دائم: برای هر فایل ناقص یک ترد ساخته نمی‌شود — فقط یک زمان‌بند."""
+        before = threading.active_count()
+        with mock.patch.object(watch_bridge.config, "WATCH_INCOMPLETE_WAIT_SEC", 30.0):
+            for i in range(25):
+                self.bridge._on_new_file(self.write(half_text(report_text()),
+                                                    name=f"h{i}.txt"))
+        self.assertEqual(self.printer.calls, [])
+        self.assertEqual(self.bridge.pending_retries(), 25)
+        self.assertLessEqual(threading.active_count(), before + 2,
+                             "بیش از یک ترد برای انتظارها ساخته نشود")
+
+    def test_same_path_is_scheduled_once(self):
+        path = self.write(half_text(report_text()))
+        with mock.patch.object(watch_bridge.config, "WATCH_INCOMPLETE_WAIT_SEC", 30.0):
+            self.bridge._on_new_file(path)
+            self.bridge._on_new_file(path)
+        self.assertEqual(self.bridge.pending_retries(), 1)
+
+    def test_pending_list_is_capped(self):
+        with mock.patch.object(watch_bridge.WatchBridge, "MAX_PENDING_INCOMPLETE", 5), \
+                mock.patch.object(watch_bridge.config, "WATCH_INCOMPLETE_WAIT_SEC", 30.0):
+            for i in range(9):
+                self.bridge._on_new_file(self.write(half_text(report_text()),
+                                                    name=f"c{i}.txt"))
+        self.assertEqual(self.bridge.pending_retries(), 5, "حافظه بی‌پایان رشد نکند")
+
+    def test_stop_cancels_pending_retries(self):
+        with mock.patch.object(watch_bridge.config, "WATCH_INCOMPLETE_WAIT_SEC", 30.0):
+            self.bridge._on_new_file(self.write(half_text(report_text())))
+        self.assertEqual(self.bridge.pending_retries(), 1)
+        self.bridge.stop()
+        self.assertEqual(self.bridge.pending_retries(), 0)
+        self.assertIsNone(self.bridge._retry_thread)
 
 
 if __name__ == "__main__":
