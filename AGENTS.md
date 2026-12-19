@@ -5,3 +5,4 @@
 - If a change cannot be pushed, explain the failure clearly and leave the exact commit/working-tree status visible to the user.
 - Every change — even a comment or a help-text word — must end with running **both** test suites (`python Tester/run_all_tests.py` and `python Printer/Tester/run_all_tests.py`) on the final tree, then committing and pushing. Unpushed work counts as unfinished (WORK_RULES §۱۴).
 - Never change previously approved behavior, or rewrite/delete existing tests, on your own initiative. When a requested change conflicts with an existing test or a decision recorded in `HISTORY.md`, report the conflict and get approval first (WORK_RULES §۱۵).
+- Before proposing anything, read `Printer/NOT_NEEDED.md`: the decisions listed there are closed — do not re-raise, re-ask or implement them unless the project owner explicitly reopens them (WORK_RULES §۱۶).
