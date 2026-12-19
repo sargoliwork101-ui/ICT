@@ -4,24 +4,49 @@ setlocal enableextensions
 cd /d "%~dp0"
 title ICT Printer - Build EXE and Offline Installer
 
+rem ============================================================
+rem Logging: everything printed by this build is also written to
+rem Build-All.log next to this file. The log is cleared and
+rem rewritten on every run, so it can be sent when a build fails.
+rem ============================================================
+if /i "%~1"=="--log" goto :main
+set "LOG=%~dp0Build-All.log"
+> "%LOG%" echo ============================================================
+>> "%LOG%" echo ICT Printer Build-All - started %date% %time%
+>> "%LOG%" echo Log file: %LOG%
+>> "%LOG%" echo ============================================================
+echo Building... please wait.
+echo Output is being written live to: %LOG%
+echo (You can open that file in Notepad to watch progress.)
+echo.
+call "%~f0" --log >> "%LOG%" 2>&1
+set "RC=%errorlevel%"
+>> "%LOG%" echo ============================================================
+>> "%LOG%" echo ICT Printer Build-All - finished %date% %time% - exit code %RC%
+>> "%LOG%" echo ============================================================
+type "%LOG%"
+echo.
+echo ============================================================
+echo Log saved to: %LOG%
+echo Send this file if something went wrong.
+echo ============================================================
+pause
+exit /b %RC%
+
+:main
 echo Build EXE and offline installer - Windows x64
 if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
   call :ensure_webview2
-  if errorlevel 1 (
-    pause
-    exit /b 1
-  )
+  if errorlevel 1 exit /b 1
 )
 where python >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] Python is missing on the build machine.
-  pause
   exit /b 1
 )
 python -c "import struct,sys; sys.exit(0 if struct.calcsize('P') == 8 else 1)"
 if errorlevel 1 (
   echo [ERROR] Build with 64-bit Windows Python for the included x64 runtime.
-  pause
   exit /b 1
 )
 call "Build-Exe.bat"
@@ -31,14 +56,12 @@ if errorlevel 1 exit /b 1
 copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
 if errorlevel 1 (
   echo [ERROR] Could not copy the offline WebView2 installer to dist.
-  pause
   exit /b 1
 )
 echo.
 echo Done: dist\ICTPrinter.exe and dist\ICTPrinter-Setup-*.exe
 echo For standalone EXE install dist\WebView2RuntimeInstallerX64.exe first if needed.
 echo The target PC may also require .NET Framework and a printer driver.
-pause
 exit /b 0
 
 :ensure_webview2
@@ -108,6 +131,7 @@ echo Manual option ^(if this PC is offline^): download "Evergreen Standalone Ins
 echo   https://developer.microsoft.com/en-us/microsoft-edge/webview2/
 echo rename it WebView2RuntimeInstallerX64.exe and place it in Printer\Packaging\.
 echo.
+echo Try downloading again? (Y = yes, N = exit): >CON
 choice /c YN /n /m "Try downloading again? (Y = yes, N = exit): "
 if errorlevel 2 goto :wv2_cancelled
 if errorlevel 1 (
@@ -140,6 +164,7 @@ if "%FRESH_RETRIED%"=="0" (
 )
 echo.
 echo [INFO] Downloaded WebView2 file failed size or signature verification and was removed.
+echo Try downloading again from scratch? (Y = yes, N = exit): >CON
 choice /c YN /n /m "Try downloading again from scratch? (Y = yes, N = exit): "
 if errorlevel 2 goto :wv2_cancelled
 if errorlevel 1 (

@@ -11,3 +11,6 @@ Printer/Backups/
 # External offline installers and downloaded build dependencies
 Printer/Packaging/offline_wheels/
 Printer/Packaging/WebView2RuntimeInstallerX64.exe
+
+# Build log (cleared and rewritten on every Build-All.bat run)
+Printer/Build-All.log

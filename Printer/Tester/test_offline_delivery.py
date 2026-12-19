@@ -68,5 +68,16 @@ class OfflineDeliveryTest(unittest.TestCase):
         inst = (ROOT / 'Build-Installer.bat').read_text(encoding='utf-8')
         self.assertIn('Build-All.bat', inst)
 
+    def test_build_all_writes_fresh_log_next_to_it(self):
+        bat = (ROOT / 'Build-All.bat').read_text(encoding='utf-8')
+        self.assertIn('Build-All.log', bat)
+        self.assertIn('if /i "%~1"=="--log" goto :main', bat)
+        self.assertIn('> "%LOG%" echo', bat)
+        self.assertIn('call "%~f0" --log >> "%LOG%" 2>&1', bat)
+        self.assertIn('type "%LOG%"', bat)
+        self.assertIn('>CON', bat)
+        gitignore = (ROOT.parent / '.gitignore').read_text(encoding='utf-8')
+        self.assertIn('Printer/Build-All.log', gitignore)
+
 if __name__ == '__main__':
     unittest.main()
