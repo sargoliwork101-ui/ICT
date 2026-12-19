@@ -14,7 +14,7 @@ if errorlevel 1 (
   echo [خطا] Python پیدا نشد.
   echo Python را از python.org نصب کنید و تیک «Add Python to PATH» را بزنید.
   echo.
-  pause
+  if /i not "%~1"=="--no-pause" pause
   exit /b 1
 )
 echo --- نسخهٔ برنامه ---
@@ -100,13 +100,13 @@ python -m PyInstaller --noconfirm --clean "Packaging\ICTPrinter.spec"
 if errorlevel 1 (
   echo.
   echo [خطا] ساخت انجام نشد - متن خطای بالا را بفرستید.
-  pause
+  if /i not "%~1"=="--no-pause" pause
   exit /b 1
 )
 
 if not exist "dist\ICTPrinter.exe" (
   echo [خطا] فایل خروجی dist\ICTPrinter.exe پیدا نشد.
-  pause
+  if /i not "%~1"=="--no-pause" pause
   exit /b 1
 )
 
@@ -117,8 +117,8 @@ echo  هیچ فایل سورس یا HTML/JS کنار exe وجود ندارد.
 echo ============================================================
 echo.
 REM ---------- ۶) باز کردن پوشهٔ خروجی ----------
-if exist "dist" start "" "dist"
-pause
+if /i not "%~1"=="--no-pause" if exist "dist" start "" "dist"
+if /i not "%~1"=="--no-pause" pause
 endlocal
 exit /b 0
 
@@ -126,5 +126,5 @@ exit /b 0
 echo.
 echo [خطا] نصب یا بررسی وابستگی‌ها انجام نشد؛ ساخت متوقف شد.
 echo خروجی خطا را بررسی کنید. برای ساخت آفلاین از Packaging\Download-Offline-Deps.bat استفاده کنید.
-pause
+if /i not "%~1"=="--no-pause" pause
 exit /b 1

@@ -1,6 +1,7 @@
 """Offline distribution and first-run database regression tests."""
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,64 @@ class OfflineDeliveryTest(unittest.TestCase):
         self.assertIn('Check: CanLaunchApp', setup)
         self.assertIn('Result := RuntimeInstallSucceeded', setup)
         self.assertIn('ResultCode = 0', setup)
+
+    def test_combined_build_disables_all_nested_pauses(self):
+        bat = (ROOT / 'Build-All.bat').read_text(encoding='utf-8')
+        self.assertIn('call "Build-Exe.bat" --no-pause', bat)
+        self.assertIn('call "Build-Installer.bat" --no-pause', bat)
+        for name in ('Build-Exe.bat', 'Build-Installer.bat'):
+            script = (ROOT / name).read_text(encoding='utf-8')
+            pauses = [line.strip().lower() for line in script.splitlines()
+                      if line.strip().lower().endswith('pause')]
+            self.assertTrue(pauses, name)
+            for line in pauses:
+                self.assertEqual(line, 'if /i not "%~1"=="--no-pause" pause', name)
+        installer = (ROOT / 'Build-Installer.bat').read_text(encoding='utf-8')
+        self.assertIn('call "Build-Exe.bat" %1', installer)
+
+    @unittest.skipUnless(os.name == 'nt', 'requires Windows cmd.exe')
+    def test_nested_build_scripts_finish_without_input_on_windows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = pathlib.Path(temp)
+            # Batch-file stubs need CALL; real Python and ISCC are executables.
+            for name in ('Build-Exe.bat', 'Build-Installer.bat'):
+                script = (ROOT / name).read_text(encoding='utf-8')
+                script = script.replace('python -', 'call python -')
+                script = script.replace('"%ISCC%" "Packaging', 'call "%ISCC%" "Packaging')
+                (folder / name).write_bytes(script.replace('\n', '\r\n').encode('utf-8'))
+            (folder / 'Packaging').mkdir()
+            (folder / 'Packaging' / 'WebView2RuntimeInstallerX64.exe').touch()
+            (folder / 'python.cmd').write_bytes((
+                '@echo off\r\n'
+                'if "%FAIL_PYINSTALLER%"=="1" if "%~2"=="PyInstaller" exit /b 1\r\n'
+                'if "%~2"=="PyInstaller" if not exist dist mkdir dist\r\n'
+                'if "%~2"=="PyInstaller" echo exe>dist\\ICTPrinter.exe\r\n'
+                'exit /b 0\r\n').encode('ascii'))
+            (folder / 'ISCC.cmd').write_bytes(
+                b'@echo off\r\nif "%FAIL_ISCC%"=="1" exit /b 1\r\nexit /b 0\r\n')
+            env = os.environ.copy()
+            env['PATH'] = temp + os.pathsep + env.get('PATH', '')
+            for key in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'):
+                env[key] = temp
+            for script, fail_var, expected in (
+                ('Build-Exe.bat', None, 0),
+                ('Build-Exe.bat', 'FAIL_PYINSTALLER', 1),
+                ('Build-Installer.bat', None, 0),
+                ('Build-Installer.bat', 'FAIL_ISCC', 1),
+                ('Build-Installer.bat', 'FAIL_PYINSTALLER', 1),
+            ):
+                with self.subTest(script=script, fail_var=fail_var):
+                    if script == 'Build-Installer.bat' and fail_var == 'FAIL_PYINSTALLER':
+                        (folder / 'dist' / 'ICTPrinter.exe').unlink(missing_ok=True)
+                    case_env = env.copy()
+                    if fail_var:
+                        case_env[fail_var] = '1'
+                    result = subprocess.run(
+                        ['cmd.exe', '/d', '/c', 'call', script, '--no-pause'],
+                        cwd=folder, env=case_env, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+                    self.assertEqual(result.returncode, expected, result.stdout)
+                    self.assertNotIn(b'Press any key', result.stdout)
 
     def test_offline_wheels_include_explicit_pythonnet(self):
         bat = (ROOT / 'Packaging' / 'Download-Offline-Deps.bat').read_text(encoding='utf-8')

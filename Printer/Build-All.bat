@@ -77,13 +77,13 @@ rem ---- Build with per-stage timing ----
 call :now_ticks T0
 echo [INFO] Building EXE... started %time%
 echo [INFO] Building EXE... started %time% >CON
-call "Build-Exe.bat"
+call "Build-Exe.bat" --no-pause
 if errorlevel 1 exit /b 1
 call :elapsed %T0% "Building EXE"
 call :now_ticks T1
 echo [INFO] Building installer... started %time%
 echo [INFO] Building installer... started %time% >CON
-call "Build-Installer.bat"
+call "Build-Installer.bat" --no-pause
 if errorlevel 1 exit /b 1
 call :elapsed %T1% "Building installer"
 copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
