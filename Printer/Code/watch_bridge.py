@@ -573,7 +573,8 @@ class WatchBridge:
                 "print_status": "printed" if printed else "not_printed",
                 "print_reason": "" if printed else str(
                     parsed.get("print_reason") or parsed.get("print_error") or ""),
-                "show_note": result in (app_core.RESULT_FAILED,),   # پیام ۱۰ ثانیه‌ای وسط صفحه
+                # پیام ۱۰ ثانیه‌ای وسط صفحه: چاپ‌نشدن (با دلیل) و لیبل تکراری
+                "show_note": result in (app_core.RESULT_FAILED, app_core.RESULT_DUPLICATE),
                 "result": result,
                 "result_label": info["label"] or result,
                 "result_hint": info["hint"],
