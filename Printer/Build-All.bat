@@ -11,15 +11,20 @@ rem rewritten on every run, so it can be sent when a build fails.
 rem ============================================================
 if /i "%~1"=="--log" goto :main
 set "LOG=%~dp0Build-All.log"
+set "SELF=%~f0"
 > "%LOG%" echo ============================================================
 >> "%LOG%" echo ICT Printer Build-All - started %date% %time%
 >> "%LOG%" echo Log file: %LOG%
 >> "%LOG%" echo ============================================================
 echo Building... please wait.
-echo Output is being written live to: %LOG%
-echo (You can open that file in Notepad to watch progress.)
+echo Output is shown below and also saved to: %LOG%
 echo.
-call "%~f0" --log >> "%LOG%" 2>&1
+where powershell >nul 2>nul
+if not errorlevel 1 (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & $env:SELF --log 2>&1 | Tee-Object -FilePath $env:LOG -Append -Encoding utf8; exit $LASTEXITCODE"
+) else (
+  call "%SELF%" --log >> "%LOG%" 2>&1
+)
 set "RC=%errorlevel%"
 >> "%LOG%" echo ============================================================
 >> "%LOG%" echo ICT Printer Build-All - finished %date% %time% - exit code %RC%
