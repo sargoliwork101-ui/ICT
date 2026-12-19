@@ -8,6 +8,8 @@ rem ============================================================
 rem Logging: everything printed by this build is also written to
 rem Build-All.log next to this file. The log is cleared and
 rem rewritten on every run, so it can be sent when a build fails.
+rem Key progress lines are also mirrored to the console (>CON)
+rem so the window does not look stuck while output is logged.
 rem ============================================================
 if /i "%~1"=="--log" goto :main
 set "LOG=%~dp0Build-All.log"
@@ -19,12 +21,7 @@ set "SELF=%~f0"
 echo Building... please wait.
 echo Output is shown below and also saved to: %LOG%
 echo.
-where powershell >nul 2>nul
-if not errorlevel 1 (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; & $env:SELF --log 2>&1 | Tee-Object -FilePath $env:LOG -Append -Encoding utf8; exit $LASTEXITCODE"
-) else (
-  call "%SELF%" --log >> "%LOG%" 2>&1
-)
+call "%SELF%" --log >> "%LOG%" 2>&1
 set "RC=%errorlevel%"
 >> "%LOG%" echo ============================================================
 >> "%LOG%" echo ICT Printer Build-All - finished %date% %time% - exit code %RC%
@@ -40,6 +37,7 @@ exit /b %RC%
 
 :main
 echo Build EXE and offline installer - Windows x64
+echo Build EXE and offline installer - Windows x64 >CON
 if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
   call :ensure_webview2
   if errorlevel 1 exit /b 1
@@ -47,11 +45,13 @@ if not exist "Packaging\WebView2RuntimeInstallerX64.exe" (
 where python >nul 2>nul
 if errorlevel 1 (
   echo [ERROR] Python is missing on the build machine.
+  echo [ERROR] Python is missing on the build machine. >CON
   exit /b 1
 )
 python -c "import struct,sys; sys.exit(0 if struct.calcsize('P') == 8 else 1)"
 if errorlevel 1 (
   echo [ERROR] Build with 64-bit Windows Python for the included x64 runtime.
+  echo [ERROR] Build with 64-bit Windows Python for the included x64 runtime. >CON
   exit /b 1
 )
 
@@ -64,6 +64,7 @@ set "VER=%VER:"=%"
 if not "%CURHASH%"=="" if "%SAVEDHASH%"=="%CURHASH%" if exist "dist\ICTPrinter.exe" if exist "dist\ICTPrinter-Setup-%VER%.exe" (
   copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
   echo [INFO] Nothing changed since last build - skipping EXE and installer rebuild.
+  echo [INFO] Nothing changed since last build - skipping EXE and installer rebuild. >CON
   echo [INFO] Outputs are already in dist\.
   exit /b 0
 )
@@ -75,22 +76,26 @@ mkdir "dist" >nul 2>nul
 rem ---- Build with per-stage timing ----
 call :now_ticks T0
 echo [INFO] Building EXE... started %time%
+echo [INFO] Building EXE... started %time% >CON
 call "Build-Exe.bat"
 if errorlevel 1 exit /b 1
 call :elapsed %T0% "Building EXE"
 call :now_ticks T1
 echo [INFO] Building installer... started %time%
+echo [INFO] Building installer... started %time% >CON
 call "Build-Installer.bat"
 if errorlevel 1 exit /b 1
 call :elapsed %T1% "Building installer"
 copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
 if errorlevel 1 (
   echo [ERROR] Could not copy the offline WebView2 installer to dist.
+  echo [ERROR] Could not copy the offline WebView2 installer to dist. >CON
   exit /b 1
 )
 echo %CURHASH%> "%~dp0.build-hash"
 echo.
 echo Done: dist\ICTPrinter.exe and dist\ICTPrinter-Setup-*.exe
+echo Done: dist\ICTPrinter.exe and dist\ICTPrinter-Setup-*.exe >CON
 echo For standalone EXE install dist\WebView2RuntimeInstallerX64.exe first if needed.
 echo The target PC may also require .NET Framework and a printer driver.
 call :elapsed %T0% "Total build"
@@ -109,6 +114,7 @@ where curl.exe >nul 2>nul
 if not errorlevel 1 set "USE_CURL=1"
 
 echo [INFO] Downloading Microsoft WebView2 Evergreen Standalone Installer x64:
+echo [INFO] Downloading Microsoft WebView2 Evergreen Standalone Installer x64: >CON
 echo        %WV2_URL%
 echo [INFO] Please wait; interrupted downloads will automatically resume.
 echo.
@@ -122,8 +128,10 @@ goto :wv2_ps_loop
 set /a TRY_NUM+=1
 if exist "%WV2_TMP%" (
   echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming download^)...
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(resuming download^)... >CON
 ) else (
   echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading^)...
+  echo [INFO] Attempt %TRY_NUM% of %MAX_TRIES% ^(downloading^)... >CON
 )
 curl.exe -fL -C - --connect-timeout 20 --speed-limit 1024 --speed-time 30 -o "%WV2_TMP%" "%WV2_URL%"
 set "CURL_RC=%errorlevel%"
@@ -156,6 +164,7 @@ goto :wv2_ps_loop
 :wv2_ask_retry
 echo.
 echo [INFO] Could not finish the download after %MAX_TRIES% attempts.
+echo [INFO] Could not finish the download after %MAX_TRIES% attempts. >CON
 if exist "%WV2_TMP%" (
   echo [INFO] Progress was saved at %WV2_TMP% and will resume on retry.
 )
@@ -185,6 +194,7 @@ move /y "%WV2_TMP%" "%WV2_OUT%" >nul
 if errorlevel 1 goto :wv2_fail_move
 
 echo [OK] Saved to %WV2_OUT%
+echo [OK] Saved to %WV2_OUT% >CON
 exit /b 0
 
 :wv2_fail_verify
@@ -243,5 +253,8 @@ for /f %%S in ('powershell -NoProfile -Command "[Diagnostics.Stopwatch]::GetTime
 exit /b 0
 
 :elapsed
-for /f "tokens=*" %%D in ('powershell -NoProfile -Command "[math]::Round(([Diagnostics.Stopwatch]::GetTimestamp() - %~1) / [Diagnostics.Stopwatch]::Frequency, 1)"') do echo [INFO] %~2 took %%D seconds
+for /f "tokens=*" %%D in ('powershell -NoProfile -Command "[math]::Round(([Diagnostics.Stopwatch]::GetTimestamp() - %~1) / [Diagnostics.Stopwatch]::Frequency, 1)"') do (
+  echo [INFO] %~2 took %%D seconds
+  echo [INFO] %~2 took %%D seconds >CON
+)
 exit /b 0
