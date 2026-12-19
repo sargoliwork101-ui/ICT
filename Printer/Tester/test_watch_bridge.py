@@ -110,9 +110,14 @@ class WatchBase(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
-    def report(self, name="pass_sample.txt", src="pass_sample.txt"):
+    def report(self, name="pass_sample.txt", src="pass_sample.txt", serial="SN-WATCH-1"):
+        """کپی نمونهٔ گزارش با «Serial Number» پر.
+
+        ۱.۶۶.۸۲: هر شرطِ تیک‌خوردهٔ خالی جلوی چاپ را می‌گیرد؛ موضوع این تست‌ها
+        صف/قالب/آفست است، پس گزارشِ ورودی باید سریال داشته باشد.
+        """
         path = os.path.join(self.folder, name)
-        shutil.copyfile(helpers.sample_path(src), path)
+        helpers.copy_sample(src, path, serial=serial)
         return path
 
 
@@ -226,11 +231,11 @@ class TestProcessing(WatchBase):
         first = os.path.join(self.folder, "first.txt")
         second = os.path.join(self.folder, "second.txt")
         with open(first, "w", encoding="utf-8") as handle:
-            handle.write(source.replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+            handle.write(helpers.fill_serial(source, "SHARED-42"))
         with open(second, "w", encoding="utf-8") as handle:
-            handle.write(source.replace("07:28:43", "09:30:00")
-                         .replace("01/05/26", "02/05/26")
-                         .replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+            handle.write(helpers.fill_serial(
+                source.replace("07:28:43", "09:30:00").replace("01/05/26", "02/05/26"),
+                "SHARED-42"))
 
         self.assertEqual(self.bridge._process_path(first)[0], "printed")
         self.main.username = "switch_user"
@@ -240,7 +245,7 @@ class TestProcessing(WatchBase):
         self.assertEqual(self.bridge._process_path(second)[0], "printed")
         third = os.path.join(self.folder, "third.txt")
         with open(third, "w", encoding="utf-8") as handle:
-            handle.write(source.replace("Serial Number: ", "Serial Number: SHARED-42", 1))
+            handle.write(helpers.fill_serial(source, "SHARED-42"))
         self.main.username = "no_checks"
         self.main.code = "no_checks"
         # ۱.۶۶.۸۰: بدون هیچ تیک، ضدتکرار خاموش است و لیبل چاپ می‌شود

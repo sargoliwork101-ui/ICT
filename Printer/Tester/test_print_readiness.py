@@ -247,7 +247,7 @@ class TestFailureReasonReachesReports(unittest.TestCase):
         self.db = os.path.join(self.tmp, "events.db")
         self.history = storage.PrintHistory(self.db)
         self.report = os.path.join(self.tmp, "pass.txt")
-        shutil.copy(helpers.sample_path("pass_sample.txt"), self.report)
+        helpers.copy_sample("pass_sample.txt", self.report, serial="SN-READY-1")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -118,6 +118,32 @@ def to_text_csv(values):
     return serialize(values)
 
 
+# نام کوتاه فارسی برای پیام‌ها (۱.۶۶.۸۲)
+SHORT = {"serial": "سریال/بارکد", "date": "تاریخ", "time": "ساعت", "filename": "نام فایل"}
+
+
+def _values(parsed):
+    """مقدارِ خام بخش‌های شرط، همان‌طور که در گزارش آمده (بدون فاصلهٔ اضافه)."""
+    data = parsed or {}
+    return {"serial": str(data.get("serial") or "").strip(),
+            "date": str(data.get("date") or "").strip(),
+            "time": str(data.get("time") or "").strip(),
+            "filename": str(data.get("filename") or "").strip()}
+
+
+def missing_parts(parsed, parts):
+    """بخش‌های تیک‌خورده‌ای که **مقدارشان در گزارش خالی است** (به ترتیب کاتالوگ).
+
+    ۱.۶۶.۸۲ (خواستهٔ صاحب پروژه): «اگر شرط روی هر چی باشه و خالی باشه نباید لیبل بده».
+    خروجی خالی یعنی همهٔ شرط‌های تیک‌خورده مقدار دارند (یا هیچ تیکی نیست).
+    """
+    chosen = normalize(parts)
+    if not chosen:
+        return []
+    values = _values(parsed)
+    return [key for key, _label in CATALOG if key in chosen and not values.get(key)]
+
+
 def condition_keys(parsed, parts):
     """کلیدهای «شرط‌های مستقل»ِ این گزارش برای ذخیره/بررسیِ ضدتکرار.
 

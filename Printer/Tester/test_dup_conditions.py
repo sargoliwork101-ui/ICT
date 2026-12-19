@@ -153,13 +153,27 @@ class TestIndependentConditions(Base):
         self.assertEqual(self.process(second, ["filename"], fake)[0],
                          app_core.RESULT_DUPLICATE)
 
-    def test_empty_serial_is_skipped_but_datetime_still_blocks_copy(self):
-        """نمونهٔ واقعیِ سریالِ خالی: تیکِ سریال بی‌اثر نیست — شرطِ ساعت کار می‌کند."""
+    def test_empty_serial_blocks_the_label_when_serial_is_ticked(self):
+        """۱.۶۶.۸۲: شرطِ تیک‌خوردهٔ خالی (سریالِ نمونه خالی است) ⇒ هیچ لیبلی چاپ نشود."""
         original = self.write("x.txt", self.base_text)   # سریال در نمونه خالی است
         copy = self.write("x - کپی.txt", self.base_text)
         fake = FakePrinterModule()
-        self.assertEqual(self.process(original, ALL, fake)[0], app_core.RESULT_PRINTED)
-        self.assertEqual(self.process(copy, ALL, fake)[0], app_core.RESULT_DUPLICATE)
+        result, parsed = self.process(original, ALL, fake)
+        self.assertEqual(result, app_core.RESULT_MISSING_FIELD)
+        self.assertEqual(self.process(copy, ALL, fake)[0], app_core.RESULT_MISSING_FIELD)
+        self.assertEqual(fake.calls, 0, "با شرطِ خالی نباید هیچ لیبلی چاپ شود")
+        self.assertIn("سریال", parsed.get("print_reason", ""))
+
+    def test_same_datetime_still_blocks_copy_when_serial_not_ticked(self):
+        """تیکِ سریال برداشته شده: شرطِ «تاریخ ساعت» کپیِ همان گزارش را می‌گیرد."""
+        text = helpers.fill_serial(self.base_text, "ABC-7788")
+        original = self.write("y.txt", text)
+        copy = self.write("y - کپی.txt", text)
+        fake = FakePrinterModule()
+        self.assertEqual(self.process(original, ["date", "time"], fake)[0],
+                         app_core.RESULT_PRINTED)
+        self.assertEqual(self.process(copy, ["date", "time"], fake)[0],
+                         app_core.RESULT_DUPLICATE)
 
     def test_off_prints_every_time_and_records_no_keys(self):
         """۱.۶۶.۸۰: بدون هیچ تیک، ضدتکرار خاموش است — لیبل هر بار چاپ می‌شود."""
@@ -188,8 +202,9 @@ class TestIndependentConditions(Base):
 
     def test_fail_prints_again_and_records_no_condition_keys(self):
         """۱.۶۶.۷۹: FAIL تکرار برایش مهم نیست — هر بار چاپ می‌شود و شرطی ثبت نمی‌کند."""
-        fail_text = open(helpers.sample_path("fail_sample.txt"),
-                         encoding="utf-8-sig").read()
+        fail_text = helpers.fill_serial(
+            open(helpers.sample_path("fail_sample.txt"), encoding="utf-8-sig").read(),
+            "FAIL-1")
         first = self.write("f1.txt", fail_text)
         second = self.write("f2.txt", fail_text)
         fake = FakePrinterModule()

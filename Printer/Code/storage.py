@@ -407,7 +407,8 @@ class PrintHistory:
                 "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
                 + where + " GROUP BY result, status", params).fetchall()
         counts = {"printed": 0, "pass_printed": 0, "fail_printed": 0, "witness": 0,
-                  "failed": 0, "duplicates": 0, "errors": 0, "skipped_empty": 0, "total": 0}
+                  "failed": 0, "duplicates": 0, "errors": 0, "skipped_empty": 0,
+                  "missing_field": 0, "total": 0}
         for row in rows:
             result = str(row["result"] or "")
             number = int(row["c"] or 0)
@@ -428,6 +429,8 @@ class PrintHistory:
                 counts["errors"] += number
             elif result == "skipped_empty":
                 counts["skipped_empty"] += number
+            elif result == "missing_field":
+                counts["missing_field"] += number
         counts["days"] = self.period_days() if days is None else normalize_period(days)
         counts["period_label"] = period_label(counts["days"])
         counts["since"] = since or ""

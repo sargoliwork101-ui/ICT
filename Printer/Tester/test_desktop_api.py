@@ -324,7 +324,7 @@ class TestWatch(ApiBase):
         self.login()
         self.api.set_folder(self.folder)
         path = os.path.join(self.folder, "board.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
         FakeWatcher.instances[-1].deliver(path)
         # ۱.۶۶.۳۶ (مورد۱): پیش‌فرض «روش جدید» است — پردازش با کارگر صف انجام
         # می‌شود؛ تا رویداد برسد صبر می‌کنیم (همان قرارداد، فقط غیرهم‌زمان).
@@ -809,7 +809,7 @@ class TestDuplicateConfirmation(ApiBase):
         self.api._store.update_user("admin", dup_quota_daily=3)
         self.api.set_folder(self.folder)
         path = os.path.join(self.folder, "retry.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
         FakeWatcher.instances[-1].deliver(path)
         self.assertTrue(self._wait_for(
             lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
@@ -833,7 +833,7 @@ class TestDuplicateConfirmation(ApiBase):
         self.api._store.update_user("admin", dup_quota_daily=3)
         self.api.set_folder(self.folder)
         path = os.path.join(self.folder, "partial-retry.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
         FakeWatcher.instances[-1].deliver(path)
         self.assertTrue(self._wait_for(
             lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
@@ -864,11 +864,7 @@ class TestDuplicateConfirmation(ApiBase):
         self.assertTrue(ok, message)
 
         path = os.path.join(self.folder, "board.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
-        with open(path, encoding="utf-8-sig") as handle:
-            source = handle.read()
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(source.replace("Serial Number: ", "Serial Number: SN-4455", 1))
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-4455")
         FakeWatcher.instances[-1].deliver(path)
         self.assertTrue(self._wait_for(
             lambda: any(e["result"] == "printed"
@@ -943,7 +939,7 @@ class TestDuplicateConfirmation(ApiBase):
         self.login()
         self.api.set_folder(self.folder)
         path = os.path.join(self.folder, "board.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
 
         res = self.api.duplicate_declined(path)
         self.assertTrue(res["ok"], res.get("message"))

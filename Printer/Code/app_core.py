@@ -19,7 +19,8 @@ RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
 RESULT_FAILED = "failed"
 RESULT_ERROR = "error"
-RESULT_SKIPPED_EMPTY = "skipped_empty"   # متن چاپ خالی بود ← هیچی چاپ نشد
+RESULT_SKIPPED_EMPTY = "skipped_empty"
+RESULT_MISSING_FIELD = "missing_field"   # ۱.۶۶.۸۲: شرط تیک‌خورده در گزارش خالی است
 RESULT_WITNESS = "witness"               # ۱.۴۴.۰: برگهٔ نمونهٔ شاهد چاپ شد
 
 
@@ -215,6 +216,20 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     # شرط‌های مستقل (درخواست صاحب پروژه): هر بخشِ تیک‌خورده یک شرط است و
     # مقادیرش بعد از چاپ در دیتابیس می‌ماند — «اگر یکیشون تکراری بود پرینت نده».
     cond_keys = dedup_rules.condition_keys(parsed, parts)
+    # ۱.۶۶.۸۲ (خواستهٔ صاحب پروژه): «اگر شرط روی هر چی باشه و خالی باشه نباید لیبل بده» —
+    # اگر برای این حساب شرطی تیک خورده باشد و مقدارش در گزارش خالی باشد، هیچ لیبلی
+    # چاپ نمی‌شود (PASS و FAIL هر دو). بدون تیک، مثل قبل چاپ می‌شود.
+    missing = dedup_rules.missing_parts(parsed, parts)
+    if missing and dedup_parts is not None:
+        names = "، ".join(dedup_rules.SHORT.get(part, part) for part in missing)
+        reason = f"چاپ نشد — «{names}» در گزارش خالی است و شرط ضدتکرار روی آن تیک خورده است"
+        parsed["print_reason"] = reason
+        history.record_event(uid or "", parsed["filename"], status, RESULT_MISSING_FIELD,
+                             printer_name, reason, user=username,
+                             serial=parsed.get("serial", ""), print_error=reason,
+                             **_trace_fields(parsed, dup_auth))
+        return RESULT_MISSING_FIELD, parsed
+
     # ضدتکرار فقط برای PASS (خواستهٔ صاحب پروژه: «برای فیل تکرار مهم نیست و نبوده»؛
     # FAIL مثل قبل هر بار چاپ می‌شود).
     #   ۱) هیچ تیکی نخورده (parts خالی) ⇒ ضدتکرار خاموش است و لیبل چاپ می‌شود.

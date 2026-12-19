@@ -50,10 +50,14 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(result_labels.RESULT_ERROR, app_core.RESULT_ERROR)
         self.assertEqual(result_labels.RESULT_SKIPPED_EMPTY,
                          app_core.RESULT_SKIPPED_EMPTY)
+        # ۱.۶۶.۸۲: نتیجهٔ تازهٔ «شرط تیک‌خورده در گزارش خالی است»
+        self.assertEqual(result_labels.RESULT_MISSING_FIELD,
+                         app_core.RESULT_MISSING_FIELD)
         self.assertEqual(set(result_labels.KEYS),
                          {result_labels.RESULT_PRINTED, result_labels.RESULT_WITNESS,
                           result_labels.RESULT_DUPLICATE, result_labels.RESULT_FAILED,
-                          result_labels.RESULT_ERROR, result_labels.RESULT_SKIPPED_EMPTY})
+                          result_labels.RESULT_ERROR, result_labels.RESULT_SKIPPED_EMPTY,
+                          result_labels.RESULT_MISSING_FIELD})
 
     def test_every_key_has_a_label_a_hint_and_a_tone(self):
         for key in result_labels.KEYS:

@@ -555,6 +555,11 @@ class WatchBridge:
             if int(parsed.get("print_completed", 0) or 0) == 0:
                 message += " — با رسیدن فایل بعدی دوباره چاپ می‌شود"
             ok = False
+        elif result == app_core.RESULT_MISSING_FIELD:
+            # ۱.۶۶.۸۲: شرط تیک‌خورده در گزارش خالی است — لیبل چاپ نشد و دلیلش روشن است
+            reason = parsed.get("print_reason") or ""
+            message = f"چاپ نشد — {reason or 'شرط ضدتکرار در گزارش خالی است'}: {filename}"
+            ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
             if str(parsed.get("status") or "").strip().upper() == "FAIL":
                 message = f"FAIL — متن خالی؛ رویداد ثبت شد و چیزی چاپ نشد: {filename}"
@@ -574,7 +579,8 @@ class WatchBridge:
                 "print_reason": "" if printed else str(
                     parsed.get("print_reason") or parsed.get("print_error") or ""),
                 # پیام ۱۰ ثانیه‌ای وسط صفحه: چاپ‌نشدن (با دلیل) و لیبل تکراری
-                "show_note": result in (app_core.RESULT_FAILED, app_core.RESULT_DUPLICATE),
+                "show_note": result in (app_core.RESULT_FAILED, app_core.RESULT_DUPLICATE,
+                                        app_core.RESULT_MISSING_FIELD),
                 "result": result,
                 "result_label": info["label"] or result,
                 "result_hint": info["hint"],
