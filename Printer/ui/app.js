@@ -3918,7 +3918,7 @@ function demoApi() {
       filename: 'Board 1_260105_072843.txt',
       message: 'چاپ شد: Board 1_260105_072843.txt', ok: true, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' },
     { id: 2, result: 'duplicate', result_label: 'تکراری — چاپ نشد',
-      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      result_hint: 'همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
       filename: 'Board 1_260105_072843.txt',
       message: 'تکراری — چاپ نشد: Board 1_260105_072843.txt', ok: null, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴' },
   ];
@@ -3930,10 +3930,10 @@ function demoApi() {
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
       status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری — چاپ نشد',
-      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      result_hint: 'همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
       status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق — خطای پرینتر',
-      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.',
+      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. دلیلش در ستون «وضعیت چاپ» ثبت می‌شود — پرینتر را درست کنید و برد را دوباره بفرستید.',
       status: 'FAIL', unique_id: '02/05/26 10:00:00', filename: 'Board 2_260502_100000.txt', printer: 'POSTEK C168 300s' },
   ];
   const users = [

@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
-"""وضعیت چاپ در تاریخچه + اجازهٔ چاپ دوباره بعد از خطا + قفل بعد از چاپ موفق.
+"""وضعیت چاپ در تاریخچه + اجازهٔ چاپ دوباره بعد از خطا + قفل «کد» بعد از چاپ موفق.
 
-خواستهٔ صاحب پروژه (۱.۶۶.۷۸):
+خواستهٔ صاحب پروژه (۱.۶۶.۷۹):
 - چاپ فقط با رسیدن فایل؛ هیچ «چاپ دستی» اضافه نمی‌شود.
 - اگر چاپ به خطا خورد (هیچ لیبلی نرفت) آن برگه قفل **نمی‌شود**؛ فایل بعدی دوباره چاپ می‌شود.
-- بعد از چاپ موفق، همان برگه قفل می‌شود (PASS و FAIL هر دو).
+- شرط‌های قبلی مثل قبل‌اند و فقط یک شرط اضافه شده: با چاپ موفق، «کد» برگه ثبت
+  می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود (حتی بدون هیچ تیک).
+- FAIL تکرار برایش مهم نیست و نبوده: هر بار گزارشش برسد چاپ می‌شود.
 - تاریخچه ستون «وضعیت چاپ» و «دلیل چاپ‌نشدن» داشته باشد.
 - پیام خطا ۱۰ ثانیه‌ای و گویا باشد.
 """
@@ -54,15 +56,25 @@ class Base(unittest.TestCase):
 class TestPrintLockRules(Base):
     """قاعدهٔ «یک برگه = یک لیبل»، با آزادبودنِ برگهٔ چاپ‌نشده."""
 
-    def test_fail_report_prints_once_then_locked(self):
-        """FAIL هم بعد از چاپ موفق قفل می‌شود (قانون تازهٔ ۱.۶۶.۷۸)."""
+    def test_fail_report_prints_every_time(self):
+        """FAIL تکرار برایش مهم نیست (۱.۶۶.۷۹): هر بار گزارشش برسد چاپ می‌شود."""
         fake = helpers.FakePrinter()
         path = self.write("fail_board.txt", status="FAIL", result="FAIL")
-        first, _ = process_report(path, self.history, "PRN", "PASS {date}", "FAIL {date}",
-                                  printer_module=fake)
-        second, _ = process_report(path, self.history, "PRN", "PASS {date}", "FAIL {date}",
-                                   printer_module=fake)
+        results = [process_report(path, self.history, "PRN", "PASS {date}", "FAIL {date}",
+                                  printer_module=fake)[0] for _ in range(3)]
+        self.assertEqual(results, ["printed"] * 3)
+        self.assertEqual(len(fake.calls), 3)
+
+    def test_code_is_locked_even_without_any_ticked_part(self):
+        """شرط تازه: با چاپ موفق، «کد» برگه ثبت می‌شود و بدون هیچ تیک هم دوباره چاپ نمی‌شود."""
+        path = self.write("board_code.txt", serial="SN-501")
+        fake = helpers.FakePrinter()
+        first, _ = process_report(path, self.history, "PRN", "PASS {serial}", "FAIL {serial}",
+                                  printer_module=fake, dedup_parts=[])
         self.assertEqual(first, "printed")
+        self.assertTrue(self.history.is_printed("SN-501"))
+        second, _ = process_report(path, self.history, "PRN", "PASS {serial}", "FAIL {serial}",
+                                   printer_module=fake, dedup_parts=[])
         self.assertEqual(second, "duplicate")
         self.assertEqual(len(fake.calls), 1)
 
@@ -82,7 +94,7 @@ class TestPrintLockRules(Base):
         self.assertEqual(len(working.calls), 1)
 
     def test_partial_print_is_not_repeated(self):
-        """چاپ جزئی (یک نسخه رسیده) قفل می‌کند تا لیبل اضافه ساخته نشود."""
+        """چاپ جزئیِ PASS (یک نسخه رسیده) قفل می‌کند تا لیبل اضافه ساخته نشود."""
         path = self.write("partial.txt", serial="SN-88")
 
         class HalfPrinter(helpers.FakePrinter):

@@ -161,13 +161,13 @@ class TestIndependentConditions(Base):
         self.assertEqual(self.process(original, ALL, fake)[0], app_core.RESULT_PRINTED)
         self.assertEqual(self.process(copy, ALL, fake)[0], app_core.RESULT_DUPLICATE)
 
-    def test_off_prints_every_time_and_records_no_keys(self):
+    def test_off_records_no_condition_keys_but_code_is_locked(self):
+        """۱.۶۶.۷۹: بدون تیک، کلید شرطی ثبت نمی‌شود؛ فقط «کد» برگه قفل می‌شود."""
         first = self.write("a.txt", self.base_text)
-        second = self.write("b.txt", self.base_text)
         fake = FakePrinterModule()
         self.assertEqual(self.process(first, [], fake)[0], app_core.RESULT_PRINTED)
-        self.assertEqual(self.process(second, [], fake)[0], app_core.RESULT_PRINTED)
-        self.assertEqual(fake.calls, 2)
+        self.assertEqual(self.process(first, [], fake)[0], app_core.RESULT_DUPLICATE)
+        self.assertEqual(fake.calls, 1)
         with sqlite3.connect(self.history.db_path) as conn:
             rows = conn.execute(
                 "SELECT COUNT(*) FROM printed_ids WHERE unique_id LIKE 'g:%'").fetchone()
@@ -185,20 +185,20 @@ class TestIndependentConditions(Base):
             "g:name:a.txt",
         })
 
-    def test_fail_prints_once_and_records_no_condition_keys(self):
-        """۱.۶۶.۷۸: FAIL هم بعد از چاپ موفق قفل می‌شود، ولی بدون شرط‌های سریال/تاریخ."""
+    def test_fail_prints_again_and_records_no_condition_keys(self):
+        """۱.۶۶.۷۹: FAIL تکرار برایش مهم نیست — هر بار چاپ می‌شود و شرطی ثبت نمی‌کند."""
         fail_text = open(helpers.sample_path("fail_sample.txt"),
                          encoding="utf-8-sig").read()
         first = self.write("f1.txt", fail_text)
+        second = self.write("f2.txt", fail_text)
         fake = FakePrinterModule()
         # چاپِ موفقِ کادر FAIL ← نتیجه «printed» («failed» فقط خطای پرینتر است)
         result1, parsed1 = self.process(first, ALL, fake)
-        # همان فایل دوباره می‌رسد (۱.۶۶.۷۸) → قفلِ برگه، بدون چاپ دوباره
-        result2, _ = self.process(first, ALL, fake)
+        result2, _ = self.process(second, ALL, fake)
         self.assertEqual(result1, app_core.RESULT_PRINTED)
         self.assertEqual(parsed1.get("status"), "FAIL")
-        self.assertEqual(result2, app_core.RESULT_DUPLICATE, "همان برگهٔ FAIL دوباره چاپ نمی‌شود")
-        self.assertEqual(fake.calls, 1)
+        self.assertEqual(result2, app_core.RESULT_PRINTED, "FAIL همیشه چاپ می‌شود")
+        self.assertEqual(fake.calls, 2)
         with sqlite3.connect(self.history.db_path) as conn:
             rows = conn.execute(
                 "SELECT COUNT(*) FROM printed_ids WHERE unique_id LIKE 'g:%'").fetchone()
@@ -235,9 +235,12 @@ class TestCrossUserDedup(Base):
         # B فقط تاریخ را تیک زده؛ تغییر تاریخ یعنی این گزارش برای B تکراری نیست.
         self.assertEqual(self.process(next_day, users.dedup_parts_for("operator_b"), fake)[0],
                          app_core.RESULT_PRINTED)
-        # حساب خاموش حتی با سریال و تاریخ یکسان هم ضدتکرار ندارد.
+        # حساب خاموش شرطی ندارد؛ ولی «کد» برگه‌ای که قبلاً چاپ شده قفل است (۱.۶۶.۷۹)
         self.assertEqual(self.process(same_report_new_name,
                                       users.dedup_parts_for("operator_off"), fake)[0],
+                         app_core.RESULT_DUPLICATE)
+        fresh = self.write("d.txt", self.base_text.replace(SERIAL, SERIAL + "FRESH-9", 1))
+        self.assertEqual(self.process(fresh, users.dedup_parts_for("operator_off"), fake)[0],
                          app_core.RESULT_PRINTED)
         self.assertEqual(fake.calls, 3)
 

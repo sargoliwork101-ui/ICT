@@ -217,13 +217,15 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
-    def test_dedup_parts_empty_prints_pass_every_time(self):
+    def test_dedup_parts_empty_still_locks_the_code(self):
+        """۱.۶۶.۷۹: بدون هیچ تیک، شرط‌ها خاموش‌اند ولی «کد» برگه یک‌بار چاپ می‌شود."""
         fake = FakePrinterModule()
         r1, _ = process_report(self.pass_file, self.history, "PRN",
                                "P", "F", printer_module=fake, dedup_parts=[])
         r2, _ = process_report(self.pass_file, self.history, "PRN",
                                "P", "F", printer_module=fake, dedup_parts=[])
-        self.assertEqual((r1, r2), ("printed", "printed"))
+        self.assertEqual((r1, r2), ("printed", "duplicate"))
+        self.assertEqual(len(fake.calls), 1)
 
     def test_dedup_parts_datetime_ignores_serial(self):
         fake = FakePrinterModule()
@@ -298,26 +300,23 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(result2, "printed")
         self.assertEqual(len(fake.calls), 1)
 
-    def test_fail_prints_once_then_locked(self):
-        """۱.۶۶.۷۸: FAIL هم مثل PASS «یک برگه = یک لیبل» است (قفل بعد از چاپ موفق)."""
+    def test_fail_prints_every_time_no_dedup(self):
+        """۱.۶۶.۷۹: FAIL تکرار برایش مهم نیست (خواستهٔ صاحب پروژه) — هر بار چاپ می‌شود."""
         fake = FakePrinterModule()
-        result, parsed = process_report(self.fail_file, self.history, "PRN",
-                                        "PASS-TEXT {date}", "FAIL-TEXT {date}",
-                                        printer_module=fake)
-        self.assertEqual(result, "printed")
-        self.assertEqual(parsed["source_folder"], os.path.basename(self.tmp))
-        self.assertEqual(len(fake.calls), 1)
+        for index in range(3):
+            result, parsed = process_report(self.fail_file, self.history, "PRN",
+                                           "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                           printer_module=fake)
+            self.assertEqual(result, "printed")
+            if index == 0:
+                self.assertEqual(parsed["source_folder"], os.path.basename(self.tmp))
+        self.assertEqual(len(fake.calls), 3)
         fail_lines = self.history.fail_lines_for_serial(parsed["serial"] or "")
         self.assertTrue(fail_lines)
         self.assertEqual(fail_lines[0]["source_folder"], os.path.basename(self.tmp))
         self.assertEqual(fail_lines[0]["report_name"], os.path.basename(self.fail_file))
-        # FAIL چاپ‌شده قفل می‌شود؛ همان فایل دوباره چاپ نمی‌شود
-        self.assertTrue(self.history.is_printed("01/05/26 19:18:08"))
-        again, _ = process_report(self.fail_file, self.history, "PRN",
-                                  "PASS-TEXT {date}", "FAIL-TEXT {date}",
-                                  printer_module=fake)
-        self.assertEqual(again, "duplicate")
-        self.assertEqual(len(fake.calls), 1)
+        # FAIL در جدول ضدتکرار ثبت نمی‌شود
+        self.assertFalse(self.history.is_printed("01/05/26 19:18:08"))
 
     def test_empty_pass_template_skips_and_not_marked_printed(self):
         fake = FakePrinterModule()

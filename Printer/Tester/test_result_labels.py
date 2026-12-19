@@ -116,7 +116,7 @@ class TestStats(unittest.TestCase):
         card = [c for c in result_labels.stats_info({}) if c["key"] == "failed"][0]
         self.assertIn("ناموفق", card["label"])
         self.assertIn("پرینتر", card["hint"])
-        self.assertIn("تلاش دوباره", card["hint"])
+        self.assertIn("وضعیت چاپ", card["hint"])
 
     def test_missing_or_broken_stats_are_zero(self):
         info = result_labels.stats_info(None)
@@ -139,7 +139,7 @@ class TestBridgesUseTheSameWords(unittest.TestCase):
         self.assertIn("import result_labels", source)
         self.assertIn("result_labels.history_item(", source)
         self.assertIn("راهنمای نتیجه‌ها", source)
-        self.assertIn("ناموفق (خطای پرینتر، قابل تلاش دوباره)", source)
+        self.assertIn("ناموفق (خطای پرینتر)", source)
 
 
 class TestPageExplainsTheLabels(unittest.TestCase):

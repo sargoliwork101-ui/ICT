@@ -3212,7 +3212,7 @@ class PrinterApp:
         self.var_stats.set(f"PASS: {s.get('pass_printed', 0)}   •   "
                            f"FAIL: {s.get('fail_printed', 0)}   •   "
                            f"شاهد: {s.get('witness', 0)}   •   "
-                           f"ناموفق (خطای پرینتر، قابل تلاش دوباره): {s.get('failed', 0)}   •   "
+                           f"ناموفق (خطای پرینتر): {s.get('failed', 0)}   •   "
                            f"تکراری ردشده: {s.get('duplicates', 0)}   •   "
                            f"({storage.period_label(days)})")
 

@@ -137,7 +137,7 @@ class TestContentCoversTheFeatures(unittest.TestCase):
         joined = squeeze(" ".join(guide_content.section("results")["items"]))
         self.assertIn("ناموفق", joined)
         self.assertIn("پرینتر خطا داد", joined)
-        self.assertIn("تلاش دوباره", joined)
+        self.assertIn("وضعیت چاپ", joined)
 
     def test_server_and_fail_report_features_are_documented(self):
         """درخواست صاحب پروژه (۱.۶۶.۵۸): راهنما باید قابلیت‌های تازه را بگوید."""
@@ -147,7 +147,7 @@ class TestContentCoversTheFeatures(unittest.TestCase):
             self.assertIn(word, self.all_text, word)
 
     def test_main_features_are_named(self):
-        for word in ("{user}", "تلاش دوباره", "بارکد قطعه", "ضدتکرار", "خروجی CSV",
+        for word in ("{user}", "چاپ فقط با رسیدن فایل", "بارکد قطعه", "ضدتکرار", "خروجی CSV",
                      "درایور پرینتر", "پشتیبان", "لاگ", "کلیدهای جهت‌دار"):
             self.assertIn(word, self.all_text, word)
 

@@ -243,7 +243,12 @@ class TestProcessing(WatchBase):
             handle.write(source.replace("Serial Number: ", "Serial Number: SHARED-42", 1))
         self.main.username = "no_checks"
         self.main.code = "no_checks"
-        self.assertEqual(self.bridge._process_path(third)[0], "printed")
+        # ۱.۶۶.۷۹: بدون هیچ تیک، شرط‌ها خاموش‌اند ولی «کد» برگه که قبلاً چاپ شده قفل است
+        self.assertEqual(self.bridge._process_path(third)[0], "duplicate")
+        fourth = os.path.join(self.folder, "fourth.txt")
+        with open(fourth, "w", encoding="utf-8") as handle:
+            handle.write(source.replace("Serial Number: ", "Serial Number: FRESH-77", 1))
+        self.assertEqual(self.bridge._process_path(fourth)[0], "printed")
         self.assertEqual(len(self.printer.calls), 3)
 
     def test_fail_file_uses_fail_template_and_no_box(self):
