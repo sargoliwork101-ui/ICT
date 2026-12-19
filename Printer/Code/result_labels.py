@@ -30,10 +30,12 @@ RESULT_FAILED = "failed"
 RESULT_ERROR = "error"
 RESULT_SKIPPED_EMPTY = "skipped_empty"
 RESULT_MISSING_FIELD = "missing_field"   # ۱.۶۶.۸۲: شرط تیک‌خورده در گزارش خالی است
+RESULT_INCOMPLETE = "incomplete"         # ۱.۶۶.۸۳: گزارش هنوز کامل نوشته نشده است
 
 # ترتیب نمایش در راهنما — همان ترتیب «خوب ← بد»
 KEYS = (RESULT_PRINTED, RESULT_WITNESS, RESULT_DUPLICATE,
-        RESULT_FAILED, RESULT_ERROR, RESULT_SKIPPED_EMPTY, RESULT_MISSING_FIELD)
+        RESULT_FAILED, RESULT_ERROR, RESULT_SKIPPED_EMPTY, RESULT_MISSING_FIELD,
+        RESULT_INCOMPLETE)
 
 # برچسب کوتاه: در جدول تاریخچه و کارت پایش خوانده می‌شود
 LABELS = {
@@ -44,6 +46,7 @@ LABELS = {
     RESULT_ERROR: "چاپ نشد — فایل خوانده نشد",
     RESULT_SKIPPED_EMPTY: "چاپ نشد — متن خالی",
     RESULT_MISSING_FIELD: "چاپ نشد — بارکد خالی",
+    RESULT_INCOMPLETE: "چاپ نشد — فایل ناقص",
 }
 
 # یک جملهٔ روشن برای تولتیپ/راهنما
@@ -63,6 +66,9 @@ HINTS = {
     RESULT_MISSING_FIELD: ("شرط ضدتکرار روی «سریال/بارکد» تیک خورده، ولی مقدارش در گزارش "
                            "خالی است؛ لیبلِ بدون بارکد چاپ نشد. با رسیدن فایلِ بعدی که بارکد "
                            "دارد، چاپ انجام می‌شود."),
+    RESULT_INCOMPLETE: ("فایل گزارش هنوز کامل نوشته نشده است (آخرین خط ناتمام است یا "
+                        "برنامهٔ دیگر آن را باز دارد)؛ لیبلی چاپ نشد. به‌محض کامل‌شدن "
+                        "همان فایل، خودکار چاپ می‌شود."),
 }
 
 # رنگ/حالت نمایش در هر دو رابط
@@ -74,6 +80,7 @@ TONES = {
     RESULT_ERROR: "err",
     RESULT_SKIPPED_EMPTY: "warn",
     RESULT_MISSING_FIELD: "warn",
+    RESULT_INCOMPLETE: "warn",
 }
 
 # کارت‌های آماری نوار پایین — (کلید در stats، برچسب، توضیح یک‌خطی)

@@ -77,6 +77,8 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_dup_conditions.py",
          "test_codes.py",
          "test_user_mgmt_rules.py",
+         "test_missing_condition.py",
+         "test_incomplete_report.py",
          "test_applog.py"]
 
 def main():

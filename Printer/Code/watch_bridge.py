@@ -223,6 +223,8 @@ class WatchBridge:
         self._events_lock = threading.Lock()
         self._events = []
         self._seq = 0
+        # ۱.۶۶.۸۳: تایمرهای «فایل ناقص» — با stop() لغو می‌شوند
+        self._incomplete_timers = []
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
@@ -383,6 +385,13 @@ class WatchBridge:
                 "last_recovery": None}
 
     def stop(self):
+        with self._events_lock:
+            timers, self._incomplete_timers = self._incomplete_timers, []
+        for timer in timers:
+            try:
+                timer.cancel()
+            except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
         current, self._watcher = self._watcher, None
         self._watching = False
         if current is not None:
@@ -445,6 +454,8 @@ class WatchBridge:
         if self._method == METHOD_INLINE or self._method is None:
             result, parsed = self._process_path(path)
             self._push(result, parsed, path)
+            if result == app_core.RESULT_INCOMPLETE:
+                self._schedule_incomplete_retry(path)
             return
         # ---- روش جدید: enqueue سریع (امضا = تغییر سنج، نه ذخیرهٔ محتوا) ----
         sig = watch_queue_worker.signature_of(path)
@@ -475,12 +486,15 @@ class WatchBridge:
         """کال‌بک کارگر صف: پردازش + رویداد رابط، و برگرداندن حالت برای finish."""
         result, parsed = self._process_path(path)
         event = self._push(result, parsed, path) or {}
+        if result == app_core.RESULT_INCOMPLETE:
+            self._schedule_incomplete_retry(path)
         done = (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS,
-                app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY)
+                app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY,
+                app_core.RESULT_INCOMPLETE)
         state = "done" if result in done else "failed"
         return state, event.get("message", "")
 
-    def _process_path(self, path, dup_auth=None):
+    def _process_path(self, path, dup_auth=None, allow_incomplete=False):
         """همان پردازش/چاپِ قبلی — بدون push؛ هم مسیر فعلی و هم کارگر صف از این است.
 
         ``dup_auth`` فقط از مسیرِ «تأیید چاپ تکراری» (رمز + دلیل) می‌آید و
@@ -512,11 +526,41 @@ class WatchBridge:
                     witness_default_font_px=main._default_font_px(),
                     datetime_mode=main.datetime_mode(),
                     dup_auth=dup_auth,
+                    allow_incomplete=allow_incomplete,
                     **main._paper_kwargs(printer))
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {
                 "filename": os.path.basename(str(path)), "error": str(exc)}
         return result, parsed or {}
+
+    # ---- ۱.۶۶.۸۳: گزارش ناقص — هیچ چاپی، و یک تلاش دوبارهٔ بی‌خطر ----
+    def _schedule_incomplete_retry(self, path):
+        """اگر فایل ناقص به نظر رسید و دیگر تغییر نکرد، یک‌بار دیگر (با اجازهٔ چاپ)."""
+        sig = watch_queue_worker.signature_of(path)
+        if not sig:
+            return
+        wait = float(getattr(config, "WATCH_INCOMPLETE_WAIT_SEC", 10.0) or 10.0)
+        timer = threading.Timer(wait, self._retry_incomplete, args=(path, sig))
+        timer.daemon = True
+        with self._events_lock:
+            self._incomplete_timers = [t for t in self._incomplete_timers if t.is_alive()]
+            self._incomplete_timers.append(timer)
+        timer.start()
+
+    def _retry_incomplete(self, path, sig):
+        """فایل همان‌جور مانده (کامل نشد) ⇒ برای اینکه بی‌چاپ نماند، همین‌جا چاپ شود.
+
+        اگر فایل تغییر کرده باشد، رویداد تازهٔ پایش خودش می‌آید و این تایمر کاری نمی‌کند.
+        """
+        try:
+            if not os.path.exists(path):
+                return
+            if watch_queue_worker.signature_of(path) != sig:
+                return
+            result, parsed = self._process_path(path, allow_incomplete=True)
+            self._push(result, parsed, path)
+        except Exception:
+            logger.debug("incomplete retry failed", exc_info=True)
 
     def process_duplicate(self, path, dup_info):
         """چاپِ تکراریِ «تأییدشده» — همان پردازش با باز بودنِ دروازهٔ ضدتکرار.
@@ -560,6 +604,11 @@ class WatchBridge:
             reason = parsed.get("print_reason") or ""
             message = f"چاپ نشد — {reason or 'شرط ضدتکرار در گزارش خالی است'}: {filename}"
             ok = False
+        elif result == app_core.RESULT_INCOMPLETE:
+            # ۱.۶۶.۸۳: گزارش هنوز کامل نوشته نشده — هیچ لیبلی چاپ نشد
+            reason = parsed.get("print_reason") or ""
+            message = f"چاپ نشد — {reason or 'فایل گزارش ناقص است'}: {filename}"
+            ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
             if str(parsed.get("status") or "").strip().upper() == "FAIL":
                 message = f"FAIL — متن خالی؛ رویداد ثبت شد و چیزی چاپ نشد: {filename}"
@@ -580,7 +629,8 @@ class WatchBridge:
                     parsed.get("print_reason") or parsed.get("print_error") or ""),
                 # پیام ۱۰ ثانیه‌ای وسط صفحه: چاپ‌نشدن (با دلیل) و لیبل تکراری
                 "show_note": result in (app_core.RESULT_FAILED, app_core.RESULT_DUPLICATE,
-                                        app_core.RESULT_MISSING_FIELD),
+                                        app_core.RESULT_MISSING_FIELD,
+                                        app_core.RESULT_INCOMPLETE),
                 "result": result,
                 "result_label": info["label"] or result,
                 "result_hint": info["hint"],

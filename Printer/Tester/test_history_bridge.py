@@ -150,7 +150,7 @@ class TestList(HistoryBase):
         # راهنمای کامل هم همراه فهرست می‌آید تا رابط، راهنما را از داده بسازد
         self.assertEqual({item["key"] for item in data["legend"]},
                          {"printed", "witness", "duplicate", "failed",
-                          "error", "skipped_empty", "missing_field"})
+                          "error", "skipped_empty", "missing_field", "incomplete"})
         for item in data["legend"]:
             self.assertTrue(item["label"] and item["hint"])
 

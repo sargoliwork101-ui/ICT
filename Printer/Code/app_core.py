@@ -14,6 +14,7 @@ import witness_bridge
 import witness_match
 import dedup as dedup_rules
 import print_reasons
+import report_integrity
 
 RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
@@ -21,6 +22,7 @@ RESULT_FAILED = "failed"
 RESULT_ERROR = "error"
 RESULT_SKIPPED_EMPTY = "skipped_empty"
 RESULT_MISSING_FIELD = "missing_field"   # ۱.۶۶.۸۲: شرط تیک‌خورده در گزارش خالی است
+RESULT_INCOMPLETE = "incomplete"         # ۱.۶۶.۸۳: گزارش هنوز کامل نوشته نشده است
 RESULT_WITNESS = "witness"               # ۱.۴۴.۰: برگهٔ نمونهٔ شاهد چاپ شد
 
 
@@ -132,10 +134,11 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                    fail_offset_x_mm=None, fail_offset_y_mm=None,
                    user=None, dedup_parts=None, username=None,
                    witness_store=None, witness_default_font_px=None,
-                   datetime_mode=None, dup_auth=None):
+                   datetime_mode=None, dup_auth=None, allow_incomplete=False):
     """پردازش یک فایل گزارش. خروجی: (result, parsed_or_None)
 
-    result ∈ printed | duplicate | failed | error | skipped_empty | witness
+    result ∈ printed | duplicate | failed | error | skipped_empty | witness |
+             missing_field | incomplete
 
     قانون‌های چاپ (به خواست صاحب پروژه):
     - **خروجی چاپ فقط با رسیدن فایل**؛ هیچ چاپ دستی‌ای در این لایه نیست.
@@ -155,6 +158,19 @@ def process_report(path, history, printer_name, pass_template, fail_template,
       با مقدار اصلیِ گزارش کار می‌کنند.
     """
     text, filename, read_error = ict_parser.read_report_text(path)
+    # ۱.۶۶.۸۳ (خواستهٔ صاحب پروژه): گزارشِ نیمه‌نوشته هیچ لیبلی چاپ نکند.
+    # نشانه‌ها: آخرین خطِ ناتمام یا فایلِ هنوز‌باز. هیچ مکثی اضافه نمی‌شود؛ فایل
+    # کامل بی‌درنگ چاپ می‌شود. ``allow_incomplete`` فقط برای تلاشِ دوبارهٔ مسیر
+    # پایش است تا فایلی که دیگر تغییر نمی‌کند هیچ‌وقت بی‌چاپ نماند.
+    if text is not None and not allow_incomplete:
+        problem = report_integrity.incomplete_reason(text, path)
+        if problem:
+            parsed = {"ok": False, "error": problem, "serial": "", "date": "",
+                      "time": "", "status": "", "unique_id": None,
+                      "filename": filename, "print_reason": problem}
+            history.record_event("", filename, "", RESULT_INCOMPLETE, printer_name,
+                                 problem, user=username, print_error=problem)
+            return RESULT_INCOMPLETE, parsed
     if text is None:
         parsed = {"ok": False, "error": read_error, "serial": "", "date": "", "time": "",
                   "status": "", "unique_id": None, "filename": filename}
