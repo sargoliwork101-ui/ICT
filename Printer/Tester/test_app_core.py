@@ -298,22 +298,26 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(result2, "printed")
         self.assertEqual(len(fake.calls), 1)
 
-    def test_fail_prints_every_time_no_dedup(self):
+    def test_fail_prints_once_then_locked(self):
+        """۱.۶۶.۷۸: FAIL هم مثل PASS «یک برگه = یک لیبل» است (قفل بعد از چاپ موفق)."""
         fake = FakePrinterModule()
-        for index in range(3):
-            result, parsed = process_report(self.fail_file, self.history, "PRN",
-                                           "PASS-TEXT {date}", "FAIL-TEXT {date}",
-                                           printer_module=fake)
-            self.assertEqual(result, "printed")
-            if index == 0:
-                self.assertEqual(parsed["source_folder"], os.path.basename(self.tmp))
-        self.assertEqual(len(fake.calls), 3)
+        result, parsed = process_report(self.fail_file, self.history, "PRN",
+                                        "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                        printer_module=fake)
+        self.assertEqual(result, "printed")
+        self.assertEqual(parsed["source_folder"], os.path.basename(self.tmp))
+        self.assertEqual(len(fake.calls), 1)
         fail_lines = self.history.fail_lines_for_serial(parsed["serial"] or "")
         self.assertTrue(fail_lines)
         self.assertEqual(fail_lines[0]["source_folder"], os.path.basename(self.tmp))
         self.assertEqual(fail_lines[0]["report_name"], os.path.basename(self.fail_file))
-        # FAIL در جدول ضدتکرار ثبت نمی‌شود
-        self.assertFalse(self.history.is_printed("01/05/26 19:18:08"))
+        # FAIL چاپ‌شده قفل می‌شود؛ همان فایل دوباره چاپ نمی‌شود
+        self.assertTrue(self.history.is_printed("01/05/26 19:18:08"))
+        again, _ = process_report(self.fail_file, self.history, "PRN",
+                                  "PASS-TEXT {date}", "FAIL-TEXT {date}",
+                                  printer_module=fake)
+        self.assertEqual(again, "duplicate")
+        self.assertEqual(len(fake.calls), 1)
 
     def test_empty_pass_template_skips_and_not_marked_printed(self):
         fake = FakePrinterModule()

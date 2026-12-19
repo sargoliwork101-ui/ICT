@@ -13,6 +13,7 @@ import printing
 import witness_bridge
 import witness_match
 import dedup as dedup_rules
+import print_reasons
 
 RESULT_PRINTED = "printed"
 RESULT_DUPLICATE = "duplicate"
@@ -91,7 +92,8 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     except Exception as exc:
         try:
             history.record_event(code, filename, witness_bridge.STATUS,
-                                 RESULT_FAILED, printer_name, exc, user=username, serial=serial, **(trace or {}))
+                                 RESULT_FAILED, printer_name, exc, user=username, serial=serial,
+                                 print_error=print_reasons.explain(exc), **(trace or {}))
         except Exception:
             logger.debug("exception swallowed (A14)", exc_info=True)
             pass
@@ -108,7 +110,8 @@ def print_witness_report(hit, history, printer_name, filename="", user=None, use
     try:
         history.record_event(unique_id=code, filename=filename,
                              status=witness_bridge.STATUS, result=witness_bridge.RESULT,
-                             printer=printer_name, detail=detail, user=username, serial=serial, **(trace or {}))
+                             printer=printer_name, detail=detail, user=username, serial=serial,
+                             printed=True, **(trace or {}))
     except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
         logger.debug("exception swallowed (A14)", exc_info=True)
         pass
@@ -134,8 +137,11 @@ def process_report(path, history, printer_name, pass_template, fail_template,
     result ∈ printed | duplicate | failed | error | skipped_empty | witness
 
     قانون‌های چاپ (به خواست صاحب پروژه):
-    - ضدچاپ تکراری فقط برای PASS اعمال می‌شود (یک شناسه = یک‌بار چاپ تا ابد).
-    - FAIL هیچ‌وقت «تکراری» نیست — هر بار فایل پردازش شود چاپ می‌شود.
+    - **خروجی چاپ فقط با رسیدن فایل**؛ هیچ چاپ دستی‌ای در این لایه نیست.
+    - ۱.۶۶.۷۸: «یک برگه = یک لیبل» — بعد از **چاپ موفق**، همان برگه (PASS یا FAIL)
+      قفل می‌شود و فایل بعدیِ همان برگه «تکراری» است؛ فقط با تأیید سرپرست (سهمیه‌دار)
+      دوباره چاپ می‌شود. اگر چاپ خطا خورد و **هیچ لیبلی نرفت**، قفلی ساخته نمی‌شود.
+    - قفل با بخش‌های تیک‌خوردهٔ هر کاربر ساخته می‌شود؛ بدون هیچ تیک، ضدتکرار خاموش است.
     - اگر متن چاپِ متناظر با وضعیت فایل خالی/سفید باشد، **هیچ‌چیز چاپ نمی‌شود**
       و شناسه «چاپ‌شده» ثبت نمی‌شود (تا پس از پر شدن متن، با پردازش دوباره چاپ شود).
     - ۱.۴۴.۰: اگر «بارکد روی برد» در گزارش با «بارکد قطعهٔ» یک نمونهٔ شاهد بخواند،
@@ -149,7 +155,7 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         parsed = {"ok": False, "error": read_error, "serial": "", "date": "", "time": "",
                   "status": "", "unique_id": None, "filename": filename}
         history.record_event("", filename, "", RESULT_ERROR, printer_name, read_error,
-                             user=username)
+                             user=username, print_error=print_reasons.explain(read_error))
         return RESULT_ERROR, parsed
 
     # ۱.۴۴.۰: «این برد نمونهٔ شاهد است؟» — از بارکد روی برد
@@ -201,13 +207,20 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         ox = offset_x_mm if fail_offset_x_mm is None else fail_offset_x_mm
         oy = offset_y_mm if fail_offset_y_mm is None else fail_offset_y_mm
 
-    # ضدچاپ تکراری — فقط PASS
-    # ضدچاپ تکراری — فقط PASS؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
+    # ضدچاپ تکراری (۱.۶۶.۷۸ برای PASS و FAIL)؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
     # شرط‌های مستقل (درخواست صاحب پروژه): هر بخشِ تیک‌خورده یک شرط است و
     # مقادیرش بعد از چاپ در دیتابیس می‌ماند — «اگر یکیشون تکراری بود پرینت نده».
     cond_keys = dedup_rules.condition_keys(parsed, parts)
-    if is_pass and parts and history.is_duplicate(uid, cond_keys):
+    # ۱.۶۶.۷۸ (خواستهٔ صاحب پروژه): «هر برگه یک لیبل» — قفل بعد از چاپ موفق،
+    # برای PASS و FAIL هر دو. قفل فقط با «چاپ موفق» ساخته می‌شود، پس برگه‌ای که
+    # چاپش خطا خورد آزاد می‌ماند و با رسیدن فایل بعدی چاپ می‌شود.
+    # بدون هیچ بخشِ تیک‌خورده (parts خالی) ضدتکرار خاموش است.
+    # شرط‌های مستقل (تیک‌های هر کاربر) مربوط به PASS است؛ قفلِ FAIL فقط با شناسهٔ
+    # خودِ برگه (سریال/زمانِ همان تست) ساخته می‌شود تا «تست مجدد و شکست دوباره»
+    # همان برد، لیبل تازه بگیرد ولی همان فایلِ تکراری دوباره چاپ نشود.
+    lock_keys = tuple(cond_keys or ()) if is_pass else ()
+    if parts and history.is_duplicate(uid, lock_keys):
         if dup_auth:
             # چاپِ تکراریِ «تأییدشده» (درخواست صاحب پروژه): رمزِ کاربرِ دارای
             # سهمیه + دلیل قبلاً در لایهٔ API تأیید شده (dup_auth.authorize) —
@@ -215,17 +228,20 @@ def process_report(path, history, printer_name, pass_template, fail_template,
             # انجام می‌شود. بدون dup_auth، رفتار قبلی دست‌نخورده است.
             pass
         else:
+            already = "این برگه قبلاً چاپ شده است"
             history.record_event(uid, parsed["filename"], status,
-                                 RESULT_DUPLICATE, printer_name,
-                                 "این شناسهٔ PASS قبلاً چاپ شده است",
-                                 user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+                                 RESULT_DUPLICATE, printer_name, already,
+                                 user=username, serial=parsed.get("serial", ""),
+                                 print_error=already, **_trace_fields(parsed, dup_auth))
             return RESULT_DUPLICATE, parsed
 
     template = pass_template if is_pass else fail_template
     if not template or not str(template).strip():
+        empty_reason = "متن چاپ این وضعیت خالی است — چیزی چاپ نشد"
         history.record_event(uid, parsed["filename"], status, RESULT_SKIPPED_EMPTY,
-                             printer_name,
-                             "متن چاپ این وضعیت خالی است — چیزی چاپ نشد", user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+                             printer_name, empty_reason, user=username,
+                             serial=parsed.get("serial", ""), print_error=empty_reason,
+                             **_trace_fields(parsed, dup_auth))
         return RESULT_SKIPPED_EMPTY, parsed
 
     # ۱.۴۸.۰: تاریخ/ساعتِ روی لیبل — شمسی و فارسی یا همان‌طور که در گزارش است
@@ -261,33 +277,35 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         # جلوگیری از تکرار خودکار نسخه‌هایی که پیش از خطا ارسال شده‌اند.
         if isinstance(exc, printing.PartialPrintError):
             parsed["print_completed"] = int(exc.completed)
-        if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
+        # ۱.۶۶.۷۸: اگر حتی یک نسخه به پرینتر رسیده باشد، برگه قفل می‌شود (هر دو وضعیت)
+        if isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
                 history.record_printed(uid, parsed["filename"], status, printer_name,
-                                       user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+                                       user=username, keys=lock_keys, detail=dup_note, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
             except Exception:
                 parsed["print_error"] = f"{exc} — ثبت ضدتکرار ناموفق بود؛ خطر چاپ تکراری وجود دارد"
         # ۱.۶۶.۵۱: دلیلِ شکستِ چاپ همیشه به رابط می‌رسد (پرینتر خاموش/آفلاین،
         # کاغذ تمام، خطای درایور و…) — قبلاً فقط برای PartialPrintError بود و
         # نوار وضعیت پیامِ کلیِ «دوباره تلاش کنید» نشان می‌داد.
+        reason = print_reasons.explain(exc)
+        parsed["print_reason"] = reason          # جملهٔ فارسی برای پیام ۱۰ ثانیه‌ای رابط
         if not parsed.get("print_error"):
-            parsed["print_error"] = str(exc)
+            parsed["print_error"] = str(exc)     # متن خام برای عیب‌یابی
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_FAILED, printer_name, exc, user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+                             RESULT_FAILED, printer_name, exc, user=username,
+                             serial=parsed.get("serial", ""), print_error=reason,
+                             **_trace_fields(parsed, dup_auth))
         return RESULT_FAILED, parsed
 
-    if is_pass:
-        try:
-            history.record_printed(uid, parsed["filename"], status, printer_name,
-                                     user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
-        except Exception:
-            # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
-            history.record_event(uid, parsed["filename"], status,
-                                 RESULT_PRINTED, printer_name,
-                                 "ثبت در جدول چاپ‌ها ناموفق بود", user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
-    else:
-        # FAIL چاپ شد ولی «چاپ‌شدهٔ یکتا» ثبت نمی‌شود — FAIL همیشه قابل چاپ دوباره است
+    # ۱.۶۶.۷۸: چاپ موفق — برای PASS و FAIL هر دو قفل ثبت می‌شود تا «یک برگه = یک لیبل».
+    try:
+        history.record_printed(uid, parsed["filename"], status, printer_name,
+                               user=username, keys=lock_keys, detail=dup_note,
+                               serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+    except Exception:
+        # اگر ثبت رکورد شکست بخورد، چاپ تکراریِ بعدی در query بعدی تشخیص داده می‌شود
         history.record_event(uid, parsed["filename"], status,
-                             RESULT_PRINTED, printer_name, "FAIL — چاپ آزاد (بدون ضدتکرار)",
-                             user=username, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
+                             RESULT_PRINTED, printer_name,
+                             "ثبت در جدول چاپ‌ها ناموفق بود", user=username,
+                             serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
     return RESULT_PRINTED, parsed

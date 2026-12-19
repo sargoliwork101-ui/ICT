@@ -185,19 +185,20 @@ class TestIndependentConditions(Base):
             "g:name:a.txt",
         })
 
-    def test_fail_prints_again_and_records_no_condition_keys(self):
+    def test_fail_prints_once_and_records_no_condition_keys(self):
+        """۱.۶۶.۷۸: FAIL هم بعد از چاپ موفق قفل می‌شود، ولی بدون شرط‌های سریال/تاریخ."""
         fail_text = open(helpers.sample_path("fail_sample.txt"),
                          encoding="utf-8-sig").read()
         first = self.write("f1.txt", fail_text)
-        second = self.write("f2.txt", fail_text)
         fake = FakePrinterModule()
         # چاپِ موفقِ کادر FAIL ← نتیجه «printed» («failed» فقط خطای پرینتر است)
         result1, parsed1 = self.process(first, ALL, fake)
-        result2, _ = self.process(second, ALL, fake)
+        # همان فایل دوباره می‌رسد (۱.۶۶.۷۸) → قفلِ برگه، بدون چاپ دوباره
+        result2, _ = self.process(first, ALL, fake)
         self.assertEqual(result1, app_core.RESULT_PRINTED)
         self.assertEqual(parsed1.get("status"), "FAIL")
-        self.assertEqual(result2, app_core.RESULT_PRINTED, "FAIL همیشه چاپ می‌شود")
-        self.assertEqual(fake.calls, 2)
+        self.assertEqual(result2, app_core.RESULT_DUPLICATE, "همان برگهٔ FAIL دوباره چاپ نمی‌شود")
+        self.assertEqual(fake.calls, 1)
         with sqlite3.connect(self.history.db_path) as conn:
             rows = conn.execute(
                 "SELECT COUNT(*) FROM printed_ids WHERE unique_id LIKE 'g:%'").fetchone()

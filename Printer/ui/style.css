@@ -490,6 +490,13 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
   border:1px solid rgba(var(--accent-rgb),.35)}
 
+/* ۱.۶۶.۷۸ — ستون «وضعیت چاپ» در تاریخچه (هم‌زبان با نشان‌های نتیجه) */
+.print-status{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;
+  font-size:11px;font-weight:700;white-space:nowrap}
+.print-status.ok{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
+.print-status.bad{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
+.print-reason{display:block;margin-top:3px;color:var(--muted);font-size:11px;white-space:normal}
+
 
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 /* ۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» پیش از ترکِ تنظیمات/نمونه‌های شاهد */

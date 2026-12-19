@@ -16,6 +16,7 @@ import threading
 import app_core
 import config
 import jalali
+import print_reasons
 import printing
 import result_labels
 import storage
@@ -545,10 +546,14 @@ class WatchBridge:
         elif result == app_core.RESULT_DUPLICATE:
             message, ok = f"تکراری — چاپ نشد: {filename}", None
         elif result == app_core.RESULT_FAILED:
-            detail = parsed.get("print_error") or (parsed.get("detail") if parsed.get("witness_code") else "")
-            message = f"چاپ ناموفق: {filename} — {detail}" if detail else f"چاپ ناموفق: {filename} — دوباره تلاش کنید"
-            if detail:
-                message += " — قبل از تلاش دوباره تعداد نسخه‌های ارسال‌شده را بررسی کنید"
+            # ۱.۶۶.۷۸: دلیلِ فارسیِ گویا (پرینتر خاموش/کاغذ تمام/درایور…) — نه متن خام ویندوز
+            detail = parsed.get("print_reason") or ""
+            if not detail:
+                detail = print_reasons.explain(parsed.get("print_error") or
+                                               (parsed.get("detail") if parsed.get("witness_code") else ""))
+            message = f"چاپ ناموفق: {filename} — {detail}"
+            if int(parsed.get("print_completed", 0) or 0) == 0:
+                message += " — با رسیدن فایل بعدی دوباره چاپ می‌شود"
             ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
             if str(parsed.get("status") or "").strip().upper() == "FAIL":
@@ -562,8 +567,13 @@ class WatchBridge:
             self._seq += 1
             status = parsed.get("status", "") or ""
             info = result_labels.history_item(result, status)
+            printed = result in (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS)
             event = {
                 "id": self._seq,
+                "print_status": "printed" if printed else "not_printed",
+                "print_reason": "" if printed else str(
+                    parsed.get("print_reason") or parsed.get("print_error") or ""),
+                "show_note": result in (app_core.RESULT_FAILED,),   # پیام ۱۰ ثانیه‌ای وسط صفحه
                 "result": result,
                 "result_label": info["label"] or result,
                 "result_hint": info["hint"],

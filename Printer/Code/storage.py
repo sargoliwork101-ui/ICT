@@ -138,9 +138,15 @@ class PrintHistory:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
             if "serial" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
-            for column in ("test_date", "test_time", "test_status", "confirmer", "approval_reason"):
+            for column in ("test_date", "test_time", "test_status", "confirmer", "approval_reason",
+                           "print_error"):
                 if column not in columns:
                     conn.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            # ۱.۶۶.۷۸: ستون «وضعیت چاپ» — ۱ = لیبل واقعاً چاپ شد، ۰ = چاپ نشد (دلیلش در print_error)
+            if "printed" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN printed INTEGER NOT NULL DEFAULT 0")
+                # رکوردهای قدیمی به‌صورت محافظه‌کارانه: فقط چاپ‌های موفقِ ثبت‌شده علامت می‌خورند
+                conn.execute("UPDATE events SET printed=1 WHERE result IN ('printed','witness')")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_serial ON events(serial, id DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
                          "ON events(user, created_at)")
@@ -240,8 +246,9 @@ class PrintHistory:
                                  "VALUES(?, ?, ?, ?, ?)",
                                  (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user, serial, test_date, test_time, test_status, confirmer, approval_reason) "
-                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, "
+                         "approval_reason, printed, print_error) "
+                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '')",
                          (unique_id, filename, status, printer, str(detail or ""), now,
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
@@ -261,16 +268,19 @@ class PrintHistory:
         return False
 
     def record_event(self, unique_id, filename, status, result, printer="", detail="", user="", serial="",
-                     test_date="", test_time="", test_status="", confirmer="", approval_reason=""):
+                     test_date="", test_time="", test_status="", confirmer="", approval_reason="",
+                     printed=False, print_error=""):
+        """ثبت رویداد. ``print_error`` دلیلِ فارسیِ چاپ‌نشدن است (۱.۶۶.۷۸)."""
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user, serial, test_date, test_time, test_status, confirmer, approval_reason) "
-                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, "
+                         "approval_reason, printed, print_error) "
+                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, result, printer, str(detail), now,
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
-                          str(approval_reason or "")))
+                          str(approval_reason or ""), 1 if printed else 0, str(print_error or "")))
 
     # ---- لاگ خطاها (۱.۶۶.۵۷) ----
     FAIL_COLUMNS = ("step", "board", "type", "device", "ideal", "ch_p",
@@ -513,14 +523,17 @@ class PrintHistory:
 
     def export_csv(self, path):
         rows = self.history(limit=10**9)
+        fields = ["id", "created_at", "result", "status", "print_status", "print_error",
+                  "unique_id", "filename", "printer", "detail",
+                  "user", "serial", "test_date", "test_time", "test_status",
+                  "confirmer", "approval_reason"]
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-            writer = csv.DictWriter(fh, fieldnames=["id", "created_at", "result", "status",
-                                                    "unique_id", "filename", "printer", "detail",
-                                                    "user", "serial", "test_date", "test_time", "test_status",
-                                                    "confirmer", "approval_reason"])
+            writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
             writer.writeheader()
             for r in rows:
-                writer.writerow({k: _csv_cell(v) for k, v in r.items()})
+                row = dict(r)
+                row["print_status"] = "چاپ شد" if int(row.get("printed") or 0) else "چاپ نشد"
+                writer.writerow({k: _csv_cell(row.get(k, "")) for k in fields})
         return len(rows)
 
     # ---- تلاش دوباره برای چاپ‌های ناموفق ----

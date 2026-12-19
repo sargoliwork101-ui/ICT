@@ -1,7 +1,9 @@
-"""Persistent queue primitives for future report processing.
+"""صف ماندگارِ کارهای پایش پوشه — هر گزارشِ تازه یک ردیف، با امضای فایل.
 
-This component is not connected to the production watcher yet. Recovery may be
-manual or automatic. Automatic retries can duplicate a previously printed label.
+قواعد (۱.۶۶.۷۸): هر ردیف با رسیدن دوبارهٔ همان فایل و امضای تازه، دوباره در صف
+می‌نشیند؛ ردیفِ ``failed`` (چاپِ ناموفق یا فایلِ نیمه‌نوشته) با رسیدن دوبارهٔ فایل
+به ``pending`` برمی‌گردد. هیچ تلاش خودکارِ زمان‌بندی‌شده‌ای در کار نیست — مرجع
+چاپ فقط رسیدن فایل گزارش از نرم‌افزار ICT است (خواستهٔ صاحب پروژه).
 """
 import os
 import sqlite3
@@ -40,12 +42,23 @@ class WatchJobQueue:
             db.close()
 
     def enqueue(self, watch_root, path, signature):
+        """ثبت کار تازه؛ کارِ «ناموفق» با رسیدن دوبارهٔ همان فایل زنده می‌شود.
+
+        ۱.۶۶.۷۸ (خواستهٔ صاحب پروژه): اگر چاپ خطا خورد، فایلِ بعدی باید دوباره
+        شانس چاپ داشته باشد؛ پس ردیف ``failed`` به ``pending`` برمی‌گردد (بدون
+        تکرار بی‌پایان — فقط وقتی فایل واقعاً دوباره می‌رسد).
+        """
         if not all(isinstance(v, str) and v for v in (watch_root, path, signature)):
             raise ValueError('watch_root, path and signature must be non-empty strings')
         with self._connect() as db:
-            cur = db.execute('''INSERT INTO watch_jobs(watch_root,path,signature,state)
-                VALUES(?,?,?,'pending') ON CONFLICT(watch_root,path,signature) DO NOTHING''',
-                             (watch_root, path, signature))
+            cur = db.execute(
+                "INSERT INTO watch_jobs(watch_root,path,signature,state) "
+                "VALUES(?,?,?,'pending') "
+                "ON CONFLICT(watch_root,path,signature) DO UPDATE SET "
+                "state='pending', claim_token=NULL, detail='', "
+                "updated_at=CURRENT_TIMESTAMP "
+                "WHERE watch_jobs.state='failed'",
+                (watch_root, path, signature))
             return cur.rowcount == 1
 
     def claim(self):

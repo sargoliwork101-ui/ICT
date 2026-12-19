@@ -158,7 +158,7 @@ class WatchQueueWorker:
     """حلقهٔ claim → بررسی → پردازش → finish؛ با بیدارشدن هنگام enqueue."""
 
     def __init__(self, db_path, process, policy="auto",
-                 idle_wait=0.25, verify_interval=0.2, verify_timeout=5.0):
+                 idle_wait=0.25, verify_interval=0.2, verify_timeout=2.0):
         if policy not in ("auto", "manual"):
             raise ValueError("policy must be auto or manual")
         self.db_path = os.fspath(db_path)
@@ -289,8 +289,11 @@ class WatchQueueWorker:
                               "فایل بعد از ثبت در صف حذف یا ناپدید شد")
             return
         if kind == "unstable":
+            # ۱.۶۶.۷۸: «در حال نوشتن» یک وضعیت گذرا است، نه شکست دائمی. برگه قفل
+            # نمی‌شود و با کامل شدن فایل (امضای تازه) دوباره در صف می‌نشیند.
             self.queue.finish(job["id"], token, "failed",
-                              "فایل بعد از ثبت در صف هنوز در حال نوشتن است")
+                              "فایل گزارش هنوز کامل نوشته نشده است — با کامل شدن فایل، "
+                              "خودکار دوباره بررسی می‌شود")
             return
         if current != sig:
             # تغییرِ بعد از ثبت: کار قدیمی تمام می‌شود، محتوای تازه دوباره صف می‌شود

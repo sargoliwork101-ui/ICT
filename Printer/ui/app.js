@@ -1106,6 +1106,10 @@ function applyWatch(data) {
     const last = fresh[fresh.length - 1];
     say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
     toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
+    /* ۱.۶۶.۷۸ (درخواست صاحب پروژه): «پیام رو ۱۰ ثانیه نگه می‌داریم بعدش بره» —
+       پیامِ چاپ‌نشدن (با دلیلش) وسط صفحه نشان داده و بعد از ۱۰ ثانیه پاک می‌شود. */
+    fresh.filter((ev) => ev && ev.show_note && ev.message)
+      .forEach((ev) => showCenterNote(ev.message, 10000));
     /* ۱.۶۶.۳۸ (درخواست صاحب پروژه): رویدادِ تکراریِ PASS ← پنجرهٔ «تأیید چاپ
        تکراری». فقط همین رویداد needs_auth دارد؛ بقیهٔ نتایج دست‌نخورده‌اند. */
     fresh.filter((ev) => ev && ev.needs_auth && ev.path).forEach(queueDuplicate);
@@ -1201,6 +1205,21 @@ function renderHistory(data) {
   const frag = document.createDocumentFragment();
   rows.forEach((row) => {
     const tr = document.createElement('tr');
+    const printCell = () => {
+      /* ۱.۶۶.۷۸: ستون «وضعیت چاپ» — 🟢 چاپ شد / 🔴 چاپ نشد + دلیل روشن */
+      const cell = el('td');
+      const status = String(row.print_status || '').trim();
+      const printed = status === 'printed'
+        || Number(row.printed || 0) === 1
+        || ['printed', 'witness'].includes(String(row.result || ''));
+      const badge = el('span', 'print-status ' + (printed ? 'ok' : 'bad'),
+        printed ? '🟢 چاپ شد' : '🔴 چاپ نشد');
+      const reason = printed ? '' : String(row.print_error || row.print_reason || '').trim();
+      if (reason) badge.title = reason;
+      cell.appendChild(badge);
+      if (reason) cell.appendChild(el('span', 'print-reason', ' — ' + reason));
+      return cell;
+    };
     tr.className = 'static';
     tr.appendChild(el('td', 'muted', row.created_at_text || row.created_at || '—'));
     tr.appendChild(el('td', 'muted', row.test_date || '—'));
@@ -1212,6 +1231,7 @@ function renderHistory(data) {
     if (row.result_hint) tag.title = row.result_hint;
     result.appendChild(tag);
     tr.appendChild(result);
+    tr.appendChild(printCell());
     tr.appendChild(el('td', '', row.test_status || row.status || '—'));
     const id = el('td');
     const rowStatus = String(row.test_status || row.status || '').trim().toUpperCase();
