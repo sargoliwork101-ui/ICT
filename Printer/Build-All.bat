@@ -49,19 +49,46 @@ if errorlevel 1 (
   echo [ERROR] Build with 64-bit Windows Python for the included x64 runtime.
   exit /b 1
 )
+
+rem ---- Skip rebuild when nothing changed ----
+call :compute_hash
+set "SAVEDHASH="
+if exist "%~dp0.build-hash" set /p SAVEDHASH=< "%~dp0.build-hash"
+for /f "tokens=3" %%V in ('findstr /c:"#define MyAppVersion" "%~dp0Packaging\ICTPrinter.iss"') do set "VER=%%V"
+set "VER=%VER:"=%"
+if not "%CURHASH%"=="" if "%SAVEDHASH%"=="%CURHASH%" if exist "dist\ICTPrinter.exe" if exist "dist\ICTPrinter-Setup-%VER%.exe" (
+  copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
+  echo [INFO] Nothing changed since last build - skipping EXE and installer rebuild.
+  echo [INFO] Outputs are already in dist\.
+  exit /b 0
+)
+
+rem ---- Clean dist\ so no stale outputs remain ----
+if exist "dist" rmdir /s /q "dist"
+mkdir "dist" >nul 2>nul
+
+rem ---- Build with per-stage timing ----
+call :now_ticks T0
+echo [INFO] Building EXE... started %time%
 call "Build-Exe.bat"
 if errorlevel 1 exit /b 1
+call :elapsed %T0% "Building EXE"
+call :now_ticks T1
+echo [INFO] Building installer... started %time%
 call "Build-Installer.bat"
 if errorlevel 1 exit /b 1
+call :elapsed %T1% "Building installer"
 copy /y "Packaging\WebView2RuntimeInstallerX64.exe" "dist\WebView2RuntimeInstallerX64.exe" >nul
 if errorlevel 1 (
   echo [ERROR] Could not copy the offline WebView2 installer to dist.
   exit /b 1
 )
+echo %CURHASH%> "%~dp0.build-hash"
 echo.
 echo Done: dist\ICTPrinter.exe and dist\ICTPrinter-Setup-*.exe
 echo For standalone EXE install dist\WebView2RuntimeInstallerX64.exe first if needed.
 echo The target PC may also require .NET Framework and a printer driver.
+call :elapsed %T0% "Total build"
 exit /b 0
 
 :ensure_webview2
@@ -178,3 +205,38 @@ goto :wv2_cancelled
 echo.
 echo [ERROR] Could not move verified file to %WV2_OUT%.
 exit /b 1
+
+:compute_hash
+rem Combined SHA256 of every build input (sources, UI, assets, wheels,
+rem spec/iss/bat files) plus the WebView2 installer. Stored in
+rem .build-hash next to this file after a successful build.
+set "SRCLIST=%TEMP%\ict_build_srclist.txt"
+set "CONCAT=%TEMP%\ict_build_concat.bin"
+> "%SRCLIST%" echo.
+> "%CONCAT%" echo.
+for /r "%~dp0Code" %%F in (*.py *.js *.css *.html *.ico *.png) do echo %%F>> "%SRCLIST%"
+for /r "%~dp0ui" %%F in (*.js *.css *.html *.png *.ico) do echo %%F>> "%SRCLIST%"
+for /r "%~dp0Assets" %%F in (*.ico *.png) do echo %%F>> "%SRCLIST%"
+for /r "%~dp0Packaging\offline_wheels" %%F in (*.whl) do echo %%F>> "%SRCLIST%"
+echo %~dp0Packaging\ICTPrinter.iss>> "%SRCLIST%"
+echo %~dp0Packaging\ICTPrinter.spec>> "%SRCLIST%"
+echo %~dp0Build-Exe.bat>> "%SRCLIST%"
+echo %~dp0Build-Installer.bat>> "%SRCLIST%"
+echo %~dp0Build-All.bat>> "%SRCLIST%"
+for %%F in ("%~dp0requirements*.txt") do echo %%F>> "%SRCLIST%"
+for /f "usebackq delims=" %%F in ("%SRCLIST%") do copy /b "%CONCAT%"+"%%F" "%CONCAT%" >nul
+for /f "tokens=*" %%H in ('certutil -hashfile "%CONCAT%" SHA256 ^| findstr /v /c:"CertUtil" /c:"hash of file"') do set "SRCHASH=%%H"
+set "SRCHASH=%SRCHASH: =%"
+for /f "tokens=*" %%H in ('certutil -hashfile "%~dp0Packaging\WebView2RuntimeInstallerX64.exe" SHA256 ^| findstr /v /c:"CertUtil" /c:"hash of file"') do set "WV2HASH=%%H"
+set "WV2HASH=%WV2HASH: =%"
+set "CURHASH=%SRCHASH%-%WV2HASH%"
+del /f /q "%SRCLIST%" "%CONCAT%" >nul 2>nul
+exit /b 0
+
+:now_ticks
+for /f %%S in ('powershell -NoProfile -Command "[Diagnostics.Stopwatch]::GetTimestamp()"') do set "%~1=%%S"
+exit /b 0
+
+:elapsed
+for /f "tokens=*" %%D in ('powershell -NoProfile -Command "[math]::Round(([Diagnostics.Stopwatch]::GetTimestamp() - %~1) / [Diagnostics.Stopwatch]::Frequency, 1)"') do echo [INFO] %~2 took %%D seconds
+exit /b 0

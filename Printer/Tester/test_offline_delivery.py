@@ -79,5 +79,16 @@ class OfflineDeliveryTest(unittest.TestCase):
         gitignore = (ROOT.parent / '.gitignore').read_text(encoding='utf-8')
         self.assertIn('Printer/Build-All.log', gitignore)
 
+    def test_build_all_skips_unchanged_cleans_dist_and_times_stages(self):
+        bat = (ROOT / 'Build-All.bat').read_text(encoding='utf-8')
+        self.assertIn('.build-hash', bat)
+        self.assertIn('certutil -hashfile', bat)
+        self.assertIn('Nothing changed since last build', bat)
+        self.assertIn('rmdir /s /q "dist"', bat)
+        self.assertIn('Stopwatch', bat)
+        self.assertIn('took %%D seconds', bat)
+        gitignore = (ROOT.parent / '.gitignore').read_text(encoding='utf-8')
+        self.assertIn('Printer/.build-hash', gitignore)
+
 if __name__ == '__main__':
     unittest.main()
