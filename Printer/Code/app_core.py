@@ -138,10 +138,11 @@ def process_report(path, history, printer_name, pass_template, fail_template,
 
     قانون‌های چاپ (به خواست صاحب پروژه):
     - **خروجی چاپ فقط با رسیدن فایل**؛ هیچ چاپ دستی‌ای در این لایه نیست.
-    - ضدتکرار **فقط برای PASS**: شرط‌های تیک‌خوردهٔ هر کاربر مثل قبل، به‌علاوهٔ شرط
-      تازهٔ ۱.۶۶.۷۹ — با چاپ موفق، «کد» برگه ثبت می‌شود و دیگر برای همان کد برچسبی
-      چاپ نمی‌شود (حتی اگر هیچ تیکی تنظیم نشده باشد). چاپ تکراری فقط با تأیید
-      سرپرستِ سهمیه‌دار انجام می‌شود.
+    - ضدتکرار **فقط برای PASS** و **فقط وقتی برای آن حساب تیک‌ها خورده باشد**:
+      شرط‌های تیک‌خوردهٔ هر کاربر مثل قبل، به‌علاوهٔ شرط «یک‌بار چاپ برچسب» — با
+      چاپ موفق، «کد» برگه ثبت می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود.
+      بدون هیچ تیک، لیبل هر بار چاپ می‌شود. چاپ تکراری فقط با تأیید سرپرستِ
+      سهمیه‌دار انجام می‌شود.
     - **FAIL** تکرار برایش مهم نیست (خواستهٔ صاحب پروژه): هر بار گزارشش برسد چاپ
       می‌شود. خطای چاپ هم هیچ قفلی نمی‌سازد.
     - اگر متن چاپِ متناظر با وضعیت فایل خالی/سفید باشد، **هیچ‌چیز چاپ نمی‌شود**
@@ -209,20 +210,20 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         ox = offset_x_mm if fail_offset_x_mm is None else fail_offset_x_mm
         oy = offset_y_mm if fail_offset_y_mm is None else fail_offset_y_mm
 
-    # ضدچاپ تکراری (۱.۶۶.۷۸ برای PASS و FAIL)؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
+    # ضدچاپ تکراری فقط برای PASS؛ حالت خاموش: هیچ گزینه‌ای تیک نخورده است
     parts = ("serial", "date", "time") if dedup_parts is None else list(dedup_parts)
     # شرط‌های مستقل (درخواست صاحب پروژه): هر بخشِ تیک‌خورده یک شرط است و
     # مقادیرش بعد از چاپ در دیتابیس می‌ماند — «اگر یکیشون تکراری بود پرینت نده».
     cond_keys = dedup_rules.condition_keys(parsed, parts)
-    # ضدتکرار فقط برای PASS (۱.۶۶.۷۹ — خواستهٔ صاحب پروژه: «برای فیل تکرار مهم
-    # نیست و نبوده»؛ FAIL مثل قبل هر بار چاپ می‌شود).
-    # رفتار قبلی دست‌نخورده می‌ماند و فقط یک شرط اضافه شده است:
-    #   ۱) شرط‌های قبلی: هر بخشِ تیک‌خوردهٔ حساب (سریال/تاریخ/ساعت/نام فایل).
-    #   ۲) شرط تازه: «کد» برگه — با چاپ موفق، شناسهٔ برگه (همان کد/سریال روی لیبل)
-    #      در دیتابیس ثبت می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود — حتی اگر
-    #      هیچ تیکی تنظیم نشده باشد.
-    code_locked = bool(is_pass and uid and history.is_printed(uid))
-    cond_locked = bool(is_pass and parts and history.is_duplicate(None, cond_keys))
+    # ضدتکرار فقط برای PASS (خواستهٔ صاحب پروژه: «برای فیل تکرار مهم نیست و نبوده»؛
+    # FAIL مثل قبل هر بار چاپ می‌شود).
+    #   ۱) هیچ تیکی نخورده (parts خالی) ⇒ ضدتکرار خاموش است و لیبل چاپ می‌شود.
+    #   ۲) تیک‌ها خورده ⇒ شرط‌های قبلی (سریال/تاریخ/ساعت/نام فایل) به‌علاوهٔ شرط
+    #      «یک‌بار چاپ برچسب»: با چاپ موفق «کد» برگه ثبت می‌شود و دیگر برای همان کد
+    #      برچسبی چاپ نمی‌شود (خواستهٔ صاحب پروژه — ۱.۶۶.۸۰).
+    dedup_on = bool(parts)
+    code_locked = bool(is_pass and dedup_on and uid and history.is_printed(uid))
+    cond_locked = bool(is_pass and dedup_on and history.is_duplicate(None, cond_keys))
     if code_locked or cond_locked:
         if dup_auth:
             # چاپِ تکراریِ «تأییدشده» (درخواست صاحب پروژه): رمزِ کاربرِ دارای
@@ -280,8 +281,9 @@ def process_report(path, history, printer_name, pass_template, fail_template,
         # جلوگیری از تکرار خودکار نسخه‌هایی که پیش از خطا ارسال شده‌اند.
         if isinstance(exc, printing.PartialPrintError):
             parsed["print_completed"] = int(exc.completed)
-        # چاپ جزئی: اگر حتی یک نسخه از یک PASS به پرینتر رسیده باشد، برگه قفل می‌شود
-        if is_pass and isinstance(exc, printing.PartialPrintError) and exc.completed:
+        # چاپ جزئی: اگر حتی یک نسخه از یک PASS به پرینتر رسیده باشد و ضدتکرار روشن
+        # باشد، برگه قفل می‌شود تا لیبل اضافه ساخته نشود.
+        if is_pass and dedup_on and isinstance(exc, printing.PartialPrintError) and exc.completed:
             try:
                 history.record_printed(uid, parsed["filename"], status, printer_name,
                                        user=username, keys=cond_keys, detail=dup_note, serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
@@ -300,9 +302,9 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                              **_trace_fields(parsed, dup_auth))
         return RESULT_FAILED, parsed
 
-    if is_pass:
-        # ۱.۶۶.۷۹: با چاپ موفق، «کد» برگه برای همیشه ثبت می‌شود (به‌همراه شرط‌های
-        # تیک‌خوردهٔ حساب) — دیگر برای همان کد برچسبی چاپ نمی‌شود.
+    if is_pass and dedup_on:
+        # با چاپ موفق، «کد» برگه ثبت می‌شود (به‌همراه شرط‌های تیک‌خوردهٔ حساب) تا
+        # دوباره برای همان کد برچسبی چاپ نشود.
         try:
             history.record_printed(uid, parsed["filename"], status, printer_name,
                                    user=username, keys=cond_keys, detail=dup_note,
@@ -314,7 +316,8 @@ def process_report(path, history, printer_name, pass_template, fail_template,
                                  "ثبت در جدول چاپ‌ها ناموفق بود", user=username,
                                  serial=parsed.get("serial", ""), **_trace_fields(parsed, dup_auth))
     else:
-        # FAIL قفل نمی‌شود: هر بار که گزارشش برسد چاپ می‌شود (فقط در تاریخچه ثبت است)
+        # FAIL و PASSِ «بدون تیک» قفل نمی‌شوند: هر بار که گزارش برسد چاپ می‌شود
+        # (فقط در تاریخچه با وضعیت «چاپ شد» ثبت است)
         history.record_event(uid, parsed["filename"], status,
                              RESULT_PRINTED, printer_name, "",
                              user=username, serial=parsed.get("serial", ""),

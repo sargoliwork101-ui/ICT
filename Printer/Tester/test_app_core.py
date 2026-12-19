@@ -217,15 +217,15 @@ class TestProcessReport(unittest.TestCase):
         self.assertEqual(fake.calls[0]["offset_x_mm"], 2.5)
         self.assertEqual(fake.calls[0]["offset_y_mm"], -1.0)
 
-    def test_dedup_parts_empty_still_locks_the_code(self):
-        """۱.۶۶.۷۹: بدون هیچ تیک، شرط‌ها خاموش‌اند ولی «کد» برگه یک‌بار چاپ می‌شود."""
+    def test_dedup_parts_empty_prints_pass_every_time(self):
+        """۱.۶۶.۸۰: بدون هیچ تیک، ضدتکرار خاموش است و لیبل هر بار چاپ می‌شود."""
         fake = FakePrinterModule()
         r1, _ = process_report(self.pass_file, self.history, "PRN",
                                "P", "F", printer_module=fake, dedup_parts=[])
         r2, _ = process_report(self.pass_file, self.history, "PRN",
                                "P", "F", printer_module=fake, dedup_parts=[])
-        self.assertEqual((r1, r2), ("printed", "duplicate"))
-        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual((r1, r2), ("printed", "printed"))
+        self.assertEqual(len(fake.calls), 2)
 
     def test_dedup_parts_datetime_ignores_serial(self):
         fake = FakePrinterModule()

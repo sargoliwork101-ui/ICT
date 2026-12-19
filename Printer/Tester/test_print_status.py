@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
 """وضعیت چاپ در تاریخچه + اجازهٔ چاپ دوباره بعد از خطا + قفل «کد» بعد از چاپ موفق.
 
-خواستهٔ صاحب پروژه (۱.۶۶.۷۹):
+خواستهٔ صاحب پروژه (۱.۶۶.۸۰):
 - چاپ فقط با رسیدن فایل؛ هیچ «چاپ دستی» اضافه نمی‌شود.
 - اگر چاپ به خطا خورد (هیچ لیبلی نرفت) آن برگه قفل **نمی‌شود**؛ فایل بعدی دوباره چاپ می‌شود.
-- شرط‌های قبلی مثل قبل‌اند و فقط یک شرط اضافه شده: با چاپ موفق، «کد» برگه ثبت
-  می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود (حتی بدون هیچ تیک).
+- شرط‌های قبلی مثل قبل‌اند و فقط یک شرط اضافه شده: **وقتی تیک‌ها خورده باشند**،
+  با چاپ موفق «کد» برگه ثبت می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود.
+- اگر هیچ تیکی نخورده باشد، ضدتکرار خاموش است و لیبل هر بار چاپ می‌شود.
 - FAIL تکرار برایش مهم نیست و نبوده: هر بار گزارشش برسد چاپ می‌شود.
 - تاریخچه ستون «وضعیت چاپ» و «دلیل چاپ‌نشدن» داشته باشد.
 - پیام خطا ۱۰ ثانیه‌ای و گویا باشد.
@@ -65,18 +66,28 @@ class TestPrintLockRules(Base):
         self.assertEqual(results, ["printed"] * 3)
         self.assertEqual(len(fake.calls), 3)
 
-    def test_code_is_locked_even_without_any_ticked_part(self):
-        """شرط تازه: با چاپ موفق، «کد» برگه ثبت می‌شود و بدون هیچ تیک هم دوباره چاپ نمی‌شود."""
+    def test_code_is_locked_when_a_tick_is_set(self):
+        """شرط «یک‌بار چاپ برچسب»: با تیک‌خوردن، کد برگه ثبت و دوباره چاپ نمی‌شود."""
         path = self.write("board_code.txt", serial="SN-501")
         fake = helpers.FakePrinter()
         first, _ = process_report(path, self.history, "PRN", "PASS {serial}", "FAIL {serial}",
-                                  printer_module=fake, dedup_parts=[])
+                                  printer_module=fake, dedup_parts=["serial"])
         self.assertEqual(first, "printed")
         self.assertTrue(self.history.is_printed("SN-501"))
         second, _ = process_report(path, self.history, "PRN", "PASS {serial}", "FAIL {serial}",
-                                   printer_module=fake, dedup_parts=[])
+                                   printer_module=fake, dedup_parts=["serial"])
         self.assertEqual(second, "duplicate")
         self.assertEqual(len(fake.calls), 1)
+
+    def test_no_tick_means_every_file_prints(self):
+        """۱.۶۶.۸۰ (خواستهٔ صاحب پروژه): اگر تیک‌ها نخورده باشند، لیبل چاپ می‌شود."""
+        path = self.write("board_free.txt", serial="SN-502")
+        fake = helpers.FakePrinter()
+        results = [process_report(path, self.history, "PRN", "PASS {serial}", "FAIL {serial}",
+                                  printer_module=fake, dedup_parts=[])[0] for _ in range(2)]
+        self.assertEqual(results, ["printed", "printed"])
+        self.assertEqual(len(fake.calls), 2)
+        self.assertFalse(self.history.is_printed("SN-502"))
 
     def test_failed_print_leaves_sheet_unlocked(self):
         """چاپ ناموفق قفل نمی‌سازد؛ فایل بعدی همان برگه چاپ می‌شود."""
