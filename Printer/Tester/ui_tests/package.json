@@ -1,0 +1,17 @@
+{
+  "name": "ict-printer-ui-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "تست رفتار واقعی رابط ICT Printer با jsdom (ورود، تاریخچه، تنظیمات)",
+  "main": "run_dom_tests.js",
+  "scripts": {
+    "test": "node run_dom_tests.js"
+  },
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
