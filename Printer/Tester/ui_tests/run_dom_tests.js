@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.92
+ * Version: 1.66.93
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -214,6 +214,25 @@ async function main() {
         && isEqualRow(document.querySelector("#view-witness .form-actions")));
   check("ردیف دکمه‌های پنجرهٔ پوشه هم‌اندازه است",
         isEqualRow(document.querySelector("#modal-folder .form-actions")));
+
+  // ---- ۱۲) ۱.۶۶.۹۳: راهنما با مثال‌های واضح ----
+  document.querySelector('[data-view="guide"]').click();
+  await sleep(120);
+  const exampleTab = document.querySelector('#guide-tabs [data-guide="examples"]');
+  check("تب «مثال‌های کامل» در راهنما هست", !!exampleTab,
+        exampleTab ? exampleTab.textContent.trim() : "پیدا نشد");
+  if (exampleTab) {
+    exampleTab.click();
+    await sleep(80);
+  }
+  const examplePane = document.getElementById("guide-examples");
+  const exampleItems = examplePane ? examplePane.querySelectorAll(".guide-list li") : [];
+  check("بخش مثال‌ها باز می‌شود و بندهایش را نشان می‌دهد",
+        !!examplePane && examplePane.hidden === false && exampleItems.length >= 12,
+        exampleItems.length + " بند");
+  check("متن مثال‌ها روی صفحه دیده می‌شود",
+        exampleItems.length > 0 && exampleItems[0].textContent.indexOf("مثال") !== -1,
+        exampleItems.length ? exampleItems[0].textContent.slice(0, 40) : "");
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
