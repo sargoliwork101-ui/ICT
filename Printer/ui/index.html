@@ -1388,10 +1388,13 @@
   <div class="card modal-card pos-modal" role="dialog" aria-modal="true" aria-labelledby="pos-title">
     <div class="card-head pos-head">
       <h2 id="pos-title"><svg class="ico"><use href="#i-eye"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
-      <span class="pos-target" id="pos-target">—</span>
-      <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
-        <svg class="ico"><use href="#i-x"/></svg>
-      </button>
+      <!-- ۱.۶۶.۱۰۳ (درخواست صاحب پروژه): «اون کادر پس رو بیار بزار بالای پنجره سمت چپ» -->
+      <div class="pos-head-tools">
+        <span class="pos-target" id="pos-target">—</span>
+        <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
+          <svg class="ico"><use href="#i-x"/></svg>
+        </button>
+      </div>
     </div>
     <div class="card-body pos-body">
       <!-- ۱.۶۶.۱۰۱ (درخواست صاحب پروژه): «این پیش‌نمایش باید بزرگ‌تر باشد، ولی همهٔ
@@ -1437,9 +1440,6 @@
           <h3 class="pos-group-title">جایگاه فعلی</h3>
           <div class="pos-foot">
             <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
-            <div class="pos-meta">
-              <span class="muted" id="pos-room"></span>
-            </div>
           </div>
         </section>
 
@@ -1472,19 +1472,22 @@
             <input id="el-h" type="number" min="3" max="100" step="1" placeholder="ارتفاع mm" title="ارتفاع (میلی‌متر)" hidden>
           </div>
         </section>
+
+        <!-- ۱.۶۶.۱۰۳ (درخواست صاحب پروژه): «دکمه‌های زیر پنجره را بیار سمت چپ،
+             مثلاً توی ۲ ردیف» — چهار دکمه در دو ردیفِ دو‌تایی، پایینِ ستون گزینه‌ها. -->
+        <div class="pos-actions">
+          <button class="btn btn-primary" id="btn-pos-save" data-need="preview" type="button">
+            <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
+            <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-pos-zero" type="button">صفر کردن</button>
+          <button class="btn btn-ghost" id="btn-pos-close" type="button">
+            <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
+          </button>
+        </div>
       </aside>
-    </div>
-    <div class="pos-actions">
-      <button class="btn btn-primary" id="btn-pos-save" data-need="preview" type="button">
-        <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
-        <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-pos-zero" type="button">صفر کردن</button>
-      <button class="btn btn-ghost" id="btn-pos-close" type="button">
-        <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
-      </button>
     </div>
   </div>
 </div>

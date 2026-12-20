@@ -1604,19 +1604,9 @@ function renderPosition(data) {
     ? (data.sample_code || 'کد شاهد')
     : data.kind.toUpperCase();
   $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + printed + ')';
-  const room = data.room;
-  let roomText = `بازهٔ پیشنهادی: X از ${signed(room[0])} تا ${signed(room[1])}`
-    + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
-  // مورد۲/§۲۰۰: اگر ناحیهٔ قابل‌چاپ درایور کوچک‌تر از لیبل باشد، برشِ محتوا از
-  // همان حاشیهٔ درایور می‌آید (نه از برنامه) — شفاف گزارش می‌شود؛ در تنظیمات
-  // درایور/کاغذ قابل تغییر است.
-  if (data.using_driver_area && data.physical
-      && (data.page_w_mm < data.paper_w_mm - 0.05 || data.page_h_mm < data.paper_h_mm - 0.05)) {
-    const margin = Math.round(Math.min(data.paper_w_mm - data.page_w_mm,
-                                       data.paper_h_mm - data.page_h_mm) * 10) / 10;
-    roomText += ` · حاشیهٔ درایور: ${margin}mm`;
-  }
-  $('pos-room').textContent = roomText;
+  /* ۱.۶۶.۱۰۳ (درخواست صاحب پروژه: «اون متن پیشنهادیتم پاک کن»): خطِ «بازهٔ
+     پیشنهادی» و حاشیهٔ درایور از پنجرهٔ پیش‌نمایش حذف شد؛ جایگاه فقط با X/Y
+     خوانده می‌شود و متنِ قرمز (خارج از کادر) همان هشدار زنده را می‌دهد. */
 }
 
 /* ---------- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) ---------- */

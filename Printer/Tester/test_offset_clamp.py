@@ -1367,10 +1367,12 @@ class TestGuideBoxContract(unittest.TestCase):
         self.assertIn("100", msg)
 
     def test_webview_room_is_labelled_as_guidance(self):
-        """برچسب بازه در WebView باید بگوید «پیشنهادی» است، نه «مجاز» (اجباری)."""
+        """بازه در WebView هرگز «مجاز/اجباری» نبود؛ ۱.۶۶.۱۰۳ کاملاً حذف شد."""
         src = open(os.path.join(HERE, "..", "ui", "app.js"), encoding="utf-8").read()
-        self.assertIn("بازهٔ پیشنهادی", src,
-                      "بازه دیگر اجباری نیست — برچسب باید راهنما باشد (مورد۲)")
+        self.assertNotIn("pos-room", src,
+                         "۱.۶۶.۱۰۳: خطِ بازهٔ پیشنهادی از پنجرهٔ پیش‌نمایش حذف شد")
+        self.assertNotIn("بازهٔ مجاز", src,
+                         "بازه هرگز نباید «مجاز» (اجباری) خوانده شود (مورد۲)")
 
 
 

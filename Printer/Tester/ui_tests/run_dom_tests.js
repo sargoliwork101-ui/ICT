@@ -323,7 +323,7 @@ async function main() {
         posSideRule ? posSideRule.style.gridArea : "قاعده پیدا نشد");
   const posSide = document.querySelector("#modal-position .pos-side");
   const controlsInSide = ["#pos-font", "#pos-copies", "#style-pos", "#pos-designer",
-                          "#pos-readout", "#pos-room"];
+                          "#pos-readout", "#btn-pos-save", "#btn-pos-close"];
   check("همهٔ گزینه‌ها (فونت، تعداد، سبک متن، جایگاه، چیدمان) در ستون چپ‌اند",
         !!posSide && controlsInSide.every((sel) => !!posSide.querySelector(sel)),
         posSide ? controlsInSide.filter((sel) => !posSide.querySelector(sel)).join(", ") : "ستون پیدا نشد");
@@ -354,6 +354,19 @@ async function main() {
         sideTitles.slice(0, 2).join(" | ") === "اندازه و تعداد | جایگاه فعلی"
         && sideTitles.length >= 3,
         sideTitles.join(" | "));
+  const targetChip = document.getElementById("pos-target");
+  check("نشانِ کادر (PASS/FAIL) گوشهٔ بالا-چپِ پنجره است",
+        !!targetChip && !!targetChip.closest(".pos-head-tools")
+        && targetChip.closest(".pos-head-tools").lastElementChild.id === "btn-pos-x");
+  check("خطِ «بازهٔ پیشنهادی» از پنجره حذف شده است",
+        !document.getElementById("pos-room"));
+  const sideActions = document.querySelector("#modal-position .pos-side .pos-actions");
+  check("چهار دکمهٔ عملیات در ستون چپ و در دو ردیف‌اند",
+        !!sideActions && sideActions.querySelectorAll("button").length === 4);
+  const sideActionsRule = pick(".pos-side .pos-actions");
+  check("ردیف دکمه‌ها دو ستونِ مساوی است",
+        !!sideActionsRule && /repeat\(2,\s*minmax\(0(px)?,\s*1fr\)\)/.test(sideActionsRule.style.gridTemplateColumns || ""),
+        sideActionsRule ? sideActionsRule.style.gridTemplateColumns : "قاعده پیدا نشد");
   check("کادر پیش‌نمایش هنوز مرحلهٔ خودش را دارد",
         !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
         && !document.getElementById("pos-canvas").closest(".pos-side"));
