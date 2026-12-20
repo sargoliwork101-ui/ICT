@@ -12,6 +12,7 @@
 - بزرگ‌نمایی پیش‌نمایش (۵۰ تا ۲۰۰٪) درست اعمال می‌شود و مقدار نامعتبر یعنی ۱۰۰٪.
 - خودِ پنجره هم از همین تابع استفاده می‌کند (تا دوباره مقدار دستی جای آن ننشیند).
 """
+import io
 import json
 import os
 import re
@@ -23,9 +24,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UI_DIR = os.path.abspath(os.path.join(HERE, "..", "ui"))
 
 
-def read_app_js():
-    with open(os.path.join(UI_DIR, "app.js"), encoding="utf-8") as handle:
+def read_ui(name):
+    with io.open(os.path.join(UI_DIR, name), encoding="utf-8") as handle:
         return handle.read()
+
+
+def read_app_js():
+    return read_ui("app.js")
 
 
 def extract(js, pattern):
@@ -41,6 +46,7 @@ def preview_code():
         extract(js, r"function fitPreviewScale\([^)]*\) \{[\s\S]*?\n\}"),
         extract(js, r"const PREVIEW_FILL = [0-9.]+;"),
         extract(js, r"function previewScaleFor\([^)]*\) \{[\s\S]*?\n\}"),
+        extract(js, r"function previewAreaSize\([^)]*\) \{[\s\S]*?\n\}"),
     ])
 
 
@@ -103,7 +109,7 @@ console.log(JSON.stringify({
         self.assertAlmostEqual(ratios["tiny"], 1.0, places=6)   # بیرون از بازهٔ ۵۰–۲۰۰
 
     def test_modal_uses_the_shared_function(self):
-        self.assertIn("previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, availW, availH, PREVIEW_ZOOM)",
+        self.assertIn("previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, area.width, area.height, PREVIEW_ZOOM)",
                       self.js, "پنجرهٔ جایگاه باید از همان تابع مشترک استفاده کند")
         self.assertNotIn("fitPreviewScale(data.canvas_w_mm, data.canvas_h_mm, availW, availH) * PREVIEW_ZOOM",
                          self.js, "مقیاس دستیِ قبلی نباید برگردد")
@@ -114,6 +120,60 @@ console.log(JSON.stringify({
         block = js[start:start + 400]
         self.assertIn("stage.style.width = width + 'px';", block)
         self.assertIn("stage.style.height = height + 'px';", block)
+
+
+    # ---------- ۱.۶۶.۱۰۰: فضای پیش‌نمایش از خودِ کادر اندازه گرفته می‌شود ----------
+    def test_available_height_is_measured_not_guessed(self):
+        self.assertIn("previewAreaSize(holder)", self.js,
+                      "ارتفاع فضای پیش‌نمایش باید از کادر واقعی خوانده شود")
+        for magic in ("0.38", "Math.min(480", "window.innerHeight / stageRatio"):
+            self.assertNotIn(magic, self.js,
+                             "ضریب/سقف جادوییِ قبلی نباید برگردد: " + magic)
+
+    def test_area_size_comes_from_the_box_rect(self):
+        out = self.run_node("""
+global.window = { innerHeight: 1080 };
+const holder = {
+  offsetWidth: 1344,
+  clientWidth: 1344,
+  getBoundingClientRect: () => ({ width: 1344, height: 520 })
+};
+console.log(JSON.stringify(previewAreaSize(holder)));
+""")
+        area = json.loads(out)
+        self.assertEqual(area["width"], 1344 - 36)     # فقط حاشیهٔ داخلی ۱۸+۱۸
+        self.assertEqual(area["height"], 520 - 36,    # دیگر سقف ۴۸۰ و ضریب ۰٫۳۸ نیست
+                         "ارتفاع فضای پیش‌نمایش باید کل ارتفاع کادر باشد")
+
+    def test_page_fills_seventy_percent_of_the_real_box(self):
+        out = self.run_node("""
+global.window = { innerHeight: 1080 };
+const holder = {
+  offsetWidth: 1344, clientWidth: 1344,
+  getBoundingClientRect: () => ({ width: 1344, height: 620 })
+};
+const area = previewAreaSize(holder);
+const s = previewScaleFor(100, 100, area.width, area.height, 100);
+console.log(JSON.stringify({ page: 100 * s, area: area }));
+""")
+        data = json.loads(out)
+        self.assertAlmostEqual(data["page"], data["area"]["height"] * 0.7, places=6,
+                               msg="صفحه باید ۷۰٪ کادر واقعیِ پیش‌نمایش باشد")
+
+    def test_modal_box_is_seventy_percent_of_the_window(self):
+        css = re.sub(r"/\*.*?\*/", "", read_ui("style.css"), flags=re.S)
+        rule = re.search(r"#modal-position \.pos-modal\{([^}]*)\}", css)
+        self.assertIsNotNone(rule, "قاعدهٔ اندازهٔ پنجرهٔ پیش‌نمایش نیست")
+        body = rule.group(1)
+        self.assertIn("width:70vw", body, "عرض پنجرهٔ پیش‌نمایش باید ۷۰٪ پنجرهٔ برنامه باشد")
+        self.assertIn("max-width:70vw", body,
+                      "سقف عمومی ۵۶۰px باید صریحاً برداشته شود، وگرنه عرض می‌شکند")
+        self.assertIn("height:92vh", body)
+        canvas = re.search(r"\.pos-canvas\{([^}]*)\}", css)
+        self.assertIsNotNone(canvas)
+        self.assertIn("flex:1 1 auto", canvas.group(1), "کادر پیش‌نمایش باید کشسان باشد")
+        self.assertNotIn("min-height:340px", canvas.group(1),
+                         "min-height ثابت قبلی نباید برگردد")
 
 
 if __name__ == "__main__":

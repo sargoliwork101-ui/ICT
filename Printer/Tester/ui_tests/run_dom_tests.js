@@ -283,6 +283,52 @@ async function main() {
   check("نسخه روی همهٔ صفحه‌ها دیده می‌شود",
         !!versionBadge && !versionBadge.closest("[hidden]"));
 
+  // ---- ۱۵) ۱.۶۶.۱۰۰: پنجرهٔ پیش‌نمایش = ۷۰٪ عرض پنجرهٔ برنامه (سقف ۵۶۰px برداشته شد) ----
+  const posModal = document.querySelector("#modal-position .pos-modal");
+  check("پنجرهٔ پیش‌نمایش دکمهٔ قاب مودال را دارد",
+        !!posModal && posModal.classList.contains("modal-card"));
+  // قاعده‌های سطح‌بالا (قواعد @media جدا می‌مانند تا با قاعدهٔ اصلی قاطی نشوند)
+  const cssRules = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules || [])) {
+      if (!rule.selectorText) continue;
+      cssRules.push(rule);
+    }
+  }
+  const pick = (selector) => cssRules.filter((rule) => rule.selectorText === selector).pop();
+  const posModalRule = pick("#modal-position .pos-modal");
+  check("عرض پنجرهٔ پیش‌نمایش ۷۰٪ پنجرهٔ برنامه است",
+        !!posModalRule && posModalRule.style.width === "70vw",
+        posModalRule ? posModalRule.style.width : "قاعده پیدا نشد");
+  check("سقف ۵۶۰ پیکسلی مودال روی پیش‌نمایش نمی‌ماند",
+        !!posModalRule && posModalRule.style.maxWidth === "70vw",
+        posModalRule ? posModalRule.style.maxWidth : "قاعده پیدا نشد");
+  const canvasRule = pick(".pos-canvas");
+  check("کادر پیش‌نمایش کشسان است و ارتفاع ثابت قبلی را ندارد",
+        !!canvasRule && /1 1 auto/.test(canvasRule.style.flex || "")
+        && canvasRule.style.minHeight !== "340px",
+        canvasRule
+          ? "flex=" + canvasRule.style.flex + " min-height=" + canvasRule.style.minHeight
+          : "قاعده پیدا نشد: " + cssRules.filter((r) => /pos-canvas/.test(r.selectorText))
+              .map((r) => r.selectorText).join(","));
+
+  // چیدمان دوستونیِ پنجرهٔ پیش‌نمایش در پنجرهٔ عریض (کادر پیش‌نمایش تمام‌قد)
+  const wideRules = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules || [])) {
+      if (rule.media && /min-width:\s*1100px/.test(rule.conditionText || rule.media.mediaText || "")) {
+        for (const inner of Array.from(rule.cssRules || [])) wideRules.push(inner);
+      }
+    }
+  }
+  const wideBody = wideRules.filter((rule) => rule.selectorText === "#modal-position .pos-body").pop();
+  check("در پنجرهٔ عریض، کادر پیش‌نمایش ستونِ تمام‌قد است",
+        !!wideBody && /canvas/.test(wideBody.style.gridTemplateAreas || ""),
+        wideBody ? wideBody.style.gridTemplateAreas : "قاعده پیدا نشد");
+  check("کادر پیش‌نمایش در چیدمان دوستونی حداقل ارتفاع ثابت ندارد",
+        !!wideBody && wideBody.style.overflow === "hidden",
+        wideBody ? "overflow=" + wideBody.style.overflow : "قاعده پیدا نشد");
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

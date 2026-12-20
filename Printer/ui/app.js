@@ -1482,6 +1482,17 @@ function previewScaleFor(canvasWidth, canvasHeight, availableWidth, availableHei
   const zoomFactor = Number.isFinite(value) && value >= 50 && value <= 200 ? value / 100 : 1;
   return fit * PREVIEW_FILL * zoomFactor;
 }
+/* ۱.۶۶.۱۰۰: اندازهٔ واقعی کادر پیش‌نمایش (بدون حاشیهٔ داخلی) — با احتساب
+   بزرگ‌نمایی رابط کاربری، چون getBoundingClientRect در پیکسلِ بزرگ‌شده است. */
+function previewAreaSize(holder) {
+  const rect = holder.getBoundingClientRect();
+  const ratio = holder.offsetWidth && rect.width ? rect.width / holder.offsetWidth : 1;
+  const rawWidth = ratio ? (rect.width || holder.clientWidth) / ratio : holder.clientWidth;
+  const rawHeight = ratio ? (rect.height || holder.clientHeight) / ratio : holder.clientHeight;
+  const width = rawWidth > 40 ? rawWidth : 320;
+  const height = rawHeight > 40 ? rawHeight : Math.min(560, window.innerHeight * 0.6);
+  return { width: Math.max(120, width - 36), height: Math.max(120, height - 36) };
+}
 function previewPointerScale() {
   const stage = $('pos-stage');
   const rectWidth = stage.getBoundingClientRect().width;
@@ -1505,11 +1516,11 @@ function renderPosition(data) {
 
   const stage = $('pos-stage');
   const holder = $('pos-canvas');
-  const availW = Math.max(1, (holder.clientWidth || 300) - 40);
-  const stageRatio = holder.offsetWidth && holder.getBoundingClientRect().width
-    ? holder.getBoundingClientRect().width / holder.offsetWidth : 1;
-  const availH = Math.max(120, Math.min(480, window.innerHeight / stageRatio * 0.38));
-  const scale = previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, availW, availH, PREVIEW_ZOOM);
+  /* ۱.۶۶.۱۰۰ (درخواست صاحب پروژه: «عرض پیش‌نمایش ۷۰ درصد پنجرهٔ برنامه نیست»):
+     فضای واقعیِ همان کادر پیش‌نمایش اندازه گرفته می‌شود. قبلاً ارتفاع با ضریب
+     جادوییِ ۰٫۳۸ و سقف ۴۸۰ پیکسل حساب می‌شد و پیش‌نمایش هرگز بزرگ نمی‌شد. */
+  const area = previewAreaSize(holder);
+  const scale = previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, area.width, area.height, PREVIEW_ZOOM);
   POS.scale = scale;
   const width = data.canvas_w_mm * scale;
   const height = data.canvas_h_mm * scale;
