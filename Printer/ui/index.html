@@ -330,17 +330,17 @@
           <p>نگهداری تا ابد در دیتابیس محلی — تازه‌ترین رویداد اول</p>
         </div>
         <div class="page-actions">
-          <!-- ۱.۶۶.۹۲: دو دکمهٔ متنی در یک ردیف هم‌اندازه (btn-equal) -->
-          <div class="btn-equal">
-            <button class="btn btn-ghost" id="btn-hist-export" data-need="export_csv" type="button">
-              <svg class="ico"><use href="#i-download"/></svg><span>خروجی CSV</span>
-            </button>
-            <button class="btn btn-danger" id="btn-hist-clear" data-need="manage_users" type="button"
-                    title="پاک‌کردن کل تاریخچهٔ چاپ (فقط ادمین)">
-              <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن تاریخچه</span>
-            </button>
-          </div>
-          <button class="btn btn-ghost btn-icon" id="btn-hist-refresh" type="button" title="تازه‌سازی">
+          <!-- ۱.۶۶.۹۶: هر سه دکمه فقط آیکون‌اند و متنشان در تولتیپ است (ردیف هم‌تراز می‌ماند) -->
+          <button class="btn btn-ghost btn-icon" id="btn-hist-export" data-need="export_csv" type="button"
+                  title="خروجی CSV از کل تاریخچه" aria-label="خروجی CSV از کل تاریخچه">
+            <svg class="ico"><use href="#i-download"/></svg>
+          </button>
+          <button class="btn btn-danger btn-icon" id="btn-hist-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل تاریخچهٔ چاپ (فقط ادمین)" aria-label="پاک‌کردن تاریخچه">
+            <svg class="ico"><use href="#i-trash"/></svg>
+          </button>
+          <button class="btn btn-ghost btn-icon" id="btn-hist-refresh" type="button"
+                  title="تازه‌سازی فهرست" aria-label="تازه‌سازی فهرست">
             <svg class="ico"><use href="#i-refresh"/></svg>
           </button>
         </div>
@@ -773,8 +773,8 @@
           </div>
           <div class="panel-foot">
             <div class="row-inline btn-equal">
-              <button class="btn btn-primary" id="btn-drv-prefs" type="button">باز کردن Printing Preferences…</button>
-              <button class="btn btn-ghost" id="btn-drv-props" type="button">خصویات پرینتر…</button>
+              <button class="btn btn-primary" id="btn-drv-prefs" type="button">باز کردن Printing Preferences</button>
+              <button class="btn btn-ghost" id="btn-drv-props" type="button">خصوصیات پرینتر</button>
               <button class="btn btn-ghost" id="btn-drv-test" type="button">چاپ صفحهٔ تست ویندوز</button>
             </div>
           </div>
@@ -813,9 +813,9 @@
           <p class="muted" id="db-path"></p>
           <p class="muted" id="db-status" hidden></p>
           <div class="row-inline btn-equal">
-            <button class="btn btn-primary" id="db-test" type="button">تست اتصال</button>
-            <button class="btn btn-ghost" id="db-go-server" type="button">انتقال به سرور…</button>
-            <button class="btn btn-ghost" id="db-go-local" type="button">بازگشت به محلی…</button>
+            <button class="btn btn-primary" id="db-test" type="button">تست اتصال به سرور</button>
+            <button class="btn btn-ghost" id="db-go-server" type="button">انتقال داده‌ها به سرور</button>
+            <button class="btn btn-ghost" id="db-go-local" type="button">برگرداندن به فایل محلی</button>
           </div>
         </div>
       </section>
@@ -839,10 +839,10 @@
             <p class="muted note" id="backup-info"></p>
             <div class="form-actions">
               <button class="btn btn-primary" id="btn-backup-create" data-need="backup" type="button">
-                <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان…</span>
+                <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان</span>
               </button>
               <button class="btn btn-ghost" id="btn-backup-restore" data-need="backup" type="button">
-                <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل…</span>
+                <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل پشتیبان</span>
               </button>
             </div>
           </section>
@@ -886,11 +886,12 @@
           <p>ورود موفق، ورود ناموفق، خروج، تغییر رمز و تغییر کاربران — همه با تاریخ شمسی</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn-danger" id="btn-log-clear" data-need="manage_users" type="button"
-                  title="پاک‌کردن کل لاگ رویدادهای حساب (فقط ادمین)">
-            <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن لاگ</span>
+          <button class="btn btn-danger btn-icon" id="btn-log-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل لاگ رویدادهای حساب (فقط ادمین)" aria-label="پاک‌کردن لاگ ورود">
+            <svg class="ico"><use href="#i-trash"/></svg>
           </button>
-          <button class="btn btn-ghost btn-icon" id="btn-log-refresh" type="button" title="تازه‌سازی">
+          <button class="btn btn-ghost btn-icon" id="btn-log-refresh" type="button"
+                  title="تازه‌سازی فهرست" aria-label="تازه‌سازی فهرست">
             <svg class="ico"><use href="#i-refresh"/></svg>
           </button>
         </div>
@@ -1271,13 +1272,15 @@
           <li>«چاپ و ابعاد»: پرینتر، پوشهٔ گزارش‌ها، ابعاد لیبل، صفحهٔ سفید پیش‌نمایش، متن چاپ آزمایشی، جابه‌جایی کلی چاپ و روشن/خاموش‌کردن نمونه‌های شاهد.</li>
           <li>«متن و فونت»: فونت عمومی (پیکسل) برای وقتی که کادر فونت اختصاصی ندارد.</li>
           <li>«پشتیبان‌گیری»: ساخت نسخهٔ پشتیبان، انتخاب فایل و بازگردانی (فقط ادمین).</li>
-          <li>«دیتابیس» (فقط ادمین): انتخاب «محلی» یا «سرور»، دکمهٔ «تست اتصال»، «انتقال به سرور» و «بازگشت به محلی»؛ حالت پیش‌فرض همیشه محلی است.</li>
+          <li>«دیتابیس» (فقط ادمین): انتخاب «محلی» یا «سرور»، دکمهٔ «تست اتصال به سرور»، «انتقال به سرور» و «بازگشت به محلی»؛ حالت پیش‌فرض همیشه محلی است.</li>
           <li>«درایور پرینتر»: خلاصهٔ تنظیمات درایور، فهرست فرم‌های کاغذ و دکمه‌های بازکردن پنجره‌های ویندوز (Preferences / Properties / Test Page).</li>
           <li>ابعاد لیبل (Paper size) از خودِ درایور ویندوز می‌آید؛ برنامه همان را می‌خواند.</li>
           <li>اگر چیزی را عوض کنید و «ذخیرهٔ تنظیمات» را نزنید، موقع ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید و سه راه می‌گذارد: ذخیره، رفتن بدون ذخیره، ماندن.</li>
           <li>«بازهٔ شمارش کارت آمار»: انتخاب ۱ روز (پیش‌فرض، از نیمه‌شب امروز)، ۷ روز، ۳۰ روز یا از ابتدا — عددهای PASS/FAIL/شاهد همان بازه را می‌شمارند.</li>
           <li>مثال: برای لیبل ۶۰×۴۰، در «چاپ و ابعاد» عرض را ۶۰ و ارتفاع را ۴۰ بگذارید و «ذخیرهٔ تنظیمات» را بزنید؛ تا ذخیره نشود، با ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید.</li>
                   <li>«چرا کارت درایور خالی می‌ماند؟» بعضی درایورها (مثل POSTEK) تنظیمات را با روش اول نمی‌دهند؛ برنامه خودکار روش‌های ویندوزی DeviceCapabilities و DocumentProperties را هم امتحان می‌کند و فهرست اندازه‌های لیبل را از همان‌ها می‌خواند — اگر هیچ‌کدام جواب ندهند، کادر خالی می‌ماند (بدون پیام خطا) و دکمه‌های پایین کار می‌کنند.</li>
+          <li>«دیتابیس» (فقط ادمین): انتخاب «محلی» یا «سرور»، دکمهٔ «تست اتصال به سرور»، «انتقال داده‌ها به سرور» و «برگرداندن به فایل محلی»؛ حالت پیش‌فرض همیشه محلی است.</li>
+          <li>«محلی» یعنی همهٔ داده‌ها در یک فایل روی همین کامپیوتر (ict_printer.db در پوشهٔ AppData)؛ «سرور» یعنی همان داده‌ها روی MySQL در شبکه — دکمهٔ «برگرداندن به فایل محلی» برنامه را به همان حالت محلی برمی‌گرداند.</li>
 </ul>
       </section>
 
@@ -1305,7 +1308,7 @@
           <li>پشتیبان‌گیری و بازگردانی فقط برای ادمین است.</li>
           <li>جابجایی به سرور جدید سه‌مرحله‌ای و ایمن است: اول از شما می‌پرسد بک‌آپ از سرور فعلی گرفته شود (فایل before-switch)، بعد محتوای سرور جدید را پیدا و نشان می‌دهد (چند جدول و چند ردیف، یا خالی است)، و فقط با تأیید شما بازنویسی می‌شود؛ قبل از بازنویسی هم از خودِ سرور جدید نسخهٔ امن گرفته می‌شود تا چیزی از دست نرود.</li>
           <li>دیتابیس در اولین اجرا خودش ساخته می‌شود؛ اگر از قبل باشد همان استفاده می‌شود و هیچ ردیفی پاک نمی‌شود — فایل: %APPDATA%\ICTPrinter\ict_printer.db</li>
-          <li>مثال: پیش از انتقال به سرور، «ساخت نسخهٔ پشتیبان…» را بزنید و فایل همان روز را نگه دارید؛ اگر سرور خراب شد، «بازگردانی از فایل…» و انتخاب همان فایل همه‌چیز را برمی‌گرداند و برنامه به صفحهٔ ورود می‌رود.</li>
+          <li>مثال: پیش از انتقال به سرور، «ساخت نسخهٔ پشتیبان» را بزنید و فایل همان روز را نگه دارید؛ اگر سرور خراب شد، «بازگردانی از فایل پشتیبان» و انتخاب همان فایل همه‌چیز را برمی‌گرداند و برنامه به صفحهٔ ورود می‌رود.</li>
         </ul>
       </section>
 
@@ -1362,8 +1365,8 @@
           <li>مثال ۷ — ضدتکرار روشن: تیک «سریال» خورده است؛ گزارش اول با سریال ABC123 چاپ می‌شود و گزارش دوم با همان سریال «تکراری» می‌شود و لیبل نمی‌گیرد.</li>
           <li>مثال ۸ — ضدتکرار خاموش: هیچ تیکی نخورده است؛ همان دو گزارش با سریال یکسان هر دو چاپ می‌شوند و دو لیبل می‌گیرند.</li>
           <li>مثال ۹ — شرط خالی: تیک «بارکد» خورده ولی گزارش بارکد ندارد؛ نه PASS و نه FAIL چاپ نمی‌شود، دلیل فارسی در تاریخچه می‌ماند و فایل بعدی که بارکد دارد چاپ می‌شود.</li>
-          <li>مثال ۱۰ — پشتیبان و بازگردانی: «ساخت نسخهٔ پشتیبان…» فایلی با تاریخ و ساعت همان لحظه می‌سازد؛ برای برگشت، «بازگردانی از فایل…» و انتخاب همان فایل، و برنامه به صفحهٔ ورود برمی‌گردد.</li>
-          <li>مثال ۱۱ — سرور: در «دیتابیس» آدرس 192.168.1.10 و پورت 3306 و نام کاربری و رمز را بگذارید، «تست اتصال» را بزنید و بعد «انتقال به سرور…» را تأیید کنید؛ پیش از بازنویسی از سرور جدید هم نسخهٔ امن گرفته می‌شود.</li>
+          <li>مثال ۱۰ — پشتیبان و بازگردانی: «ساخت نسخهٔ پشتیبان» فایلی با تاریخ و ساعت همان لحظه می‌سازد؛ برای برگشت، «بازگردانی از فایل پشتیبان» و انتخاب همان فایل، و برنامه به صفحهٔ ورود برمی‌گردد.</li>
+          <li>مثال ۱۱ — سرور: در «دیتابیس» آدرس 192.168.1.10 و پورت 3306 و نام کاربری و رمز را بگذارید، «تست اتصال» را بزنید و بعد «انتقال داده‌ها به سرور» را تأیید کنید؛ پیش از بازنویسی از سرور جدید هم نسخهٔ امن گرفته می‌شود.</li>
           <li>مثال ۱۲ — خروجی و نام فایل: نام پیش‌فرض خروجی print_history_20261219_103000.csv است؛ فایل با UTF-8 ذخیره می‌شود و در Excel فارسی درست باز می‌شود.</li>
           <li>مثال ۱۳ — عیب‌یابی: اگر در تاریخچه «ناموفق — خطای پرینتر» دیدید، فایل سالم بوده و پرینتر آماده نبوده؛ پرینتر را روشن کنید و همان برد را دوباره بفرستید.</li>
         </ul>
@@ -1485,7 +1488,7 @@
       <div class="folder-pick">
         <input id="folder-path" readonly placeholder="هنوز پوشه‌ای انتخاب نشده">
         <button class="btn btn-primary" id="btn-folder-browse" data-need="folder" type="button">
-          <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه…</span>
+          <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه</span>
         </button>
       </div>
       <label class="check check-recursive" id="folder-recursive-row" for="folder-recursive"

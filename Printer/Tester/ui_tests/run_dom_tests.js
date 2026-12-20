@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.94
+ * Version: 1.66.96
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -252,6 +252,21 @@ async function main() {
   check("متن مثال‌ها روی صفحه دیده می‌شود",
         exampleItems.length > 0 && exampleItems[0].textContent.indexOf("مثال") !== -1,
         exampleItems.length ? exampleItems[0].textContent.slice(0, 40) : "");
+
+  // ---- ۱۳) ۱.۶۶.۹۶: سرصفحهٔ تاریخچه فقط آیکون + تولتیپ، و هیچ دکمه‌ای «…» ندارد ----
+  document.querySelector('[data-view="history"]').click();
+  await sleep(120);
+  const histActions = document.querySelector("#view-history .page-actions");
+  const histButtons = histActions ? Array.from(histActions.querySelectorAll("button")) : [];
+  check("سه دکمهٔ سرصفحهٔ تاریخچه فقط آیکون‌اند",
+        histButtons.length === 3 && histButtons.every((btn) =>
+          btn.classList.contains("btn-icon") && btn.textContent.trim() === ""));
+  check("متن دکمه‌های تاریخچه در تولتیپ (title) است",
+        histButtons.length === 3 && histButtons.every((btn) => (btn.getAttribute("title") || "").length > 4
+          && (btn.getAttribute("aria-label") || "").length > 3),
+        histButtons.map((btn) => btn.getAttribute("title")).join(" | "));
+  check("ردیف سرصفحه یک‌خطی است (تازه‌سازی زیر دکمه‌ها نمی‌افتد)",
+        histButtons.length === 3 && histButtons[2].id === "btn-hist-refresh");
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 

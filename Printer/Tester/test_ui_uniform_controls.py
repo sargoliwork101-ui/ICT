@@ -152,11 +152,36 @@ class TestMarkupUsesEqualRows(unittest.TestCase):
         self.assertIn('class="row-inline btn-equal"', drv)
         self.assertEqual(drv.count("<button"), 4)   # ۳ دکمه + دکمهٔ تازه‌سازی
 
-    def test_history_actions_are_equal(self):
+    def test_history_actions_are_icon_only_with_tooltips(self):
+        """۱.۶۶.۹۶: هر سه دکمهٔ سرصفحهٔ تاریخچه فقط آیکون‌اند و متنشان تولتیپ است."""
         hist = self.section('id="view-history"', 'id="view-witness"')
-        self.assertIn('<div class="btn-equal">', hist)
-        self.assertIn('id="btn-hist-export"', hist)
-        self.assertIn('id="btn-hist-clear"', hist)
+        actions = hist[hist.index('<div class="page-actions">'):]
+        actions = actions[:actions.index("</div>")]
+        self.assertEqual(actions.count("<button"), 3)
+        self.assertEqual(actions.count("btn-icon"), 3, "هر سه باید آیکونی باشند")
+        self.assertNotIn("<span>", actions, "هیچ متنی نباید داخل دکمه بماند")
+        chunks = [chunk for chunk in actions.split("<button")[1:] if chunk.strip()]
+        for chunk in chunks:
+            self.assertIn('title="', chunk, "همهٔ دکمه‌ها باید تولتیپ داشته باشند")
+            self.assertIn('aria-label="', chunk, "نام دسترس‌پذیر هم لازم است")
+            self.assertNotIn("<span>", chunk)
+        for button_id, tooltip in (("btn-hist-export", "خروجی CSV"),
+                                   ("btn-hist-clear", "پاک‌کردن"),
+                                   ("btn-hist-refresh", "تازه‌سازی")):
+            chunk = [c for c in chunks if 'id="%s"' % button_id in c]
+            self.assertEqual(len(chunk), 1, button_id)
+            self.assertIn(tooltip, chunk[0], "متن دکمه باید در تولتیپش باشد")
+
+
+    def test_no_static_button_name_ends_with_ellipsis(self):
+        """۱.۶۶.۹۶: «سه نقطه» از انتهای نام دکمه‌ها برداشته شد."""
+        buttons = re.findall(r"<button[^>]*>(.*?)</button>", self.html, flags=re.S)
+        dotted = []
+        for inner in buttons:
+            text = re.sub(r"<[^>]+>", "", inner)
+            if text.strip().endswith("…"):
+                dotted.append(text.strip())
+        self.assertEqual(dotted, [], "این دکمه‌ها هنوز «…» دارند: %s" % dotted)
 
     def test_database_fields_are_in_a_grid(self):
         db = self.section('id="set-db"', 'id="set-backup"')

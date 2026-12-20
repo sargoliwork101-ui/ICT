@@ -95,7 +95,7 @@ class TestWorkedExamplesSection(unittest.TestCase):
     def test_real_feature_names_are_used(self):
         joined = squeeze(" ".join(self.items))
         for label in ("«چاپ شد»", "«تکراری»", "ناموفق — خطای پرینتر",
-                      "بازگردانی از فایل…", "انتقال به سرور…", "تست اتصال"):
+                      "بازگردانی از فایل پشتیبان", "انتقال داده‌ها به سرور", "تست اتصال"):
             self.assertIn(label, joined, label)
 
 
