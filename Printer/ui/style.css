@@ -608,7 +608,7 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
   direction:ltr;text-align:left}
 /* ---------- ۱.۶۶.۸۷ (درخواست صاحب پروژه): «تنظیمات ← چاپ و ابعاد» مرتب و دسته‌بندی‌شده
    هر بخش یک کارتِ روشن، هر ورودی همان اندازه و همان چیدمان (برچسب بالا، واحد کنار عدد) ---------- */
-.set-print-body{display:flex;flex-direction:column;gap:18px}
+.set-print-body,.settings-body{display:flex;flex-direction:column;gap:18px}
 .settings-group{padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--line);
   background:rgba(var(--bg-deep-rgb),.28)}
 .settings-group>.group-title{margin-bottom:12px}
@@ -634,6 +634,13 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .num:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14)}
 .field-grid .num{width:100%;max-width:140px}
 .settings-group .note{margin:10px 0 0;font-size:11.5px;line-height:1.85}
+.settings-group .form-actions{margin-top:14px}
+.info-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;
+  border-radius:var(--radius-sm);border:1px solid var(--line);background:rgba(var(--bg-deep-rgb),.35)}
+.info-strip .info-label{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.info-strip code{font-size:11.5px;color:var(--text)}
+.settings-group .check{align-self:flex-start;margin:0}
+.settings-group .field-grid .field>.check{height:40px;align-items:center}
 .test-text{width:100%;min-height:120px;padding:12px 14px;resize:vertical;border-radius:var(--radius-md);
   border:1px solid var(--line-strong);background:rgba(var(--bg-deep-rgb),.45);color:var(--text);
   font-size:13.5px;line-height:1.9}

@@ -74,5 +74,39 @@ class TestPrintSettingsPanel(unittest.TestCase):
             self.assertNotIn(old, self.panel, old)
 
 
+class TestBackupPanelUsesTheSameLayout(unittest.TestCase):
+    """۱.۶۶.۸۸: «این صفحه‌م مرتب کن» — همان چیدمانِ دسته‌بندی‌شدهٔ «چاپ و ابعاد»."""
+
+    def setUp(self):
+        self.html = read_ui("index.html")
+        self.css = read_ui("style.css")
+        start = self.html.index('id="set-backup"')
+        end = self.html.index('id="view-logs"')
+        self.panel = self.html[start:end]
+
+    def test_two_named_groups(self):
+        self.assertEqual(len(re.findall(r'<section class="settings-group">', self.panel)), 2)
+        for title in ("نسخهٔ پشتیبان", "پشتیبان‌گیری خودکار"):
+            self.assertIn(title, self.panel, title)
+
+    def test_same_grid_and_controls(self):
+        self.assertIn('<div class="field-grid">', self.panel)
+        self.assertIn('class="select-wrap"', self.panel)
+        self.assertIn('class="ico chevron"', self.panel)
+
+    def test_ids_are_unchanged(self):
+        for element_id in ("backup-db", "backup-info", "btn-backup-create",
+                           "btn-backup-restore", "set-auto-backup",
+                           "set-auto-backup-interval"):
+            self.assertIn('id="%s"' % element_id, self.panel, element_id)
+
+    def test_no_inline_style_left_behind(self):
+        self.assertNotIn('style="', self.panel, "چیدمان باید در CSS باشد، نه inline")
+
+    def test_database_path_is_shown_ltr(self):
+        self.assertIn("#backup-db{display:inline-block;direction:ltr", self.css)
+        self.assertIn(".info-strip", self.css)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

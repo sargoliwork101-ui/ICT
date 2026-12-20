@@ -817,37 +817,57 @@
           <h2><svg class="ico"><use href="#i-database"/></svg><span>پشتیبان و بازگردانی</span></h2>
           <span class="muted">فقط با حساب ادمین</span>
         </div>
-        <div class="card-body">
-          <p>تنظیمات، کاربران (با نقش و سطح دسترسی) و کل تاریخچهٔ چاپ همه در یک دیتابیس‌اند؛ پشتیبان یعنی یک کپی کامل از همین فایل.</p>
-          <p class="muted">محل ذخیرهٔ فعلی: <code id="backup-db">—</code></p>
-          <p class="muted" id="backup-info"></p>
-          <div class="row-inline">
-            <button class="btn btn-primary" id="btn-backup-create" data-need="backup" type="button">
-              <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان…</span>
-            </button>
-            <button class="btn btn-ghost" id="btn-backup-restore" data-need="backup" type="button">
-              <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل…</span>
-            </button>
-          </div>
-          <div class="auto-backup-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
-            <label class="check" for="set-auto-backup" style="margin-bottom:10px">
-              <input type="checkbox" id="set-auto-backup" checked>
-              <span>پشتیبان‌گیری خودکار فعال باشد</span>
-            </label>
-            <div class="row-inline" style="align-items:center;gap:10px">
-              <label for="set-auto-backup-interval" class="muted">زمان‌بندی پشتیبان خودکار:</label>
-              <select id="set-auto-backup-interval" title="بازهٔ زمانی پشتیبان‌گیری خودکار">
-                <option value="1">هر ۱ ساعت</option>
-                <option value="6">هر ۶ ساعت</option>
-                <option value="12">هر ۱۲ ساعت</option>
-                <option value="24" selected>روزانه (هر ۲۴ ساعت)</option>
-                <option value="168">هفتگی (هر ۷ روز)</option>
-              </select>
+        <div class="card-body settings-body">
+
+          <!-- ۱.۶۶.۸۸ (درخواست صاحب پروژه): «این صفحه‌م مرتب کن» — همان چیدمان
+               دسته‌بندی‌شدهٔ «چاپ و ابعاد»: کارت‌های روشن با ورودی‌های هم‌اندازه. -->
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-save"/></svg><span>نسخهٔ پشتیبان</span></h3>
+            <p class="muted note">تنظیمات، کاربران (با نقش و سطح دسترسی) و کل تاریخچهٔ چاپ همه در یک دیتابیس‌اند؛ پشتیبان یعنی یک کپی کامل از همین فایل.</p>
+            <div class="info-strip">
+              <span class="info-label">محل ذخیرهٔ فعلی</span>
+              <code id="backup-db">—</code>
             </div>
-            <p class="muted" style="margin-top:8px">فایل‌های پشتیبان خودکار در پوشهٔ <code>Backups/</code> کنار برنامه ذخیره می‌شوند (تا ۳۰ نسخهٔ آخر).</p>
-          </div>
+            <p class="muted note" id="backup-info"></p>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="btn-backup-create" data-need="backup" type="button">
+                <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان…</span>
+              </button>
+              <button class="btn btn-ghost" id="btn-backup-restore" data-need="backup" type="button">
+                <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل…</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-restore"/></svg><span>پشتیبان‌گیری خودکار</span></h3>
+            <div class="field-grid">
+              <div class="field">
+                <span class="field-label">وضعیت</span>
+                <label class="check" for="set-auto-backup">
+                  <input type="checkbox" id="set-auto-backup" checked>
+                  <span>پشتیبان‌گیری خودکار فعال باشد</span>
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">زمان‌بندی پشتیبان خودکار</span>
+                <div class="select-wrap">
+                  <select id="set-auto-backup-interval" title="بازهٔ زمانی پشتیبان‌گیری خودکار">
+                    <option value="1">هر ۱ ساعت</option>
+                    <option value="6">هر ۶ ساعت</option>
+                    <option value="12">هر ۱۲ ساعت</option>
+                    <option value="24" selected>روزانه (هر ۲۴ ساعت)</option>
+                    <option value="168">هفتگی (هر ۷ روز)</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+            </div>
+            <p class="muted note">فایل‌های پشتیبان خودکار در پوشهٔ <code>Backups/</code> کنار برنامه ذخیره می‌شوند (تا ۳۰ نسخهٔ آخر).</p>
+          </section>
         </div>
       </section>
+
     </main>
 
     <!-- ================= نمای لاگ ورود ================= -->
