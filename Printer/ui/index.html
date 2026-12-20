@@ -399,7 +399,7 @@
           <table>
             <thead>
               <tr>
-                <th>زمان ثبت</th><th>تاریخ تست</th><th>ساعت تست</th><th>نتیجه</th><th>وضعیت چاپ</th><th>وضعیت تست</th><th>سریال</th><th>اپراتور</th><th>تأییدکننده</th><th>دلیل تأیید</th><th>توضیح رویداد</th><th>فایل</th><th>پرینتر</th>
+                <th>زمان ثبت</th><th>تاریخ تست</th><th>ساعت تست</th><th>نتیجه</th><th>وضعیت چاپ</th><th>وضعیت تست</th><th>سریال</th><th>اپراتور</th><th>تأییدکننده</th><th>دلیل تأیید</th><th>توضیح رویداد</th><th>پرینتر</th>
               </tr>
             </thead>
             <tbody id="hist-rows"></tbody>
@@ -1182,6 +1182,7 @@
           <li>زیر جدول یک راهنمای باز‌شدنی هست که معنای هر برچسب نتیجه را می‌گوید.</li>
           <li>«خروجی CSV» فایل را با کدگذاری UTF-8 (سازگار با Excel فارسی) ذخیره می‌کند.</li>
           <li>تاریخ‌ها شمسی و با ارقام فارسی نمایش داده می‌شوند.</li>
+          <li>ستون «توضیح رویداد» فقط چند کلمهٔ اول را نشان می‌دهد؛ متن کامل با نگه‌داشتن نشانگر ماوس (تولتیپ) و با کلیک روی همان متن در یک پنجرهٔ کوچک دیده می‌شود. نام فایل در جدول نمایش داده نمی‌شود، ولی ذخیره می‌شود و جستجو با آن کار می‌کند.</li>
           <li>هر بار که تست FAIL بگیرید، همان لحظه همهٔ خطاهای همان فایل ذخیره می‌شود؛ ده بار تست با ایرادهای فرق‌دار یعنی ده دور جدا، هر کدام با زمان و خطاهای خودش.</li>
           <li>برای خطاهای تازه، بارکد، نام پوشهٔ فایل، تاریخ و ساعت دور در دیتابیس فعال (محلی یا سرور) کنار هم ذخیره می‌شوند؛ جستجوی بارکد همان رکوردها را از همان دیتابیس می‌خواند. رکوردهای قدیمی تغییر یا تکمیل نمی‌شوند.</li>
           <li>لاگ خام همهٔ دورها می‌ماند؛ اگر یک خطا برای همان بارکد و پوشه با مقادیر یکسان دوباره ثبت شود، در پنجرهٔ گزارش فقط یک‌بار می‌آید و زمان آخرین دور نمایش داده می‌شود؛ خطاهای متفاوت جدا می‌مانند.</li>
@@ -1603,6 +1604,26 @@
   </div>
 </div>
 
+<!-- ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد خلاصه و کوچک باشه و بقیه‌اش
+     در تولتیپ یا پنجرهٔ پاپ‌آپ» — این پنجره متنِ کاملِ همان رویداد را نشان می‌دهد -->
+<div class="modal" id="modal-event-detail" hidden>
+  <div class="card modal-card event-detail-card" role="dialog" aria-modal="true"
+       aria-labelledby="event-detail-title" aria-describedby="event-detail-text">
+    <div class="card-head">
+      <h2 id="event-detail-title"><svg class="ico"><use href="#i-file-text"/></svg><span>توضیح رویداد</span></h2>
+      <button class="icon-btn" id="btn-event-detail-close" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="muted" id="event-detail-meta">—</p>
+      <p class="event-detail-text" id="event-detail-text">—</p>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="btn-event-detail-ok" type="button">بستن</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal" id="modal-fail-report" hidden>
   <div class="card modal-card fail-report-card" role="dialog" aria-modal="true"
        aria-labelledby="fail-report-title" aria-describedby="fail-report-status">

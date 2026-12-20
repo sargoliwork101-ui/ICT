@@ -1193,6 +1193,64 @@ async function loadHistory() {
   }
 }
 
+/* ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد خلاصه و کوچک باشه در حد ۵ کلمه و
+   بقیه‌اش در تولتیپ یا با کلیک در پنجرهٔ پاپ‌آپ» — نام فایل هم دیگر در جدول
+   نشان داده نمی‌شود (ذخیره‌سازی و جستجو مثل قبل می‌ماند). */
+const EVENT_DETAIL_WORDS = 5;
+
+function shortText(text, words = EVENT_DETAIL_WORDS) {
+  const clean = String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const parts = clean.split(' ');
+  return parts.length > words ? parts.slice(0, words).join(' ') + '…' : clean;
+}
+
+function eventDetailText(row) {
+  return String((row && (row.detail || row.print_reason || row.print_error)) || '').trim();
+}
+
+function eventDetailCell(row) {
+  const cell = el('td');
+  const full = eventDetailText(row);
+  if (!full) {
+    cell.textContent = '—';
+    return cell;
+  }
+  const button = el('button', 'detail-short', shortText(full));
+  button.type = 'button';
+  button.title = full;                       /* تولتیپ: متنِ کامل */
+  button.setAttribute('aria-label', 'نمایش کامل توضیح رویداد');
+  button.addEventListener('click', () => openEventDetail(row));
+  cell.appendChild(button);
+  return cell;
+}
+
+let eventDetailPreviousFocus = null;
+
+function openEventDetail(row) {
+  const full = eventDetailText(row);
+  if (!full) return;
+  const modal = $('modal-event-detail');
+  eventDetailPreviousFocus = document.activeElement;
+  const meta = [];
+  if (row.created_at_text || row.created_at) meta.push(String(row.created_at_text || row.created_at));
+  if (row.result_label || row.result) meta.push(String(row.result_label || row.result));
+  if (row.serial) meta.push('شناسه: ' + String(row.serial));
+  $('event-detail-meta').textContent = meta.join(' · ') || '—';
+  $('event-detail-text').textContent = full;
+  modal.hidden = false;
+  $('btn-event-detail-close').focus();
+}
+
+function closeEventDetail() {
+  const modal = $('modal-event-detail');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  if (eventDetailPreviousFocus && eventDetailPreviousFocus.focus) {
+    eventDetailPreviousFocus.focus();
+  }
+}
+
 function renderHistory(data) {
   if (!data) return;
   const body = $('hist-rows');
@@ -1249,8 +1307,7 @@ function renderHistory(data) {
     tr.appendChild(el('td', '', row.user || '—'));
     tr.appendChild(el('td', '', row.confirmer || '—'));
     tr.appendChild(el('td', '', row.approval_reason || '—'));
-    tr.appendChild(el('td', '', row.detail || '—'));
-    tr.appendChild(el('td', '', row.filename || '—'));
+    tr.appendChild(eventDetailCell(row));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
     frag.appendChild(tr);
   });
@@ -3520,6 +3577,18 @@ function closeFailReport() {
   }
   failReportPreviousFocus = null;
 }
+$('btn-event-detail-close').addEventListener('click', closeEventDetail);
+$('btn-event-detail-ok').addEventListener('click', closeEventDetail);
+$('modal-event-detail').addEventListener('click', (event) => {
+  if (event.target === $('modal-event-detail')) closeEventDetail();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('modal-event-detail').hidden) {
+    event.preventDefault();
+    closeEventDetail();
+  }
+});
+
 $('fail-report-close').addEventListener('click', closeFailReport);
 $('modal-fail-report').addEventListener('click', (event) => {
   if (event.target === $('modal-fail-report')) closeFailReport();
@@ -3928,11 +3997,17 @@ function demoApi() {
   const history = [
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
-      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt',
+      detail: 'چاپ PASS با متن کادر PASS روی لیبل POSTEK C168 و بدون خطا انجام شد',
+      printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری — چاپ نشد',
+      detail: 'همین شناسه قبلاً چاپ شده بود و طبق شرط ضدتکرار دوباره چاپ نشد',
       result_hint: 'همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
-      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt',
+      printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق — خطای پرینتر',
+      detail: 'پرینتر خاموش بود؛ چاپ انجام نشد و با رسیدن فایل بعدی دوباره تلاش می‌شود',
+      print_error: 'پرینتر «POSTEK C168 300s» آماده نیست — کابل و برق را بررسی کنید',
       result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. دلیلش در ستون «وضعیت چاپ» ثبت می‌شود — پرینتر را درست کنید و برد را دوباره بفرستید.',
       status: 'FAIL', unique_id: '02/05/26 10:00:00', filename: 'Board 2_260502_100000.txt', printer: 'POSTEK C168 300s' },
   ];

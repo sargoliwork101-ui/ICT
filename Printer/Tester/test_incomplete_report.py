@@ -236,7 +236,10 @@ class TestWatchRetry(unittest.TestCase):
             self.bridge._on_new_file(path)
             self.assertEqual(self.printer.calls, [])
             deadline = time.time() + 5.0
-            while time.time() < deadline and not self.printer.calls:
+            while time.time() < deadline:
+                events = self.bridge.events(0)["events"]
+                if self.printer.calls and events and events[-1]["result"] == "printed":
+                    break
                 time.sleep(0.02)
         self.assertEqual(len(self.printer.calls), 1, "فایلِ رهاشده باید یک‌بار چاپ شود")
         self.assertEqual(self.bridge.events(0)["events"][-1]["result"], "printed")

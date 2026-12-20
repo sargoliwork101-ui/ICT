@@ -497,6 +497,17 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .print-status.bad{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
 .print-reason{display:block;margin-top:3px;color:var(--muted);font-size:11px;white-space:normal}
 
+/* ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد» فقط ۵ کلمه در جدول؛ کامل در
+   تولتیپ و با کلیک در پنجرهٔ پاپ‌آپ — جدول دیگر شلوغ نمی‌شود. */
+.detail-short{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;
+  text-align:right;text-decoration:underline;text-decoration-style:dotted;
+  text-underline-offset:3px;white-space:nowrap;max-width:22ch;overflow:hidden;
+  text-overflow:ellipsis;vertical-align:bottom}
+.detail-short:hover,.detail-short:focus-visible{color:#8fd0ff}
+.event-detail-card{max-width:min(640px,92vw)}
+.event-detail-text{margin:0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);line-height:1.9;white-space:pre-wrap;word-break:break-word}
+
 
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 /* ۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» پیش از ترکِ تنظیمات/نمونه‌های شاهد */
