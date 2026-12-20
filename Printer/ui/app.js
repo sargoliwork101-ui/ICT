@@ -1468,6 +1468,16 @@ function fitPreviewScale(width, height, availableWidth, availableHeight) {
   if (!(width > 0 && height > 0 && availableWidth > 0 && availableHeight > 0)) return 1;
   return Math.min(availableWidth / width, availableHeight / height);
 }
+/* ۱.۶۶.۹۷ (درخواست صاحب پروژه: «اندازهٔ این پیش‌نمایش باید ۷۰ درصد تصویر باشد»):
+   صفحهٔ پیش‌نمایش جایگاه، ۷۰٪ فضای موجود را می‌گیرد — نه چسبیده به لبه‌ها و نه
+   ریز. بزرگ‌نمایی پیش‌نمایش (۵۰ تا ۲۰۰٪) روی همین عدد اعمال می‌شود. */
+const PREVIEW_FILL = 0.7;
+function previewScaleFor(canvasWidth, canvasHeight, availableWidth, availableHeight, zoom) {
+  const fit = fitPreviewScale(canvasWidth, canvasHeight, availableWidth, availableHeight);
+  const value = Number(zoom);
+  const zoomFactor = Number.isFinite(value) && value >= 50 && value <= 200 ? value / 100 : 1;
+  return fit * PREVIEW_FILL * zoomFactor;
+}
 function previewPointerScale() {
   const stage = $('pos-stage');
   const rectWidth = stage.getBoundingClientRect().width;
@@ -1495,7 +1505,7 @@ function renderPosition(data) {
   const stageRatio = holder.offsetWidth && holder.getBoundingClientRect().width
     ? holder.getBoundingClientRect().width / holder.offsetWidth : 1;
   const availH = Math.max(120, Math.min(480, window.innerHeight / stageRatio * 0.38));
-  const scale = fitPreviewScale(data.canvas_w_mm, data.canvas_h_mm, availW, availH) * PREVIEW_ZOOM / 100;
+  const scale = previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, availW, availH, PREVIEW_ZOOM);
   POS.scale = scale;
   const width = data.canvas_w_mm * scale;
   const height = data.canvas_h_mm * scale;
