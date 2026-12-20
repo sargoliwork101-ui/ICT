@@ -613,76 +613,110 @@
 
       <section class="card subpanel" id="set-print" hidden>
         <div class="card-head">
-          <h2><svg class="ico"><use href="#i-ruler"/></svg><span>ابعاد لیبل و صفحهٔ سفید</span></h2>
-          <span class="muted">میلی‌متر — روی درایور پرینتر انتخابی هم اعمال می‌شود</span>
+          <h2><svg class="ico"><use href="#i-ruler"/></svg><span>چاپ و ابعاد</span></h2>
+          <span class="muted">همهٔ اندازه‌ها میلی‌متر است و روی درایور پرینتر انتخابی هم اعمال می‌شود</span>
         </div>
-        <div class="card-body">
-          <div class="dims">
-            <div class="dim-row">
-              <span class="dim-title">ابعاد لیبل:</span>
-              <label class="field inline"><span>عرض</span><input id="set-paper-w" inputmode="decimal"></label>
-              <label class="field inline"><span>ارتفاع</span><input id="set-paper-h" inputmode="decimal"></label>
+        <div class="card-body set-print-body">
+
+          <!-- ۱.۶۶.۸۷ (درخواست صاحب پروژه): «این صفحه رو مرتب و دسته‌بندی کن …
+               ابعاد ورودی‌ها نباید یکی کوچیک باشه یکی بزرگ» — هر بخش یک کارتِ
+               جدا با همان چیدمان و همان اندازهٔ کادرها. -->
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-ruler"/></svg><span>ابعاد</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">عرض لیبل</span>
+                <span class="unit-field"><input id="set-paper-w" inputmode="decimal"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">ارتفاع لیبل</span>
+                <span class="unit-field"><input id="set-paper-h" inputmode="decimal"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">عرض صفحهٔ سفید (پیش‌نمایش)</span>
+                <span class="unit-field"><input id="set-canvas-w" inputmode="decimal" placeholder="خودکار"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">ارتفاع صفحهٔ سفید (پیش‌نمایش)</span>
+                <span class="unit-field"><input id="set-canvas-h" inputmode="decimal" placeholder="خودکار"><i>میلی‌متر</i></span>
+              </label>
             </div>
-            <div class="dim-row">
-              <span class="dim-title">صفحهٔ سفید:</span>
-              <label class="field inline"><span>عرض</span><input id="set-canvas-w" inputmode="decimal" placeholder="خودکار"></label>
-              <label class="field inline"><span>ارتفاع</span><input id="set-canvas-h" inputmode="decimal" placeholder="خودکار"></label>
+            <p class="muted note" id="set-canvas-hint"></p>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-move"/></svg><span>جابه‌جایی کلی چاپ</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">افقی (X)</span>
+                <span class="unit-field"><input id="set-shift-x" inputmode="decimal" placeholder="۰"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">عمودی (Y)</span>
+                <span class="unit-field"><input id="set-shift-y" inputmode="decimal" placeholder="۰"><i>میلی‌متر</i></span>
+              </label>
             </div>
-            <p class="muted" id="set-canvas-hint"></p>
-            <div class="dim-row">
-              <span class="dim-title">جابه‌جایی کلی چاپ:</span>
-              <label class="field inline"><span>X</span><input id="set-shift-x" inputmode="decimal" placeholder="۰"></label>
-              <label class="field inline"><span>Y</span><input id="set-shift-y" inputmode="decimal" placeholder="۰"></label>
+            <p class="muted note">مثبت = راست/بالا؛ در پیش‌نمایش و چاپ با هم اعمال می‌شود — ۰ یعنی بدون جابه‌جایی.</p>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-file-text"/></svg><span>اندازهٔ فونت چاپ</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">اندازهٔ فونت (۶ تا ۱۲۰ پیکسل)</span>
+                <span class="stepper">
+                  <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
+                  <input id="set-font" class="num" inputmode="numeric">
+                  <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
+                </span>
+              </label>
             </div>
-            <p class="muted">مثبت = راست/بالا؛ در پیش‌نمایش و چاپ با هم اعمال می‌شود — ۰ یعنی بدون جابه‌جایی.</p>
-          </div>
-          <div class="font-row" id="watch-limit-row">
-            <span class="dim-title">تعداد رویدادهای کارت «پایش خودکار» (۵ تا ۱۰۰):</span>
-            <input id="set-watch-limit" class="num" inputmode="numeric" placeholder="۱۵">
-          </div>
-          <!-- ۱.۶۶.۳۶ (مورد۱ فایل ایده‌ها): انتخاب روش پایش + سیاست بازیابی -->
-          <div class="font-row" id="watch-method-row">
-            <span class="dim-title">روش پایش خودکار:</span>
-            <div class="select-wrap">
-              <select id="set-watch-method">
-                <option value="queue">جدید — صف پایدار (پیش‌فرض)</option>
-                <option value="inline">فعلی — پردازش مستقیم (بازگشت اضطراری)</option>
-              </select>
-              <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-activity"/></svg><span>پایش خودکار و کارت آمار</span></h3>
+            <div class="field-grid">
+              <label class="field" id="watch-limit-row">
+                <span class="field-label">تعداد رویدادهای کارت «پایش خودکار» (۵ تا ۱۰۰)</span>
+                <input id="set-watch-limit" class="num" inputmode="numeric" placeholder="۱۵">
+              </label>
+              <label class="field" id="watch-method-row">
+                <span class="field-label">روش پایش خودکار</span>
+                <div class="select-wrap">
+                  <select id="set-watch-method">
+                    <option value="queue">جدید — صف پایدار (پیش‌فرض)</option>
+                    <option value="inline">فعلی — پردازش مستقیم (بازگشت اضطراری)</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+              <label class="field" id="watch-recovery-row">
+                <span class="field-label">بازیابی کارهای ناتمام بعد از بسته‌شدن برنامه</span>
+                <div class="select-wrap">
+                  <select id="set-watch-recovery">
+                    <option value="auto">خودکار (پیش‌فرض — با خطر چاپ تکراری)</option>
+                    <option value="manual">دستی — هر مورد با تصمیم شما</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+              <label class="field" id="stats-period-row">
+                <span class="field-label">بازهٔ شمارش کارت آمار (PASS/FAIL/شاهد)</span>
+                <div class="select-wrap">
+                  <select id="set-stats-period"></select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
             </div>
-          </div>
-          <div class="font-row" id="watch-recovery-row">
-            <span class="dim-title">بازیابی کارهای ناتمام بعد از بسته‌شدن برنامه:</span>
-            <div class="select-wrap">
-              <select id="set-watch-recovery">
-                <option value="auto">خودکار (پیش‌فرض — با خطر چاپ تکراری)</option>
-                <option value="manual">دستی — هر مورد با تصمیم شما</option>
-              </select>
-              <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
-            </div>
-          </div>
-          <p class="muted" id="watch-method-hint">
-            پیش‌فرض «جدید» است: فایل تازه سریع در صف پایدار ثبت می‌شود و پردازش/چاپش
-            جداگانه انجام می‌شود. وضعیت واقعیِ روش فعال و صف در کارت «پایش خودکار»
-            دیده می‌شود؛ هر وقت خواستید می‌توانید به «فعلی» برگردید.
-          </p>
-          <!-- ۱.۴۷.۰: «این تعداد روزبه‌روز از صفر شروع بشه… دیفالت ۱ روز» -->
-          <div class="font-row" id="stats-period-row">
-            <span class="dim-title">بازهٔ شمارش کارت آمار (PASS/FAIL/شاهد):</span>
-            <div class="select-wrap">
-              <select id="set-stats-period"></select>
-              <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
-            </div>
-          </div>
-          <p class="muted" id="stats-period-hint">
-            پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.
-          </p>
-          <div class="font-row">
-            <span class="dim-title">اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):</span>
-            <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
-            <input id="set-font" class="num" inputmode="numeric">
-            <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
-          </div>
+            <p class="muted note" id="watch-method-hint">
+              پیش‌فرض «جدید» است: فایل تازه سریع در صف پایدار ثبت می‌شود و پردازش/چاپش
+              جداگانه انجام می‌شود. وضعیت واقعیِ روش فعال و صف در کارت «پایش خودکار»
+              دیده می‌شود؛ هر وقت خواستید می‌توانید به «فعلی» برگردید.
+            </p>
+            <p class="muted note" id="stats-period-hint">
+              پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.
+            </p>
+          </section>
         </div>
       </section>
 

@@ -606,14 +606,34 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .theme-name strong{font-size:12.5px}
 .theme-name small{font:10.5px/1.4 Consolas,"Courier New",monospace;color:var(--faint);
   direction:ltr;text-align:left}
-.dims{display:flex;flex-direction:column;gap:10px}
-.dim-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.dim-title{min-width:110px;font-size:12.5px;font-weight:700}
-.font-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px;padding-top:16px;
-  border-top:1px solid var(--line)}
-.num{width:78px;height:40px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);
+/* ---------- ۱.۶۶.۸۷ (درخواست صاحب پروژه): «تنظیمات ← چاپ و ابعاد» مرتب و دسته‌بندی‌شده
+   هر بخش یک کارتِ روشن، هر ورودی همان اندازه و همان چیدمان (برچسب بالا، واحد کنار عدد) ---------- */
+.set-print-body{display:flex;flex-direction:column;gap:18px}
+.settings-group{padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--line);
+  background:rgba(var(--bg-deep-rgb),.28)}
+.settings-group>.group-title{margin-bottom:12px}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap:14px 18px;align-items:start}
+.field-grid .field{gap:6px}
+.field-label{font-size:12px;font-weight:700;color:var(--text)}
+.unit-field{display:flex;align-items:center;height:40px;border-radius:var(--radius-sm);
+  border:1px solid var(--line-strong);background:var(--field);overflow:hidden}
+.unit-field:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14)}
+.unit-field input{flex:1 1 auto;min-width:0;width:100%;height:100%;border:0;background:none;
+  color:var(--text);font-size:14px;font-weight:700;text-align:center;direction:ltr;padding:0 8px}
+.unit-field input:focus{outline:none}
+.unit-field i{flex:0 0 auto;padding:0 10px;height:100%;display:flex;align-items:center;
+  font-style:normal;font-size:11px;color:var(--muted);border-inline-start:1px solid var(--line);
+  background:rgba(var(--bg-deep-rgb),.5);white-space:nowrap}
+.field-grid .select-wrap{height:40px}
+.field-grid .select-wrap select{width:100%;height:40px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper .num{width:104px}
+.num{width:104px;height:40px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);
   background:var(--field);font-size:14px;font-weight:700;text-align:center;direction:ltr}
 .num:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14)}
+.field-grid .num{width:100%;max-width:140px}
+.settings-group .note{margin:10px 0 0;font-size:11.5px;line-height:1.85}
 .test-text{width:100%;min-height:120px;padding:12px 14px;resize:vertical;border-radius:var(--radius-md);
   border:1px solid var(--line-strong);background:rgba(var(--bg-deep-rgb),.45);color:var(--text);
   font-size:13.5px;line-height:1.9}

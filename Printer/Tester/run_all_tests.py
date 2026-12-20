@@ -80,6 +80,7 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_missing_condition.py",
          "test_incomplete_report.py",
          "test_history_ui_summary.py",
+         "test_settings_print_layout.py",
          "test_applog.py"]
 
 def main():
