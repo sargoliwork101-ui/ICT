@@ -95,6 +95,43 @@ class TestEqualButtonRows(unittest.TestCase):
                       "در پنجرهٔ باریک دکمه‌ها باید زیر هم و تمام‌عرض شوند")
 
 
+class TestThirdWidthRows(unittest.TestCase):
+    """۱.۶۶.۹۴: سه دکمهٔ «درایور پرینتر» و «دیتابیس» هر کدام دقیقاً یک‌سومِ ردیف.
+
+    درس گرفته‌شده: ردیفِ هم‌اندازه اگر داخل یک ظرفِ flex (مثل `.panel-foot`) باشد
+    «به اندازهٔ محتوا» جمع می‌شود و ستون‌های 1fr به اندازهٔ متن هر دکمه درمی‌آیند —
+    پس باید تمام‌عرض و با ستون‌های صریحِ برابر باشد.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.css = css().replace("\n", "").replace("  ", " ")
+
+    def test_driver_row_is_three_equal_columns(self):
+        self.assertIn("#set-driver .panel-foot .row-inline{display:grid;"
+                      "grid-template-columns:repeat(3,minmax(0,1fr));", self.css)
+        self.assertIn("width:100%", self.css.split("#set-driver .panel-foot .row-inline{")[1][:200])
+
+    def test_driver_footer_no_longer_shrinks_the_row(self):
+        self.assertIn("#set-driver .panel-foot{display:block;", self.css,
+                      "پاورقی flex باعث می‌شد ردیف جمع شود")
+
+    def test_driver_buttons_fill_and_never_clip(self):
+        rule = self.css.split("#set-driver .panel-foot .row-inline .btn{")[1].split("}")[0]
+        for part in ("width:100%", "min-width:0", "white-space:normal", "min-height:var(--ctrl-h)"):
+            self.assertIn(part, rule, part)
+
+    def test_database_row_is_three_equal_columns(self):
+        self.assertIn("#set-db .card-body > .row-inline{display:grid;"
+                      "grid-template-columns:repeat(3,minmax(0,1fr));", self.css)
+
+    def test_narrow_window_stacks_the_three_buttons(self):
+        self.assertIn("@media (max-width:700px)", self.css)
+        block = self.css.split("@media (max-width:700px)")[-1]
+        self.assertIn("#set-driver .panel-foot .row-inline", block)
+        self.assertIn("grid-template-columns:minmax(0,1fr)", block)
+
+
 class TestMarkupUsesEqualRows(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

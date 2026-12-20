@@ -1079,3 +1079,32 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
 @media (max-width:520px){
   .form-actions,.btn-equal{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
 }
+
+/* ===================================================================
+   ۱.۶۶.۹۴ — ردیف دکمه‌های «درایور پرینتر»: سه دکمهٔ هم‌اندازه، هر کدام
+   دقیقاً یک‌سومِ عرضِ ردیف.
+   علت ایراد قبلی: ردیف داخل `.panel-foot` بود که خودش flex است؛ پس ردیف
+   «به اندازهٔ محتوا» جمع می‌شد و ستون‌های 1fr در عرضِ نامشخص به اندازهٔ متن
+   هر دکمه درمی‌آمدند (یکی پهن، یکی باریک). حالا ردیف تمام‌عرض است و سه ستون
+   صریحِ برابر دارد.
+   ------------------------------------------------------------------ */
+#set-driver .panel-foot{display:block;padding:12px 16px 14px}
+#set-driver .panel-foot .row-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;width:100%;margin:0;align-items:stretch}
+#set-driver .panel-foot .row-inline .btn{width:100%;min-width:0;height:auto;
+  min-height:var(--ctrl-h);white-space:normal;line-height:1.35;padding:6px 10px;
+  justify-content:center;text-align:center}
+
+/* همان قاعده برای ردیف سه‌دکمه‌ای «دیتابیس» (تست اتصال / انتقال / بازگشت) */
+#set-db .card-body > .row-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;width:100%;align-items:stretch}
+#set-db .card-body > .row-inline .btn{width:100%;min-width:0}
+
+/* ردیف‌های هم‌اندازه هیچ‌وقت از عرضِ ظرف بیرون نمی‌زنند */
+.btn-equal{width:100%;box-sizing:border-box}
+
+/* پنجرهٔ باریک: هر سه دکمه تمام‌عرض و زیر هم، بدون بریدگی متن */
+@media (max-width:700px){
+  #set-driver .panel-foot .row-inline,
+  #set-db .card-body > .row-inline{grid-template-columns:minmax(0,1fr)}
+}

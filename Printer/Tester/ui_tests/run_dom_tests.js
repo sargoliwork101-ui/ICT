@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.93
+ * Version: 1.66.94
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -182,24 +182,43 @@ async function main() {
         new Set(iconSizes).size === 1 && /^(\d+)pxx\1px$/.test(iconSizes[0]),
         [...new Set(iconSizes)].join("، "));
 
-  const isEqualRow = (row) => {
-    if (!row) return false;
+  // ردیف هم‌اندازه: یا ستون‌های خودکارِ مساوی (grid-auto-flow:column) یا
+  // قالب صریحِ repeat(N, minmax(0,1fr)) — هر دو یعنی همهٔ دکمه‌ها یک‌اندازه.
+  const equalRowInfo = (row) => {
+    if (!row) return { ok: false, note: "ردیف نیست" };
     const style = window.getComputedStyle(row);
-    return style.display === "grid" && style.gridAutoFlow === "column"
-      && /minmax\(0px, 1fr\)/.test(style.gridAutoColumns);
+    if (style.display !== "grid") return { ok: false, note: "display=" + style.display };
+    const raw = style.gridTemplateColumns.replace(/\s+/g, " ").trim();
+    const repeated = raw.match(/^repeat\((\d+), minmax\(0px, 1fr\)\)$/);
+    if (repeated) return { ok: true, count: parseInt(repeated[1], 10), note: raw };
+    if (style.gridAutoFlow === "column" && /minmax\(0px, 1fr\)/.test(style.gridAutoColumns)) {
+      return { ok: true, count: row.children.length, note: "auto-column" };
+    }
+    return { ok: false, note: raw || "بدون ستون" };
+  };
+  const isEqualRow = (row, count) => {
+    const info = equalRowInfo(row);
+    return info.ok && (count === undefined || info.count === count);
   };
   document.querySelector('[data-sub="db"]').click();
   await sleep(80);
   const dbPanel = document.getElementById("set-db");
-  check("ردیف سه دکمهٔ دیتابیس هم‌اندازه است", isEqualRow(dbPanel.querySelector(".row-inline")));
+  check("ردیف سه دکمهٔ دیتابیس هم‌اندازه است (هر کدام یک‌سوم)",
+        isEqualRow(dbPanel.querySelector(".row-inline"), 3),
+        JSON.stringify(equalRowInfo(dbPanel.querySelector(".row-inline"))));
   check("شش فیلد دیتابیس در شبکهٔ یکسان‌اند",
         dbPanel.querySelectorAll(".field-grid .field").length === dbPanel.querySelectorAll(".field").length
         && dbPanel.querySelectorAll(".field").length === 6);
 
   document.querySelector('[data-sub="driver"]').click();
   await sleep(80);
-  check("ردیف سه دکمهٔ درایور هم‌اندازه است",
-        isEqualRow(document.querySelector("#set-driver .row-inline")));
+  const driverRow = document.querySelector("#set-driver .row-inline");
+  check("ردیف سه دکمهٔ درایور هم‌اندازه است (هر کدام یک‌سوم)",
+        isEqualRow(driverRow, 3), JSON.stringify(equalRowInfo(driverRow)));
+  check("ردیف دکمه‌های درایور تمام‌عرض کارت است",
+        !!driverRow && window.getComputedStyle(driverRow).width === "100%"
+        && window.getComputedStyle(document.querySelector("#set-driver .panel-foot")).display === "block",
+        driverRow ? window.getComputedStyle(driverRow).width : "—");
 
   document.querySelector('[data-sub="theme"]').click();
   await sleep(80);
