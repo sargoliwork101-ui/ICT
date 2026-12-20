@@ -1108,3 +1108,9 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
   #set-driver .panel-foot .row-inline,
   #set-db .card-body > .row-inline{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ۱.۶۶.۹۸: شمارهٔ نسخه — گوشهٔ بالا-راست، زیر متن‌های سرصفحه (نه کنار دکمه‌ها) */
+.page-title .version-badge{display:inline-block;margin-top:8px;padding:2px 9px;
+  border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);
+  background:rgba(var(--bg-deep-rgb),.5);border:1px solid var(--line);
+  unicode-bidi:plaintext;white-space:nowrap}

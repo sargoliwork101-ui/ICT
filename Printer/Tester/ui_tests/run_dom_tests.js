@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.96
+ * Version: 1.66.98
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -267,6 +267,19 @@ async function main() {
         histButtons.map((btn) => btn.getAttribute("title")).join(" | "));
   check("ردیف سرصفحه یک‌خطی است (تازه‌سازی زیر دکمه‌ها نمی‌افتد)",
         histButtons.length === 3 && histButtons[2].id === "btn-hist-refresh");
+
+  // ---- ۱۴) ۱.۶۶.۹۸: شمارهٔ نسخه زیر متن‌های سرصفحهٔ «تنظیمات» ----
+  const versionBadge = document.getElementById("settings-version");
+  check("شمارهٔ نسخه زیر متن‌های سرصفحه است",
+        !!versionBadge && versionBadge.parentElement.classList.contains("page-title")
+        && versionBadge === versionBadge.parentElement.lastElementChild,
+        versionBadge ? versionBadge.parentElement.className : "پیدا نشد");
+  check("مقدار نسخه از برنامه خوانده می‌شود",
+        !!versionBadge && /^نسخه:\s*\d/.test(versionBadge.textContent.trim()),
+        versionBadge ? versionBadge.textContent.trim() : "");
+  check("کنار دکمه‌های سرصفحه نسخه‌ای نمانده است",
+        document.querySelectorAll("#view-settings .page-actions #settings-version").length === 0
+        && document.querySelectorAll("#view-settings .page-actions button").length === 1);
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
