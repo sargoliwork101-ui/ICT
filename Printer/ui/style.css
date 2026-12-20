@@ -1110,7 +1110,10 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
 }
 
 /* ۱.۶۶.۹۸: شمارهٔ نسخه — گوشهٔ بالا-راست، زیر متن‌های سرصفحه (نه کنار دکمه‌ها) */
-.page-title .version-badge{display:inline-block;margin-top:8px;padding:2px 9px;
+.page-title .version-badge,.brand-text .version-badge{display:inline-block;margin-top:8px;padding:2px 9px;
   border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);
   background:rgba(var(--bg-deep-rgb),.5);border:1px solid var(--line);
   unicode-bidi:plaintext;white-space:nowrap}
+
+/* ۱.۶۶.۹۹: بَج نسخه در سرصفحهٔ نوار کناری — کوچک، هم‌تراز با متن‌ها */
+.brand-text .version-badge{margin-top:6px;padding:1px 8px;font-size:10.5px}

@@ -442,6 +442,10 @@ function showLogin(state) {
 function showApp(state) {
   SESSION = state;
   LAST_STATE = state;
+  /* ۱.۶۶.۹۹: شمارهٔ نسخه همان لحظهٔ ورود در گوشهٔ بالا-راست نوشته می‌شود
+     (قبلاً فقط با باز شدن صفحهٔ تنظیمات پر می‌شد). */
+  const versionBadge = $('app-version');
+  if (versionBadge) versionBadge.textContent = 'نسخه ' + (state.version || '—');
   /* هر ورود از صفر: رویدادهای نشست قبلی (یا نشستی که پشتیبانش بازگردانی شد) نمی‌مانند */
   WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
   /* ۱.۴۶.۰: با هر ورود، «ذخیره‌نشده»ها پاک می‌شوند (فرم‌ها دوباره پر می‌شوند) */
@@ -2629,7 +2633,9 @@ async function loadSettings() {
 
 function applySettings(data) {
   SETTINGS = data;
-  $('settings-version').textContent = 'نسخه: ' + data.version;
+  /* ۱.۶۶.۹۹: شمارهٔ نسخه در سرصفحهٔ نوار کناری (گوشهٔ بالا-راست) */
+  const versionBadge = $('app-version');
+  if (versionBadge) versionBadge.textContent = 'نسخه ' + (data.version || '—');
   $('set-font').value = data.font_px;
   $('set-ui-zoom').value = data.ui_zoom == null ? 100 : data.ui_zoom;
   $('set-preview-zoom').value = data.preview_zoom == null ? 100 : data.preview_zoom;

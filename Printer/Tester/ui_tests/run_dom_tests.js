@@ -268,18 +268,20 @@ async function main() {
   check("ردیف سرصفحه یک‌خطی است (تازه‌سازی زیر دکمه‌ها نمی‌افتد)",
         histButtons.length === 3 && histButtons[2].id === "btn-hist-refresh");
 
-  // ---- ۱۴) ۱.۶۶.۹۸: شمارهٔ نسخه زیر متن‌های سرصفحهٔ «تنظیمات» ----
-  const versionBadge = document.getElementById("settings-version");
-  check("شمارهٔ نسخه زیر متن‌های سرصفحه است",
-        !!versionBadge && versionBadge.parentElement.classList.contains("page-title")
+  // ---- ۱۴) ۱.۶۶.۹۹: شمارهٔ نسخه در گوشهٔ بالا-راست، زیر متن‌های عنوان برنامه ----
+  const versionBadge = document.getElementById("app-version");
+  check("شمارهٔ نسخه زیر متن‌های عنوان برنامه است",
+        !!versionBadge && versionBadge.parentElement.classList.contains("brand-text")
         && versionBadge === versionBadge.parentElement.lastElementChild,
         versionBadge ? versionBadge.parentElement.className : "پیدا نشد");
-  check("مقدار نسخه از برنامه خوانده می‌شود",
-        !!versionBadge && /^نسخه:\s*\d/.test(versionBadge.textContent.trim()),
+  check("مقدار نسخه همان لحظهٔ ورود نوشته می‌شود",
+        !!versionBadge && /^نسخه\s+\S+/.test(versionBadge.textContent.trim()),
         versionBadge ? versionBadge.textContent.trim() : "");
-  check("کنار دکمه‌های سرصفحه نسخه‌ای نمانده است",
-        document.querySelectorAll("#view-settings .page-actions #settings-version").length === 0
+  check("نسخه در سرصفحهٔ تنظیمات و کنار دکمه‌ها نیست",
+        document.getElementById("settings-version") === null
         && document.querySelectorAll("#view-settings .page-actions button").length === 1);
+  check("نسخه روی همهٔ صفحه‌ها دیده می‌شود",
+        !!versionBadge && !versionBadge.closest("[hidden]"));
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
