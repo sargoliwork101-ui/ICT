@@ -323,7 +323,7 @@ async function main() {
         posSideRule ? posSideRule.style.gridArea : "قاعده پیدا نشد");
   const posSide = document.querySelector("#modal-position .pos-side");
   const controlsInSide = ["#pos-font", "#pos-copies", "#style-pos", "#pos-designer",
-                          "#pos-readout", "#pos-room", "#pos-note"];
+                          "#pos-readout", "#pos-room"];
   check("همهٔ گزینه‌ها (فونت، تعداد، سبک متن، جایگاه، چیدمان) در ستون چپ‌اند",
         !!posSide && controlsInSide.every((sel) => !!posSide.querySelector(sel)),
         posSide ? controlsInSide.filter((sel) => !posSide.querySelector(sel)).join(", ") : "ستون پیدا نشد");
@@ -336,6 +336,24 @@ async function main() {
   check("گزینه‌ها در گروه‌های عنوان‌دار دسته‌بندی شده‌اند",
         posGroups.length >= 3 && posTitles.length === posGroups.length,
         "گروه‌ها: " + posGroups.length + " / عنوان‌ها: " + posTitles.length);
+  check("هیچ توضیح یا پاراگراف اضافه‌ای در پنجرهٔ پیش‌نمایش نیست",
+        !document.getElementById("pos-note")
+        && !document.querySelector("#modal-position .pos-hint")
+        && document.querySelectorAll("#modal-position .pos-body > p").length === 0);
+  const pairsRule = pick(".pos-group-grid");
+  check("کادرهای «اندازه و تعداد» دو ستونِ مساوی دارند",
+        !!pairsRule && /repeat\(2,\s*minmax\(0(px)?,\s*1fr\)\)/.test(pairsRule.style.gridTemplateColumns || ""),
+        pairsRule ? pairsRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  const styleRule = pick(".pos-group .style-group");
+  check("چهار کلید سبک متن یک ردیفِ مساوی‌اند",
+        !!styleRule && /repeat\(4/.test(styleRule.style.gridTemplateColumns || ""),
+        styleRule ? styleRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  const sideTitles = Array.from(document.querySelectorAll("#modal-position .pos-side .pos-group-title"))
+    .map((node) => node.textContent.trim());
+  check("عنوان گروه‌ها به‌ترتیب «اندازه و تعداد»، «جایگاه فعلی»، «چیدمان» است",
+        sideTitles.slice(0, 2).join(" | ") === "اندازه و تعداد | جایگاه فعلی"
+        && sideTitles.length >= 3,
+        sideTitles.join(" | "));
   check("کادر پیش‌نمایش هنوز مرحلهٔ خودش را دارد",
         !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
         && !document.getElementById("pos-canvas").closest(".pos-side"));

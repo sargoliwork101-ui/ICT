@@ -1405,13 +1405,16 @@
           <div class="pos-lines" id="pos-lines"></div>
         </div>
       </div>
+      <!-- ۱.۶۶.۱۰۲ (درخواست صاحب پروژه): «نظمش به‌درد نمی‌خوره؛ همه‌چی رو ریختی
+           رو هم. توضیحات هم این صفحه لازم نداره» — سه گروهِ مرتب، هر گزینه با
+           برچسب خودش، همهٔ کادرها هم‌عرض و هم‌ارتفاع، بدون پاراگراف توضیح. -->
       <aside class="pos-side" aria-label="گزینه‌های پیش‌نمایش">
         <section class="pos-group">
           <h3 class="pos-group-title">اندازه و تعداد</h3>
-          <div class="pos-group-row">
-            <label class="field inline pos-font"><span>فونت (px)</span>
+          <div class="pos-group-grid">
+            <label class="field pos-font"><span>فونت (px)</span>
               <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
-            <label class="field inline pos-copies"><span>تعداد چاپ</span>
+            <label class="field pos-copies"><span>تعداد چاپ</span>
               <input id="pos-copies" type="number" min="1" max="100" step="1" value="1" aria-label="تعداد نسخهٔ لیبل"></label>
           </div>
           <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
@@ -1430,32 +1433,26 @@
           </div>
         </section>
 
-        <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «فلش‌های جابه‌جایی را بردار و متن‌ها را
-             به خط بعد ببر، مرتب» — فقط خواندنِ جایگاه می‌ماند و توضیح‌ها یک خط پایین‌تر -->
         <section class="pos-group">
           <h3 class="pos-group-title">جایگاه فعلی</h3>
           <div class="pos-foot">
             <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
             <div class="pos-meta">
               <span class="muted" id="pos-room"></span>
-              <span class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</span>
             </div>
           </div>
-          <p class="muted pos-hint">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز راهنمای لیبل؛ متن قرمز ممکن است به دلیل محدودیت درایور یا چاپگر چاپ نشود.</p>
         </section>
 
         <!-- ۱.۶۳.۱: انتخاب شفاف بین «یک لوکیشن مشترک» و «لوکیشن جداگانه برای هر متن/المان» -->
         <section class="pos-group pos-designer" id="pos-designer" hidden>
           <h3 class="pos-group-title">چیدمان متن‌ها و کدها</h3>
-          <div class="pos-designer-bar">
-            <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
-              <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
-                      title="روی هر متن/QR/بارکد کلیک کنید تا تکی جابه‌جا شود">تکی (هر المان جدا)</button>
-              <button class="btn btn-sm pos-mode-btn" id="btn-mode-group" type="button"
-                      title="همهٔ المان‌ها با حفظ فاصلهٔ داخلی به صورت یک گروه با هم جابه‌جا می‌شوند">گروه (همه با هم)</button>
-            </div>
-            <span class="pos-mode-badge" id="pos-mode-badge">حالت: گروه (همه با هم)</span>
+          <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
+                    title="روی هر متن/QR/بارکد کلیک کنید تا تکی جابه‌جا شود">تکی (هر المان جدا)</button>
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-group" type="button"
+                    title="همهٔ المان‌ها با حفظ فاصلهٔ داخلی به صورت یک گروه با هم جابه‌جا می‌شوند">گروه (همه با هم)</button>
           </div>
+          <span class="pos-mode-badge" id="pos-mode-badge">حالت: گروه (همه با هم)</span>
           <div class="pos-el-list" id="pos-el-list"></div>
           <div class="pos-el-editor" id="pos-el-editor" hidden>
             <select id="el-type" class="mode-select" title="نوع المان">

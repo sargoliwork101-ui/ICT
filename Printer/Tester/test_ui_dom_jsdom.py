@@ -42,7 +42,7 @@ class TestRealDom(unittest.TestCase):
                             for item in failed)
         self.assertEqual(data.get("ok"), True, "ایرادهای رابط:\n" + details
                          + ("\nخطا: " + str(data.get("errors")) if data.get("errors") else ""))
-        self.assertGreaterEqual(len(data.get("checks", [])), 52,
+        self.assertGreaterEqual(len(data.get("checks", [])), 56,
                                 "همهٔ بررسی‌های DOM اجرا شوند")
 
 

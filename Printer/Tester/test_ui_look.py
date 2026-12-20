@@ -869,25 +869,35 @@ class TestPositionFootTidy148(unittest.TestCase):
         self.html = read("index.html")
         self.css = read("style.css")
 
-    def test_readout_and_texts_are_on_two_lines(self):
+    def test_readout_and_room_are_the_only_content(self):
+        """۱.۶۶.۱۰۲: «توضیحات هم این صفحه لازم نداره» — فقط خواندنِ جایگاه می‌ماند."""
         at = self.html.index('class="pos-foot"')
         block = self.html[at:self.html.index('class="pos-actions"', at)]
         self.assertIn('id="pos-readout"', block)
         self.assertIn('class="pos-meta"', block)
         self.assertIn('id="pos-room"', block)
-        self.assertIn('id="pos-note"', block)
-        # توضیح‌ها داخل همان بلوکِ دوم هستند، نه پراکنده در صفحه
         self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-room"'))
-        self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-note"'))
 
-    def test_only_one_note_line_under_the_readout(self):
-        markup = remove_comments(self.html)
-        self.assertEqual(markup.count('id="pos-note"'), 1)
+    def test_no_description_texts_in_the_preview(self):
+        modal = self.html[self.html.index('id="modal-position"'):]
+        modal = modal[:modal.index('class="pos-actions"')]
+        markup = remove_comments(modal)
+        self.assertNotIn('id="pos-note"', markup, "توضیح کلیدهای جهت‌دار نباید بماند")
+        self.assertNotIn("pos-hint", markup, "پاراگراف توضیح نباید بماند")
+        self.assertNotIn('class="muted">محتوا را', markup)
+        self.assertEqual(markup.count('id="pos-room"'), 1)
 
     def test_styles_stack_the_foot(self):
         self.assertIn(".pos-foot{display:flex;flex-direction:column;align-items:flex-start;gap:5px}",
                       self.css)
         self.assertIn(".pos-meta{display:flex;flex-wrap:wrap;", self.css)
+
+    def test_option_groups_are_even(self):
+        css = self.css
+        self.assertIn(".pos-group-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .style-group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .pos-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .pos-el-editor>*{flex:1 1 110px;", css)
 
 
 class TestUnsavedChangesWarning146(unittest.TestCase):
