@@ -1434,6 +1434,63 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
 
 
 
+# ۱.۶۶.۹۵: وقتی درایور DEVMODE یا فرم‌ها را از مسیر اولیه نمی‌دهد (مثل POSTEK
+# C168/300s)، همان دو API استانداردی که نرم‌افزار خودِ سازنده استفاده می‌کند:
+#   * DeviceCapabilities → فهرست کاغذ/لیبل‌های درایور با نام و ابعاد (۰٫۱ میلی‌متر)
+#   * DocumentProperties(DM_OUT_BUFFER) → DEVMODE واقعی چاپگر
+DC_PAPERS, DC_PAPERSIZE, DC_PAPERNAMES = 2, 3, 16
+DM_OUT_BUFFER = 0x00000008
+
+
+def forms_from_capabilities(names, sizes):
+    """(نام‌های کاغذ، اندازه‌ها) از DeviceCapabilities → همان قالب ``format_forms``.
+
+    اندازه‌ها به ۰٫۱ میلی‌متر هستند (همان واحد DEVMODE) و ممکن است کوتاه‌تر از
+    فهرست نام‌ها باشند؛ در آن حالت فقط نام نمایش داده می‌شود.
+    """
+    rows = []
+    for index, name in enumerate(names or []):
+        size = None
+        if sizes and index < len(sizes):
+            # DeviceCapabilities اندازه را ۰٫۱ میلی‌متر می‌دهد، ولی Size در
+            # EnumForms هزارم میلی‌متر است؛ همان واحد رایج format_forms.
+            pair = sizes[index]
+            try:
+                size = (int(pair[0]) * 100, int(pair[1]) * 100)
+            except (TypeError, ValueError, IndexError):
+                size = None
+        rows.append({"pName": str(name), "Size": size})
+    return rows
+
+
+def devmode_to_dict(devmode):
+    """PyDEVMODE (خروجی DocumentProperties) را به دیکشنری قابل خلاصه‌سازی تبدیل می‌کند."""
+    if devmode is None:
+        return {}
+    if isinstance(devmode, dict):
+        return dict(devmode)
+    out = {}
+    for key, _label, _kind in _DM_FIELDS:
+        try:
+            value = getattr(devmode, key)
+        except AttributeError:
+            continue
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def _forms_from_device_capabilities(win32print, printer_name, handle):
+    """فهرست کاغذ/لیبل‌ها از DeviceCapabilities (مسیر دوم خواندن فرم‌ها)."""
+    info = win32print.GetPrinter(handle, 2)
+    port = ""
+    if isinstance(info, dict):
+        port = info.get("pPortName") or ""
+    names = win32print.DeviceCapabilities(printer_name, port, DC_PAPERNAMES)
+    sizes = win32print.DeviceCapabilities(printer_name, port, DC_PAPERSIZE)
+    return forms_from_capabilities(names, sizes)
+
+
 def get_devmode_summary(printer_name):
     """خلاصهٔ تنظیمات پیش‌فرض درایور (DEVMODE) را می‌خواند — روی ویندوز.
 
@@ -1459,6 +1516,15 @@ def get_devmode_summary(printer_name):
                 return summarize_devmode(dm)
             if any(k in info for k, _, _ in _DM_FIELDS):
                 return summarize_devmode(info)
+        # مسیر دوم: DEVMODE واقعی چاپگر از DocumentProperties
+        try:
+            devmode = win32print.DocumentProperties(0, handle, printer_name, None,
+                                                    DM_OUT_BUFFER)
+            rows = summarize_devmode(devmode_to_dict(devmode))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
         return []
     finally:
         win32print.ClosePrinter(handle)
@@ -1472,14 +1538,26 @@ def list_forms(printer_name):
     except Exception as exc:
         raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
     try:
+        # مسیر اول: EnumForms (pywin32 فقط هندل پرینتر را می‌گیرد).
         try:
-            # ۱.۶۶.۹۲: pywin32 فقط هندل پرینتر را می‌گیرد؛ آرگومان دوم خطای
-            # «EnumForms() takes exactly 1 argument (2 given)» می‌داد و کل کادر
-            # «اندازه‌ها/فرم‌های موجود در درایور» خالی و قرمز می‌ماند.
-            forms = win32print.EnumForms(handle)
-        except Exception as exc:
-            raise RuntimeError(f"خواندن فرم‌ها/اندازه‌ها ناموفق بود: {exc}")
-        return format_forms(forms)
+            rows = format_forms(win32print.EnumForms(handle))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
+        # مسیر دوم: فهرست کاغذ/لیبل‌های درایور از DeviceCapabilities — این همان
+        # لیستی است که نرم‌افزار خودِ سازنده نشان می‌دهد (درایورهای POSTEK
+        # معمولاً EnumForms را پشتیبانی نمی‌کنند).
+        try:
+            rows = format_forms(_forms_from_device_capabilities(win32print, printer_name,
+                                                                handle))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
+        # هیچ‌کدام جواب نداد: فهرست خالی (کادر «منبع فرمی گزارش نشد» می‌ماند،
+        # نه پیام قرمز و گنگِ «ناموفق بود: 0»).
+        return []
     finally:
         win32print.ClosePrinter(handle)
 
