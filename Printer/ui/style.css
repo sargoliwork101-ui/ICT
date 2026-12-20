@@ -1031,3 +1031,51 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
   .card-body{padding:10px 14px}
   .print-view{gap:10px}
 }
+
+/* ===================================================================
+   ۱.۶۶.۹۲ — یکسان‌سازی اندازهٔ کنترل‌ها و مرتب‌کردن ردیف دکمه‌ها
+   درخواست صاحب پروژه: «این صفحه‌ها هم اندازه‌هاشو درست کن و باتم‌هاشو مرتب
+   کن و هم‌اندازه — دونه دونه نباید تمام صفحات رو بگم».
+   ------------------------------------------------------------------ */
+
+/* (۱) یک ارتفاع برای همهٔ کنترل‌ها: دکمه، دکمهٔ کوچک، آیکون‌دکمه، تب، کادر و منو */
+.btn,.btn-sm{height:var(--ctrl-h);font-size:var(--fs-btn)}
+.btn-sm{padding:0 clamp(8px,.7vw,12px);gap:6px}
+.btn-sm .ico{width:clamp(14px,1.15vw,15px);height:clamp(14px,1.15vw,15px)}
+.btn-icon,.print-view .btn-icon,.print-view .page-actions .btn-icon,
+.wit-sheet-title .btn-icon{width:var(--ctrl-h);height:var(--ctrl-h);
+  min-width:var(--ctrl-h);padding:0}
+.subtab{height:var(--ctrl-h)}
+/* ارتفاع‌های استثناییِ قبلی (۴۴ و ۳۶ پیکسل) هم به همان ارتفاع مشترک می‌رسند؛
+   صفحهٔ ورود (`.btn-block`/`.login-body`) طراحی جدای خودش را دارد و دست نمی‌خورد. */
+.wit-actions .btn,.folder-pick .btn{height:var(--ctrl-h)}
+#form .form-actions .btn{height:var(--ctrl-h)}
+/* فیلترهای تاریخ/ساعت و منوهای کوچک (۳۶ و ۳۰ پیکسل) هم همان ارتفاع مشترک */
+.prof-toolbar input,.prof-toolbar select,#hist-from,#hist-to,
+#set-auto-backup-interval,.mode-select{height:var(--ctrl-h)}
+.field input,.field select,.field.inline input,.num,.unit-field,
+.select-wrap,.select-wrap select,.search{height:var(--ctrl-h)}
+.field.inline input{width:clamp(64px,6vw,88px)}
+
+/* (۲) ردیف دکمه‌های هم‌اندازه: دکمه‌ها فضای ردیف را مساوی تقسیم می‌کنند
+   (۲ دکمه = ۵۰/۵۰، ۳ دکمه = ۳۳/۳۳/۳۳) و هیچ دکمه‌ای کش‌آمده یا لاغر نمی‌ماند. */
+.form-actions,.btn-equal{display:grid;grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);gap:8px;align-items:stretch}
+.form-actions>.btn,.btn-equal>.btn{width:100%;min-width:0;justify-content:center}
+.form-actions>.btn-icon,.btn-equal>.btn-icon{width:var(--ctrl-h);min-width:var(--ctrl-h);
+  justify-self:center}
+#modal-folder .form-actions{display:grid;grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr)}
+
+/* (۳) پاورقی یکسان: ردیف عملیات هر کارتِ تنظیمات با خط جداکننده و فاصلهٔ یکسان */
+#set-db .card-body>.row-inline,#set-db .card-body>.btn-equal{margin-top:14px;
+  padding-top:14px;border-top:1px solid var(--line)}
+
+/* (۴) همهٔ فیلدهای تنظیمات در یک شبکهٔ یکسان (دو ستونِ هم‌عرض) */
+.display-zoom-controls.field-grid{display:grid;margin-top:16px}
+.display-zoom-controls .field{max-width:none}
+
+/* (۵) در پنجرهٔ باریک، دکمه‌ها تمام‌عرض و زیر هم می‌شوند تا متنشان بریده نشود */
+@media (max-width:520px){
+  .form-actions,.btn-equal{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+}

@@ -1473,7 +1473,10 @@ def list_forms(printer_name):
         raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
     try:
         try:
-            forms = win32print.EnumForms(handle, 2)
+            # ۱.۶۶.۹۲: pywin32 فقط هندل پرینتر را می‌گیرد؛ آرگومان دوم خطای
+            # «EnumForms() takes exactly 1 argument (2 given)» می‌داد و کل کادر
+            # «اندازه‌ها/فرم‌های موجود در درایور» خالی و قرمز می‌ماند.
+            forms = win32print.EnumForms(handle)
         except Exception as exc:
             raise RuntimeError(f"خواندن فرم‌ها/اندازه‌ها ناموفق بود: {exc}")
         return format_forms(forms)

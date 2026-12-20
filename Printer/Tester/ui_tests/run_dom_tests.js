@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.91
+ * Version: 1.66.92
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -157,6 +157,63 @@ async function main() {
   check("دکمه‌های پشتیبان به هم نمی‌چسبند",
         !!rowStyle && parseFloat(rowStyle.columnGap) >= 8,
         rowStyle ? rowStyle.columnGap : "");
+
+  // ---- ۱۱) ۱.۶۶.۹۲: یکسان‌سازی اندازه‌ها و ردیف دکمه‌های هم‌اندازه ----
+  const app = document.getElementById("app");
+  const heightsOf = (selector) => {
+    const out = new Set();
+    app.querySelectorAll(selector).forEach((el) => {
+      const h = window.getComputedStyle(el).height;
+      if (h !== "auto" && h !== "100%") out.add(h);
+    });
+    return out;
+  };
+  const buttonHeights = heightsOf(".btn, .btn-sm, .btn-icon, .subtab");
+  check("همهٔ دکمه‌ها و تب‌ها یک ارتفاع دارند", buttonHeights.size === 1,
+        [...buttonHeights].join("، "));
+  const fieldHeights = heightsOf("input:not([type=checkbox]):not([type=radio]), select, .unit-field, .select-wrap");
+  check("همهٔ کادرها و منوها یک ارتفاع دارند", fieldHeights.size === 1,
+        [...fieldHeights].join("، "));
+  const iconSizes = [...app.querySelectorAll(".btn-icon")].map((el) => {
+    const style = window.getComputedStyle(el);
+    return style.width + "x" + style.height;
+  });
+  check("همهٔ آیکون‌دکمه‌ها مربع و هم‌اندازه‌اند",
+        new Set(iconSizes).size === 1 && /^(\d+)pxx\1px$/.test(iconSizes[0]),
+        [...new Set(iconSizes)].join("، "));
+
+  const isEqualRow = (row) => {
+    if (!row) return false;
+    const style = window.getComputedStyle(row);
+    return style.display === "grid" && style.gridAutoFlow === "column"
+      && /minmax\(0px, 1fr\)/.test(style.gridAutoColumns);
+  };
+  document.querySelector('[data-sub="db"]').click();
+  await sleep(80);
+  const dbPanel = document.getElementById("set-db");
+  check("ردیف سه دکمهٔ دیتابیس هم‌اندازه است", isEqualRow(dbPanel.querySelector(".row-inline")));
+  check("شش فیلد دیتابیس در شبکهٔ یکسان‌اند",
+        dbPanel.querySelectorAll(".field-grid .field").length === dbPanel.querySelectorAll(".field").length
+        && dbPanel.querySelectorAll(".field").length === 6);
+
+  document.querySelector('[data-sub="driver"]').click();
+  await sleep(80);
+  check("ردیف سه دکمهٔ درایور هم‌اندازه است",
+        isEqualRow(document.querySelector("#set-driver .row-inline")));
+
+  document.querySelector('[data-sub="theme"]').click();
+  await sleep(80);
+  const zoomBox = document.querySelector("#set-theme .display-zoom-controls");
+  check("بزرگ‌نمایی‌های «ظاهر برنامه» در شبکهٔ یکسان‌اند",
+        !!zoomBox && window.getComputedStyle(zoomBox).display === "grid"
+        && zoomBox.querySelectorAll(".field").length === 2,
+        zoomBox ? window.getComputedStyle(zoomBox).display : "بدون جعبه");
+
+  check("ردیف دکمه‌های کاربران و شاهد هم‌اندازه است",
+        isEqualRow(document.querySelector("#view-users .form-actions"))
+        && isEqualRow(document.querySelector("#view-witness .form-actions")));
+  check("ردیف دکمه‌های پنجرهٔ پوشه هم‌اندازه است",
+        isEqualRow(document.querySelector("#modal-folder .form-actions")));
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
