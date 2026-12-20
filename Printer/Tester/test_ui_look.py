@@ -496,7 +496,10 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
         for element in ("font-pass", "font-fail", "wit-font"):
             self.assertRegex(self.html, rf'id="{element}" type="hidden"')
         modal = self.html[self.html.index('id="modal-position"'):]
-        self.assertIn('id="pos-font"', modal[:900])
+        modal = modal[:modal.index('class="pos-actions"')]
+        # ۱.۶۶.۱۰۱: ویرایشگر فونت داخل ستون چپِ گزینه‌های همان پنجره است
+        self.assertIn('class="pos-side"', modal)
+        self.assertIn('id="pos-font"', modal[modal.index('class="pos-side"'):])
 
     def test_arrow_pad_is_gone_148(self):
         """۱.۴۸.۰: «فلش‌های جابه‌جایی را بردار» — فقط کلیدهای جهت‌دار می‌مانند."""

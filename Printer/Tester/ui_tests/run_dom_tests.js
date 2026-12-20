@@ -312,22 +312,33 @@ async function main() {
           : "قاعده پیدا نشد: " + cssRules.filter((r) => /pos-canvas/.test(r.selectorText))
               .map((r) => r.selectorText).join(","));
 
-  // چیدمان دوستونیِ پنجرهٔ پیش‌نمایش در پنجرهٔ عریض (کادر پیش‌نمایش تمام‌قد)
-  const wideRules = [];
-  for (const sheet of Array.from(document.styleSheets)) {
-    for (const rule of Array.from(sheet.cssRules || [])) {
-      if (rule.media && /min-width:\s*1100px/.test(rule.conditionText || rule.media.mediaText || "")) {
-        for (const inner of Array.from(rule.cssRules || [])) wideRules.push(inner);
-      }
-    }
-  }
-  const wideBody = wideRules.filter((rule) => rule.selectorText === "#modal-position .pos-body").pop();
-  check("در پنجرهٔ عریض، کادر پیش‌نمایش ستونِ تمام‌قد است",
-        !!wideBody && /canvas/.test(wideBody.style.gridTemplateAreas || ""),
-        wideBody ? wideBody.style.gridTemplateAreas : "قاعده پیدا نشد");
-  check("کادر پیش‌نمایش در چیدمان دوستونی حداقل ارتفاع ثابت ندارد",
-        !!wideBody && wideBody.style.overflow === "hidden",
-        wideBody ? "overflow=" + wideBody.style.overflow : "قاعده پیدا نشد");
+  // ---- ۱۶) ۱.۶۶.۱۰۱: همهٔ گزینه‌ها در ستون چپ، دسته‌بندی‌شده، و پیش‌نمایش تمام‌قد ----
+  const posBodyRule = pick("#modal-position .pos-body");
+  check("پنجرهٔ پیش‌نمایش دو ستون دارد و پیش‌نمایش تمام‌قد است",
+        !!posBodyRule && /canvas/.test(posBodyRule.style.gridTemplateAreas || ""),
+        posBodyRule ? posBodyRule.style.gridTemplateAreas : "قاعده پیدا نشد");
+  const posSideRule = pick("#modal-position .pos-side");
+  check("ستون چپ گزینه‌ها قاعدهٔ چیدمان خودش را دارد",
+        !!posSideRule && posSideRule.style.gridArea === "side",
+        posSideRule ? posSideRule.style.gridArea : "قاعده پیدا نشد");
+  const posSide = document.querySelector("#modal-position .pos-side");
+  const controlsInSide = ["#pos-font", "#pos-copies", "#style-pos", "#pos-designer",
+                          "#pos-readout", "#pos-room", "#pos-note"];
+  check("همهٔ گزینه‌ها (فونت، تعداد، سبک متن، جایگاه، چیدمان) در ستون چپ‌اند",
+        !!posSide && controlsInSide.every((sel) => !!posSide.querySelector(sel)),
+        posSide ? controlsInSide.filter((sel) => !posSide.querySelector(sel)).join(", ") : "ستون پیدا نشد");
+  check("هیچ گزینه‌ای در سرصفحهٔ پنجره نمانده است",
+        document.querySelectorAll(
+          "#modal-position .card-head .field, #modal-position .card-head .style-group, " +
+          "#modal-position .card-head input").length === 0);
+  const posGroups = posSide ? Array.from(posSide.querySelectorAll(".pos-group")) : [];
+  const posTitles = posSide ? Array.from(posSide.querySelectorAll(".pos-group-title")) : [];
+  check("گزینه‌ها در گروه‌های عنوان‌دار دسته‌بندی شده‌اند",
+        posGroups.length >= 3 && posTitles.length === posGroups.length,
+        "گروه‌ها: " + posGroups.length + " / عنوان‌ها: " + posTitles.length);
+  check("کادر پیش‌نمایش هنوز مرحلهٔ خودش را دارد",
+        !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
+        && !document.getElementById("pos-canvas").closest(".pos-side"));
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 

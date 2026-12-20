@@ -1386,33 +1386,18 @@
 
 <div class="modal" id="modal-position" hidden>
   <div class="card modal-card pos-modal" role="dialog" aria-modal="true" aria-labelledby="pos-title">
-    <div class="card-head">
+    <div class="card-head pos-head">
       <h2 id="pos-title"><svg class="ico"><use href="#i-eye"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
       <span class="pos-target" id="pos-target">—</span>
-      <label class="field inline pos-font"><span>فونت (px)</span>
-        <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
-      <label class="field inline pos-copies"><span>تعداد چاپ</span>
-        <input id="pos-copies" type="number" min="1" max="100" step="1" value="1" aria-label="تعداد نسخهٔ لیبل"></label>
-      <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
-                <button class="style-btn" type="button" data-style="bold" data-target="pos"
-                        title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
-                  <svg class="ico"><use href="#i-bold"/></svg></button>
-                <button class="style-btn" type="button" data-style="italic" data-target="pos"
-                        title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
-                  <svg class="ico"><use href="#i-italic"/></svg></button>
-                <button class="style-btn" type="button" data-style="underline" data-target="pos"
-                        title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
-                  <svg class="ico"><use href="#i-underline"/></svg></button>
-                <button class="style-btn" type="button" data-style="strike" data-target="pos"
-                        title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
-                  <svg class="ico"><use href="#i-strike"/></svg></button>
-              </div>
       <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
         <svg class="ico"><use href="#i-x"/></svg>
       </button>
     </div>
     <div class="card-body pos-body">
-      <p class="muted">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز راهنمای لیبل؛ متن قرمز ممکن است به دلیل محدودیت درایور یا چاپگر چاپ نشود.</p>
+      <!-- ۱.۶۶.۱۰۱ (درخواست صاحب پروژه): «این پیش‌نمایش باید بزرگ‌تر باشد، ولی همهٔ
+           آپشن‌ها بیایند سمت چپ — فقط نمایش و دسته‌بندی‌شان درست شود». کادر
+           پیش‌نمایش ستونِ راست (سرِ خواندن در RTL) را تمام‌قد می‌گیرد و همهٔ
+           گزینه‌ها در سه گروهِ روشن سمت چپ چیده شده‌اند. -->
       <div class="pos-canvas" id="pos-canvas">
         <div class="pos-stage" id="pos-stage" tabindex="0">
           <div class="pos-label" id="pos-label"></div>
@@ -1420,45 +1405,77 @@
           <div class="pos-lines" id="pos-lines"></div>
         </div>
       </div>
-      <!-- ۱.۶۳.۱: انتخاب شفاف بین «یک لوکیشن مشترک» و «لوکیشن جداگانه برای هر متن/المان» -->
-      <div class="pos-designer" id="pos-designer" hidden>
-        <div class="pos-designer-bar">
-          <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
-            <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
-                    title="روی هر متن/QR/بارکد کلیک کنید تا تکی جابه‌جا شود">تکی (هر المان جدا)</button>
-            <button class="btn btn-sm pos-mode-btn" id="btn-mode-group" type="button"
-                    title="همهٔ المان‌ها با حفظ فاصلهٔ داخلی به صورت یک گروه با هم جابه‌جا می‌شوند">گروه (همه با هم)</button>
+      <aside class="pos-side" aria-label="گزینه‌های پیش‌نمایش">
+        <section class="pos-group">
+          <h3 class="pos-group-title">اندازه و تعداد</h3>
+          <div class="pos-group-row">
+            <label class="field inline pos-font"><span>فونت (px)</span>
+              <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+            <label class="field inline pos-copies"><span>تعداد چاپ</span>
+              <input id="pos-copies" type="number" min="1" max="100" step="1" value="1" aria-label="تعداد نسخهٔ لیبل"></label>
           </div>
-          <span class="pos-mode-badge" id="pos-mode-badge">حالت: گروه (همه با هم)</span>
-        </div>
-        <div class="pos-el-list" id="pos-el-list"></div>
-        <div class="pos-el-editor" id="pos-el-editor" hidden>
-          <select id="el-type" class="mode-select" title="نوع المان">
-            <option value="text">متن</option>
-            <option value="qr">QR Code</option>
-            <option value="barcode">بارکد 128</option>
-          </select>
-          <select id="el-rot" class="mode-select" title="چرخش">
-            <option value="0">افقی (۰°)</option>
-            <option value="90">عمودی (۹۰°)</option>
-            <option value="180">وارونه (۱۸۰°)</option>
-            <option value="270">عمودی (۲۷۰°)</option>
-          </select>
-          <input id="el-text" type="text" placeholder="متن یا الگو: {serial} {date} ..." title="متن یا متغیر">
-          <input id="el-font" type="number" min="8" max="400" step="2" placeholder="فونت px" title="اندازه فونت (px)">
-          <input id="el-w" type="number" min="3" max="100" step="1" placeholder="عرض mm" title="عرض (میلی‌متر)" hidden>
-          <input id="el-h" type="number" min="3" max="100" step="1" placeholder="ارتفاع mm" title="ارتفاع (میلی‌متر)" hidden>
-        </div>
-      </div>
-      <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «فلش‌های جابه‌جایی را بردار و متن‌ها را
-           به خط بعد ببر، مرتب» — فقط خواندنِ جایگاه می‌ماند و توضیح‌ها یک خط پایین‌تر -->
-      <div class="pos-foot">
-        <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
-        <div class="pos-meta">
-          <span class="muted" id="pos-room"></span>
-          <span class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</span>
-        </div>
-      </div>
+          <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
+            <button class="style-btn" type="button" data-style="bold" data-target="pos"
+                    title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
+              <svg class="ico"><use href="#i-bold"/></svg></button>
+            <button class="style-btn" type="button" data-style="italic" data-target="pos"
+                    title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
+              <svg class="ico"><use href="#i-italic"/></svg></button>
+            <button class="style-btn" type="button" data-style="underline" data-target="pos"
+                    title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
+              <svg class="ico"><use href="#i-underline"/></svg></button>
+            <button class="style-btn" type="button" data-style="strike" data-target="pos"
+                    title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
+              <svg class="ico"><use href="#i-strike"/></svg></button>
+          </div>
+        </section>
+
+        <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «فلش‌های جابه‌جایی را بردار و متن‌ها را
+             به خط بعد ببر، مرتب» — فقط خواندنِ جایگاه می‌ماند و توضیح‌ها یک خط پایین‌تر -->
+        <section class="pos-group">
+          <h3 class="pos-group-title">جایگاه فعلی</h3>
+          <div class="pos-foot">
+            <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
+            <div class="pos-meta">
+              <span class="muted" id="pos-room"></span>
+              <span class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</span>
+            </div>
+          </div>
+          <p class="muted pos-hint">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز راهنمای لیبل؛ متن قرمز ممکن است به دلیل محدودیت درایور یا چاپگر چاپ نشود.</p>
+        </section>
+
+        <!-- ۱.۶۳.۱: انتخاب شفاف بین «یک لوکیشن مشترک» و «لوکیشن جداگانه برای هر متن/المان» -->
+        <section class="pos-group pos-designer" id="pos-designer" hidden>
+          <h3 class="pos-group-title">چیدمان متن‌ها و کدها</h3>
+          <div class="pos-designer-bar">
+            <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
+              <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
+                      title="روی هر متن/QR/بارکد کلیک کنید تا تکی جابه‌جا شود">تکی (هر المان جدا)</button>
+              <button class="btn btn-sm pos-mode-btn" id="btn-mode-group" type="button"
+                      title="همهٔ المان‌ها با حفظ فاصلهٔ داخلی به صورت یک گروه با هم جابه‌جا می‌شوند">گروه (همه با هم)</button>
+            </div>
+            <span class="pos-mode-badge" id="pos-mode-badge">حالت: گروه (همه با هم)</span>
+          </div>
+          <div class="pos-el-list" id="pos-el-list"></div>
+          <div class="pos-el-editor" id="pos-el-editor" hidden>
+            <select id="el-type" class="mode-select" title="نوع المان">
+              <option value="text">متن</option>
+              <option value="qr">QR Code</option>
+              <option value="barcode">بارکد 128</option>
+            </select>
+            <select id="el-rot" class="mode-select" title="چرخش">
+              <option value="0">افقی (۰°)</option>
+              <option value="90">عمودی (۹۰°)</option>
+              <option value="180">وارونه (۱۸۰°)</option>
+              <option value="270">عمودی (۲۷۰°)</option>
+            </select>
+            <input id="el-text" type="text" placeholder="متن یا الگو: {serial} {date} ..." title="متن یا متغیر">
+            <input id="el-font" type="number" min="8" max="400" step="2" placeholder="فونت px" title="اندازه فونت (px)">
+            <input id="el-w" type="number" min="3" max="100" step="1" placeholder="عرض mm" title="عرض (میلی‌متر)" hidden>
+            <input id="el-h" type="number" min="3" max="100" step="1" placeholder="ارتفاع mm" title="ارتفاع (میلی‌متر)" hidden>
+          </div>
+        </section>
+      </aside>
     </div>
     <div class="pos-actions">
       <button class="btn btn-primary" id="btn-pos-save" data-need="preview" type="button">
