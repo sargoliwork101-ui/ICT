@@ -112,6 +112,32 @@ class TestEventDetailIsShortWithPopup(unittest.TestCase):
         self.assertEqual(none, "")
 
 
+class TestPrintStatusBadgeHasNoEmoji(unittest.TestCase):
+    """۱.۶۶.۸۶ (درخواست صاحب پروژه): «اون دایره‌های قرمز و سبز … بردار از کنار
+    نوشتهٔ چاپ شد و نشد» — برچسب فقط متن است، رنگش از کلاسِ خودش می‌آید."""
+
+    def setUp(self):
+        self.js = read_ui("app.js")
+
+    def badge_code(self):
+        """کدِ زندهٔ همین برچسب، بدون توضیحات (توضیح‌ها خودِ ایموجی را نام می‌برند)."""
+        cell = self.js[self.js.index("const printCell = ()"):]
+        cell = cell[:cell.index("return cell;")]
+        cell = re.sub(r"/\*.*?\*/", "", cell, flags=re.S)
+        return re.sub(r"//[^\n]*", "", cell)
+
+    def test_badge_texts_are_plain_words(self):
+        cell = self.badge_code()
+        self.assertIn("'چاپ شد'", cell)
+        self.assertIn("'چاپ نشد'", cell)
+        for emoji in ("🟢", "🔴", "✅", "❌", "🟩", "🟥"):
+            self.assertNotIn(emoji, cell, f"{emoji} نباید کنار متنِ وضعیت چاپ باشد")
+
+    def test_badge_keeps_its_colour_class(self):
+        cell = self.badge_code()
+        self.assertIn("'print-status ' + (printed ? 'ok' : 'bad')", cell)
+
+
 class TestHistoryTableStillWorks(unittest.TestCase):
     def test_every_rendered_cell_has_a_header(self):
         """تعداد خانه‌های هر ردیف باید با سرستون‌ها بخواند (ستونِ بی‌سر ستون نشود)."""

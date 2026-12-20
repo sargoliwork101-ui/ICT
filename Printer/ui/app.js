@@ -1264,14 +1264,16 @@ function renderHistory(data) {
   rows.forEach((row) => {
     const tr = document.createElement('tr');
     const printCell = () => {
-      /* ۱.۶۶.۷۸: ستون «وضعیت چاپ» — 🟢 چاپ شد / 🔴 چاپ نشد + دلیل روشن */
+      /* ۱.۶۶.۷۸: ستون «وضعیت چاپ» — «چاپ شد» / «چاپ نشد» + دلیل روشن
+         ۱.۶۶.۸۶ (درخواست صاحب پروژه): دایره‌های رنگی (🟢/🔴) کنار این دو کلمه
+         برداشته شدند؛ رنگ خودِ برچسب (سبز/قرمز) کافی است. */
       const cell = el('td');
       const status = String(row.print_status || '').trim();
       const printed = status === 'printed'
         || Number(row.printed || 0) === 1
         || ['printed', 'witness'].includes(String(row.result || ''));
       const badge = el('span', 'print-status ' + (printed ? 'ok' : 'bad'),
-        printed ? '🟢 چاپ شد' : '🔴 چاپ نشد');
+        printed ? 'چاپ شد' : 'چاپ نشد');
       const reason = printed ? '' : String(row.print_error || row.print_reason || '').trim();
       if (reason) badge.title = reason;
       cell.appendChild(badge);
