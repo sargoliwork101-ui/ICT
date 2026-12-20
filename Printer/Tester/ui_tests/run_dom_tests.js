@@ -2,7 +2,7 @@
 /* -------------------------------------------------------------------
  * Project: ICT Printer
  * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
- * Version: 1.66.90
+ * Version: 1.66.91
  * -------------------------------------------------------------------
  * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
  * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
@@ -25,8 +25,13 @@ function check(name, ok, note) {
 function readHtmlWithInlineScripts() {
   let html = fs.readFileSync(path.join(UI_DIR, "index.html"), "utf8");
   const appJs = fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8");
+  const appCss = fs.readFileSync(path.join(UI_DIR, "style.css"), "utf8");
   html = html.replace('<script src="app.js"></script>',
                       "<script>\n" + appJs + "\n</script>");
+  // ۱.۶۶.۹۱: استایل هم درون صفحه گذاشته می‌شود تا jsdom بتواند واقعاً آبشار CSS
+  // (display/grid-template-columns/gap) را محاسبه کند — نه فقط کلاس‌ها را.
+  html = html.replace('<link rel="stylesheet" href="style.css">',
+                      "<style>\n" + appCss + "\n</style>");
   return html;
 }
 
@@ -130,6 +135,28 @@ async function main() {
   check("تب پشتیبان باز شد", backup.hidden === false);
   check("صفحهٔ پشتیبان دو دسته دارد",
         backup.querySelectorAll(".settings-group").length === 2);
+
+  // ---- ۱۰) ۱.۶۶.۹۱: دو دکمهٔ پشتیبان دقیقاً نصفِ عرض، هم‌اندازه، با فاصله ----
+  const row = backup.querySelector(".form-actions");
+  const rowStyle = row ? window.getComputedStyle(row) : null;
+  const rawCols = rowStyle ? rowStyle.gridTemplateColumns.replace(/\s+/g, " ").trim() : "";
+  const repeated = rawCols.match(/repeat\((\d+),/);
+  const trackCount = repeated ? parseInt(repeated[1], 10)
+                              : rawCols.split(" ").filter(Boolean).length;
+  check("ردیف دو دکمهٔ پشتیبان شبکه‌ای (grid) است",
+        !!rowStyle && rowStyle.display === "grid", rowStyle ? rowStyle.display : "بدون ردیف");
+  check("عرض دو دکمهٔ پشتیبان ۵۰/۵۰ است",
+        trackCount === 2 && /1fr/.test(rawCols) && !/auto/.test(rawCols), rawCols);
+  const rowButtons = row ? Array.from(row.children) : [];
+  const sameWidth = rowButtons.length === 2 && rowButtons.every((btn) => {
+    const style = window.getComputedStyle(btn);
+    return style.width === "100%" && parseFloat(style.minWidth) === 0;
+  });
+  check("هر دو دکمهٔ پشتیبان تمام‌عرضِ خانهٔ خودشان‌اند (هم‌اندازه)",
+        sameWidth, rowButtons.map((btn) => btn.id).join("،"));
+  check("دکمه‌های پشتیبان به هم نمی‌چسبند",
+        !!rowStyle && parseFloat(rowStyle.columnGap) >= 8,
+        rowStyle ? rowStyle.columnGap : "");
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 

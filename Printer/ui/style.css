@@ -635,6 +635,15 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .field-grid .num{width:100%;max-width:140px}
 .settings-group .note{margin:10px 0 0;font-size:11.5px;line-height:1.85}
 .settings-group .form-actions{margin-top:14px}
+
+/* ۱.۶۶.۹۱ (درخواست صاحب پروژه: «این دوتا کلید رو ۵۰ درصد کن عرضشونو چرا انقدر
+   بردیشون تو هم»): دو دکمهٔ «ساخت نسخهٔ پشتیبان…» و «بازگردانی از فایل…» در
+   صفحهٔ پشتیبان دقیقاً نصفِ عرضِ ردیف (۵۰/۵۰)، هم‌اندازه، با فاصلهٔ روشن — هیچ‌کدام
+   پهن‌تر از دیگری نیست و به هم نمی‌چسبند. */
+#set-backup .form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;align-items:stretch}
+#set-backup .form-actions .btn{width:100%;min-width:0;justify-content:center;
+  padding:0 clamp(8px,.8vw,16px)}
 .info-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;
   border-radius:var(--radius-sm);border:1px solid var(--line);background:rgba(var(--bg-deep-rgb),.35)}
 .info-strip .info-label{font-size:11.5px;color:var(--muted);white-space:nowrap}
@@ -1008,6 +1017,9 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
 }
 @media (max-width:520px){
   .btn{padding:0 10px}
+  /* ۱.۶۶.۹۱: در پنجرهٔ خیلی باریک، دو دکمهٔ پشتیبان تمام‌عرض و زیر هم می‌شوند
+     (هم‌اندازه می‌مانند و متنشان بریده نمی‌شود). */
+  #set-backup .form-actions{grid-template-columns:minmax(0,1fr);gap:8px}
   .btn span{white-space:nowrap}
   .card-head{flex-direction:column;align-items:flex-start;gap:4px}
   .form-actions .btn,.page-actions .btn{flex:1 1 auto}
