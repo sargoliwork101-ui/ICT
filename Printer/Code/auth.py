@@ -373,6 +373,11 @@ class UserStore:
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         with _connect(db_path) as conn:
             conn.execute(_users_ddl())
+            # ۱.۶۶.۱۱۷: «این دیتابیس از قبل نسخهٔ ۱.۶۶.۵۴ به بعد را دیده؟»
+            # اگر user_meta از قبل بوده، مجوزهای خالی را **هیچ‌وقت** پر نمی‌کنیم
+            # (پایین‌تر توضیح داده شده). این پرچم باید پیش از ساختِ user_meta
+            # خوانده شود.
+            had_user_meta = "user_meta" in _table_names(conn)
             # Migration امن: ستون «کد» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
             if "code" not in columns:
@@ -391,11 +396,15 @@ class UserStore:
                 conn.execute(
                     "ALTER TABLE users ADD COLUMN dup_quota_daily INTEGER NOT NULL DEFAULT 0")
             self._seed_dedup_parts(conn)
-            # هر ردیف قدیمی که خالی است، پیش‌فرض نقش خودش را می‌گیرد
-            for row in conn.execute("SELECT username, role FROM users WHERE permissions=''"):
-                conn.execute("UPDATE users SET permissions=? WHERE username=?",
-                             (perms.serialize(perms.defaults_for(row["role"])),
-                              row["username"]))
+            # ۱.۶۶.۱۱۷ (باگ «تغییرات کاربران بعد از بستنِ برنامه برمی‌گردد»):
+            # این پرکردن قبلاً در **هر** بالا آمدنِ برنامه اجرا می‌شد. نتیجه: هر
+            # کاربری که ادمین عمداً همهٔ تیک‌هایش را برداشته بود (متنِ خالی یعنی
+            # «هیچ مجوزی»، نه «تنظیم‌نشده»)، دفعهٔ بعد مجوزهای پیش‌فرضِ نقشش را
+            # پس می‌گرفت — یعنی ذخیره پس از بستن و باز کردن برمی‌گشت.
+            # قاعدهٔ تازه: فقط دیتابیسِ خیلی قدیمی (بدون user_meta) یک‌بار پر
+            # می‌شود تا هیچ‌کس بی‌دلیل دسترسی‌اش را از دست ندهد؛ بعدش دیگر
+            # هرگز — «هیچ مجوزی» یک انتخابِ معتبرِ ادمین است.
+            self._seed_default_permissions(conn, had_user_meta)
             # Migration نقش‌های تازه (۱.۳۲.۰): جدول قدیمی CHECK دو‌نقشی دارد و اجازهٔ
             # INSERT نقش‌های تعمیرات/نت/کیفیت را نمی‌دهد → بازسازی امن با حفظ همهٔ داده‌ها
             self._migrate_roles(conn)
@@ -529,6 +538,38 @@ class UserStore:
             conn.execute("RELEASE user_ids")
             report.update(status="error", message=str(exc))
         return report
+
+    PERMS_SEEDED_KEY = "perms_defaults_seeded_v117"
+
+    @classmethod
+    def _seed_default_permissions(cls, conn, had_user_meta):
+        """پرکردنِ **یک‌بارهٔ** مجوزهای خالی با پیش‌فرضِ نقش (۱.۶۶.۱۱۷).
+
+        چرا یک‌باره؟ متنِ خالی در ستون ``permissions`` معنایش «هیچ مجوزی» است
+        (``perms.effective`` هم همین را می‌فهمد)؛ پیش‌فرضِ نقش فقط وقتی معنا
+        دارد که ستون تازه ساخته شده باشد و هنوز هیچ‌کس تیک نزده باشد. اگر این
+        پرکردن هر بار اجرا شود، برداشتنِ همهٔ تیک‌ها هیچ‌وقت ذخیره نمی‌شود.
+
+        خروجی: True اگر این اجرا چیزی پر کرد.
+        """
+        conn.execute("CREATE TABLE IF NOT EXISTS user_meta("
+                     "key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        marker = conn.execute("SELECT 1 FROM user_meta WHERE key=?",
+                              (cls.PERMS_SEEDED_KEY,)).fetchone()
+        if marker:
+            return False              # قبلاً یک‌بار انجام شده — دست نمی‌زنیم
+        seeded = False
+        if not had_user_meta:         # دیتابیسِ خیلی قدیمی: یک‌بار پیش‌فرض بده
+            rows = conn.execute(
+                "SELECT username, role FROM users WHERE permissions=''").fetchall()
+            for row in rows:
+                conn.execute("UPDATE users SET permissions=? WHERE username=?",
+                             (perms.serialize(perms.defaults_for(row["role"])),
+                              row["username"]))
+            seeded = bool(rows)
+        conn.execute("INSERT OR REPLACE INTO user_meta(key, value) VALUES(?, '1')",
+                     (cls.PERMS_SEEDED_KEY,))
+        return seeded
 
     @staticmethod
     def _seed_dedup_parts(conn):

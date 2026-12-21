@@ -162,6 +162,9 @@ WRITE_SITES = {
     ("storage.py", "_upsert_daily"): "test_db_stats_daily.py:test_each_write_updates_the_cache_in_the_same_transaction",
     ("storage.py", "_set_daily_marker"): "test_db_stats_daily.py:test_each_write_updates_the_cache_in_the_same_transaction",
     ("auth.py", "__init__"): "test_write_users_legacy_permissions_are_filled",
+    # ۱.۶۶.۱۱۷: پرکردنِ «یک‌بارهٔ» مجوزهای خالی از تابعِ جدا انجام می‌شود
+    ("auth.py", "_seed_default_permissions"):
+        "test_users_save_persists.py:test_legacy_database_gets_role_defaults_exactly_once",
     ("auth.py", "remember_username"): "test_write_user_meta_remembered_username",
     ("auth.py", "_migrate_roles"): "test_write_users_legacy_role_check_is_rebuilt",
     ("auth.py", "_seed_dedup_parts"): "test_write_users_dedup_parts_state",
@@ -406,11 +409,16 @@ class TestWritesRuntime(_DbCase):
     # ---------- user_meta ----------
     def test_write_user_meta_remembered_username(self):
         import auth
+        # ۱.۶۶.۱۱۷: user_meta نشانگرهای داخلیِ دیگری هم دارد (مثل
+        # perms_defaults_seeded_v117)؛ پس «upsert بودن» با «تغییر نکردنِ تعداد
+        # ردیف‌ها» سنجیده می‌شود، نه با عددِ ثابت.
+        before = self.count("user_meta")
         auth.remember_username(self.path, "operator")
         self.assertEqual(auth.remembered_username(self.path), "operator")
         auth.remember_username(self.path, "admin")
         self.assertEqual(auth.remembered_username(self.path), "admin")
-        self.assertEqual(self.count("user_meta"), 1, "باید upsert باشد، نه ردیف تازه")
+        self.assertEqual(self.count("user_meta"), before,
+                         "باید upsert باشد، نه ردیف تازه")
 
     # ---------- fail_runs + fail_report_lines ----------
     def _fail_parsed(self, name="bench.txt"):
