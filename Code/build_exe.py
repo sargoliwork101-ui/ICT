@@ -30,10 +30,10 @@ def build():
     # 2. حذف پوشه‌های بیلد قبلی برای تمیزکاری
     if os.path.exists('build'): 
         try: shutil.rmtree('build')
-        except: pass
+        except Exception: pass
     if os.path.exists('dist'): 
         try: shutil.rmtree('dist')
-        except: pass
+        except Exception: pass
 
     # 3. تنظیم آرگومان‌های PyInstaller
     args = [
@@ -60,7 +60,7 @@ def build():
         PyInstaller.__main__.run(args)
         
         print("\n" + "="*50)
-        print(f"--- Build Complete! ---")
+        print("--- Build Complete! ---")
         print(f"Output location: {os.path.join(script_dir, 'dist', APP_NAME)}")
         print("="*50)
         
@@ -79,10 +79,9 @@ if __name__ == '__main__':
         print("Installing PyInstaller...")
         install_package("pyinstaller")
 
-    # 2. نصب Pillow (حیاتی برای پردازش آیکون)
-    try:
-        from PIL import Image
-    except ImportError:
+    # 2. نصب Pillow (حیاتی برای پردازش آیکون) — فقط بررسی وجود، بدون ایمپورت جانبی
+    import importlib.util
+    if importlib.util.find_spec("PIL") is None:
         print("Installing Pillow (Required for icon processing)...")
         install_package("Pillow")
     

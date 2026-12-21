@@ -405,6 +405,11 @@ function initStackedErrorChart(dataObj) {
     });
 }
 
+// escape مقادیر آمده از فایل گزارش پیش از قرارگیری در HTML (ایمنی XSS — بازبینی ۲۰۲۶-۱۲-۱۳)
+function escapeCell(v) {
+    return String(v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
 async function showErrorDetails(binLabel) {
     let q = "";
     if (typeof getFilterQuery === 'function') q = getFilterQuery();
@@ -439,13 +444,13 @@ async function showErrorDetails(binLabel) {
                 htmlContent += `
                 <div style="margin-bottom: 20px; background: rgba(255,255,255,0.03); border-radius: 8px; padding: 15px; border-left: 4px solid ${group.type === 'OTHER' ? '#64748b' : color};">
                     <h4 style="color: var(--text-main); margin: 0 0 10px 0; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:1.1em; font-weight:700;">${group.type}</span>
+                        <span style="font-size:1.1em; font-weight:700;">${escapeCell(group.type)}</span>
                         <span style="font-size:0.85em; background:rgba(255,255,255,0.1); padding:2px 8px; border-radius:4px;">${group.count}</span>
                     </h4>
                     <table style="width:100%; font-size: 0.9em; color: var(--text-muted); border-collapse: collapse;">
                         ${group.top_devices.map(d => `
                             <tr>
-                                <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02);">${d.device}</td>
+                                <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02);">${escapeCell(d.device)}</td>
                                 <td style="padding: 4px 0; border-bottom:1px solid rgba(255,255,255,0.02); text-align:left; color:#f43f5e;">${d.count}</td>
                             </tr>
                         `).join('')}
@@ -480,15 +485,25 @@ function adjustColorOpacity(hex, alpha) {
     return 'rgba('+[(c>>16)&255, (c>>8)&255, c&255].join(',')+','+alpha+')';
 }
 
+function escapePrintHtml(text) {
+    return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // Print Functions
 function printChart(canvasId) {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     
     const panel = canvas.closest('.chart-panel');
-    const titleText = panel ? panel.querySelector('.header-title').innerText : 'نمودار';
+    const titleText = escapePrintHtml(panel ? panel.querySelector('.header-title').innerText : 'نمودار');
 
     const win = window.open('', 'Print', 'height=600,width=800');
+    if (!win) return;
     writePrintStyles(win);
     
     win.document.write('<body>');
@@ -529,6 +544,7 @@ function printAllCharts() {
     ];
 
     const win = window.open('', 'PrintAll', 'height=900,width=1000');
+    if (!win) return;
     writePrintStyles(win);
     
     win.document.write('<body>');
@@ -540,8 +556,8 @@ function printAllCharts() {
     win.document.write('<div style="opacity:0.9; font-size:12px;">سیستم مدیریت کیفیت و تحلیل داده‌های تولید</div>');
     win.document.write('</div>');
     win.document.write('<div style="text-align:left;">');
-    win.document.write(`<div style="font-weight:bold; font-size:16px;">تاریخ پرینت: ${new Date().toLocaleDateString('fa-IR')}</div>`);
-    win.document.write(`<div style="font-size:12px; opacity:0.8; margin-top:5px;">${dateRangeStr}</div>`);
+    win.document.write(`<div style="font-weight:bold; font-size:16px;">تاریخ پرینت: ${escapePrintHtml(new Date().toLocaleDateString('fa-IR'))}</div>`);
+    win.document.write(`<div style="font-size:12px; opacity:0.8; margin-top:5px;">${escapePrintHtml(dateRangeStr)}</div>`);
     win.document.write('</div>');
     win.document.write('</div>');
 
@@ -549,8 +565,8 @@ function printAllCharts() {
     stats.forEach(s => {
         win.document.write(`
             <div class="stat-box" style="background:${s.bg}; border-bottom: 3px solid ${s.border};">
-                <div class="stat-title" style="color:${s.color}">${s.title}</div>
-                <div class="stat-value" style="color:${s.color}">${s.val}</div>
+                <div class="stat-title" style="color:${s.color}">${escapePrintHtml(s.title)}</div>
+                <div class="stat-value" style="color:${s.color}">${escapePrintHtml(s.val)}</div>
             </div>
         `);
     });
@@ -561,7 +577,7 @@ function printAllCharts() {
         if (canvas) {
             const panel = canvas.closest('.chart-panel');
             const titleText = panel ? panel.querySelector('.header-title').innerText : id;
-            const cleanTitle = titleText.replace('چاپ تکی', '').trim();
+            const cleanTitle = escapePrintHtml(titleText.replace('چاپ تکی', '').trim());
             
             win.document.write('<div class="chart-wrapper">');
             win.document.write(`<div class="chart-title"><span>${cleanTitle}</span></div>`);
@@ -574,7 +590,8 @@ function printAllCharts() {
         }
     });
     
-    win.document.write('<div class="footer">Generated by ICT Analyzer Pro v1 &bull; محرمانه داخلی</div>');
+    const ver = escapePrintHtml(window.ICT_APP_VERSION || '');
+    win.document.write(`<div class="footer">Generated by ICT Analyzer Pro ${ver ? 'v' + ver : ''} &bull; محرمانه داخلی</div>`);
     win.document.write('</div></body></html>');
     
     win.document.close();
@@ -584,7 +601,7 @@ function printAllCharts() {
 
 function writePrintStyles(win) {
     win.document.write('<html><head><title>گزارش تحلیل</title>');
-    win.document.write('<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100;300;400;500;700;900&display=swap" rel="stylesheet">');
+    win.document.write(`<link href="${window.location.origin}/static/offline-assets/fonts/vazirmatn/vazirmatn.css" rel="stylesheet">`);
     win.document.write(`
         <style>
             @page { size: A4; margin: 0; }

@@ -388,6 +388,25 @@ class RolesAndEventsTest(unittest.TestCase):
             self.assertNotIn("pass", str(row).lower())
             self.assertNotIn("hash", str(row).lower())
 
+    def test_dup_declined_is_labeled_and_events_support_unbounded_and_offset(self):
+        import sqlite3
+        self.assertEqual(auth.action_label("dup_declined"), "انصراف از چاپ تکراری")
+        self.assertIn("dup_declined", auth.ACTIONS)
+        with sqlite3.connect(self.users.db_path) as conn:
+            conn.executemany(
+                "INSERT INTO account_events(username, action, actor, detail, created_at) "
+                "VALUES(?, ?, ?, ?, ?)",
+                [("admin", "login_ok", "", f"row-{i}", f"2026-12-16T08:00:{i % 60:02d}")
+                 for i in range(600)])
+        self.assertEqual(self.users.count_events(username="admin"), 600)
+        self.assertEqual(self.users.action_counts(username="admin")["login_ok"], 600)
+        self.assertEqual(len(self.users.list_events(limit=None, username="admin")), 600)
+        page1 = self.users.list_events(limit=200, offset=0, username="admin")
+        page2 = self.users.list_events(limit=200, offset=200, username="admin")
+        self.assertEqual(len(page1), 200)
+        self.assertEqual(len(page2), 200)
+        self.assertTrue({r["id"] for r in page1}.isdisjoint({r["id"] for r in page2}))
+
 
 if __name__ == "__main__":
     unittest.main()

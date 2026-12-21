@@ -4,6 +4,9 @@
 # -------------------------------------------------------------------
 
 from collections import defaultdict, Counter
+import logging
+
+logger = logging.getLogger(__name__)
 
 class DatabaseAnalytics:
     def get_dashboard_stats(self, filters):
@@ -53,7 +56,8 @@ class DatabaseAnalytics:
                     elif v <= 50: found_bin = "20-50%"
                     else: found_bin = ">50%"
                     data_map[found_bin][t_clean] += 1
-                except: pass
+                except Exception:
+                    logger.debug("get_error_dist: value conversion failed", exc_info=True)
             
             total_type_counts = defaultdict(int)
             for b in bin_defs:
@@ -118,13 +122,14 @@ class DatabaseAnalytics:
         with self.get_connection() as conn:
             where, params = self._build_filter_sql(filters)
             cursor = conn.cursor()
+            lower_op = ">=" if bin_label == "0-2%" else ">"
             sql = f"""
                 SELECT t.type, t.device
                 FROM test_rows t 
                 JOIN reports r ON t.report_id=r.id 
                 WHERE {where} 
                 AND t.result='FAIL' 
-                AND ABS(t.error_pct) > ? AND ABS(t.error_pct) <= ?
+                AND ABS(t.error_pct) {lower_op} ? AND ABS(t.error_pct) <= ?
             """
             cursor.execute(sql, params + [min_v, max_v])
             rows = cursor.fetchall()

@@ -62,6 +62,21 @@ class TestState(MainBridgeBase):
         self.assertIn("{serial}", data["variables"])
         self.assertTrue(data["can"]["print"])
 
+    def test_variable_chips_remove_user_aliases_but_keep_legacy_rendering(self):
+        import templates_text
+        chips = self.bridge.state()['variables']
+        self.assertIn('{user}', chips)
+        self.assertIn('{user-code}', chips)
+        self.assertNotIn('{username}', chips)
+        self.assertNotIn('{user_code}', chips)
+        self.assertIn('{barcode}', chips)
+        self.assertIn('{serial}', chips)
+        self.assertIn('{serial,1,5}', chips)
+        self.assertNotIn('{serial:5}', chips)
+        self.assertNotIn('{serial:-4}', chips)
+        _, context = self.bridge._sample_context('pass')
+        self.assertEqual(templates_text.render_template('{username}/{user_code}', context), 'admin/00')
+
     def test_templates_default_when_nothing_saved(self):
         data = self.bridge.state()
         # قالب پیش‌فرض PASS: «QC PASSED / Date / Time» — قالب پیش‌فرض FAIL تاریخ/ساعت دارد

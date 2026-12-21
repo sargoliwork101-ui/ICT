@@ -34,13 +34,14 @@ import printing  # noqa: E402
 
 
 class TestOffsetNeverLeavesPage(unittest.TestCase):
-    """هیچ مختصاتی نباید منفی یا بیرون از صفحه برود (ریشهٔ «کاغذ جلو می‌رود»)."""
+    """مورد۲: چیدمان خام (پیش‌فرض) جای واقعی را نشان می‌دهد؛ clamp=True فقط
+    ابزار تشخیص است و مختصات را داخل صفحه نگه می‌دارد (برای هشدار بیرون‌زدگی)."""
 
     PAGE_W, PAGE_H = 189, 118          # لیبل 16×10mm @300dpi
 
-    def _layout(self, ox=0, oy=0):
+    def _layout(self, ox=0, oy=0, clamp=False):
         return printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
-                                     offset_x_px=ox, offset_y_px=oy)
+                                     offset_x_px=ox, offset_y_px=oy, clamp=clamp)
 
     def test_positive_y_offset_does_not_go_negative(self):
         """آفست Y مثبت (بالا) قبلاً y1=-3px می‌داد → باید clamp شود."""
@@ -62,21 +63,30 @@ class TestOffsetNeverLeavesPage(unittest.TestCase):
         lay = self._layout(ox=-40)      # -3.4mm چپ
         self.assertGreaterEqual(lay["box"][0], 0, "کادر از لبهٔ چپ بیرون زد")
 
-    def test_all_coordinates_inside_page_for_extreme_offsets(self):
-        """آفست‌های بزرگ (تا ۱۰۰mm مجاز) همگی باید داخل صفحه بمانند."""
+    def test_extreme_offsets_are_free_by_default_clamped_only_on_demand(self):
+        """مورد۲: پیش‌فرض آزاد است (محتوا جای واقعی را می‌گیرد)؛ clamp=True فقط
+        ابزار تشخیص است و مختصات را داخل صفحه نگه می‌دارد."""
         for ox in (-200, -50, 0, 50, 200):
             for oy in (-100, 0, 100):
-                lay = self._layout(ox=ox, oy=oy)
-                x1, y1, x2, y2 = lay["box"]
+                free = self._layout(ox=ox, oy=oy)
+                safe = self._layout(ox=ox, oy=oy, clamp=True)
+                x1, y1, x2, y2 = safe["box"]
                 self.assertTrue(0 <= x1 < x2 <= self.PAGE_W,
-                                f"کادر افقی خارج از صفحه برای ({ox},{oy}): {lay['box']}")
+                                f"کادر افقی خارج از صفحه برای ({ox},{oy}): {safe['box']}")
                 self.assertTrue(0 <= y1 < y2 <= self.PAGE_H,
-                                f"کادر عمودی خارج از صفحه برای ({ox},{oy}): {lay['box']}")
-                for x, y, _t in lay["lines"]:
+                                f"کادر عمودی خارج از صفحه برای ({ox},{oy}): {safe['box']}")
+                for x, y, _t in safe["lines"]:
                     self.assertTrue(0 <= x < self.PAGE_W,
                                     f"خط x={x} خارج از صفحه ({ox},{oy})")
                     self.assertTrue(0 <= y < self.PAGE_H,
                                     f"خط y={y} خارج از صفحه ({ox},{oy})")
+                if (ox, oy) == (0, 0):
+                    self.assertEqual(free["lines"], safe["lines"],
+                                     "بدون آفست، خام و امن باید یکی باشند")
+        # آفستِ بزرگ در پیش‌فرض آزاد واقعاً بیرون می‌زند — این رفتارِ خواسته‌شده است
+        free_far = self._layout(ox=200, oy=0)
+        self.assertTrue(any(x >= self.PAGE_W for x, _y, _t in free_far["lines"]),
+                        "پیش‌فرض نباید آفست بزرگ را ببرد (مورد۲)")
 
     def test_zero_offset_unchanged(self):
         """بدون آفست، چیدمان باید مثل قبل باشد (هیچ رفتاری عوض نشده)."""
@@ -158,11 +168,14 @@ class TestPreviewMatchesPrint(unittest.TestCase):
                       "مقایسه با چیدمان چاپی برای تشخیص بیرون‌زدگی نیست")
 
     def test_preview_layout_equals_print_layout(self):
-        """خروجی measure_layout(clamp=True) باید همان مختصات layout_lines باشد."""
+        """خروجی اندازه‌گیریِ امن (clamp=True) باید همان مختصات layout_lines(clamp=True) باشد.
+
+        مورد۲: پیش‌فرض layout_lines آزاد شد؛ مقایسهٔ تشخیصی باید صریح clamp=True بخواهد.
+        """
         page_w, page_h = 189, 118
         for ox, oy in ((0, 0), (23, 0), (-40, 0), (0, -12), (200, -100)):
             lay = printing.layout_lines("PASS", True, page_w, page_h,
-                                        offset_x_px=ox, offset_y_px=oy)
+                                        offset_x_px=ox, offset_y_px=oy, clamp=True)
             meas = printing.measure_layout("PASS", True, page_w, page_h,
                                            offset_x_px=ox, offset_y_px=oy,
                                            clamp=True)
@@ -563,7 +576,9 @@ class TestPreviewNoNoisyText(unittest.TestCase):
         # (کامنت توضیحی مجاز است؛ استفاده در f-string نه)
         self.assertNotIn("msg = ", body.split("readout.config")[-1][:500],
                          "پیام ترکیبی هنوز در readout ساخته می‌شود")
-        self.assertIn("X = {state['x']:+.2f} mm", body)
+        # ۱.۶۶.۵۳: readout مقدار **مؤثر** (ذخیره‌شده + جابه‌جایی کلی) را نشان می‌دهد
+        # — همچنان فقط X و Y، بدون پیام‌های اضافی.
+        self.assertIn("X = {state['x'] + shift_x:+.2f} mm", body)
 
     def test_offset_note_removed(self):
         """برچسب هشدار جداگانه زیر پیش‌نمایش حذف شود."""
@@ -1053,15 +1068,18 @@ class TestTextTraversesWholePage(unittest.TestCase):
         with self.assertRaises(ValueError):
             printing.clamp_offset_to_room("abc", 1, (0, 1, 0, 1))
 
-    # ---- پیش‌نمایش باید از تابع درست استفاده کند ----
-    def test_preview_uses_text_aware_room(self):
-        src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
-        start = src.index("def open_position_preview")
-        body = src[start:src.index("def show_driver_settings", start)]
-        self.assertIn("offset_room_for_text", body,
-                      "پیش‌نمایش از بازهٔ متن‌محور استفاده نمی‌کند")
-        self.assertIn("clamp_offset_to_room", body,
-                      "پیش‌نمایش آفست را با تابع درست محدود نمی‌کند")
+    # ---- کادر فقط راهنماست (مورد۲): بازه متن‌محور می‌ماند، ولی اعمال نمی‌شود ----
+    def test_preview_room_is_text_aware_guidance_only(self):
+        src = open(os.path.join(HERE, "..", "Code", "position_bridge.py"), encoding="utf-8").read()
+        self.assertIn("offset_room_for_text", src,
+                      "بازهٔ راهنما باید همچنان از خودِ متن حساب شود")
+        self.assertNotIn("clamp_offset_to_room", src,
+                         "پل جایگاه نباید آفست را خودکار محدود کند (مورد۲)")
+        tk_src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
+        start = tk_src.index("def open_position_preview")
+        body = tk_src[start:tk_src.index("def show_driver_settings", start)]
+        self.assertNotIn("clamp_offset_to_room", body,
+                         "پیش‌نمایش Tk هم نباید آفست را خودکار محدود کند (مورد۲)")
 
 
 class TestTextTraversalEndToEnd(unittest.TestCase):
@@ -1184,16 +1202,21 @@ class TestPreviewRegressionGuards(unittest.TestCase):
         self.assertIn("clamp=False", body[idx:idx + 500],
                       "نمایش با clamp است — متن در کل صفحه حرکت نمی‌کند")
 
-    def test_print_path_still_clamped(self):
-        """چاپ باید همچنان clamp کند (وگرنه کاغذ جلو می‌رود)."""
+    def test_layout_default_frees_the_print_path(self):
+        """مورد۲: پیش‌فرض layout_lines آزاد است — برش/جابه‌جایی خودکار ممنوع.
+
+        clamp=True فقط به‌عنوان ابزار تشخیص (سنجش بیرون‌زدگی) باقی می‌ماند؛
+        چاپ واقعی هم از همین پیش‌فرض آزاد استفاده می‌کند (layout_lines بدون clamp).
+        """
         import printing
-        on_page = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
-                                        offset_y_px=-200)
-        for _x, y, _t in on_page["lines"]:
-            self.assertGreaterEqual(y, 0, "مسیر چاپ از صفحه بیرون رفت")
         free = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
-                                     offset_y_px=-200, clamp=False)
-        self.assertLess(free["lines"][0][1], 0, "مسیر نمایش باید آزاد باشد")
+                                     offset_y_px=-200)
+        self.assertLess(free["lines"][0][1], 0,
+                        "پیش‌فرض نباید آفست را ببرد (مورد۲: بدون برش خودکار)")
+        safe = printing.layout_lines("PASS", True, self.PAGE_W, self.PAGE_H,
+                                     offset_y_px=-200, clamp=True)
+        for _x, y, _t in safe["lines"]:
+            self.assertGreaterEqual(y, 0, "clamp=True باید برای تشخیص بماند")
 
     def test_full_canvas_movement_range(self):
         """آفست مجاز باید کل فضای صفحهٔ سفید را پوشش دهد (نه بیشتر، نه کمتر)."""
@@ -1214,15 +1237,20 @@ class TestPreviewRegressionGuards(unittest.TestCase):
         self.assertNotIn("⚠", body.split("readout.config")[-1][:300])
 
     # ---- باگ ۴: دو محدودیت متناقض ----
-    def test_single_source_of_offset_limit(self):
-        """محدودیت آفست فقط در یک جا (limit_offset) اعمال شود."""
+    def test_preview_has_no_auto_offset_limit(self):
+        """مورد۲: هیچ محدودساز خودکارِ جایی در پیش‌نمایش جایگاه نیست.
+
+        کادر خط‌چین فقط راهنماست: جای واقعی همانی است که کاربر می‌کشد/ثبت می‌کند.
+        سقف سلامت ±۱۰۰mm (مثل printing.nudge_offset) مجاز است — این جایگاه را
+        محدود نمی‌کند، فقط مقدار افسانه‌ای ذخیره نمی‌شود.
+        """
         src = open(os.path.join(HERE, "..", "Code", "printer_app.py"), encoding="utf-8").read()
         start = src.index("def open_position_preview")
         body = src[start:src.index("def show_driver_settings", start)]
-        # نباید عدد ثابت ±۱۰۰ در این پنجره باشد
-        self.assertNotIn("100.0, min(100.0", body,
-                         "محدودیت ±۱۰۰ ثابت هنوز هست — با فضای صفحه تداخل دارد")
-        self.assertIn("limit_offset", body)
+        self.assertNotIn("clamp_offset_to_room", body,
+                         "محدودساز جایی هنوز هست — مورد۲ می‌گوید کادر فقط راهنماست")
+        self.assertNotIn("limit_offset", body,
+                         "لایهٔ limit_offset باید حذف شده باشد")
 
 
 class TestUserSearchOnline(unittest.TestCase):
@@ -1316,6 +1344,36 @@ class TestLongTextRespectsUserOffset(unittest.TestCase):
         large = printing.measure_layout(witness_text, False, 189, 118, font_height=42)
         self.assertEqual(small["font_height"], 18)
         self.assertEqual(large["font_height"], 42)
+
+
+
+class TestGuideBoxContract(unittest.TestCase):
+    """مورد۲ (گزینهٔ B): کادر خط‌چین فقط راهنماست — هیچ برش یا جابه‌جایی
+    خودکارِ محتوا نه در پیش‌نمایش، نه در ذخیره، نه در چاپ."""
+
+    def test_webview_drag_and_nudge_have_no_room_clamp(self):
+        """درگ و گام کیبورد WebView نباید آفست را بهبازهٔ متن محدود کنند."""
+        src = open(os.path.join(HERE, "..", "ui", "app.js"), encoding="utf-8").read()
+        self.assertNotIn("clampToRoom", src,
+                         "clampToRoom باید حذف شده باشد — کادر فقط راهنماست (مورد۲)")
+
+    def test_offset_warning_does_not_pretend_it_stopped(self):
+        """گزارش باید صادقانه بگوید چاپ همان را می‌فرستد و درایور تصمیم می‌گیرد."""
+        import printing
+        msg = printing.describe_offset_problem(100.0, 0.0, (16, 10), 300)
+        self.assertNotIn("متوقف شد", msg,
+                         "دیگر چیزی متوقف نمی‌شود — پیام قدیمی دروغ است (مورد۲)")
+        self.assertIn("درایور", msg)
+        self.assertIn("100", msg)
+
+    def test_webview_room_is_labelled_as_guidance(self):
+        """بازه در WebView هرگز «مجاز/اجباری» نبود؛ ۱.۶۶.۱۰۳ کاملاً حذف شد."""
+        src = open(os.path.join(HERE, "..", "ui", "app.js"), encoding="utf-8").read()
+        self.assertNotIn("pos-room", src,
+                         "۱.۶۶.۱۰۳: خطِ بازهٔ پیشنهادی از پنجرهٔ پیش‌نمایش حذف شد")
+        self.assertNotIn("بازهٔ مجاز", src,
+                         "بازه هرگز نباید «مجاز» (اجباری) خوانده شود (مورد۲)")
+
 
 
 if __name__ == "__main__":

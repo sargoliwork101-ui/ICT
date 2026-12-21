@@ -273,7 +273,11 @@ class TestWitnessEditing(unittest.TestCase):
         self.assertIn("if (row.template !== undefined && row.template !== null)", self.js)
 
     def test_page_tells_the_user_how_to_edit(self):
-        self.assertIn("روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف", self.html)
+        # کاربر خواسته متن راهنمای زیر عنوان «نمونه‌های شاهد» حذف شود؛
+        # توضیح ویرایش روی عنوان کارت جدول باقی می‌ماند.
+        self.assertNotIn("روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف", self.html)
+        self.assertNotIn("هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد", self.html)
+        self.assertIn("برای ویرایش روی ردیف بزنید", self.html)
 
 
 class TestWitnessLayout145(unittest.TestCase):
@@ -291,10 +295,9 @@ class TestWitnessLayout145(unittest.TestCase):
         self.assertNotIn("$('wit-y')", self.js)
 
     def test_offset_is_a_read_only_line_next_to_the_text_box(self):
-        # ۱.۴۹.۰: بج «جایگاه: —» از صفحهٔ برگهٔ شاهد برداشته شد — جایگاه فقط در پنجرهٔ «پیش‌نمایش و جایگاه» است
-        self.assertNotIn('id="off-wit"', self.html)
+        self.assertIn('id="off-wit"', self.html)
         start = self.html.index('id="wit-meta"')
-        block = self.html[start:self.html.index('id="wit-slice-note"', start)]
+        block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-left"', block)
         self.assertIn('id="wit-font"', block)
         self.assertIn('id="btn-wit-preview"', block)
@@ -319,10 +322,10 @@ class TestWitnessLayout145(unittest.TestCase):
         for label in ("'ویرایش');", "'چاپ برگه');", "'کپی');"):
             self.assertNotIn("btn btn-ghost btn-sm', " + label, self.js)
 
-    def test_slice_directive_is_documented_in_the_page(self):
-        self.assertIn('id="wit-slice-note"', self.html)
-        self.assertIn("{barcode,2,10}", self.html)
-        self.assertIn("از کاراکتر ۲ تا ۱۰", self.html)
+    def test_witness_commands_are_in_a_dedicated_section(self):
+        section = self.html[self.html.index('id="view-witness"'):self.html.index('id="view-settings"')]
+        self.assertNotIn('id="wit-slice-note"', section)
+        self.assertIn('id="wit-vars"', section)
 
 
 class TestSettingsDriverTab(unittest.TestCase):
@@ -337,7 +340,7 @@ class TestSettingsDriverTab(unittest.TestCase):
         self.assertNotIn('id="view-driver"', self.html)
         self.assertIn('data-sub="driver"', self.html)
         self.assertIn('id="set-driver"', self.html)
-        self.assertIn("const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];", self.js)
+        self.assertIn("const SUBS = ['theme', 'print', 'text', 'backup', 'driver', 'db'];", self.js)
 
     def test_driver_controls_live_inside_that_pane(self):
         pane = re.search(r'<div class="subpanel subpanel-stack" id="set-driver".*?\n      </div>',
@@ -489,19 +492,14 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
             self.assertIn('href="#i-eye"', block, f"{element} آیکون چشم ندارد")
             self.assertNotIn('href="#i-target"', block, f"{element} هنوز آیکون هدف دارد")
 
-    def test_each_box_has_its_font_field_next_to_it(self):
-        # PASS/FAIL: فیلد فونت داخل پاورقی همان کادر (کنار خود متن و دکمه‌ها)
-        for kind in ("pass", "fail"):
-            foot = self.html[self.html.index(f'id="off-{kind}"'):]
-            head = self.html.rindex('class="panel-foot"', 0, self.html.index(f'id="off-{kind}"'))
-            self.assertIn(f'id="font-{kind}"', self.html)
-            self.assertIn('class="field inline box-font"', self.html[head:])
-        # شاهد: فونت کنار عنوان «متن برگهٔ همین کد»
-        sheet = self.html[self.html.index('class="group-title wit-sheet-title"'):]
-        self.assertIn('id="wit-font"', sheet[:900])
-        # مودال پیش‌نمایش هم فونت همان کادر را دارد
+    def test_font_editor_is_in_preview(self):
+        for element in ("font-pass", "font-fail", "wit-font"):
+            self.assertRegex(self.html, rf'id="{element}" type="hidden"')
         modal = self.html[self.html.index('id="modal-position"'):]
-        self.assertIn('id="pos-font"', modal[:900])
+        modal = modal[:modal.index('class="pos-actions"')]
+        # ۱.۶۶.۱۰۱: ویرایشگر فونت داخل ستون چپِ گزینه‌های همان پنجره است
+        self.assertIn('class="pos-side"', modal)
+        self.assertIn('id="pos-font"', modal[modal.index('class="pos-side"'):])
 
     def test_arrow_pad_is_gone_148(self):
         """۱.۴۸.۰: «فلش‌های جابه‌جایی را بردار» — فقط کلیدهای جهت‌دار می‌مانند."""
@@ -514,8 +512,9 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
     def test_arrow_keys_are_handled_in_capture_phase(self):
         self.assertIn("window.addEventListener('keydown'", self.js)
         key_block = self.js[self.js.index("window.addEventListener('keydown'"):]
-        self.assertIn(", true);", key_block[:900])
-        self.assertIn("nudgeLocal(", key_block[:900])
+        key_block = key_block[:key_block.index("}, true);") + len("}, true);")]
+        self.assertIn("nudgeLocal(", key_block)
+        self.assertIn("nudgeElement(", key_block)
         self.assertIn("function nudgeLocal(", self.js)
         # دیگر از مسیر سرور و «بین دکمه‌ها» جابه‌جا نمی‌شود
         self.assertNotIn("call('position_nudge'", self.js)
@@ -529,8 +528,13 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
         self.assertIn("applyFontToBox(", self.js)
 
     def test_font_field_does_not_hijack_arrows(self):
-        self.assertIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
-                      self.js)
+        """۱.۶۶.۱۰۴: کلیدهای جهت‌دار فقط در کادرهای متنی برای خودِ کادر می‌مانند؛
+        منوها و کادرهای عددی دیگر جایگاه را نمی‌دزدند (گزارش «چپ می‌زنم می‌ره پایین»)."""
+        self.assertIn("const keepsArrows = tag === 'TEXTAREA'", self.js)
+        self.assertIn("['number', 'range', 'checkbox', 'radio'].includes(targetType)", self.js)
+        self.assertIn("if (keepsArrows) return;", self.js)
+        self.assertNotIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
+                         self.js)
 
 
 class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
@@ -542,13 +546,12 @@ class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
         self.css = read("style.css")
 
     # ---------- ۱) خطِ آفست/فونت زیر هر کادر ----------
-    def test_every_box_has_a_summary_line_under_it(self):
-        # ۱.۴۸.۰: خطِ خلاصهٔ برگهٔ شاهد حذف شد (جایگاهش ردیفِ «فونت/سبک/جایگاه» است)
-        for element in ("sum-pass", "sum-fail"):
-            self.assertIn(f'id="{element}"', self.html, element)
-            self.assertIn("class=\"panel-summary\"",
-                          self.html[self.html.index(f'id="{element}"') - 60:
-                                    self.html.index(f'id="{element}"') + 10], element)
+    def test_every_box_has_a_summary_beside_its_offset(self):
+        for kind in ("pass", "fail"):
+            start = self.html.index('class="card panel panel--' + kind + '"')
+            foot = self.html[self.html.index('class="foot-left"', start):self.html.index('class="foot-actions"', start)]
+            self.assertIn('id="off-' + kind + '"', foot)
+            self.assertIn('class="offset panel-summary" id="sum-' + kind + '"', foot)
         self.assertIn(".panel-summary", self.css)
 
     def test_summary_is_built_from_offset_and_font(self):
@@ -675,15 +678,10 @@ class TestTextStyleIcons145(unittest.TestCase):
         for key in ("bold", "italic", "underline", "strike"):
             self.assertIn('<symbol id="i-%s"' % key, self.html)
 
-    def test_every_group_sits_beside_its_own_font_field(self):
-        for prefix, font_id in (("pass", "font-pass"), ("fail", "font-fail"),
-                                ("witness", "wit-font"), ("pos", "pos-font")):
-            self.assertIn('id="style-%s"' % prefix, self.html)
-            font_at = self.html.index('id="%s"' % font_id)
-            group_at = self.html.index('id="style-%s"' % prefix)
-            # گروه بعد از فیلد فونت و در همان بلوکِ پاصفحه است (نه جای دیگر صفحه)
-            self.assertGreater(group_at, font_at, prefix)
-            self.assertLess(group_at - font_at, 1200, prefix)
+    def test_style_group_sits_in_preview(self):
+        for prefix in ("pass", "fail", "witness"):
+            self.assertNotIn('id="style-%s"' % prefix, self.html)
+        self.assertGreater(self.html.index('id="style-pos"'), self.html.index('id="modal-position"'))
 
     def test_buttons_have_data_attributes_and_persian_labels(self):
         for key in ("bold", "italic", "underline", "strike"):
@@ -692,7 +690,7 @@ class TestTextStyleIcons145(unittest.TestCase):
         self.assertIn('aria-label="مورب"', self.html)
         self.assertIn('aria-label="زیرخط"', self.html)
         self.assertIn('aria-label="خط‌خورده"', self.html)
-        self.assertEqual(self.html.count('class="style-btn"'), 16)   # ۴ گروه × ۴ آیکون
+        self.assertEqual(self.html.count('class="style-btn"'), 4)
 
     def test_toggle_wiring(self):
         self.assertIn("document.querySelectorAll('.style-btn')", self.js)
@@ -877,25 +875,35 @@ class TestPositionFootTidy148(unittest.TestCase):
         self.html = read("index.html")
         self.css = read("style.css")
 
-    def test_readout_and_texts_are_on_two_lines(self):
+    def test_readout_is_the_only_content(self):
+        """۱.۶۶.۱۰۳: «اون متن پیشنهادیتم پاک کن» — فقط خواندنِ جایگاه می‌ماند."""
         at = self.html.index('class="pos-foot"')
         block = self.html[at:self.html.index('class="pos-actions"', at)]
         self.assertIn('id="pos-readout"', block)
-        self.assertIn('class="pos-meta"', block)
-        self.assertIn('id="pos-room"', block)
-        self.assertIn('id="pos-note"', block)
-        # توضیح‌ها داخل همان بلوکِ دوم هستند، نه پراکنده در صفحه
-        self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-room"'))
-        self.assertLess(block.index('class="pos-meta"'), block.index('id="pos-note"'))
+        self.assertNotIn('id="pos-room"', block, "خطِ بازهٔ پیشنهادی نباید بماند")
+        self.assertNotIn('class="pos-meta"', block)
 
-    def test_only_one_note_line_under_the_readout(self):
-        markup = remove_comments(self.html)
-        self.assertEqual(markup.count('id="pos-note"'), 1)
+    def test_no_description_texts_in_the_preview(self):
+        modal = self.html[self.html.index('id="modal-position"'):]
+        modal = modal[:modal.index('class="pos-actions"')]
+        markup = remove_comments(modal)
+        self.assertNotIn('id="pos-note"', markup, "توضیح کلیدهای جهت‌دار نباید بماند")
+        self.assertNotIn('id="pos-room"', markup, "بازهٔ پیشنهادی نباید بماند")
+        self.assertNotIn("pos-hint", markup, "پاراگراف توضیح نباید بماند")
+        self.assertNotIn('class="muted">محتوا را', markup)
+        self.assertNotIn("pos-room", read("app.js"), "کد هم نباید به آن اشاره کند")
 
     def test_styles_stack_the_foot(self):
         self.assertIn(".pos-foot{display:flex;flex-direction:column;align-items:flex-start;gap:5px}",
                       self.css)
         self.assertIn(".pos-meta{display:flex;flex-wrap:wrap;", self.css)
+
+    def test_option_groups_are_even(self):
+        css = self.css
+        self.assertIn(".pos-group-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .style-group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .pos-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));", css)
+        self.assertIn(".pos-group .pos-el-editor>*{flex:1 1 110px;", css)
 
 
 class TestUnsavedChangesWarning146(unittest.TestCase):
@@ -1031,11 +1039,12 @@ class TestStatsAndProfile147(unittest.TestCase):
         # انتخاب بازه هم بخشی از «تغییرات ذخیره‌نشده» است
         self.assertIn("$('set-stats-period').value,", self.js)
 
-    def test_period_note_is_shown_on_the_stat_card(self):
-        self.assertIn('id="stats-period"', self.html)
-        self.assertIn(".stats-period{", self.css)
-        self.assertIn("$('stats-period')", self.js)
-        self.assertIn("periodNote.textContent", self.js)
+    def test_extra_method_and_period_explanations_are_not_shown(self):
+        self.assertNotIn('id="watch-method-line"', self.html)
+        self.assertNotIn('id="stats-period"', self.html)
+        self.assertNotIn("watch-method-line", self.js)
+        self.assertNotIn("periodNote.textContent", self.js)
+        self.assertNotIn("شمارش: ${period.label}", self.js)
 
     def test_history_has_the_same_period_note(self):
         self.assertIn('id="hist-period"', self.html)
@@ -1120,7 +1129,7 @@ class TestSheetFooterTidy148(unittest.TestCase):
     def test_offset_is_written_only_once_on_the_witness_page(self):
         start = self.html.index('id="view-witness"')
         block = self.html[start:self.html.index('id="view-settings"')]
-        self.assertEqual(block.count('id="off-wit"'), 0, "بج جایگاه در برگهٔ شاهد برداشته شده")
+        self.assertEqual(block.count('id="off-wit"'), 1)
         self.assertNotIn('id="wit-sum"', block, "خطِ تکراری آفست باید رفته باشد")
 
     def test_no_offset_prefix_in_the_summary_anywhere(self):
@@ -1140,13 +1149,13 @@ class TestSheetFooterTidy148(unittest.TestCase):
         start = self.html.index('id="wit-meta"')
         block = self.html[start:self.html.index('id="btn-wit-print"', start) + 200]
         self.assertIn('id="wit-font"', block)
-        self.assertIn('id="style-witness"', block)
-        self.assertNotIn('id="off-wit"', block)
-        self.assertLess(block.index('id="wit-font"'), block.index('id="style-witness"'))
+        self.assertNotIn('id="style-witness"', block)
+        self.assertIn('id="off-wit"', block)
+        self.assertIn('id="sum-wit"', block)
 
     def test_actions_sit_in_their_own_row_with_labels(self):
         start = self.html.index('id="wit-meta"')
-        block = self.html[start:self.html.index('id="wit-slice-note"', start)]
+        block = self.html[start:self.html.index('class="form-actions wit-actions"', start)]
         self.assertIn('class="foot-actions"', block)
         self.assertIn('id="btn-wit-preview"', block)
         self.assertIn('id="btn-wit-print"', block)
@@ -1156,34 +1165,72 @@ class TestSheetFooterTidy148(unittest.TestCase):
             self.assertIn(selector, self.css, selector)
 
     # ---------------------------------------------- ۳) فونت/سبک فقط نمایش
-    def test_witness_font_field_is_read_only(self):
+    def test_witness_font_field_is_internal_state(self):
         start = self.html.index('id="wit-font"')
         opening = self.html.rindex("<input", 0, start)
         tag = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("readonly", tag, "فونت این صفحه باید فقط نمایش باشد")
+        self.assertIn('type="hidden"', tag)
 
-    def test_witness_style_buttons_are_display_only(self):
-        start = self.html.index('id="style-witness"')
+    def test_preview_style_buttons_are_editable(self):
+        start = self.html.index('id="style-pos"')
         opening = self.html.rindex("<div", 0, start)
         block = self.html[opening:self.html.index(">", opening)]
-        self.assertIn("style-group--readonly", block)
-        self.assertIn('aria-disabled="true"', block)
-        self.assertIn(".style-group--readonly .style-btn{cursor:default}", self.css)
-        # کلیک روی آیکون‌ها فقط راهنما می‌دهد، مقدار را عوض نمی‌کند
-        self.assertIn("if (prefix === 'witness') {", self.js)
-        self.assertIn("از «پیش‌نمایش و جایگاه» عوض کنید", self.js)
+        self.assertNotIn("style-group--readonly", block)
+        self.assertNotIn('aria-disabled="true"', block)
 
-    def test_hint_says_where_the_change_happens(self):
-        self.assertIn("از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود", self.html)
-
-    def test_print_boxes_still_let_you_type_the_font(self):
-        # فقط برگهٔ شاهد نمایشی شد؛ کادرهای PASS/FAIL همان ورودیِ قابل‌ویرایش را دارند
+    def test_print_boxes_keep_hidden_font_state(self):
         for element in ("font-pass", "font-fail"):
             start = self.html.index(f'id="{element}"')
             opening = self.html.rindex("<input", 0, start)
             tag = self.html[opening:self.html.index(">", opening)]
-            self.assertNotIn("readonly", tag, element)
+            self.assertIn('type="hidden"', tag, element)
 
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+
+class TestFailReportWindow(unittest.TestCase):
+    """گزارش بارکد داخل خود برنامه نمایش داده می‌شود، نه در پنجره/تب جدا."""
+
+    @staticmethod
+    def _code(name):
+        with open(os.path.join(UI_DIR, "..", "Code", name),
+                  encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_web_barcode_report_is_an_in_app_modal(self):
+        js = read("app.js")
+        html = read("index.html")
+        self.assertIn('id="hist-barcode"', html)
+        self.assertIn('id="modal-fail-report"', html)
+        self.assertIn("openFailReport", js)
+        self.assertIn("call('history_fail_lines', value)", js)
+        self.assertNotIn("window.open", js)
+        self.assertIn("گزارش خطاها", js)
+        self.assertIn("آخرین دور:", js)
+        self.assertNotIn("'زمان دور'", js)
+        self.assertIn("'قطعه'", js)
+
+    def test_tk_barcode_report_is_embedded_in_history_window(self):
+        app = self._code("printer_app.py")
+        self.assertIn("_show_fail_report(barcode, parent=win)", app)
+        self.assertIn("def _show_fail_report(self, barcode, parent=None)", app)
+        self.assertIn("frame = tk.Frame(parent", app)
+        self.assertNotIn("def _show_fail_window", app)
+
+    def test_api_storage_and_ingest_contract_uses_new_table_without_backfill(self):
+        api = self._code("desktop_api.py")
+        self.assertIn('def history_fail_lines(self, barcode="")', api)
+        self.assertIn("self._history_bridge.fail_lines(barcode)", api)
+        store = self._code("storage.py")
+        self.assertIn("CREATE TABLE IF NOT EXISTS fail_run_lines", store)
+        self.assertNotIn("CREATE TABLE IF NOT EXISTS fail_lines", store)
+        self.assertIn("def record_fail_lines", store)
+        self.assertIn("def fail_lines_for_serial", store)
+        self.assertIn("FROM fail_run_lines WHERE serial", store)
+        core = self._code("app_core.py")
+        self.assertIn("record_fail_lines", core)
+        bridge = self._code("history_bridge.py")
+        self.assertIn("def fail_lines(self, barcode)", bridge)

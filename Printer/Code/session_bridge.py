@@ -22,18 +22,25 @@ import backup
 import config
 import jalali
 import permissions as perms
+import recovery_token
 
 _LOGIN_FAILED = ("نام کاربری یا رمز عبور اشتباه است — چیدمان کیبورد (فارسی/انگلیسی) "
                  "و Caps Lock را چک کنید.")
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class SessionBridge:
     """نشست کاربر برای رابط تازه: ورود، خروج، تغییر رمز خودِ کاربر و بازیابی دسترسی."""
 
-    def __init__(self, db_path, store, login_required=True):
+    def __init__(self, db_path, store, login_required=True, recovery_token_path=None):
         self.db_path = str(db_path)
         self.store = store
         self.login_required = bool(login_required)
+        # مسیر فایل توکن بازیابی؛ None یعنی مسیر پیش‌فرض (کنار برنامه) — برای تست قابل تزریق است
+        self.recovery_token_path = recovery_token_path
 
     # ------------------------------------------------------------ کمکی
     def _log(self, username, action, actor="", detail=""):
@@ -41,6 +48,7 @@ class SessionBridge:
         try:
             self.store.log_event(username, action, actor=actor, detail=detail)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     def profile(self, username, role=None, last_login=None):
@@ -84,9 +92,10 @@ class SessionBridge:
             auth.log_login_failure(self.db_path, username, reason)
             return {"ok": False, "message": _LOGIN_FAILED, "reason": reason or ""}
         previous = self.store.last_login(username)       # قبل از ثبت ورود تازه
-        self._log(username, "login_ok")
-        auth.remember_username(self.db_path, username)    # فقط نام کاربری، هرگز رمز
         user = self.profile(username, role=role, last_login=previous)
+        canonical = user["username"] or username
+        self._log(canonical, "login_ok")
+        auth.remember_username(self.db_path, canonical)    # فقط نام کاربری، هرگز رمز
         return {"ok": True, "message": f"خوش آمدید {user['username']}", "user": user}
 
     def logout(self, username):
@@ -114,26 +123,37 @@ class SessionBridge:
 
     # ------------------------------------------------------------ بازیابی دسترسی
     def _backup_file(self, dest_path):
-        """کپی ایمن از دیتابیس (WAL-safe)؛ اگر نشد، کپی سادهٔ فایل."""
+        """کپی ایمن از دیتابیس (WAL-safe)؛ در حالت محلی اگر نشد، کپی سادهٔ فایل."""
         try:
             report = backup.create(self.db_path, dest_path)
             if report.get("ok"):
                 return report["path"]
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
+        if backup.db.is_server_path(self.db_path):
+            raise RuntimeError("ساخت نسخهٔ ایمن از دیتابیس سرور ناموفق بود.")
         shutil.copy2(self.db_path, dest_path)
         return dest_path
 
-    def recover(self):
-        """«رمز ادمین فراموش شده»: پشتیبان خودکار + بازنشانی حساب‌ها به حالت اولیه.
+    def recover(self, token, token_path=None):
+        """«رمز ادمین فراموش شده»: فقط با توکن معتبر `admin_recovery.token`.
 
-        تاریخچهٔ چاپ و تنظیمات پروژه دست‌نخورده می‌مانند؛ فقط رمزها عوض می‌شوند.
+        بدون توکنِ درست هیچ بازنشانی‌ای انجام نمی‌شود (امنیت — بازبینی ۲۰۲۶-۱۲-۱۳).
+        تاریخچهٔ چاپ و تنظیمات پروژه دست‌نخورده می‌مانند؛ فقط رمزها عوض می‌شوند
+        و توکن پس از هر بازیابی موفق چرخانده می‌شود تا دوباره مصرف نشود.
         """
+        path = token_path if token_path is not None else self.recovery_token_path
+        if not recovery_token.verify_token(token, path):
+            return {"ok": False, "backup": "",
+                    "message": "توکن بازیابی نامعتبر است. فایل admin_recovery.token "
+                               "کنار برنامه را وارد کنید."}
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = os.path.abspath(f"{self.db_path}.bak-reset-{stamp}")
         try:
             self._backup_file(dest)
             self.store.reset_default_users()
+            recovery_token.rotate_token(path)
             auth.log_login_startup(self.db_path)
         except Exception as exc:
             return {"ok": False, "message": f"بازنشانی انجام نشد: {exc}", "backup": ""}
@@ -141,5 +161,5 @@ class SessionBridge:
             "ok": True,
             "backup": dest,
             "message": ("انجام شد ✅ — حساب‌ها به حالت اولیه بازنشانی شدند؛ "
-                        "حالا با admin / admin وارد شوید."),
+                        "حالا با admin / admin وارد شوید و رمز را فوراً عوض کنید."),
         }

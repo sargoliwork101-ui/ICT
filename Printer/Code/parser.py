@@ -16,7 +16,8 @@ def parse_ict_text(text):
     خروجی: dict با کلیدهای ok, error, serial, date, time, status
     """
     result = {"ok": False, "error": None,
-              "serial": "", "date": "", "time": "", "status": ""}
+              "serial": "", "date": "", "time": "", "status": "",
+              "rows": []}
     if not text:
         result["error"] = "فایل خالی است"
         return result
@@ -52,8 +53,50 @@ def parse_ict_text(text):
         result["error"] = f"وضعیت نامعتبر یا مفقود: «{status or '؟'}» (تعبیر می‌شود PASS/FAIL)"
         return result
 
+    result["rows"] = _parse_fail_rows(text)
     result["ok"] = True
     return result
+
+
+# ستون‌های جدول خرابی → کلیدهای داخل رکورد (۱.۶۶.۵۷)
+_FAIL_COLUMNS = {
+    "step": "step", "board": "board", "type": "type", "device": "device",
+    "ideal": "ideal", "ch+": "ch_p", "ch-": "ch_n", "lc": "lc",
+    "std": "std", "t+": "t_p", "t-": "t_n", "meas": "meas",
+    "error%": "error_pct", "result": "result",
+}
+
+
+def _parse_fail_rows(text):
+    """ردیف‌های جدولِ گزارش — «هر خطا یک ردیف جدا» (درخواست صاحب پروژه).
+
+    جدول با خطِ تب‌شروع (Step\tBoard\t...) شناخته می‌شود؛ ردیف‌های بعدِ
+    تب‌دار تا پایان جدول ادامه دارند. ستون‌ها با نامِ سربرگ نگاشت می‌شوند.
+    """
+    rows = []
+    header = None
+    for raw in text.splitlines():
+        line = raw.rstrip("\r")
+        if "\t" not in line:
+            if header is not None and line.strip():
+                break          # جدول تمام شد
+            continue
+        cells = [cell.strip() for cell in line.split("\t")]
+        if header is None:
+            mapped = [_FAIL_COLUMNS.get(cell.lower()) for cell in cells]
+            if any(mapped):
+                header = mapped
+            continue
+        record = {key: "" for key in header if key}
+        for key, value in zip(header, cells):
+            if key:
+                record[key] = value
+        # ستونِ غایب (مثلاً Result در فایل واقعی دستگاه) خالی می‌ماند
+        for key in _FAIL_COLUMNS.values():
+            record.setdefault(key, "")
+        if any(record.values()):
+            rows.append(record)
+    return rows
 
 
 def build_unique_id(parsed, filename="", parts=None):

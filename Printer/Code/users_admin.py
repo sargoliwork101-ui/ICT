@@ -226,15 +226,15 @@ def open_users_window(parent, users, current_username, on_changed=None):
     cmb_role.grid(row=0, column=3, sticky="e", padx=(0, 6), pady=5, ipady=3)
 
     _label("کد کاربر", 1, 0)
-    ent_code = _entry(var_code, 1, 1)
+    _entry(var_code, 1, 1)
     tk.Label(grid, text=theme.ui("(همین کد با {USER-CODE} روی لیبل می‌آید)"), bg=_CARD,
              fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=1, column=2, columnspan=2, sticky="e", padx=(10, 6))
 
     _label("رمز عبور", 2, 0)
-    ent_password = _entry(var_password, 2, 1, show="●")
+    _entry(var_password, 2, 1, show="●")
     _label("تکرار رمز", 2, 2)
-    ent_confirm = _entry(var_confirm, 2, 3, show="●")
+    _entry(var_confirm, 2, 3, show="●")
 
     hint = tk.Label(grid, text=theme.ui("برای «افزودن کاربر» نام کاربری و رمز لازم است؛ "
                                         "برای «تغییر رمز» فقط رمز و تکرار آن. "
@@ -275,9 +275,9 @@ def open_users_window(parent, users, current_username, on_changed=None):
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8)).grid(
         row=3, column=0, columnspan=3, sticky="e", padx=6, pady=(4, 0))
 
-    # ---------------- بخش‌های شناسهٔ تکرار PASS (اختصاصی همین کاربر) ----------------
-    # تصمیم صاحب پروژه (۱.۳۳.۰): این تیک‌ها از تنظیمات عمومی برداشته و به هر کاربر منتقل شد.
-    dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS برای این کاربر "),
+    # ---------------- تنظیم‌های شناسهٔ تکرار PASS این کاربر ----------------
+    # تیک‌های کاربران در زمان چاپ با هم جمع می‌شوند تا تعویض حساب ضدتکرار را دور نزند.
+    dedup_box = tk.LabelFrame(boxes, text=theme.ui(" بخش‌های شناسهٔ تکرار PASS این کاربر "),
                               bg=_CARD, fg=_ACCENT, font=(_UI_FONT, 10, "bold"), bd=0,
                               relief="flat", highlightthickness=1,
                               highlightbackground=_BORDER, labelanchor="ne",
@@ -296,12 +296,24 @@ def open_users_window(parent, users, current_username, on_changed=None):
                        cursor="hand2", font=(_UI_FONT, 9), anchor="e",
                        justify="right").grid(row=index, column=0, sticky="e",
                                              padx=8, pady=3)
-    tk.Label(dedup_grid, text=theme.ui("هر PASS با این شناسه فقط یک‌بار چاپ می‌شود؛ FAIL همیشه چاپ "
-                                       "می‌شود. اگر هیچ‌کدام تیک نخورد، ضدتکرار برای این کاربر "
-                                       "خاموش است."),
+    # ۱.۶۶.۴۲ (D2b — درخواست صاحب پروژه): سهمیهٔ روزانهٔ «تأیید چاپ تکراری»
+    # برای همین کاربر؛ ۰ یعنی اصلاً این قابلیت را ندارد.
+    quota_row = tk.Frame(dedup_grid, bg=_CARD)
+    quota_row.grid(row=len(dedup.CATALOG), column=0, sticky="e",
+                   padx=8, pady=(8, 0))
+    tk.Label(quota_row, text=theme.ui("سهمیهٔ تأیید چاپ تکراری در روز (۰ = بدون مجاز):"),
+             bg=_CARD, fg=_TEXT, font=(_UI_FONT, 9)).pack(
+        side="right", padx=(0, 6))
+    var_quota = tk.StringVar(value="0")
+    tk.Entry(quota_row, textvariable=var_quota, width=6,
+             font=(_UI_FONT, 10), **theme.entry_widget_kwargs(_P)).pack(
+        side="right", ipady=2)
+    tk.Label(dedup_grid, text=theme.ui("شرط‌های تیک‌خوردهٔ همهٔ کاربران با هم اعمال می‌شوند؛ "
+                                       "تغییر حساب ضدتکرار را دور نمی‌زند. FAIL همیشه چاپ می‌شود؛ "
+                                       "فقط وقتی همهٔ کاربران بدون تیک باشند، ضدتکرار خاموش است."),
              bg=_CARD, fg=_MUTED, font=(_UI_FONT, 8), justify="right",
-             wraplength=300).grid(row=len(dedup.CATALOG), column=0, sticky="e",
-                                  padx=8, pady=(4, 0))
+             wraplength=300).grid(row=len(dedup.CATALOG) + 1, column=0,
+                                  sticky="e", padx=8, pady=(4, 0))
 
     footer = tk.Frame(win, bg=_SURFACE, height=2)
     footer.pack(side="bottom", fill="x")
@@ -327,9 +339,6 @@ def open_users_window(parent, users, current_username, on_changed=None):
             return None
         return tree.item(selection[0], "values")[0]
 
-    def _insert_rows(user_list):
-        """ردیف‌ها را در جدول می‌نویسد."""
-        tree.delete(*tree.get_children())
     def _insert_rows(user_list):
         """ردیف‌ها را با ستون‌های تازه (تاریخ شمسی/آخرین ورود/شناسهٔ تکرار) می‌چیند."""
         tree.delete(*tree.get_children())
@@ -410,6 +419,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
         selected_parts = set(user.get("dedup_parts") or ())
         for key, var in var_parts.items():
             var.set(key in selected_parts)
+        var_quota.set(str(int(user.get("dup_quota_daily") or 0)))
         is_admin_row = user["role"] == "admin"
         chosen = set(perms.KEYS) if is_admin_row else set(user.get("permissions") or ())
         for key, var in var_perms.items():
@@ -457,7 +467,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
         ok, message = users.create_user(username, password, _role_value(),
                                         code=var_code.get(),
                                         permissions=_selected_permissions(),
-                                        dedup_parts=_selected_parts())
+                                        dedup_parts=_selected_parts(),
+                                        dup_quota_daily=var_quota.get())
         if not ok:
             _say(message, ok=False)
             return
@@ -479,7 +490,8 @@ def open_users_window(parent, users, current_username, on_changed=None):
                                         permissions=(None if _role_value() == "admin"
                                                       else _selected_permissions()),
                                         dedup_parts=_selected_parts(),
-                                        current_user=current_user)
+                                        dup_quota_daily=var_quota.get(),
+                                        current_user=current_username)
         if not ok:
             _say(message, ok=False)
             return
@@ -523,6 +535,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
         users.log_event(username, "user_delete", actor=current_username)
         for var in (var_username, var_code, var_password, var_confirm):
             var.set("")
+        var_quota.set("0")
         var_role.set(_ROLE_FA["operator"])
         _apply_role_defaults()
         for key, var in var_parts.items():

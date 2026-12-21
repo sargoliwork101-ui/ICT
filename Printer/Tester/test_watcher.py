@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -7,7 +8,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
 import helpers  # noqa: F401
 
-from watcher import FolderWatcher, EventFolderWatcher
+from watcher import (FolderWatcher, EventFolderWatcher, _ChangeOverflow,
+                     _ChangeStream, _parse_change_records)
 
 
 class TestFolderWatcher(unittest.TestCase):
@@ -217,6 +219,306 @@ class TestEventFolderWatcher(unittest.TestCase):
         w.start()
         w.stop()
         self.assertTrue(w._stop.is_set())
+
+
+class TestEventWatcherFinalPoll(unittest.TestCase):
+    def test_last_stability_poll_dispatches_newly_ready_file(self):
+        from unittest import mock
+        import ctypes
+        fired = []
+        watcher = EventFolderWatcher('C:/reports', on_ready=fired.append,
+                                     settle_interval=0, settle_cycles=1)
+        watcher._inner = mock.Mock()
+        watcher._inner.poll_once.side_effect = [[], ['C:/reports/late.txt']]
+        kernel = mock.Mock()
+        kernel.FindFirstChangeNotificationW.return_value = 123
+        kernel.FindNextChangeNotification.return_value = 1
+        watcher._inner._state = {"pending": True}
+        def stop_on_second_wait(*_args):
+            watcher._stop.set()
+            return 258
+        kernel.WaitForSingleObject.side_effect = lambda *_args: (watcher.WAIT_OBJECT_0 if kernel.WaitForSingleObject.call_count == 1 else stop_on_second_wait())
+        with mock.patch.object(ctypes, 'windll', mock.Mock(kernel32=kernel), create=True):
+            watcher._loop_events()
+        self.assertEqual(fired, ['C:/reports/late.txt'])
+        kernel.FindCloseChangeNotification.assert_called_once_with(123)
+
+
+class TestEventLoopResponsiveness(unittest.TestCase):
+    def test_rearms_before_processing_and_stops_scanning_when_idle(self):
+        from unittest.mock import patch
+        import ctypes
+
+        calls = []
+        w = EventFolderWatcher('folder', settle_interval=0, settle_cycles=12)
+        class Kernel:
+            def FindFirstChangeNotificationW(self, *args):
+                return 123
+            def WaitForSingleObject(self, *args):
+                if calls.count('wait'):
+                    w.stop()
+                    return 258
+                calls.append('wait')
+                return 0
+            def FindNextChangeNotification(self, handle):
+                calls.append('rearm')
+                return 1
+            def FindCloseChangeNotification(self, handle):
+                calls.append('close')
+        def poll():
+            calls.append('scan')
+            return []
+        w._inner.poll_once = poll
+        with patch.object(ctypes, 'windll', type('DLL', (), {'kernel32': Kernel()})(), create=True):
+            w._loop_events()
+        self.assertLess(calls.index('rearm'), calls.index('scan'))
+        self.assertLess(calls.count('scan'), 12)
+
+
+# -------------------------------------------------------------------
+# ۱.۶۶.۵۰ — پایش رویدادمحورِ هدفمند: فقط فایلِ تغییریافته بررسی می‌شود
+# -------------------------------------------------------------------
+class TestTargetedCheckPaths(unittest.TestCase):
+    """بررسی هدفمند `FolderWatcher.check_paths` — بدون اسکن کل پوشه."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="ict_targeted_")
+        self.watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2)
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def _write(self, name, data=b"x"):
+        path = os.path.join(self.folder, name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_check_paths_needs_stable_size_before_ready(self):
+        path = self._write("a.txt", b"hello")
+        self.assertEqual(self.watcher.check_paths([path]), [])      # شناسایی
+        self.assertEqual(self.watcher.check_paths([path]), [])      # پایداری ۱
+        self.assertEqual(self.watcher.check_paths([path]), [path])  # پایداری ۲ → آماده
+        self.assertEqual(self.watcher.check_paths([path]), [])      # دوباره گزارش نمی‌شود
+
+    def test_half_written_file_is_never_ready(self):
+        """فایل نیمه‌نوشته تا وقتی سایزش ثابت نشود آماده نمی‌شود (قانون گزارش‌ها)."""
+        path = self._write("g.txt", b"partial")
+        self.watcher.check_paths([path])
+        with open(path, "ab") as fh:                 # هنوز در حال نوشتن
+            fh.write(b"-more-data")
+        self.assertEqual(self.watcher.check_paths([path]), [])      # سایز عوض ← از نو
+        self.assertEqual(self.watcher.check_paths([path]), [])
+        self.assertEqual(self.watcher.check_paths([path]), [path])  # بعد از ثابت‌شدن آماده
+
+    def test_only_paths_in_the_list_are_considered(self):
+        """فایلِ فهرست‌نشده با بررسی هدفمند مصرف نمی‌شود — بعداً با پایش کامل دیده می‌شود."""
+        quiet = self._write("quiet.txt", b"quiet")
+        target = self._write("target.txt", b"target")
+        self.assertEqual(self.watcher.check_paths([target]), [])
+        self.assertEqual(self.watcher.check_paths([target]), [])
+        self.assertEqual(self.watcher.check_paths([target]), [target])
+        # quiet.txt هرگز در state ننشسته؛ پایش کامل بعدی باید خودش آن را بشناسد
+        self.assertEqual(self.watcher._state, {})
+        self.assertEqual(self.watcher.poll_once(), [])      # شناسایی
+        self.assertEqual(self.watcher.poll_once(), [])      # پایداری ۱
+        self.assertEqual(self.watcher.poll_once(), [quiet])  # پایداری ۲ → آماده
+
+    def test_out_of_scope_and_non_txt_paths_are_ignored(self):
+        outside_dir = tempfile.mkdtemp(prefix="ict_outside_")
+        try:
+            outside = os.path.join(outside_dir, "out.txt")
+            with open(outside, "wb") as fh:
+                fh.write(b"x")
+            csv_path = os.path.join(self.folder, "x.csv")
+            with open(csv_path, "wb") as fh:
+                fh.write(b"x")
+            self.assertEqual(self.watcher.check_paths([outside, csv_path]), [])
+            self.assertEqual(self.watcher._state, {})
+        finally:
+            import shutil
+            shutil.rmtree(outside_dir, ignore_errors=True)
+
+    def test_deleted_path_leaves_the_pending_state(self):
+        path = self._write("d.txt", b"abc")
+        self.watcher.check_paths([path])
+        self.assertIn(path, self.watcher._state)
+        os.unlink(path)
+        self.assertEqual(self.watcher.check_paths([path]), [])
+        self.assertNotIn(path, self.watcher._state)
+
+    def test_recursive_targeted_check_skips_hidden_dirs(self):
+        watcher = FolderWatcher(self.folder, interval=0.05, stable_polls=2, recursive=True)
+        hidden_dir = os.path.join(self.folder, ".hidden")
+        os.makedirs(hidden_dir, exist_ok=True)
+        hidden = os.path.join(hidden_dir, "secret.txt")
+        with open(hidden, "wb") as fh:
+            fh.write(b"x")
+        for _ in range(3):
+            self.assertEqual(watcher.check_paths([hidden]), [])
+        visible = self._write("visible.txt", b"v")
+        for _ in range(2):
+            self.assertEqual(watcher.check_paths([visible]), [])
+        self.assertEqual(watcher.check_paths([visible]), [visible])
+
+
+class TestParseChangeRecords(unittest.TestCase):
+    """بافر ReadDirectoryChangesW → نام فایل‌های تغییریافته (ریاضی خالص)."""
+
+    @staticmethod
+    def _record(name, action=3, next_offset=0):
+        raw = name.encode("utf-16-le")
+        return struct.pack("<III", next_offset, action, len(raw)) + raw
+
+    def test_single_record(self):
+        data = self._record("report.txt")
+        self.assertEqual(_parse_change_records(data), ["report.txt"])
+
+    def test_multiple_records_follow_next_offsets(self):
+        first = self._record("a.txt", action=1, next_offset=len(self._record("a.txt")))
+        second = self._record(os.path.join("sub", "b.txt"), action=5)
+        self.assertEqual(_parse_change_records(first + second),
+                         ["a.txt", os.path.join("sub", "b.txt")])
+
+    def test_persian_name_is_decoded(self):
+        self.assertEqual(_parse_change_records(self._record("گزارش.txt")), ["گزارش.txt"])
+
+    def test_empty_buffer_is_no_changes(self):
+        self.assertEqual(_parse_change_records(b""), [])
+
+
+class _FakeStream:
+    """جریان جعلی برای حلقهٔ هدفمند: هر تماس یک دسته نام برمی‌گرداند."""
+
+    def __init__(self, watcher, batches):
+        self.watcher = watcher
+        self.batches = list(batches)
+        self.opened = False
+        self.closed = False
+        self.reads = 0
+
+    def open(self):
+        self.opened = True
+
+    def close(self):
+        self.closed = True
+
+    def read_batch(self, timeout_ms):
+        self.reads += 1
+        if self.batches:
+            return self.batches.pop(0)
+        self.watcher._stop.set()      # دسته‌ها تمام شد ← پایان حلقه (مثل stop)
+        return None
+
+
+class TestTargetedEventLoop(unittest.TestCase):
+    """حلقهٔ رویدادمحور هدفمند — با جریان جعلی، بدون نیاز به ویندوز."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp(prefix="ict_evt_targeted_")
+        self.fired = []
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+    def _write(self, name, data=b"x"):
+        path = os.path.join(self.folder, name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_settles_only_changed_file_and_never_full_scans(self):
+        path = self._write("new.txt", b"report")
+        watcher = EventFolderWatcher(self.folder, on_ready=self.fired.append,
+                                     settle_interval=0, settle_cycles=4)
+        full_scans = []
+        watcher._inner.poll_once = lambda: full_scans.append(1) or []
+        stream = _FakeStream(watcher, [["new.txt"]])
+        watcher._loop_targeted(stream=stream)
+        self.assertEqual(full_scans, [], "با رویداد هدفمند نباید کل پوشه اسکن شود")
+        self.assertEqual(self.fired, [path])
+        self.assertTrue(stream.opened and stream.closed)
+
+    def test_unstable_file_waits_for_next_batch_without_full_scan(self):
+        path = self._write("slow.txt", b"v1")
+        watcher = EventFolderWatcher(self.folder, on_ready=self.fired.append,
+                                     settle_interval=0, settle_cycles=1)
+        full_scans = []
+        watcher._inner.poll_once = lambda: full_scans.append(1) or []
+        # دستهٔ اول وسطِ نوشتن می‌رسد (تک چرخه پایداری کافی نیست)؛ دستهٔ دوم تکمیلش می‌کند
+        with open(path, "ab") as fh:
+            fh.write(b"-part2")
+        stream = _FakeStream(watcher, [["slow.txt"], ["slow.txt"]])
+        watcher._loop_targeted(stream=stream)
+        self.assertEqual(full_scans, [])
+        self.assertEqual(self.fired, [path], "فایل کامل‌شده نباید گم شود")
+
+    def test_overflow_falls_back_to_full_scan_so_reports_are_not_lost(self):
+        watcher = EventFolderWatcher(self.folder, on_ready=self.fired.append,
+                                     settle_interval=0, settle_cycles=1)
+        full_scans = []
+        watcher._inner.poll_once = lambda: full_scans.append(1) or []
+
+        class OverflowOnce(_FakeStream):
+            def read_batch(self, timeout_ms):
+                if not self.reads:
+                    self.reads += 1
+                    raise _ChangeOverflow()
+                return super().read_batch(timeout_ms)
+
+        stream = OverflowOnce(watcher, [])
+        watcher._loop_targeted(stream=stream)
+        self.assertEqual(len(full_scans), 1, "سرریز بافر باید به اسکن کامل (روش قبلی) برگردد")
+        self.assertTrue(stream.closed)
+
+    def test_loop_falls_back_to_current_event_loop_when_targeted_fails(self):
+        """خرابی حلقهٔ هدفمند ← روش فعلی (FindFirst) و بعد polling؛ هرگز مرگ خاموش."""
+        watcher = EventFolderWatcher(self.folder, on_ready=None,
+                                     settle_interval=0, poll_interval=0)
+        watcher._events_ok = True
+        watcher._targeted_ok = True
+        tried = []
+
+        def boom(*_a, **_k):
+            tried.append("targeted")
+            raise OSError("targeted broken")
+
+        def current(*_a, **_k):
+            tried.append("current")
+            watcher._stop.set()
+
+        watcher._loop_targeted = boom
+        watcher._loop_events = current
+        watcher._loop()
+        self.assertEqual(tried, ["targeted", "current"])
+
+    def test_current_event_loop_runs_when_targeted_unavailable(self):
+        watcher = EventFolderWatcher(self.folder, on_ready=None,
+                                     settle_interval=0, poll_interval=0)
+        watcher._events_ok = True
+        watcher._targeted_ok = False        # مثلاً ویندوزِ قدیمی یا API غایب
+        tried = []
+
+        def current(*_a, **_k):
+            tried.append("current")
+            watcher._stop.set()
+
+        watcher._loop_events = current
+        watcher._loop()
+        self.assertEqual(tried, ["current"])
+
+    def test_targeted_capability_is_windows_only(self):
+        if os.name == "nt":
+            self.skipTest("روی ویندوز رویدادها فعال‌اند")
+        self.assertFalse(EventFolderWatcher._targeted_available())
+
+    def test_change_stream_is_inert_until_opened(self):
+        stream = _ChangeStream(self.folder, recursive=True)
+        self.assertEqual(stream.folder, self.folder)
+        self.assertTrue(stream.recursive)
+        self.assertIsNone(stream._handle)
 
 
 if __name__ == "__main__":

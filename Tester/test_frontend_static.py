@@ -32,7 +32,15 @@ class TestProjectFilesExist(unittest.TestCase):
     def test_key_files(self):
         files = [
             "README.md", "HISTORY.md", "WORK_RULES.md", ".gitignore",
-            "Code/app.py", "Code/api_routes.py", "Code/scan_engine.py",
+            # ماژولارسازی ۲۰۲۶-۱۲-۱۳: api_routes پکیج شد و ماژول‌های
+            # app.py به فایل‌های جدا رفتند
+            "Code/app.py", "Code/app_logging.py", "Code/web_security.py",
+            "Code/tracked_folders.py", "Code/system_routes.py",
+            "Code/api_routes/__init__.py", "Code/api_routes/filters.py",
+            "Code/api_routes/reports.py", "Code/api_routes/charts.py",
+            "Code/api_routes/optimizer.py", "Code/api_routes/export.py",
+            "Code/api_routes/compare.py",
+            "Code/scan_engine.py",
             "Code/file_parser.py", "Code/comparator_engine.py",
             "Code/database_manager.py",
             "Code/database_modules/core.py", "Code/database_modules/writer.py",
@@ -110,6 +118,32 @@ class TestJsSyntax(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"خطای سینتکس در {f}: {result.stderr}")
 
 
+class TestJsEscapeHygiene(unittest.TestCase):
+    """ایمنی XSS: مقادیر آمده از فایل گزارش باید escape شوند (بازبینی ۲۰۲۶-۱۲-۱۳)."""
+
+    def _read(self, *parts):
+        with open(repo_path(*parts), encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_dashboard_escapes_file_sourced_values(self):
+        src = self._read("Code", "static", "JS", "dashboard.js")
+        self.assertIn("function escapeCell", src)
+        self.assertIn("${escapeCell(group.type)}", src)
+        self.assertIn("${escapeCell(d.device)}", src)
+
+    def test_showmodal_escapes_dynamic_messages(self):
+        src = self._read("Code", "static", "JS", "main.js")
+        self.assertIn("escapeHtmlLocal(msg)", src)
+
+
+class TestOfflineAssetsSingleSource(unittest.TestCase):
+    """A15 (27.23): فقط یک منبع offline-assets — نسخهٔ تکراری ریشه حذف شد."""
+
+    def test_root_duplicate_removed(self):
+        self.assertFalse(os.path.exists(repo_path("offline-assets")),
+                         "پوشهٔ تکراری offline-assets در ریشه برگشته است")
+
+
 class TestPatternSamples(unittest.TestCase):
     def test_pattern_files_parse(self):
         for name in ("pat1.txt", "pat2.txt"):
@@ -145,13 +179,14 @@ class TestHelpPage(unittest.TestCase):
     def test_index_includes_help(self):
         html = open(repo_path("Code", "templates", "index.html"), encoding="utf-8").read()
         self.assertIn("components/help.html", html, "index.html include راهنما را لود نمی‌کند")
-        self.assertIn("js/help.js", html, "اسکریپت help.js در index.html لود نشده")
+        self.assertIn("JS/help.js", html, "اسکریپت help.js در index.html لود نشده")
+        # کمک صفحه‌ها از پوشهٔ واقعی JS/ بارگذاری می‌شود (سازگار با لینوکس)
         self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحه تزریق نمی‌شود")
 
     def test_compare_page_includes_help(self):
         html = open(repo_path("Code", "templates", "compare.html"), encoding="utf-8").read()
         self.assertIn("components/help.html", html, "صفحهٔ مقایسه include راهنما را لود نمی‌کند")
-        self.assertIn("js/help.js", html, "اسکریپت help.js در compare.html لود نشده")
+        self.assertIn("JS/help.js", html, "اسکریپت help.js در compare.html لود نشده")
         self.assertIn("ICT_APP_VERSION", html, "نسخهٔ زنده برنامه به صفحهٔ مقایسه تزریق نمی‌شود")
 
     def test_help_js_has_f1_escape_and_features(self):

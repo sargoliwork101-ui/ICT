@@ -11,7 +11,7 @@ const API = () => (window.pywebview && window.pywebview.api) || DEMO;
 
 /* ۱.۴۵.۰: «تنظیمات درایور» تب جدا نیست — زیرتبِ همان «تنظیمات» است */
 const VIEWS = ['print', 'history', 'witness', 'settings', 'logs', 'users', 'guide'];
-const SUBS = ['theme', 'print', 'text', 'backup', 'driver'];
+const SUBS = ['theme', 'print', 'text', 'backup', 'driver', 'db'];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 /* ۱.۴۵.۰: فضای‌نام SVG از خودِ اسپرایت خوانده می‌شود — فایل آفلاین می‌ماند (آزمون
    TestOffline هر نشانی اینترنتی در ui/ را رد می‌کند) */
@@ -51,6 +51,7 @@ let WITNESS = { rows: [], selected: '', variables: [], defaultTemplate: '',
                 offset: [0, 0], style: '' };
 let LOGS = { filters: [] };
 let SETTINGS = null;
+let PREVIEW_ZOOM = 100;
 /* ۱.۴۶.۰: «تغییرات ذخیره نشده» — امضای فرم در لحظهٔ آخرین ذخیره/بارگذاری.
    null یعنی این بخش هنوز بارگذاری نشده؛ در آن حالت هشدار الکی نمی‌دهیم. */
 const DIRTY = { settings: null, witness: null };
@@ -146,6 +147,157 @@ function closeConfirm(result) {
   if (resolve) resolve(Boolean(result));
 }
 
+/* -------------------------------------------- ۱.۶۶.۳۸: چاپ تکراریِ تأییدشده */
+/* درخواست صاحب پروژه — سناریو فقط برای لیبل تکراریِ PASS:
+   ۱) «این لیبل تکراری است — می‌خواهید چاپش کنید؟»  با «بله» / «خیر»
+   ۲) «بله» ← نام کاربری + رمز سرپرست + دلیل الزامی ← «تأیید و چاپ»
+   ۳) بدون رمز یا «خیر» یا سهمیهٔ تمام ← هیچ چاپی در کار نیست
+   (دروازهٔ سرور در `app_core` همین را الزامی می‌کند؛ اینجا فقط رابط است). */
+let DUP = { ev: null, pending: [] };
+
+function openDuplicate(ev) {
+  DUP.ev = ev;
+  $('dup-serial').textContent = ev.serial || '—';
+  $('dup-step1').hidden = false;
+  $('dup-step2').hidden = true;
+  setError('dup-error', '');
+  $('f-dup-pass').value = '';
+  $('f-dup-reason').value = '';
+  $('f-dup-user').value = (SESSION.user && SESSION.user.username) || '';
+  $('modal-duplicate').hidden = false;
+  $('btn-dup-print').disabled = false;
+  $('btn-dup-print').textContent = 'تأیید و چاپ';
+  call('set_duplicate_dialog_topmost', true);
+  loadDupQuota();
+  try { $('btn-dup-yes').focus(); } catch (err) { /* بی‌اهمیت */ }
+}
+
+/* ۱.۶۶.۴۱ (درخواست صاحب پروژه): کاربر باید بداند چند تأیید دیگر امروز دارد —
+   باقی‌ماندهٔ سهمیه داخلِ خودِ پنجرهٔ تأیید نمایش داده می‌شود. */
+function loadDupQuota() {
+  const node = $('dup-quota');
+  node.hidden = true;
+  node.classList.remove('dup-quota--off');
+  call('duplicate_quota').then((res) => {
+    if (!res || !res.ok) return;
+    node.hidden = false;
+    if (!res.limit) {
+      node.textContent = 'سهمیهٔ تأیید چاپ تکراری برای حساب شما فعال نیست (سهمیهٔ روزانه: ۰).';
+      node.classList.add('dup-quota--off');
+      return;
+    }
+    node.textContent = 'باقی‌ماندهٔ تأییدهای امروز: ' + fa(res.remaining) +
+      ' از ' + fa(res.limit);
+  }).catch(() => { node.hidden = true; });
+}
+
+/* پیامِ وسطِ صفحه برای ۱۰ ثانیه (درخواست صاحب پروژه: «وسط صفحه نشون دادنش»). */
+let CENTER_NOTE_TIMER = null;
+function showCenterNote(text, ms) {
+  const node = $('center-note');
+  node.textContent = text;
+  node.hidden = false;
+  if (CENTER_NOTE_TIMER) clearTimeout(CENTER_NOTE_TIMER);
+  CENTER_NOTE_TIMER = setTimeout(() => { node.hidden = true; }, ms || 10000);
+}
+
+function queueDuplicate(ev) {
+  /* درخواست صاحب پروژه (۱.۶۶.۴۰): «هر بار که تکراری میاد باید بپرسه» —
+     هیچ حافظه‌ای جلوی پرسیدن را نمی‌گیرد؛ فقط تصمیم در لاگ ثبت می‌شود. */
+  if (!$('modal-duplicate').hidden) { DUP.pending.push(ev); return; }
+  openDuplicate(ev);
+}
+
+function closeDuplicate() {
+  $('modal-duplicate').hidden = true;
+  DUP.ev = null;
+  const next = DUP.pending.shift();
+  if (next) openDuplicate(next);
+  else call('set_duplicate_dialog_topmost', false);
+}
+
+function handleDuplicateKeydown(event) {
+  if ($('modal-duplicate').hidden) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    const ev = DUP.ev;
+    closeDuplicate();
+    markDuplicateDeclined(ev);
+    toast('تکراری — رد شد؛ چاپی انجام نشد.', '');
+    return;
+  }
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!$('dup-step1').hidden) {
+    // مرحلهٔ اول: Enter فقط به فرم تأیید سرپرست می‌رود؛ خودش چاپ نمی‌کند.
+    $('btn-dup-yes').click();
+  } else if (!$('dup-step2').hidden) {
+    // مرحلهٔ دوم: Enter همان اعتبارسنجی رمز و دلیلِ دکمهٔ «تأیید و چاپ» را اجرا می‌کند.
+    $('dup-step2').requestSubmit();
+  }
+}
+
+/* ۱.۶۶.۴۰ (درخواست صاحب پروژه): بعد از «خیر» نوشتهٔ «نیاز به تأیید» نباید
+   بماند — «رد شده» می‌شود و تصمیم در لاگِ رویدادهای حساب ثبت می‌شود. */
+function markDuplicateDeclined(ev) {
+  if (!ev) return;
+  const target = WATCH.events.find((item) => item && item.id === ev.id);
+  if (target) {
+    target.result_label = 'تکراری — رد شده';
+    target.message = 'تکراری — رد شده: ' + (target.filename || ev.filename || '');
+    renderWatch(WATCH.last || {});
+  }
+  // ثبت در لاگِ سرور — شکستِ لاگ نباید نمایش را خراب کند (call خودش می‌گیرد)
+  if (ev.path) call('duplicate_declined', ev.path);
+}
+
+async function confirmDuplicatePrint(event) {
+  event.preventDefault();
+  const ev = DUP.ev;
+  if (!ev || !ev.path) {
+    setError('dup-error', 'مسیر فایل در رویداد نیست — گزارش را دوباره در پوشهٔ گزارش‌ها بیندازید.');
+    return;
+  }
+  const user = $('f-dup-user').value.trim();
+  const pass = $('f-dup-pass').value;
+  const reason = $('f-dup-reason').value.trim();
+  if (!user || !pass) {
+    setError('dup-error', 'نام کاربری و رمز سرپرست را کامل وارد کنید — بدون رمز چاپی انجام نمی‌شود.');
+    return;
+  }
+  if (!reason) {
+    setError('dup-error', 'دلیل چاپ تکراری الزامی است.');
+    return;
+  }
+  setError('dup-error', '');
+  $('btn-dup-print').disabled = true;
+  const result = await call('duplicate_print', ev.path, user, pass, reason, ev.id);
+  if (!result) { $('btn-dup-print').disabled = false; return; } // خطا/اتصال
+  if (!result.ok) {
+    setError('dup-error', result.message || 'چاپ انجام نشد.');
+    $('btn-dup-print').disabled = false;
+    if (result.attempts_used !== undefined && result.attempts_used !== null) {
+      if (result.retry_allowed) {
+        $('btn-dup-print').textContent = 'تلاش دوباره — فقط یک بار';
+      } else if (result.attempts_used >= 2 || result.code === 'retry_limit') {
+        $('btn-dup-print').disabled = true;
+        $('btn-dup-print').textContent = 'تلاش دوباره مجاز نیست';
+      }
+    }
+    return;
+  }
+  closeDuplicate();
+  toast(result.message || 'تکراری چاپ شد.', 'ok');
+  say(result.message || 'تکراری چاپ شد.', 'ok');
+  // ۱.۶۶.۴۱: باقی‌ماندهٔ سهمیه ۱۰ ثانیه وسطِ صفحه — کاربر بداند چندتا دیگر دارد
+  if (result.remaining !== undefined && result.remaining !== null) {
+    showCenterNote('تأیید و چاپ انجام شد — باقی‌ماندهٔ تأییدهای امروز: ' +
+      fa(result.remaining), 10000);
+  }
+}
+
 /* ------------------------------------------------- ۱.۴۶.۰: ذخیره‌نشده‌ها */
 /* چرا امضا و نه «listener روی هر input»؟ چون مقدار اولیهٔ فرم‌ها از دیتابیس
    می‌آید؛ با مقایسهٔ امضای فعلی با امضای لحظهٔ ذخیره، «تغییر واقعی» فهمیده
@@ -153,19 +305,21 @@ function closeConfirm(result) {
 function settingsSignature() {
   return JSON.stringify([
     $('set-font').value.trim(), $('set-test-text').value,
+    $('set-default-pass').value, $('set-default-fail').value, $('set-default-witness').value,
     $('set-paper-w').value.trim(), $('set-paper-h').value.trim(),
     $('set-canvas-w').value.trim(), $('set-canvas-h').value.trim(),
     $('set-watch-limit').value.trim(), true,
     $('set-stats-period').value,
-    SETTINGS ? SETTINGS.theme : '',
+    SETTINGS ? SETTINGS.theme : '', $('set-ui-zoom').value, $('set-preview-zoom').value,
   ]);
 }
 
 function witnessSignature() {
   return JSON.stringify([
     $('wit-code').value, $('wit-title').value, $('wit-font').value.trim(),
-    $('wit-barcode').value, $('wit-template').value,
+    $('wit-barcode').value, $('wit-template').value, $('mode-witness').value,
     styleString(WITNESS.style), String(WITNESS.offset[0]), String(WITNESS.offset[1]),
+    $('wit-print-pass').checked, $('wit-print-fail').checked,
   ]);
 }
 
@@ -174,6 +328,8 @@ function printSignature() {
     $('tpl-pass').value, $('tpl-fail').value,
     $('font-pass').value.trim(), $('font-fail').value.trim(),
     styleString(PRINT.styles.pass), styleString(PRINT.styles.fail),
+    $('mode-pass') ? $('mode-pass').value : 'text',
+    $('mode-fail') ? $('mode-fail').value : 'text',
   ]);
 }
 
@@ -247,21 +403,18 @@ function applyPermissions() {
   const can = SESSION.can || {};
   const user = SESSION.user || {};
   const canBackup = Boolean(can.settings) && user.role === 'admin';
-  document.querySelectorAll('#tabs .tab').forEach((tab) => {
-    const perm = tab.dataset.perm;
+  // ۱.۶۶.۵۴: هر گرهٔ data-perm (تب‌ها و زیرتب‌ها) با مجوز خودش پنهان می‌شود
+  document.querySelectorAll('[data-perm]').forEach((node) => {
+    const perm = node.dataset.perm;
     let hidden = Boolean(perm) && !can[perm];
     // ۱.۴۲.۰: صفحهٔ «نمونه‌های شاهد» یک کلید کلی هم دارد (تنظیمات ← چاپ و ابعاد)
-    if (tab.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
-    tab.hidden = hidden;
+    if (node.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
+    node.hidden = hidden;
   });
   document.querySelectorAll('[data-need]').forEach((node) => {
     const need = node.dataset.need;
     node.disabled = need === 'backup' ? !canBackup : !can[need];
   });
-  /* ۱.۴۵.۰: سبکِ کادر PASS/FAIL هم مثل متن و فونتِ همان کادر مجوز «قالب‌ها» می‌خواهد
-     (چون با همان ذخیرهٔ خودکار رفت‌وآمد می‌کند) */
-  document.querySelectorAll('.style-btn[data-target="pass"], .style-btn[data-target="fail"]')
-    .forEach((node) => { node.disabled = !can.templates; });
 }
 
 function renderMe() {
@@ -289,6 +442,10 @@ function showLogin(state) {
 function showApp(state) {
   SESSION = state;
   LAST_STATE = state;
+  /* ۱.۶۶.۹۹: شمارهٔ نسخه همان لحظهٔ ورود در گوشهٔ بالا-راست نوشته می‌شود
+     (قبلاً فقط با باز شدن صفحهٔ تنظیمات پر می‌شد). */
+  const versionBadge = $('app-version');
+  if (versionBadge) versionBadge.textContent = 'نسخه ' + (state.version || '—');
   /* هر ورود از صفر: رویدادهای نشست قبلی (یا نشستی که پشتیبانش بازگردانی شد) نمی‌مانند */
   WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
   /* ۱.۴۶.۰: با هر ورود، «ذخیره‌نشده»ها پاک می‌شوند (فرم‌ها دوباره پر می‌شوند) */
@@ -303,6 +460,7 @@ function showApp(state) {
 }
 
 async function enterApp(state) {
+  applyDisplayZoom(state.ui_zoom, state.preview_zoom);
   applyTheme(state.theme_css);
   showApp(state);
   await loadPrint();
@@ -399,6 +557,8 @@ function showGuide(id) {
 
 function showSub(name) {
   if (!SUBS.includes(name)) name = 'theme';
+  const subTab = document.querySelector(`#set-tabs .subtab[data-sub="${name}"]`);
+  if (subTab && subTab.hidden) name = 'theme';   // ۱.۶۶.۵۴: بدون مجوز درایور → تب ظاهر
   document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
     tab.classList.toggle('active', tab.dataset.sub === name);
   });
@@ -408,6 +568,8 @@ function showSub(name) {
   });
   /* ۱.۴۵.۰: اطلاعات درایور تازه خوانده می‌شود (مثل تب قبلی) */
   if (name === 'driver') loadDriver();
+  /* ۱.۶۶.۵۵: تب دیتابیس (محلی/سرور) */
+  if (name === 'db') loadDb();
 }
 
 /* ============================================================ نمای چاپ */
@@ -420,6 +582,8 @@ function applyPrint(data, quiet) {
     templates: data.templates || PRINT.templates,
     fonts: data.fonts || PRINT.fonts,
     styles: stylesPending ? PRINT.styles : (data.styles || PRINT.styles),
+    render_modes: data.render_modes || PRINT.render_modes || { pass: 'text', fail: 'text' },
+    copies: data.copies || PRINT.copies || { pass: 1, fail: 1 },
     recursive: data.recursive === undefined ? PRINT.recursive : Boolean(data.recursive),
     datetime_mode: data.datetime_mode || PRINT.datetime_mode,
     datetime_modes: data.datetime_modes || PRINT.datetime_modes,
@@ -427,6 +591,7 @@ function applyPrint(data, quiet) {
     datetime_hints: data.datetime_hints || PRINT.datetime_hints,
     styleLabels: data.style_labels || PRINT.styleLabels,
     offsets: data.offsets || PRINT.offsets,
+    position_references: data.position_references || PRINT.position_references || {},
     variables: data.variables || PRINT.variables,
     can: data.can || {},
     user: data.user || {},
@@ -494,7 +659,8 @@ function styleCss(value) {
 function styleGet(prefix) {
   if (prefix === 'pass' || prefix === 'fail') return (PRINT.styles && PRINT.styles[prefix]) || '';
   if (prefix === 'witness') return WITNESS.style || '';
-  return POS.style || '';
+  const selected = !POS.groupMode && selectedElement();
+  return selected && selected.type === 'text' && selected.style_override ? selected.style : (POS.style || '');
 }
 
 function styleSet(prefix, value) {
@@ -505,11 +671,22 @@ function styleSet(prefix, value) {
   } else if (prefix === 'witness') {
     WITNESS.style = clean;
   } else {
-    POS.style = clean;
+    const selected = !POS.groupMode && selectedElement();
+    if (selected && selected.type !== 'text') return;
+    rememberPositionEdit();
+    if (selected && selected.type === 'text') {
+      selected.style = clean;
+      selected.style_override = true;
+      POS.elementsEdited = true;
+    } else {
+      POS.style = clean;
+      (POS.elements || []).forEach((item) => { if (item.type === 'text') item.style_override = false; });
+      if (POS.elements && POS.elements.length) POS.elementsEdited = true;
+    }
   }
   paintStyleButtons(prefix);
   if (prefix === 'witness') updateWitnessSummary();
-  else if (prefix === 'pos') { if (POS.data) queuePreview(POS.x, POS.y); }
+  else if (prefix === 'pos') { if (POS.data) { renderPosition(POS.data); queuePreview(POS.x, POS.y); } }
   else { stylesPending = true; updatePanelSummaries(); queueTemplateSave(); }
 }
 
@@ -569,6 +746,32 @@ async function setDatetimeMode(mode) {
   say(data.message, 'ok');
 }
 
+function variableGuideTopic(token) {
+  const value = String(token || '').toLowerCase();
+  if (value.startsWith('qr{')) return 'qr';
+  if (value.startsWith('barcode{') || value.startsWith('bc{')) return 'barcode';
+  if (value.startsWith('r{')) return 'rotation';
+  if (/^\{(?:serial|barcode)[: ,]/.test(value)) return 'slice';
+  if (/^\{(?:date|time)/.test(value)) return 'date';
+  if (/^\{user/.test(value)) return 'user';
+  return 'basic';
+}
+
+async function openGuideSection(sectionId, token) {
+  await showView('guide');
+  if (currentView !== 'guide') return;
+  showGuide(sectionId);
+  if (sectionId === 'variables' && token) {
+    const topic = variableGuideTopic(token);
+    const target = document.querySelector(`#guide-variables [data-guide-topic="${topic}"]`);
+    if (target && target.scrollIntoView) target.scrollIntoView({block: 'center', behavior: 'smooth'});
+  }
+}
+
+// ویرایش‌های ذخیره‌نشده نباید با پاسخ قدیمی پل بازنویسی شوند.
+const pendingPrintFields = new Set();
+let templateSaveChain = Promise.resolve();
+let templateSaveLastOK = true;
 function renderPrint() {
   const select = $('printer');
   select.textContent = '';
@@ -590,15 +793,23 @@ function renderPrint() {
                 ['font-pass', PRINT.fonts.pass], ['font-fail', PRINT.fonts.fail]];
   rows.forEach(([id, value]) => {
     const node = $(id);
-    if (node && node !== document.activeElement) node.value = value || '';
+    if (node && node !== document.activeElement && !pendingPrintFields.has(id)) node.value = value || '';
   });
   /* سبک هر کادر: آیکون‌ها و خطِ خلاصه از همان مقدار ذخیره‌شده پر می‌شوند */
   paintStyleButtons('pass');
   paintStyleButtons('fail');
+  const rmodes = PRINT.render_modes || {};
+  if ($('mode-pass') && $('mode-pass') !== document.activeElement) $('mode-pass').value = rmodes.pass || 'text';
+  if ($('mode-fail') && $('mode-fail') !== document.activeElement) $('mode-fail').value = rmodes.fail || 'text';
   const pass = PRINT.offsets.pass || [0, 0];
   const fail = PRINT.offsets.fail || [0, 0];
-  $('off-pass').textContent = `جایگاه: X=${pass[0]}mm Y=${pass[1]}mm`;
-  $('off-fail').textContent = `جایگاه: X=${fail[0]}mm Y=${fail[1]}mm`;
+  [['pass', pass], ['fail', fail]].forEach(([kind, offset]) => {
+    const ref = (PRINT.position_references || {})[kind];
+    const xy = ref ? [ref.x, ref.y] : offset;
+    const node = $('off-' + kind);
+    node.textContent = `جایگاه${ref ? ' المان انتخاب‌شده' : ' (آفست کلی)'}: X=${xy[0]}mm Y=${xy[1]}mm`;
+    node.title = ref ? 'مختصات المان انتخاب‌شده در طراح، بدون آفست کلی' : 'آفست کلی کادر';
+  });
   renderDatetimeMode();
   updatePanelSummaries();
 
@@ -608,8 +819,12 @@ function renderPrint() {
     const chip = document.createElement('span');
     chip.className = 'chip-var';
     chip.textContent = name;
-    chip.title = varTooltip(name, 'کلیک = کپی');
-    chip.onclick = () => {
+    chip.title = varTooltip(name);
+    chip.onclick = (ev) => {
+      if (ev && (ev.ctrlKey || ev.metaKey)) {
+        openGuideSection('variables', name);
+        return;
+      }
       if (navigator.clipboard) navigator.clipboard.writeText(name);
       toast('کپی شد: ' + name, 'ok');
     };
@@ -645,7 +860,7 @@ async function loadPrint() {
   const data = await call('print_state');
   if (data) {
     applyPrint(data);
-    markSaved('print');
+    if (!pendingPrintFields.size) markSaved('print');
   }
 }
 
@@ -660,6 +875,9 @@ function panelPayload() {
     /* ۱.۴۵.۰: سبک متن هر کادر هم با همان ذخیرهٔ خودکار می‌رود */
     pass_style: styleGet('pass'),
     fail_style: styleGet('fail'),
+    /* ۱.۵۸.۰: حالت چاپ هر کادر (متن / QR Code / بارکد 128) */
+    pass_render_mode: $('mode-pass') ? $('mode-pass').value : 'text',
+    fail_render_mode: $('mode-fail') ? $('mode-fail').value : 'text',
   };
 }
 
@@ -690,7 +908,35 @@ function tplState(message, ok) {
   if (message) say(message, ok === false ? 'err' : 'ok');
 }
 
+async function restoreDefaultTemplate(kind) {
+  const ids = { pass: 'tpl-pass', fail: 'tpl-fail', witness: 'wit-template' };
+  const field = $(ids[kind]);
+  if (!field) return;
+  const before = field.value;
+  const selected = WITNESS.selected;
+  const data = await call('default_templates_state');
+  if (!data || !data.ok || !data.templates || typeof data.templates[kind] !== 'string') {
+    toast('خواندن متن پیش‌فرض ممکن نشد.', 'err');
+    return;
+  }
+  const accepted = await askConfirm('متن فعلی این کادر با متن پیش‌فرض جایگزین شود؟',
+    { title: 'بازگردانی متن پیش‌فرض', okLabel: 'جایگزین کن', cancelLabel: 'انصراف' });
+  if (!accepted) return;
+  if (field.value !== before || (kind === 'witness' && WITNESS.selected !== selected)) {
+    toast('متن یا نمونه تغییر کرده است؛ دوباره تلاش کنید.', 'err');
+    return;
+  }
+  field.value = data.templates[kind];
+  if (kind !== 'witness') { pendingPrintFields.add(ids[kind]); queueTemplateSave(); }
+  else toast('متن پیش‌فرض قرار گرفت؛ برای ثبت نمونه ذخیره را بزنید.', 'ok');
+}
+/* END DEFAULT TEMPLATE RESTORE */
+['pass', 'fail', 'witness'].forEach((kind) => {
+  $('btn-default-' + kind).addEventListener('click', () => restoreDefaultTemplate(kind));
+});
+
 async function printTest(kind) {
+  if (!(await flushTemplateSaves())) return;
   const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const font = kind === 'pass' ? $('font-pass') : $('font-fail');
   const data = await call('print_test', kind, box.value, font.value.trim(), styleGet(kind));
@@ -712,6 +958,11 @@ async function printTestText() {
 }
 
 async function saveTemplates(options) {
+  const previous = templateSaveChain;
+  let release;
+  templateSaveChain = new Promise((resolve) => { release = resolve; });
+  await previous;
+  try {
   const quiet = options && options.quiet;
   const payload = panelPayload();
   ['pass_font_px', 'fail_font_px'].forEach((key) => {
@@ -720,15 +971,35 @@ async function saveTemplates(options) {
     if (quiet && !fontIsValid(payload[key])) delete payload[key];
   });
   const data = await call('save_templates', payload);
+  templateSaveLastOK = Boolean(data && data.ok !== false);
   if (!data) return false;
   if (data.ok !== false) {
     stylesPending = false;
-    markSaved('print');
+    [['tpl-pass', 'pass_template'], ['tpl-fail', 'fail_template'],
+     ['font-pass', 'pass_font_px'], ['font-fail', 'fail_font_px']].forEach(([id, key]) => {
+      if (Object.prototype.hasOwnProperty.call(payload, key)
+          && (id.startsWith('font-') ? latinDigits($(id).value) : $(id).value) === payload[key]) {
+        pendingPrintFields.delete(id);
+      }
+    });
+    if (!pendingPrintFields.size) markSaved('print');
   }
   applyPrint(data, quiet);
   if (!quiet) tplState(data.message, data.ok !== false);
-  else if (data.ok !== false) tplState('✅ خودکار ذخیره شد', true);
+  else if (data.ok === false) tplState(data.message || 'ذخیرهٔ خودکار ناموفق بود.', false);
+  else tplState('', true);
   return data.ok !== false;
+  } finally { release(); }
+}
+
+async function flushTemplateSaves() {
+  if (!SESSION.can || !SESSION.can.templates) return true;
+  if (pendingPrintFields.size) {
+    clearTimeout(templateTimer);
+    return saveTemplates({ quiet: true });
+  }
+  await templateSaveChain;
+  return templateSaveLastOK;
 }
 
 /* ذخیرهٔ خودکار: با هر تغییر (۷۰۰ms بعد از آخرین کلید) تا هیچ متنی گم نشود */
@@ -740,7 +1011,16 @@ function queueTemplateSave() {
 
 ['tpl-pass', 'tpl-fail', 'font-pass', 'font-fail'].forEach((id) => {
   const node = $(id);
-  if (node) node.addEventListener('input', queueTemplateSave);
+  if (node) node.addEventListener('input', () => { pendingPrintFields.add(id); queueTemplateSave(); });
+});
+['mode-pass', 'mode-fail'].forEach((id) => {
+  const node = $(id);
+  if (node) node.addEventListener('change', () => {
+    const kind = id === 'mode-pass' ? 'pass' : 'fail';
+    if (!PRINT.render_modes) PRINT.render_modes = { pass: 'text', fail: 'text' };
+    PRINT.render_modes[kind] = node.value;
+    saveTemplates({ quiet: true });
+  });
 });
 
 /* فونت هر کادر: خطِ آفست/فونت زیر همان کادر با هر کلید تازه می‌شود */
@@ -815,7 +1095,10 @@ function applyWatch(data) {
      سرور، شمارندهٔ رویدادها از صفر شروع می‌شود. اگر با شمارندهٔ قبلی (بزرگ‌تر) درخواست
      بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
   const seq = Number(data.seq) || 0;
-  if (seq < WATCH.seq) WATCH.events = [];
+  if (seq < WATCH.seq) {
+    // شمارنده برگشت (ری‌استارت/بازیابی پشتیبان) ← رویدادها از نو ساخته می‌شوند
+    WATCH.events = [];
+  }
   WATCH.seq = seq || WATCH.seq;
   if (data.limit) WATCH.limit = data.limit;
   WATCH.last = data;
@@ -827,6 +1110,13 @@ function applyWatch(data) {
     const last = fresh[fresh.length - 1];
     say(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : 'idle'));
     toast(last.message, last.ok === true ? 'ok' : (last.ok === false ? 'err' : ''));
+    /* ۱.۶۶.۷۸ (درخواست صاحب پروژه): «پیام رو ۱۰ ثانیه نگه می‌داریم بعدش بره» —
+       پیامِ چاپ‌نشدن (با دلیلش) وسط صفحه نشان داده و بعد از ۱۰ ثانیه پاک می‌شود. */
+    fresh.filter((ev) => ev && ev.show_note && ev.message)
+      .forEach((ev) => showCenterNote(ev.message, 10000));
+    /* ۱.۶۶.۳۸ (درخواست صاحب پروژه): رویدادِ تکراریِ PASS ← پنجرهٔ «تأیید چاپ
+       تکراری». فقط همین رویداد needs_auth دارد؛ بقیهٔ نتایج دست‌نخورده‌اند. */
+    fresh.filter((ev) => ev && ev.needs_auth && ev.path).forEach(queueDuplicate);
   }
   renderWatch(data);
 }
@@ -848,16 +1138,12 @@ function renderWatch(data) {
   $('stat-failed').textContent = fa(stats.failed || 0);
   $('stat-duplicates').textContent = fa(stats.duplicates || 0);
   const period = data.stats_period || { days: 1, label: '۱ روز — از نیمه‌شب امروز' };
-  const periodNote = $('stats-period');
-  if (periodNote) {
-    periodNote.textContent = `شمارش: ${period.label} — برای عوض کردن بازه: ⚙ تنظیمات ← چاپ و ابعاد`;
-  }
   /* ۱.۴۵.۰ (مورد ۳): «ناموفق» فقط یک عدد نباشد — یعنی «خطای پرینتر» */
   $('stats').textContent = `PASS: ${fa(pass)}`
     + `   •   FAIL: ${fa(fail)}`
     + `   •   شاهد: ${fa(witness)}`
     + `   •   ناموفق (خطای پرینتر): ${fa(stats.failed || 0)}`
-    + `   •   تکراری ردشده: ${fa(stats.duplicates || 0)}`
+    + `   •   تکراری: ${fa(stats.duplicates || 0)}`
     + `   •   (${period.label})`;
 
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
@@ -872,7 +1158,7 @@ function renderWatch(data) {
   shown.forEach((event) => {
     const item = document.createElement('li');
     item.appendChild(el('span', 'ev-time', event.at_text || ''));
-    const eventTag = el('span', 'result-tag ' + event.result,
+    const eventTag = el('span', 'result-tag ' + (event.result_tone || event.result),
       event.result_label || event.result);
     if (event.result_hint) eventTag.title = event.result_hint;
     item.appendChild(eventTag);
@@ -897,12 +1183,75 @@ function stopWatchPolling() {
 
 /* ============================================================ تاریخچه */
 let HIST_DATA = null;
+let HIST_BARCODE_QUERY = null;
+let HIST_REQUEST = 0;
 
 async function loadHistory() {
-  const data = await call('history_list', $('hist-search').value.trim(), 0);
-  if (data) {
+  const request = ++HIST_REQUEST;
+  const data = HIST_BARCODE_QUERY !== null
+    ? await call('history_barcode', HIST_BARCODE_QUERY)
+    : await call('history_list', $('hist-search').value.trim(), 0);
+  if (data && request === HIST_REQUEST) {
     HIST_DATA = data;
     renderHistory(data);
+  }
+}
+
+/* ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد خلاصه و کوچک باشه در حد ۵ کلمه و
+   بقیه‌اش در تولتیپ یا با کلیک در پنجرهٔ پاپ‌آپ» — نام فایل هم دیگر در جدول
+   نشان داده نمی‌شود (ذخیره‌سازی و جستجو مثل قبل می‌ماند). */
+const EVENT_DETAIL_WORDS = 5;
+
+function shortText(text, words = EVENT_DETAIL_WORDS) {
+  const clean = String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const parts = clean.split(' ');
+  return parts.length > words ? parts.slice(0, words).join(' ') + '…' : clean;
+}
+
+function eventDetailText(row) {
+  return String((row && (row.detail || row.print_reason || row.print_error)) || '').trim();
+}
+
+function eventDetailCell(row) {
+  const cell = el('td');
+  const full = eventDetailText(row);
+  if (!full) {
+    cell.textContent = '—';
+    return cell;
+  }
+  const button = el('button', 'detail-short', shortText(full));
+  button.type = 'button';
+  button.title = full;                       /* تولتیپ: متنِ کامل */
+  button.setAttribute('aria-label', 'نمایش کامل توضیح رویداد');
+  button.addEventListener('click', () => openEventDetail(row));
+  cell.appendChild(button);
+  return cell;
+}
+
+let eventDetailPreviousFocus = null;
+
+function openEventDetail(row) {
+  const full = eventDetailText(row);
+  if (!full) return;
+  const modal = $('modal-event-detail');
+  eventDetailPreviousFocus = document.activeElement;
+  const meta = [];
+  if (row.created_at_text || row.created_at) meta.push(String(row.created_at_text || row.created_at));
+  if (row.result_label || row.result) meta.push(String(row.result_label || row.result));
+  if (row.serial) meta.push('شناسه: ' + String(row.serial));
+  $('event-detail-meta').textContent = meta.join(' · ') || '—';
+  $('event-detail-text').textContent = full;
+  modal.hidden = false;
+  $('btn-event-detail-close').focus();
+}
+
+function closeEventDetail() {
+  const modal = $('modal-event-detail');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  if (eventDetailPreviousFocus && eventDetailPreviousFocus.focus) {
+    eventDetailPreviousFocus.focus();
   }
 }
 
@@ -918,20 +1267,53 @@ function renderHistory(data) {
   const frag = document.createDocumentFragment();
   rows.forEach((row) => {
     const tr = document.createElement('tr');
+    const printCell = () => {
+      /* ۱.۶۶.۷۸: ستون «وضعیت چاپ» — «چاپ شد» / «چاپ نشد» + دلیل روشن
+         ۱.۶۶.۸۶ (درخواست صاحب پروژه): دایره‌های رنگی (🟢/🔴) کنار این دو کلمه
+         برداشته شدند؛ رنگ خودِ برچسب (سبز/قرمز) کافی است. */
+      const cell = el('td');
+      const status = String(row.print_status || '').trim();
+      const printed = status === 'printed'
+        || Number(row.printed || 0) === 1
+        || ['printed', 'witness'].includes(String(row.result || ''));
+      const badge = el('span', 'print-status ' + (printed ? 'ok' : 'bad'),
+        printed ? 'چاپ شد' : 'چاپ نشد');
+      const reason = printed ? '' : String(row.print_error || row.print_reason || '').trim();
+      if (reason) badge.title = reason;
+      cell.appendChild(badge);
+      if (reason) cell.appendChild(el('span', 'print-reason', ' — ' + reason));
+      return cell;
+    };
     tr.className = 'static';
     tr.appendChild(el('td', 'muted', row.created_at_text || row.created_at || '—'));
+    tr.appendChild(el('td', 'muted', row.test_date || '—'));
+    tr.appendChild(el('td', 'muted', row.test_time || '—'));
     const result = el('td');
-    const tag = el('span', 'result-tag ' + row.result, row.result_label || row.result);
+    const tag = el('span', 'result-tag ' + (row.result_tone || row.result), row.result_label || row.result);
     /* ۱.۴۵.۰ (مورد ۲): هر برچسب، توضیح خودش را روی نشانگر ماوس دارد
        («چاپ PASS» و «چاپ برگهٔ شاهد» با هم اشتباه نشوند) */
     if (row.result_hint) tag.title = row.result_hint;
     result.appendChild(tag);
     tr.appendChild(result);
-    tr.appendChild(el('td', '', row.status || '—'));
+    tr.appendChild(printCell());
+    tr.appendChild(el('td', '', row.test_status || row.status || '—'));
     const id = el('td');
-    id.appendChild(el('span', 'code-tag', row.unique_id || '—'));
+    const rowStatus = String(row.test_status || row.status || '').trim().toUpperCase();
+    if (rowStatus === 'FAIL' && row.serial) {
+      const failLink = el('button', 'code-tag history-fail-link', row.serial);
+      failLink.type = 'button';
+      failLink.title = 'کلیک برای دیدن گزارش خطاهای همین FAIL';
+      failLink.setAttribute('aria-label', 'نمایش گزارش خطاهای FAIL برای ' + row.serial);
+      failLink.addEventListener('click', () => openFailReport(row.serial));
+      id.appendChild(failLink);
+    } else {
+      id.appendChild(el('span', 'code-tag', row.serial || '—'));
+    }
     tr.appendChild(id);
-    tr.appendChild(el('td', '', row.filename || '—'));
+    tr.appendChild(el('td', '', row.user || '—'));
+    tr.appendChild(el('td', '', row.confirmer || '—'));
+    tr.appendChild(el('td', '', row.approval_reason || '—'));
+    tr.appendChild(eventDetailCell(row));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
     frag.appendChild(tr);
   });
@@ -947,7 +1329,20 @@ function renderHistory(data) {
   if (histPeriod && histPeriod.label && $('hist-period')) {
     $('hist-period').textContent = `بازهٔ شمارش: ${histPeriod.label}`;
   }
-  $('hist-note').textContent = data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر';
+  $('hist-note').textContent = data.barcode_mode ? 'همهٔ رویدادهای بارکد ثبت‌شده' : (data.query ? 'نتیجهٔ جستجو' : '۵۰۰ مورد آخر');
+  const summary = $('hist-barcode-summary');
+  summary.hidden = !data.barcode_mode;
+  if (data.barcode_mode) {
+    const pass = rows.filter((row) => row.status === 'PASS').length;
+    const fail = rows.filter((row) => row.status === 'FAIL').length;
+    summary.textContent = `رویدادهای ثبت‌شده: ${fa(rows.length)} — PASS: ${fa(pass)} — FAIL: ${fa(fail)} (رویداد چاپ، نه الزاماً تعداد تست‌ها) — کلیک برای باز کردن گزارش‌های خطاها`;
+    summary.style.cursor = 'pointer';
+    summary.title = 'باز کردن پنجرهٔ گزارش‌های خطاها';
+    summary.onclick = () => openFailReport(data.query || '');
+  } else {
+    summary.onclick = null;
+    summary.style.cursor = '';
+  }
 }
 
 async function exportHistory() {
@@ -978,23 +1373,27 @@ function pageFont(target) {
 function positionStyle(target) {
   if ($('modal-position') && !$('modal-position').hidden) return styleString(POS.style);
   if (target.kind === 'witness') {
-    const row = witnessRowByKey(WITNESS.selected);
-    return styleString(row ? row.style : WITNESS.style);
+    return styleString(WITNESS.style);
   }
   return styleGet(target.kind);
 }
 
 function positionFont(target) {
-  if ($('modal-position') && !$('modal-position').hidden) return $('pos-font').value.trim();
+  if ($('modal-position') && !$('modal-position').hidden) return POS.labelFont;
   return pageFont(target);
 }
 
 function positionDirty() {
   if (!POS.data) return false;
-  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049;
+  return Math.abs(POS.x - POS.saved[0]) > 0.049 || Math.abs(POS.y - POS.saved[1]) > 0.049 ||
+    Boolean(POS.target && (POS.target.renderMode !== POS.target.savedRenderMode ||
+      styleString(POS.style) !== POS.target.savedStyle || POS.labelFont !== POS.target.font ||
+      POS.copies !== POS.target.savedCopies));
 }
 
 async function openPosition(kind) {
+  // ذخیرهٔ نوبتی را پیش از خواندن حالت چاپ تمام می‌کنیم؛ متن از فرم می‌آید.
+  if (kind !== 'witness' && !(await flushTemplateSaves())) return;
   const target = { kind: kind, key: '', code: '', sampleId: null, template: null };
   if (kind === 'witness') {
     const row = witnessRowByKey(WITNESS.selected);
@@ -1006,11 +1405,30 @@ async function openPosition(kind) {
     target.key = WITNESS.selected;
     target.code = row.code || '';
     target.sampleId = witnessIdOf(row);
+    target.copies = String(row.copies || 1);
+  } else {
+    target.copies = String((PRINT.copies || {})[kind] || 1);
   }
+  target.savedCopies = target.copies;
+  POS.copies = target.copies;
+  $('pos-copies').value = target.copies;
+  target.renderMode = $('mode-' + kind).value || 'text';
+  target.savedRenderMode = target.renderMode;
+  const permission = kind === 'witness' ? 'witness' : 'templates';
+  const canEdit = Boolean((SESSION.can || {})[permission]);
+  $('pos-font').dataset.need = permission;
+  $('pos-font').disabled = !canEdit;
+  $('pos-copies').disabled = !canEdit;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit; });
   target.template = positionTemplate(target);
   target.font = pageFont(target);
+  POS.labelFont = target.font;
+  POS.undo = [];
+  POS.fontFieldTarget = null;
+  POS.editRevision = (POS.editRevision || 0) + 1;
   /* سبک برگه/کادر انتخاب‌شده همان لحظه روی آیکون‌های مودال می‌نشیند */
   POS.style = positionStyle(target);
+  target.savedStyle = styleString(POS.style);
   paintStyleButtons('pos');
   POS.target = target;
   POS.savedNow = false;
@@ -1018,8 +1436,8 @@ async function openPosition(kind) {
     $('pos-font').value = target.font;
   }
   const data = await call('position_preview', kind, null, null, target.template,
-                          target.sampleId, target.code, positionFont(target), POS.style);
-  if (!data) return;
+                          target.sampleId, target.code, positionFont(target), POS.style, target.renderMode);
+  if (!data || POS.target !== target) return;
   if (!data.ok) {
     toast(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
     say(data.message || 'پیش‌نمایش ممکن نشد.', 'err');
@@ -1037,8 +1455,63 @@ async function openPosition(kind) {
 
 function updateReadout() {
   const readout = $('pos-readout');
-  readout.textContent = `X = ${signed(POS.x)} mm    Y = ${signed(POS.y)} mm`;
+  const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail' || POS.data.kind === 'witness');
+  const element = isBox && (POS.data.render_mode || 'text') === 'text' ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
+  /* ۱.۶۶.۱۰۵ (درخواست صاحب پروژه: «این متن مرجع گروه رو راست به چپ بنویس»):
+     برچسب فارسی اول می‌آید و هر بخش عددی با ایزولهٔ LTR (U+2066…U+2069) بسته
+     می‌شود تا «X = … mm  Y = … mm» هرگز با «مرجع گروه» قاطی نشود. کلاس
+     `.pos-readout` هم `direction:rtl` + `unicode-bidi:plaintext` دارد. */
+  const iso = (px, py) => '\u2066X = ' + signed(px) + ' mm    Y = ' + signed(py) + ' mm\u2069';
+  if (element) {
+    const label = POS.groupMode ? 'مرجع گروه' : 'المان';
+    readout.textContent = label + ': ' + iso(element.x_mm, element.y_mm);
+  } else {
+    const sh = (POS.data && POS.data.print_shift) || [0, 0];
+    readout.textContent = iso((POS.x || 0) + (Number(sh[0]) || 0),
+                              (POS.y || 0) + (Number(sh[1]) || 0));
+  }
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
+}
+
+function fitPreviewScale(width, height, availableWidth, availableHeight) {
+  if (!(width > 0 && height > 0 && availableWidth > 0 && availableHeight > 0)) return 1;
+  return Math.min(availableWidth / width, availableHeight / height);
+}
+/* ۱.۶۶.۹۷ (درخواست صاحب پروژه: «اندازهٔ این پیش‌نمایش باید ۷۰ درصد تصویر باشد»):
+   صفحهٔ پیش‌نمایش جایگاه، ۷۰٪ فضای موجود را می‌گیرد — نه چسبیده به لبه‌ها و نه
+   ریز. بزرگ‌نمایی پیش‌نمایش (۵۰ تا ۲۰۰٪) روی همین عدد اعمال می‌شود. */
+const PREVIEW_FILL = 0.7;
+function previewScaleFor(canvasWidth, canvasHeight, availableWidth, availableHeight, zoom) {
+  const fit = fitPreviewScale(canvasWidth, canvasHeight, availableWidth, availableHeight);
+  const value = Number(zoom);
+  const zoomFactor = Number.isFinite(value) && value >= 50 && value <= 200 ? value / 100 : 1;
+  return fit * PREVIEW_FILL * zoomFactor;
+}
+/* ۱.۶۶.۱۰۰: اندازهٔ واقعی کادر پیش‌نمایش (بدون حاشیهٔ داخلی) — با احتساب
+   بزرگ‌نمایی رابط کاربری، چون getBoundingClientRect در پیکسلِ بزرگ‌شده است. */
+function previewAreaSize(holder) {
+  const rect = holder.getBoundingClientRect();
+  const ratio = holder.offsetWidth && rect.width ? rect.width / holder.offsetWidth : 1;
+  const rawWidth = ratio ? (rect.width || holder.clientWidth) / ratio : holder.clientWidth;
+  const rawHeight = ratio ? (rect.height || holder.clientHeight) / ratio : holder.clientHeight;
+  const width = rawWidth > 40 ? rawWidth : 320;
+  const height = rawHeight > 40 ? rawHeight : Math.min(560, window.innerHeight * 0.6);
+  return { width: Math.max(120, width - 36), height: Math.max(120, height - 36) };
+}
+function previewPointerScale() {
+  const stage = $('pos-stage');
+  const rectWidth = stage.getBoundingClientRect().width;
+  const ratio = stage.offsetWidth && rectWidth ? rectWidth / stage.offsetWidth : 1;
+  return POS.scale * ratio;
+}
+function applyDisplayZoom(uiZoom, previewZoom) {
+  const value = Number(uiZoom);
+  const preview = Number(previewZoom);
+  document.documentElement.style.zoom = (Number.isFinite(value) && value >= 75 && value <= 150 ? value : 100) + '%';
+  PREVIEW_ZOOM = Number.isFinite(preview) && preview >= 50 && preview <= 200 ? preview : 100;
+  if (POS.data && !$('modal-position').hidden) {
+    renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }
 }
 
 function renderPosition(data) {
@@ -1048,15 +1521,20 @@ function renderPosition(data) {
 
   const stage = $('pos-stage');
   const holder = $('pos-canvas');
-  const availW = Math.max(260, holder.clientWidth - 40);
-  const availH = 320;
-  const scale = Math.min(availW / data.canvas_w_mm, availH / data.canvas_h_mm);
+  /* ۱.۶۶.۱۰۰ (درخواست صاحب پروژه: «عرض پیش‌نمایش ۷۰ درصد پنجرهٔ برنامه نیست»):
+     فضای واقعیِ همان کادر پیش‌نمایش اندازه گرفته می‌شود. قبلاً ارتفاع با ضریب
+     جادوییِ ۰٫۳۸ و سقف ۴۸۰ پیکسل حساب می‌شد و پیش‌نمایش هرگز بزرگ نمی‌شد. */
+  const area = previewAreaSize(holder);
+  const scale = previewScaleFor(data.canvas_w_mm, data.canvas_h_mm, area.width, area.height, PREVIEW_ZOOM);
   POS.scale = scale;
   const width = data.canvas_w_mm * scale;
   const height = data.canvas_h_mm * scale;
   stage.style.width = width + 'px';
   stage.style.height = height + 'px';
 
+  /* جابه‌جایی کلی چاپ: خطوط از سرور با مقدار مؤثر می‌آیند؛ کد QR/بارکد و
+     المان‌ها اینجا جمع می‌شوند — همه یک چیز را نشان می‌دهند که چاپ می‌نشیند. */
+  const sh = data.print_shift || [0, 0];
   const pageW = data.page_w_mm * scale;
   const pageH = data.page_h_mm * scale;
   const originX = (width - pageW) / 2;
@@ -1078,31 +1556,404 @@ function renderPosition(data) {
 
   const lines = $('pos-lines');
   lines.textContent = '';
-  data.lines.forEach((line) => {
-    const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
-    node.style.left = (originX + line.x_mm * scale) + 'px';
-    node.style.top = (originY + line.y_mm * scale) + 'px';
-    node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
-    /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
-    node.setAttribute('style', node.getAttribute('style') + ';'
-      + styleCss(data.style === undefined ? POS.style : data.style));
-    lines.appendChild(node);
-  });
+  const designer = $('pos-designer');
+  if (designer) designer.hidden = (data.render_mode || 'text') !== 'text' || !(data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness');
+  if ((data.render_mode || 'text') === 'text' && Array.isArray(data.elements) && !POS.elementsEdited) {
+    POS.elements = data.elements;
+    if (POS.elements.length && !POS.elements.find((e) => e.id === POS.selectedEl)) {
+      POS.selectedEl = POS.elements[0].id;
+    }
+  }
+  if ((data.render_mode || 'text') === 'text' && POS.elements && POS.elements.length && (data.kind === 'pass' || data.kind === 'fail' || data.kind === 'witness')) {
+    renderElementsCanvas(lines, originX, originY, pageW, pageH, scale);
+    renderDesignerPanel();
+  } else {
+    renderDesignerPanel();
+    const rmode = data.render_mode || 'text';
+    if ((rmode === 'qr' || rmode === 'barcode') && data.code_svg) {
+      const img = document.createElement('img');
+      img.className = 'pos-code-img';
+      img.src = data.code_svg;
+      img.alt = rmode === 'qr' ? 'QR Code' : 'Code 128';
+      const boxW = Math.max(12, pageW * 0.90);
+      const boxH = Math.max(12, pageH * 0.90);
+      const side = rmode === 'qr' ? Math.min(boxW, boxH) : boxW;
+      const drawH = rmode === 'qr' ? side : boxH;
+      img.style.position = 'absolute';
+      img.style.left = (originX + (pageW - side) / 2 + (data.offset[0] + sh[0]) * scale) + 'px';
+      img.style.top = (originY + (pageH - drawH) / 2 - (data.offset[1] + sh[1]) * scale) + 'px';
+      img.style.width = side + 'px';
+      img.style.height = drawH + 'px';
+      img.style.imageRendering = 'pixelated';
+      img.style.pointerEvents = 'none';
+      lines.appendChild(img);
+    } else {
+      if ((rmode === 'qr' || rmode === 'barcode') && data.code_warn) {
+        toast(data.code_warn, 'err');
+      }
+      data.lines.forEach((line) => {
+        const node = el('div', 'pos-line' + (line.ok ? '' : ' off'), line.text);
+        node.style.left = (originX + line.x_mm * scale) + 'px';
+        node.style.top = (originY + line.y_mm * scale) + 'px';
+        node.style.fontSize = Math.max(7, data.font_mm * scale) + 'px';
+        /* ۱.۴۵.۰: همان سبکی که چاپ می‌شود، همان‌جا هم دیده می‌شود */
+        node.setAttribute('style', node.getAttribute('style') + ';'
+          + styleCss(data.style === undefined ? POS.style : data.style));
+        lines.appendChild(node);
+      });
+    }
+  }
 
   updateReadout();
   const printed = data.kind === 'witness'
     ? (data.sample_code || 'کد شاهد')
     : data.kind.toUpperCase();
   $('btn-pos-print').querySelector('span').textContent = 'چاپ همین (' + printed + ')';
-  const room = data.room;
-  $('pos-room').textContent = `بازهٔ مجاز: X از ${signed(room[0])} تا ${signed(room[1])}`
-    + ` · Y از ${signed(room[2])} تا ${signed(room[3])} میلی‌متر`;
+  /* ۱.۶۶.۱۰۳ (درخواست صاحب پروژه: «اون متن پیشنهادیتم پاک کن»): خطِ «بازهٔ
+     پیشنهادی» و حاشیهٔ درایور از پنجرهٔ پیش‌نمایش حذف شد؛ جایگاه فقط با X/Y
+     خوانده می‌شود و متنِ قرمز (خارج از کادر) همان هشدار زنده را می‌دهد. */
 }
 
-function clampToRoom(x, y) {
-  const room = POS.data ? POS.data.room : [-100, 100, -100, 100];
-  return [Math.min(room[1], Math.max(room[0], x)), Math.min(room[3], Math.max(room[2], y))];
+/* ---------- ۱.۶۰.۰: طراح لیبل چندالمانی (متن افقی/عمودی + QR + بارکد مستقل) ---------- */
+function selectedElement() {
+  return (POS.elements || []).find((e) => e.id === POS.selectedEl) || null;
 }
+
+function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
+  const sh = (POS.data && POS.data.print_shift) || [0, 0];
+  (POS.elements || []).forEach((item) => {
+    const cx = originX + pageW / 2
+      + ((Number(item.x_mm) || 0) + (Number(POS.x) || 0) + (Number(sh[0]) || 0)) * scale;
+    const cy = originY + pageH / 2
+      - ((Number(item.y_mm) || 0) + (Number(POS.y) || 0) + (Number(sh[1]) || 0)) * scale;
+    const rot = Number(item.rotation) || 0;
+    const cls = 'pos-el-item' + (POS.groupMode ? ' in-group' : (item.id === POS.selectedEl ? ' active' : ''));
+    const wrap = el('div', cls);
+    wrap.style.left = cx + 'px';
+    wrap.style.top = cy + 'px';
+    wrap.style.transform = `translate(-50%, -50%) rotate(${-rot}deg)`;
+    if ((item.type === 'qr' || item.type === 'barcode') && item.code_svg) {
+      const img = document.createElement('img');
+      img.src = item.code_svg;
+      img.alt = item.type;
+      img.style.width = Math.max(10, (Number(item.w_mm) || 12) * scale) + 'px';
+      img.style.height = Math.max(10, (Number(item.h_mm) || 12) * scale) + 'px';
+      img.style.display = 'block';
+      img.style.imageRendering = 'pixelated';
+      img.style.pointerEvents = 'none';
+      wrap.appendChild(img);
+    } else if ((item.type === 'qr' || item.type === 'barcode') && item.code_warn) {
+      wrap.textContent = item.code_warn;
+      wrap.title = item.code_warn;
+      wrap.style.fontSize = '10px';
+      wrap.style.color = '#ff8fb0';
+      wrap.style.maxWidth = Math.max(40, (Number(item.w_mm) || 18) * scale) + 'px';
+      wrap.style.textAlign = 'center';
+    } else {
+      wrap.textContent = item.rendered_text || item.text || '';
+      const pxPerMm = POS.data && POS.data.page_h_mm ? (POS.data.dev_h || 160) / POS.data.page_h_mm : 8;
+      wrap.style.fontSize = Math.max(7, ((Number(item.font_px) || 32) / pxPerMm) * scale) + 'px';
+      wrap.setAttribute('style', wrap.getAttribute('style') + ';' + styleCss(item.style_override ? item.style : POS.style));
+    }
+    wrap.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      POS.selectedEl = item.id;
+      const groupOrig = POS.groupMode
+        ? (POS.elements || []).map((e) => ({ el: e, x: Number(e.x_mm) || 0, y: Number(e.y_mm) || 0 }))
+        : null;
+      rememberPositionEdit();
+      POS.elDrag = { id: item.id, startX: ev.clientX, startY: ev.clientY,
+                     origX: Number(item.x_mm) || 0, origY: Number(item.y_mm) || 0,
+                     groupOrig };
+      renderDesignerPanel();
+      if (POS.data) renderPosition(POS.data);
+    });
+    lines.appendChild(wrap);
+  });
+}
+
+/* تاریخچهٔ محلی فقط تا هنگام بستن یا ثبت پیش‌نمایش اعتبار دارد. */
+function rememberPositionEdit() {
+  if (!POS.data) return;
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
+    selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont, copies: POS.copies,
+    elementsEdited: Boolean(POS.elementsEdited)});
+  if (!POS.undo) POS.undo = [];
+  if (POS.undo[POS.undo.length - 1] !== snapshot) POS.undo.push(snapshot);
+  if (POS.undo.length > 100) POS.undo.shift();
+}
+
+function undoPositionEdit() {
+  if (!POS.undo || !POS.undo.length || !POS.data) return false;
+  const state = JSON.parse(POS.undo.pop());
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  POS.x = state.x; POS.y = state.y;
+  POS.elements = state.elements; POS.selectedEl = state.selectedEl;
+  POS.style = state.style; POS.labelFont = state.labelFont; POS.copies = state.copies;
+  if ($('pos-copies')) $('pos-copies').value = POS.copies;
+  POS.elementsEdited = state.elementsEdited;
+  POS.savedNow = false;
+  POS.data.offset = [POS.x, POS.y];
+  POS.data.elements = JSON.parse(JSON.stringify(POS.elements));
+  $('pos-font').value = POS.labelFont;
+  POS.fontFieldTarget = null;
+  renderPosition(POS.data);
+  paintStyleButtons('pos');
+  queuePreview(POS.x, POS.y);
+  return true;
+}
+
+function renderDesignerPanel() {
+  const list = $('pos-el-list');
+  const editor = $('pos-el-editor');
+  if (!list || !editor) return;
+  const items = POS.elements || [];
+  const isEls = items.length > 0;
+  const bGrp = $('btn-mode-group');
+  const bEls = $('btn-mode-elements');
+  const badge = $('pos-mode-badge');
+  if (bGrp) bGrp.classList.toggle('is-active', Boolean(POS.groupMode) || !isEls);
+  if (bEls) bEls.classList.toggle('is-active', isEls && !POS.groupMode);
+  if (badge) {
+    badge.classList.toggle('is-elements', isEls && !POS.groupMode);
+    if (!isEls) {
+      badge.textContent = 'حالت: گروه (یکپارچه با یک لوکیشن)';
+    } else if (POS.groupMode) {
+      badge.textContent = `حالت گروه: همهٔ ${items.length} المان با هم جابه‌جا می‌شوند`;
+    } else {
+      badge.textContent = `حالت تکی: ویرایش هر المان جداگانه (${items.length} المان)`;
+    }
+  }
+  list.textContent = '';
+  const typeFa = { text: 'متن', qr: 'QR', barcode: 'بارکد' };
+  items.forEach((item, idx) => {
+    const label = `${idx + 1}. ${typeFa[item.type] || 'متن'}${item.rotation ? ` (${item.rotation}°)` : ''}`;
+    const pill = el('button', 'pos-el-pill' + (item.id === POS.selectedEl ? ' active' : ''), label);
+    pill.type = 'button';
+    pill.addEventListener('click', () => {
+      POS.selectedEl = item.id;
+      renderDesignerPanel();
+      if (POS.data) renderPosition(POS.data);
+    });
+    list.appendChild(pill);
+  });
+  const cur = selectedElement();
+  // یک رندر عادی نباید ورودیِ در حال تایپ را پاک کند؛ اما انتخاب خط یا
+  // تغییر حالت گروه/تکی حتی قبل از خروج فوکوس باید کادرها را همگام کند.
+  const fieldTarget = !POS.groupMode && cur ? `element:${cur.id}` : 'group';
+  const selectionChanged = POS.fontFieldTarget !== fieldTarget;
+  POS.fontFieldTarget = fieldTarget;
+  const fontInput = $('pos-font');
+  const nonTextSelection = Boolean(!POS.groupMode && cur && cur.type !== 'text');
+  const canEdit = Boolean((SESSION.can || {})[POS.kind === 'witness' ? 'witness' : 'templates']);
+  if (fontInput) fontInput.disabled = !canEdit || nonTextSelection;
+  document.querySelectorAll('.style-btn[data-target="pos"]').forEach((button) => { button.disabled = !canEdit || nonTextSelection; });
+  if (fontInput && (selectionChanged || document.activeElement !== fontInput)) {
+    fontInput.value = !POS.groupMode && cur && cur.type === 'text' ? String(cur.font_px || 32) : (POS.labelFont || '');
+  }
+  paintStyleButtons('pos');
+  editor.hidden = !cur;
+  if (!cur) return;
+  if ($('el-type')) $('el-type').value = cur.type || 'text';
+  if ($('el-rot')) $('el-rot').value = String(cur.rotation || 0);
+  if ($('el-text') && (selectionChanged || $('el-text') !== document.activeElement)) $('el-text').value = cur.text || '';
+  const isCode = cur.type === 'qr' || cur.type === 'barcode';
+  if ($('el-font')) {
+    $('el-font').hidden = isCode;
+    if (selectionChanged || $('el-font') !== document.activeElement) $('el-font').value = cur.font_px || 32;
+  }
+  if ($('el-w')) {
+    $('el-w').hidden = !isCode;
+    if (selectionChanged || $('el-w') !== document.activeElement) $('el-w').value = cur.w_mm || 12;
+  }
+  if ($('el-h')) {
+    $('el-h').hidden = !isCode;
+    if (selectionChanged || $('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
+  }
+  /* ۱.۶۶.۱۰۴: جایگاه X/Y همان المان انتخاب‌شده، عددی و دقیق (درخواست صاحب
+     پروژه: «دارم X Y لوکیشن نوشته‌ها رو عوض می‌کنم»). در حالت گروهی پنهان است
+     چون آن‌جا جایگاه کل لیبل با کلیدها/درگ جابه‌جا می‌شود. */
+  if ($('el-x')) {
+    $('el-x').hidden = Boolean(POS.groupMode);
+    if (selectionChanged || $('el-x') !== document.activeElement) {
+      $('el-x').value = Math.round((Number(cur.x_mm) || 0) * 100) / 100;
+    }
+  }
+  if ($('el-y')) {
+    $('el-y').hidden = Boolean(POS.groupMode);
+    if (selectionChanged || $('el-y') !== document.activeElement) {
+      $('el-y').value = Math.round((Number(cur.y_mm) || 0) * 100) / 100;
+    }
+  }
+}
+
+async function refreshElementsPreview() {
+  if (!POS.target || !['pass', 'fail', 'witness'].includes(POS.target.kind)) return;
+  POS.elementsEdited = true;
+  const revision = POS.editRevision = (POS.editRevision || 0) + 1;
+  const res = await call('position_preview_elements', POS.target.kind, POS.elements || [], POS.target.sampleId, POS.target.code);
+  if (revision === POS.editRevision && res && res.ok && Array.isArray(res.elements)) {
+    POS.elements = res.elements;
+    if (POS.data) renderPosition(POS.data);
+  }
+}
+
+window.addEventListener('pointermove', (ev) => {
+  if (!POS.elDrag || !POS.scale) return;
+  const cur = (POS.elements || []).find((e) => e.id === POS.elDrag.id);
+  if (!cur) return;
+  const dx = (ev.clientX - POS.elDrag.startX) / previewPointerScale();
+  const dy = -(ev.clientY - POS.elDrag.startY) / previewPointerScale();
+  if (POS.elDrag.groupOrig) {
+    POS.elDrag.groupOrig.forEach((g) => {
+      g.el.x_mm = Math.round((g.x + dx) * 100) / 100;
+      g.el.y_mm = Math.round((g.y + dy) * 100) / 100;
+    });
+  } else {
+    cur.x_mm = Math.round((POS.elDrag.origX + dx) * 100) / 100;
+    cur.y_mm = Math.round((POS.elDrag.origY + dy) * 100) / 100;
+  }
+  POS.elementsEdited = true;
+  if (POS.data) renderPosition(POS.data);
+});
+window.addEventListener('pointerup', () => { POS.elDrag = null; });
+
+function parseLineDirectiveJs(line) {
+  let s = String(line || '').trim();
+  let rotation = 0;
+  const rm = s.match(/\bR\{\s*(-?\d+)\s*\}/i);
+  if (rm) {
+    const rawRot = ((Number(rm[1]) || 0) % 360 + 360) % 360;
+    rotation = [0, 90, 180, 270].reduce((a, b) => (Math.abs(b - rawRot) < Math.abs(a - rawRot) ? b : a));
+    s = (s.slice(0, rm.index) + ' ' + s.slice(rm.index + rm[0].length)).trim();
+  }
+  const cm = s.match(/\b(QR|BARCODE|BC)\{/i);
+  if (cm) {
+    const start = cm.index + cm[0].length;
+    let depth = 1;
+    let i = start;
+    while (i < s.length && depth > 0) {
+      if (s[i] === '{') depth += 1;
+      else if (s[i] === '}') depth -= 1;
+      i += 1;
+    }
+    if (depth === 0) {
+      const inner = s.slice(start, i - 1).trim();
+      const type = cm[1].toUpperCase() === 'QR' ? 'qr' : 'barcode';
+      return { type, text: inner, rotation };
+    }
+  }
+  return { type: 'text', text: s, rotation };
+}
+
+function splitTemplateUnits(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  const result = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].trim()) continue;
+    let unit = lines[i];
+    const match = unit.match(/\b(?:QR|BARCODE|BC)\{/i);
+    if (match) {
+      let depth = 1;
+      let lineIndex = i;
+      let charIndex = match.index + match[0].length;
+      while (depth > 0 && lineIndex < lines.length) {
+        const line = lines[lineIndex];
+        while (charIndex < line.length && depth > 0) {
+          if (line[charIndex] === '{') depth += 1;
+          else if (line[charIndex] === '}') depth -= 1;
+          charIndex += 1;
+        }
+        if (depth > 0) { lineIndex += 1; charIndex = 0; }
+      }
+      if (depth === 0) {
+        unit = lines.slice(i, lineIndex + 1).join('\n');
+        i = lineIndex;
+      }
+    }
+    result.push(unit.trim());
+  }
+  return result;
+}
+
+function splitTemplateToElements(kind) {
+  const tplNode = kind === 'witness' ? $('wit-template') : (kind === 'pass' ? $('tpl-pass') : $('tpl-fail'));
+  const fontNode = kind === 'witness' ? $('wit-font') : (kind === 'pass' ? $('font-pass') : $('font-fail'));
+  const raw = tplNode ? tplNode.value : '';
+  const rawLines = splitTemplateUnits(raw);
+  const items = rawLines.length ? rawLines : ['{serial}'];
+  const pageH = (POS.data && POS.data.page_h_mm) ? POS.data.page_h_mm : 20;
+  const fontPx = Number(latinDigits(fontNode ? fontNode.value : '')) || 32;
+  const style = styleGet(kind) || '';
+  const n = items.length;
+  const step = n > 1 ? Math.min(pageH * 0.72 / (n - 1), 6) : 0;
+  const startY = ((n - 1) * step) / 2;
+  const now = Date.now();
+  POS.elements = items.map((line, i) => {
+    const parsed = parseLineDirectiveJs(line);
+    return {
+      id: `el_${now}_${i}`,
+      type: parsed.type,
+      text: parsed.text,
+      x_mm: 0,
+      y_mm: Math.round((startY - i * step) * 100) / 100,
+      w_mm: parsed.type === 'qr' ? 12 : 18,
+      h_mm: parsed.type === 'qr' ? 12 : 7,
+      font_px: fontPx,
+      style,
+      rotation: parsed.rotation,
+    };
+  });
+  POS.selectedEl = POS.elements[0].id;
+  refreshElementsPreview();
+}
+if ($('btn-mode-group')) {
+  $('btn-mode-group').addEventListener('click', () => {
+    POS.groupMode = true;
+    if (POS.data) renderPosition(POS.data);
+    toast('حالت گروه: همهٔ المان‌ها با حفظ فاصله با هم جابه‌جا می‌شوند', 'ok');
+  });
+}
+if ($('btn-mode-elements')) {
+  $('btn-mode-elements').addEventListener('click', () => {
+    POS.groupMode = false;
+    if (!POS.elements || !POS.elements.length) { rememberPositionEdit(); splitTemplateToElements(POS.kind); }
+    else if (POS.data) renderPosition(POS.data);
+    toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
+  });
+}
+['el-type', 'el-rot', 'el-text', 'el-font', 'el-w', 'el-h', 'el-x', 'el-y'].forEach((id) => {
+  const node = $(id);
+  if (!node) return;
+  const evName = node.tagName === 'SELECT' ? 'change' : 'input';
+  node.addEventListener(evName, () => {
+    const cur = selectedElement();
+    if (!cur) return;
+    if (id !== 'el-text') rememberPositionEdit();
+    const numVal = parseFloat(latinDigits(String(node.value || '').trim()));
+    if (id === 'el-type') cur.type = node.value;
+    else if (id === 'el-rot') cur.rotation = Number.isFinite(numVal) ? numVal : 0;
+    else if (id === 'el-text') cur.text = node.value;
+    else if (id === 'el-font') { if (Number.isFinite(numVal) && numVal >= 6) cur.font_px = numVal; }
+    else if (id === 'el-w') { if (Number.isFinite(numVal) && numVal >= 2) cur.w_mm = numVal; }
+    else if (id === 'el-h') { if (Number.isFinite(numVal) && numVal >= 2) cur.h_mm = numVal; }
+    else if (id === 'el-x') { cur.x_mm = Math.max(-100, Math.min(100, Number.isFinite(numVal) ? numVal : 0)); }
+    else if (id === 'el-y') { cur.y_mm = Math.max(-100, Math.min(100, Number.isFinite(numVal) ? numVal : 0)); }
+    POS.elementsEdited = true;
+    if (id === 'el-font' && !POS.groupMode) $('pos-font').value = node.value;
+    if (POS.data) renderPosition(POS.data);
+    if (id === 'el-type' || id === 'el-text') refreshElementsPreview();
+    /* ۱.۶۶.۱۰۴: بعد از انتخاب از منو، فوکوس به صحنه برگردد تا کلیدهای جهت‌دار
+       دیگر مقدار منو را عوض نکنند و جایگاه را جابه‌جا کنند. */
+    if (evName === 'change') {
+      try { $('pos-stage').focus({ preventScroll: true }); } catch (err) { /* بی‌اهمیت */ }
+    }
+  });
+});
+
+/* مورد۲/§۲۰۰: محدودساز جایی حذف شد — کادر خط‌چین فقط راهنماست؛ کشیدن/گام
+   آزاد است و فقط سقف سلامت ±۱۰۰mm جلوی مقدار افسانه‌ای را می‌گیرد. */
 
 function queuePreview(x, y) {
   POS.pending = [x, y];
@@ -1116,8 +1967,9 @@ function queuePreview(x, y) {
         const target = POS.target;
         const data = await call('position_preview', target.kind, pending[0], pending[1],
                                 target.template, target.sampleId, target.code,
-                                positionFont(target), styleString(POS.style));
-        if (data && data.ok && target.kind === POS.target.kind) renderPosition(data);
+                                positionFont(target), styleString(POS.style), target.renderMode);
+        if (target !== POS.target || $('modal-position').hidden || POS.pending) continue;
+        if (data && data.ok) renderPosition(data);
         else if (data && !data.ok && data.message) say(data.message, 'err');
       }
     } finally {
@@ -1126,11 +1978,22 @@ function queuePreview(x, y) {
   })();
 }
 
+function validPositionCopies() {
+  const value = latinDigits(String(POS.copies || '').trim());
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 100) {
+    toast('تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد.', 'err');
+    return false;
+  }
+  POS.copies = String(Number(value));
+  return true;
+}
+
 async function commitPosition() {
+  if (!validPositionCopies()) return false;
   const target = POS.target;
   const data = await call('position_commit', target.kind, POS.x, POS.y,
                           target.sampleId, target.code, positionFont(target),
-                          styleString(POS.style));
+                          styleString(POS.style), target.renderMode, POS.copies);
   if (!data) return false;
   if (!data.ok) {
     toast(data.message || 'ثبت جایگاه ممکن نشد.', 'err');
@@ -1139,6 +2002,18 @@ async function commitPosition() {
   }
   POS.saved = data.offset.slice();
   POS.savedNow = true;
+  target.savedRenderMode = target.renderMode;
+  target.savedStyle = styleString(POS.style);
+  target.savedCopies = POS.copies;
+  $('mode-' + target.kind).value = target.renderMode;
+  if (target.kind === 'witness') {
+    const row = witnessRowByKey(target.key);
+    if (row) { row.render_mode = target.renderMode; row.copies = Number(POS.copies); }
+  } else {
+    if (PRINT.render_modes) PRINT.render_modes[target.kind] = target.renderMode;
+    if (!PRINT.copies) PRINT.copies = {};
+    PRINT.copies[target.kind] = POS.copies;
+  }
   applyFontToBox(target, positionFont(target));
   applyStyleToSheet(target, styleString(POS.style));
   if (target.kind === 'witness') applyWitnessOffsets(data.offset);
@@ -1169,7 +2044,7 @@ function applyFontToBox(target, font) {
   queueTemplateSave();
 }
 
-/* سبکِ ثبت‌شدهٔ مودال، همان لحظه روی آیکون‌های خود کادر می‌نشیند */
+/* سبک ثبت‌شده در حالت و خلاصهٔ همان کادر به‌روز می‌شود. */
 function applyStyleToSheet(target, style) {
   if (target.kind === 'witness') {
     WITNESS.style = styleString(style);
@@ -1203,18 +2078,27 @@ function applyWitnessOffsets(offset) {
 }
 
 function closePosition() {
+  const unsaved = (positionDirty() || POS.elementsEdited) && !POS.savedNow;
   $('modal-position').hidden = true;
   POS.data = null;
   POS.pending = null;
-  if (positionDirty() && !POS.savedNow) toast('جایگاه ثبت نشد — بدون ذخیره بسته شد.', 'err');
+  POS.elements = [];
+  POS.undo = [];
+  POS.editRevision = (POS.editRevision || 0) + 1;
+  POS.selectedEl = null;
+  POS.elementsEdited = false;
+  POS.elDrag = null;
+  if (unsaved) toast('تغییرات پیش‌نمایش ثبت نشد — بدون ذخیره بسته شد.', 'err');
 }
 
 async function printPositionCurrent() {
+  if (!validPositionCopies()) return;
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
+  const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
-                          positionFont(target), styleString(POS.style));
+                          positionFont(target), styleString(POS.style), liveEls, target.renderMode, POS.copies);
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -1227,9 +2111,10 @@ function nudgeLocal(direction, fine) {
   const step = fine ? 0.25 : 0.5;
   const dx = direction === 'left' ? -step : direction === 'right' ? step : 0;
   const dy = direction === 'up' ? step : direction === 'down' ? -step : 0;
-  const next = clampToRoom(Math.round((POS.x + dx) * 100) / 100,
-                           Math.round((POS.y + dy) * 100) / 100);
+  const next = [Math.max(-100, Math.min(100, Math.round((POS.x + dx) * 100) / 100)),
+                Math.max(-100, Math.min(100, Math.round((POS.y + dy) * 100) / 100))];
   if (next[0] === POS.x && next[1] === POS.y) return;
+  rememberPositionEdit();
   POS.x = next[0];
   POS.y = next[1];
   updateReadout();
@@ -1256,9 +2141,17 @@ function normalizeBarcode(value) {
   return cleanBarcode(value).split(' ').join('').toUpperCase();
 }
 
-/* ۱.۴۹.۰: جایگاه فقط از پنجرهٔ «پیش‌نمایش و جایگاه» دیده و ثبت می‌شود */
+/* نمایش آفست کلی و فونت و سبک شاهد انتخاب‌شده، بدون تغییر چیدمان. */
 function updateWitnessSummary() {
-  paintStyleButtons('witness');
+  const off = $('off-wit');
+  if (off) {
+    const xy = WITNESS.offset || [0, 0];
+    off.textContent = `جایگاه (آفست کلی): X=${xy[0]}mm Y=${xy[1]}mm`;
+    off.title = 'آفست کلی برگهٔ شاهد';
+  }
+  const summary = $('sum-wit');
+  const font = $('wit-font');
+  if (summary) summary.textContent = summaryText(font ? font.value : '', WITNESS.style);
 }
 
 function setWitnessOffset(x, y) {
@@ -1308,23 +2201,6 @@ function resetBarcodeHint() {
     + 'Enter همان کد شاهد را باز می‌کند.';
 }
 
-function renderWitnessVars(variables) {
-  const box = $('wit-vars');
-  if (!box || !variables || !variables.length || box.children.length) return;
-  variables.forEach((name) => {
-    const chip = document.createElement('span');
-    chip.className = 'chip-var';
-    chip.textContent = name;
-    chip.title = varTooltip(name, 'کلیک = درج در متن برگه');
-    chip.onclick = () => {
-      const area = $('wit-template');
-      area.value = area.value.trim() ? `${area.value} ${name}` : name;
-      area.focus();
-    };
-    box.appendChild(chip);
-  });
-}
-
 async function loadWitness() {
   const query = $('wit-search').value.trim();
   const data = await call('witness_list', query);
@@ -1369,8 +2245,8 @@ function applyWitness(data) {
   });
   if (WITNESS.selected && !seen.has(WITNESS.selected)) WITNESS.selected = '';
   if (data.variables && data.variables.length) WITNESS.variables = data.variables;
+  if (Array.isArray(data.commands)) renderWitnessCommands(data.commands);
   if (data.default_template) WITNESS.defaultTemplate = data.default_template;
-  renderWitnessVars(WITNESS.variables);
   if (!$('wit-template').value.trim() && WITNESS.defaultTemplate) {
     $('wit-template').value = WITNESS.defaultTemplate;
   }
@@ -1379,6 +2255,53 @@ function applyWitness(data) {
     toast(data.message, data.ok ? 'ok' : 'err');
     say(data.message, data.ok ? 'ok' : 'err');
   }
+}
+
+async function copyWitnessCommand(token) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(token);
+    } else {
+      const previous = document.activeElement;
+      const field = document.createElement('textarea');
+      field.value = token;
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('copy failed');
+      } finally {
+        field.remove();
+        if (previous && previous.focus) previous.focus();
+      }
+    }
+    toast('کپی شد: ' + token, 'ok');
+  } catch (error) {
+    toast('کپی ممکن نشد؛ دستور را دستی انتخاب و کپی کنید.', 'err');
+  }
+}
+
+function renderWitnessCommands(commands) {
+  const container = $('wit-vars');
+  if (!container) return;
+  container.textContent = '';
+  commands.forEach(({token, description}) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip-var';
+    chip.textContent = token;
+    chip.title = description + ' — کلیک: کپی · Ctrl + کلیک: راهنما';
+    chip.setAttribute('aria-label', token + ' — ' + description);
+    chip.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey) {
+        openGuideSection(token === '{code}' || token === '{title}' ? 'witness' : 'variables', token);
+      } else {
+        copyWitnessCommand(token);
+      }
+    });
+    container.appendChild(chip);
+  });
 }
 
 function renderWitness() {
@@ -1480,10 +2403,13 @@ function selectWitness(target) {
   $('wit-code').value = row.code || '';
   $('wit-title').value = row.title || '';
   $('wit-font').value = row.font_px || '';
+  $('mode-witness').value = row.render_mode || 'text';
   WITNESS.style = styleString(row.style);
   paintStyleButtons('witness');
   WITNESS.offset = [Number(row.offset_x_mm) || 0, Number(row.offset_y_mm) || 0];
   $('wit-barcode').value = row.part_barcode || '';
+  $('wit-print-pass').checked = row.print_on_pass === undefined ? true : Boolean(Number(row.print_on_pass));
+  $('wit-print-fail').checked = row.print_on_fail === undefined ? true : Boolean(Number(row.print_on_fail));
   resetBarcodeHint();
   updateWitnessSummary();
   /* متن برگه هرگز نباید با مقدار نامعلوم پاک شود (وگرنه ذخیرهٔ بعدی برگه را خالی می‌کرد) */
@@ -1503,10 +2429,13 @@ function clearWitnessForm() {
   $('wit-code').value = '';
   $('wit-title').value = '';
   $('wit-font').value = '';
+  $('mode-witness').value = 'text';
   WITNESS.style = '';
   paintStyleButtons('witness');
   WITNESS.offset = [0, 0];
   $('wit-barcode').value = '';
+  $('wit-print-pass').checked = true;
+  $('wit-print-fail').checked = true;
   resetBarcodeHint();
   $('wit-template').value = WITNESS.defaultTemplate || '';
   updateWitnessSummary();
@@ -1524,12 +2453,15 @@ async function saveWitness(event, options) {
     code: $('wit-code').value,
     title: $('wit-title').value,
     font_px: $('wit-font').value.trim(),
+    render_mode: $('mode-witness').value,
     style: styleString(WITNESS.style),
     /* جایگاه از پنجرهٔ «پیش‌نمایش و جایگاه» می‌آید؛ همان مقدار ثبت‌شده دوباره فرستاده
        می‌شود تا ذخیرهٔ متن، جایگاه را صفر نکند */
     offset_x_mm: String(WITNESS.offset[0]),
     offset_y_mm: String(WITNESS.offset[1]),
     part_barcode: cleanBarcode($('wit-barcode').value),
+    print_on_pass: $('wit-print-pass').checked,
+    print_on_fail: $('wit-print-fail').checked,
     template: $('wit-template').value,
   });
   if (!data) return false;
@@ -1553,8 +2485,12 @@ async function printWitness(target) {
     toast('اول یک کد شاهد را انتخاب کنید.', 'err');
     return;
   }
+  const isSelected = row === witnessRowByKey(WITNESS.selected);
   const data = await call('witness_print', witnessIdOf(row), row.code || '',
-                          null, null, styleString(row.style) || null);
+                          isSelected ? $('wit-template').value : null,
+                          isSelected ? $('wit-font').value.trim() : null,
+                          styleString(isSelected ? WITNESS.style : row.style),
+                          isSelected && $('mode-witness') ? $('mode-witness').value : (row.render_mode || null));
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -1628,6 +2564,96 @@ async function driverAction(name) {
 }
 
 /* ============================================================ تنظیمات */
+/* ============================================================ دیتابیس (۱.۶۶.۵۵)
+   تب «دیتابیس»: انتخاب محلی/سرور، تست اتصال، انتقال داده‌ها — فقط ادمین.
+   پیش‌فرض همیشه «محلی» است؛ همهٔ فراخوانی‌ها از پل desktop_api می‌آیند. */
+let dbWired = false;
+let dbMode = 'local';            // حالتِ نمایش‌داده‌شده (برای سؤال بک‌آپ)
+
+function dbCfg() {
+  const port = parseInt($('db-port').value, 10);
+  return {
+    mode: 'server',                     // فیلدهای روی صفحه برای سرورند
+    host: ($('db-host').value || '').trim(),
+    port: Number.isFinite(port) && port > 0 ? port : 3306,
+    user: ($('db-user').value || '').trim(),
+    password: $('db-pass').value || '',
+    name: ($('db-name').value || '').trim(),
+  };
+}
+
+function dbStatus(res) {
+  const node = $('db-status');
+  if (!node) return;
+  const parts = [];
+  if (res && res.message) parts.push(res.message);
+  if (res && res.note) parts.push(res.note);
+  if (res && res.safety_path) parts.push('نسخهٔ امن: ' + res.safety_path);
+  node.textContent = parts.join(' — ');
+  node.hidden = !parts.length;
+  node.classList.toggle('error-text', Boolean(res && res.ok === false));
+  if (res) toast(res.message || (res.ok ? 'انجام شد.' : 'ناموفق'),
+                 res.ok ? 'ok' : 'err');
+}
+
+async function loadDb() {
+  const data = await call('db_state');
+  if (!data) return;
+  if (data.ok === false) { dbStatus(data); return; }
+  dbMode = data.mode === 'server' ? 'server' : 'local';
+  $('db-mode').value = dbMode;
+  $('db-host').value = data.host || '';
+  $('db-port').value = String(data.port || 3306);
+  $('db-user').value = data.user || '';
+  $('db-pass').value = '';
+  $('db-pass').placeholder = data.has_password ? 'رمز ذخیره‌شده (برای تغییر وارد کنید)' : '';
+  $('db-name').value = data.name || '';
+  if ($('db-path')) {
+    $('db-path').textContent = 'مسیر فایل محلی: ' + (data.db_path || '');
+  }
+  if (dbWired) return;
+  dbWired = true;
+  $('db-test').addEventListener('click', async () => {
+    dbStatus(await call('db_test', dbCfg()));
+  });
+  $('db-go-server').addEventListener('click', async () => {
+    /* ۱.۶۶.۵۷: بک‌آپ (فقط از سرور) → پیدا کردن محتوای مقصد → تأیید → بازنویسی */
+    let backup = true;
+    if (dbMode === 'server') {
+      backup = await askConfirm(
+        'در حال جابجایی از سرور فعلی هستید. قبل از جابجایی، نسخهٔ امن (بک‌آپ) از سرور فعلی گرفته شود؟',
+        { title: 'بک‌آپ سرور فعلی', okLabel: 'بله، بگیر',
+          cancelLabel: 'نه، بدون بک‌آپ' });
+    }
+    const probe = await call('db_probe', 'server', dbCfg());
+    if (!probe || !probe.ok) {
+      dbStatus(probe || { ok: false, message: 'خواندن سرور جدید ناموفق بود.' });
+      return;
+    }
+    const msg = probe.empty
+      ? 'سرور جدید خالی است — داده‌ها ساخته شود؟'
+      : `سرور جدید ${probe.tables} جدول و ${probe.rows} ردیف دارد — بازنویسی شود؟`;
+    const go = await askConfirm(msg,
+      { title: 'بازنویسی سرور جدید', okLabel: 'بازنویسی', danger: true });
+    if (!go) {
+      dbStatus({ ok: false, message: 'انصراف — جابجایی انجام نشد.' });
+      return;
+    }
+    const res = await call('db_migrate', 'server', dbCfg(), backup);
+    dbStatus(res);
+    if (res && res.ok) loadDb();
+  });
+  $('db-go-local').addEventListener('click', async () => {
+    const go = await askConfirm(
+      'برنامه به دیتابیس محلی برگردد؟\n(نسخهٔ امن از دیتابیس فعلی ذخیره می‌شود)',
+      { title: 'بازگشت به محلی', okLabel: 'بازگشت' });
+    if (!go) return;
+    const res = await call('db_migrate', 'local');
+    dbStatus(res);
+    if (res && res.ok) loadDb();
+  });
+}
+
 async function loadSettings() {
   const data = await call('settings_state');
   if (data) applySettings(data);
@@ -1635,15 +2661,30 @@ async function loadSettings() {
 
 function applySettings(data) {
   SETTINGS = data;
-  $('settings-version').textContent = 'نسخه: ' + data.version;
+  /* ۱.۶۶.۹۹: شمارهٔ نسخه در سرصفحهٔ نوار کناری (گوشهٔ بالا-راست) */
+  const versionBadge = $('app-version');
+  if (versionBadge) versionBadge.textContent = 'نسخه ' + (data.version || '—');
   $('set-font').value = data.font_px;
+  $('set-ui-zoom').value = data.ui_zoom == null ? 100 : data.ui_zoom;
+  $('set-preview-zoom').value = data.preview_zoom == null ? 100 : data.preview_zoom;
+  applyDisplayZoom(data.ui_zoom, data.preview_zoom);
   $('set-test-text').value = data.test_text || '';
+  ['pass', 'fail', 'witness'].forEach((kind) => {
+    $('set-default-' + kind).value = (data.default_templates || {})[kind] || '';
+  });
   $('set-paper-w').value = data.paper.w;
   $('set-paper-h').value = data.paper.h;
   $('set-canvas-w').value = data.canvas.w;
   $('set-canvas-h').value = data.canvas.h;
+  /* جابه‌جایی کلی چاپ (۱.۶۶.۵۳): صفر/خالی = رفتار قبلی — برگشت با صفر کردن */
+  const shift = data.print_shift || {};
+  $('set-shift-x').value = shift.x == null ? 0 : shift.x;
+  $('set-shift-y').value = shift.y == null ? 0 : shift.y;
   $('backup-db').textContent = data.db_path || '';
   $('set-watch-limit').value = data.watch_limit || '';
+  /* ۱.۶۶.۳۶ (مورد۱): روش پایش و سیاست بازیابی از سرور می‌آید */
+  if ($('set-watch-method')) $('set-watch-method').value = data.watch_method || 'queue';
+  if ($('set-watch-recovery')) $('set-watch-recovery').value = data.watch_recovery || 'auto';
   /* ۱.۴۷.۰: گزینه‌های بازهٔ شمارش از خودِ سرور می‌آید (بدون تکرار در JS) */
   const periodSelect = $('set-stats-period');
   if (periodSelect && Array.isArray(data.stats_periods)) {
@@ -1721,13 +2762,22 @@ function bumpFont(delta) {
 async function saveSettings(options) {
   const opts = (options && options.quiet) ? options : {};
   const data = await call('settings_save', {
+    ui_zoom: $('set-ui-zoom').value.trim(),
+    preview_zoom: $('set-preview-zoom').value.trim(),
     font_px: $('set-font').value.trim(),
     test_text: $('set-test-text').value,
+    default_templates: { pass: $('set-default-pass').value, fail: $('set-default-fail').value,
+                         witness: $('set-default-witness').value },
     paper_w_mm: $('set-paper-w').value.trim(),
     paper_h_mm: $('set-paper-h').value.trim(),
     canvas_w_mm: $('set-canvas-w').value.trim(),
     canvas_h_mm: $('set-canvas-h').value.trim(),
+    print_shift_x_mm: $('set-shift-x').value.trim(),
+    print_shift_y_mm: $('set-shift-y').value.trim(),
     watch_limit: $('set-watch-limit').value.trim(),
+    /* ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) + سیاست بازیابی (خودکار/دستی) */
+    watch_method: $('set-watch-method') ? $('set-watch-method').value : undefined,
+    watch_recovery: $('set-watch-recovery') ? $('set-watch-recovery').value : undefined,
     /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
     stats_period: $('set-stats-period').value,
     theme: SETTINGS ? SETTINGS.theme : null,
@@ -1778,7 +2828,7 @@ async function restoreBackup() {
     return;
   }
   showLogin(data.state);
-  toast(data.message, 'ok');
+  toast(data.message, data.theme_warning ? 'err' : 'ok');
 }
 
 /* ============================================================ لاگ ورود */
@@ -1825,22 +2875,26 @@ function renderLogs(data) {
     tr.addEventListener('click', () => { openUserProfile(tr.dataset.user); });
     body.appendChild(tr);
   });
-  $('log-count').textContent = `${fa(rows.length)} رویداد`;
+  const total = Number(data.total !== undefined ? data.total : rows.length);
+  $('log-count').textContent = total > rows.length
+    ? `نمایش ${fa(rows.length)} از ${fa(total)} رویداد`
+    : `${fa(rows.length)} رویداد`;
 }
 
 /* ================================================ ۱.۴۷.۰ و ۱.۵۴.۱: پروندهٔ کاربر */
-const PROF_STATE = { username: '', data: null };
+const PROF_STATE = { username: '', data: null, reqId: 0 };
 
 async function openUserProfile(username) {
   const name = String(username || '').trim();
   if (!name) return;
+  const reqId = ++PROF_STATE.reqId;
   const data = await call('log_user_profile', name, 0);
-  if (!data) return;
+  if (!data || reqId !== PROF_STATE.reqId) return;
   if (!data.ok) {
     toast(data.message || 'پروندهٔ این کاربر خوانده نشد.', 'err');
     return;
   }
-  PROF_STATE.username = name;
+  PROF_STATE.username = (data.user && data.user.username) || name;
   PROF_STATE.data = data;
   if ($('prof-search')) $('prof-search').value = '';
   if ($('prof-from')) $('prof-from').value = '';
@@ -1858,11 +2912,18 @@ function profileStat(label, value, tone) {
 }
 
 function profileResultBucket(row) {
+  const rawResult = String(row.result || '').trim().toLowerCase();
+  const rawStatus = String(row.status || '').trim().toUpperCase();
+  if (rawResult === 'witness') return 'witness';
+  if (rawResult === 'duplicate') return 'dup';
+  if (rawResult === 'printed') return rawStatus === 'FAIL' ? 'fail' : 'pass';
+  if (rawResult === 'skipped_empty') return rawStatus === 'FAIL' ? 'fail' : 'error';
+  if (rawResult === 'failed' || rawResult === 'error') return 'error';
   const tone = String(row.result_tone || '').toLowerCase();
   const label = String(row.result_label || '');
   if (tone.includes('witness') || label.includes('شاهد')) return 'witness';
-  if (tone.includes('pass') || label.includes('PASS')) return 'pass';
-  if (tone.includes('fail') || label.includes('FAIL')) return 'fail';
+  if (label.includes('FAIL')) return 'fail';
+  if (label.includes('PASS')) return 'pass';
   if (tone.includes('dup') || label.includes('تکراری')) return 'dup';
   if (tone.includes('err') || tone.includes('warn') || label.includes('ناموفق') || label.includes('خطا')) return 'error';
   return '';
@@ -1893,30 +2954,129 @@ function profileTimeBounds() {
 function inProfileTimeRange(jalaliText, fromKey, toKey) {
   if (!fromKey && !toKey) return true;
   const rowKey = normalizeJalaliKey(jalaliText, false);
-  if (!rowKey) return true;
+  if (!rowKey) return false;
   if (fromKey && rowKey < fromKey) return false;
   if (toKey && rowKey > toKey) return false;
   return true;
 }
 
+function profileFilterState() {
+  const q = toAsciiDigits(($('prof-search') ? $('prof-search').value : '').trim().toLowerCase());
+  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
+  const [fromKey, toKey] = profileTimeBounds();
+  return { q, resFilter, fromKey, toKey };
+}
+
+function filterProfilePrints(data, state) {
+  const f = state || profileFilterState();
+  return (data.prints_recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, f.fromKey, f.toKey)) return false;
+    if (f.resFilter && profileResultBucket(row) !== f.resFilter) return false;
+    if (!f.q) return true;
+    const hay = toAsciiDigits([row.created_at_text, row.result_label, row.result, row.status,
+      row.unique_id, row.filename, row.printer, row.detail].join(' ').toLowerCase());
+    return hay.includes(f.q);
+  });
+}
+
+function filterProfileAccount(data, state) {
+  const f = state || profileFilterState();
+  const account = data.account || {};
+  return (account.recent || []).filter((row) => {
+    if (!inProfileTimeRange(row.created_at_text, f.fromKey, f.toKey)) return false;
+    if (!f.q) return true;
+    const hay = toAsciiDigits([row.created_at_text, row.action_label, row.action,
+      row.actor, row.detail].join(' ').toLowerCase());
+    return hay.includes(f.q);
+  });
+}
+
+function summarizeProfilePrints(rows) {
+  const out = { pass_printed: 0, fail_printed: 0, witness: 0, failed: 0, duplicates: 0, tests: 0, unique_ids: 0 };
+  const ids = new Set();
+  rows.forEach((row) => {
+    const rawResult = String(row.result || '').trim().toLowerCase();
+    const rawStatus = String(row.status || '').trim().toUpperCase();
+    const uid = String(row.unique_id || '').trim();
+    if (uid) ids.add(uid);
+    if (rawResult === 'printed') {
+      if (rawStatus === 'FAIL') out.fail_printed += 1;
+      else out.pass_printed += 1;
+    } else if (rawResult === 'witness') out.witness += 1;
+    else if (rawResult === 'failed') out.failed += 1;
+    else if (rawResult === 'duplicate') out.duplicates += 1;
+  });
+  out.tests = out.pass_printed + out.fail_printed;
+  out.unique_ids = ids.size;
+  return out;
+}
+
+function summarizeProfileAccount(rows) {
+  const out = { logins: 0, failed_logins: 0, logouts: 0, password_changes: 0, total: rows.length };
+  rows.forEach((row) => {
+    const action = String(row.action || '');
+    if (action === 'login_ok') out.logins += 1;
+    else if (action === 'login_fail') out.failed_logins += 1;
+    else if (action === 'logout') out.logouts += 1;
+    else if (action === 'password_change') out.password_changes += 1;
+  });
+  return out;
+}
+
+function renderProfileStats(prints, account, suffix) {
+  const stats = $('prof-stats');
+  stats.textContent = '';
+  const tests = Number(prints.tests || 0);
+  const pass = Number(prints.pass_printed || 0);
+  const fail = Number(prints.fail_printed || 0);
+  const okRate = tests ? Math.round((pass / tests) * 100) : 0;
+  [
+    ['تست‌ها (PASS+FAIL)', tests, ''],
+    ['PASS', pass, 'pass'],
+    ['FAIL', fail, 'fail'],
+    ['برگهٔ شاهد', Number(prints.witness || 0), 'witness'],
+    ['ناموفق (خطای پرینتر)', Number(prints.failed || 0), 'warn'],
+    ['تکراری', Number(prints.duplicates || 0), 'muted'],
+    ['نرخ موفقیت PASS', okRate + '٪', ''],
+    ['شناسهٔ یکتا', Number(prints.unique_ids || 0), ''],
+  ].forEach(([label, value, tone]) => stats.appendChild(profileStat(label, value, tone)));
+  $('prof-account').textContent =
+    `ورود موفق: ${fa(account.logins || 0)}`
+    + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
+    + ` · خروج: ${fa(account.logouts || 0)}`
+    + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
+    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`
+    + (suffix || '');
+}
+
 function renderUserProfileTables() {
   const data = PROF_STATE.data;
   if (!data) return;
-  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
-  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
-  const [fromMs, toMs] = profileTimeBounds();
+  const f = profileFilterState();
+  const hasPrintFilter = Boolean(f.q || f.fromKey || f.toKey || f.resFilter);
+  const hasAccountFilter = Boolean(f.q || f.fromKey || f.toKey);
 
+  const loadedPrints = data.prints_recent || [];
+  const filteredPrints = filterProfilePrints(data, f);
+  const totalPrints = Number((data.prints && data.prints.total_events) || loadedPrints.length);
   const printsBody = $('prof-prints');
   printsBody.textContent = '';
-  const filteredPrints = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (resFilter && profileResultBucket(row) !== resFilter) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
-  });
-  $('prof-prints-empty').hidden = filteredPrints.length > 0;
+  const printsEmpty = $('prof-prints-empty');
+  printsEmpty.hidden = filteredPrints.length > 0;
+  if (!filteredPrints.length) {
+    printsEmpty.textContent = loadedPrints.length
+      ? 'چاپی با این فیلتر پیدا نشد.'
+      : 'هنوز چاپی برای این کاربر ثبت نشده است.';
+  }
+  const printsNote = $('prof-prints-note');
+  if (printsNote) {
+    let note = `نمایش ${fa(filteredPrints.length)} از ${fa(totalPrints)}`;
+    if (totalPrints > loadedPrints.length) {
+      note += ` (${fa(loadedPrints.length)} مورد اخیر بارگذاری شده)`;
+    }
+    printsNote.textContent = note;
+  }
+
   const pFrag = document.createDocumentFragment();
   filteredPrints.forEach((row) => {
     const tr = document.createElement('tr');
@@ -1932,17 +3092,31 @@ function renderUserProfileTables() {
   });
   printsBody.appendChild(pFrag);
 
+  const account = data.account || {};
+  const loadedAccount = account.recent || [];
+  const filteredAccount = filterProfileAccount(data, f);
+  const totalAccount = Number(account.total || loadedAccount.length);
   const accountBody = $('prof-account-rows');
   accountBody.textContent = '';
-  const account = data.account || {};
+  const accountEmpty = $('prof-account-empty');
+  if (accountEmpty) {
+    accountEmpty.hidden = filteredAccount.length > 0;
+    if (!filteredAccount.length) {
+      accountEmpty.textContent = loadedAccount.length
+        ? 'رویدادی با این فیلتر پیدا نشد.'
+        : 'رویدادی برای این کاربر ثبت نشده است.';
+    }
+  }
+  const accountNote = $('prof-account-note');
+  if (accountNote) {
+    let note = `نمایش ${fa(filteredAccount.length)} از ${fa(totalAccount)}`;
+    if (totalAccount > loadedAccount.length) {
+      note += ` (${fa(loadedAccount.length)} مورد اخیر بارگذاری شده)`;
+    }
+    accountNote.textContent = note;
+  }
   const aFrag = document.createDocumentFragment();
-  (account.recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.action_label, row.action, row.actor, row.detail]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
-  }).forEach((row) => {
+  filteredAccount.forEach((row) => {
     const tr = document.createElement('tr');
     tr.className = 'static';
     tr.appendChild(el('td', 'muted', row.created_at_text || '—'));
@@ -1954,23 +3128,24 @@ function renderUserProfileTables() {
     aFrag.appendChild(tr);
   });
   accountBody.appendChild(aFrag);
+
+  const shownPrintStats = hasPrintFilter ? summarizeProfilePrints(filteredPrints) : (data.prints || {});
+  const shownAccountStats = hasAccountFilter ? summarizeProfileAccount(filteredAccount) : account;
+  const suffix = (hasPrintFilter || hasAccountFilter)
+    ? (totalPrints > loadedPrints.length ? ' · (فیلترشده از موارد اخیر)' : ' · (فیلترشده)')
+    : '';
+  renderProfileStats(shownPrintStats, shownAccountStats, suffix);
 }
 
 function exportUserProfileCsv() {
   const data = PROF_STATE.data;
   if (!data) return;
-  const q = ($('prof-search') ? $('prof-search').value : '').trim().toLowerCase();
-  const resFilter = $('prof-result-filter') ? $('prof-result-filter').value : '';
-  const [fromMs, toMs] = profileTimeBounds();
-  const rows = (data.prints_recent || []).filter((row) => {
-    if (!inProfileTimeRange(row.created_at_text, fromMs, toMs)) return false;
-    if (resFilter && profileResultBucket(row) !== resFilter) return false;
-    if (!q) return true;
-    const hay = [row.created_at_text, row.result_label, row.unique_id, row.filename, row.printer]
-      .join(' ').toLowerCase();
-    return hay.includes(q);
-  });
-  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = filterProfilePrints(data);
+  const esc = (v) => {
+    const text = String(v == null ? '' : v);
+    const safe = (text && '=+-@\t\r'.includes(text[0])) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
   const lines = [['تاریخ و ساعت', 'نتیجه', 'شناسه', 'فایل', 'پرینتر'].map(esc).join(',')];
   rows.forEach((r) => lines.push([r.created_at_text, r.result_label, r.unique_id, r.filename, r.printer].map(esc).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1983,36 +3158,14 @@ function exportUserProfileCsv() {
 
 function renderUserProfile(data) {
   const user = data.user || {};
-  const prints = data.prints || {};
-  const account = data.account || {};
+  const period = data.period || {};
   $('prof-title-text').textContent = `پروندهٔ ${user.username || ''}`;
   $('prof-identity').textContent =
     `${user.role_label || '—'} · کد کاربر: ${user.code || '—'}`
     + ` · مجوزها: ${(user.permissions || []).length}`
     + ` · آخرین ورود: ${user.last_login_text || '—'}`
-    + ` · عضو از: ${user.created_at_text || '—'}`;
-  const stats = $('prof-stats');
-  stats.textContent = '';
-  const tests = Number(prints.tests || 0);
-  const pass = Number(prints.pass_printed || 0);
-  const fail = Number(prints.fail_printed || 0);
-  const okRate = tests ? Math.round((pass / tests) * 100) : 0;
-  [
-    ['تست‌ها (PASS+FAIL)', tests, ''],
-    ['PASS', pass, 'pass'],
-    ['FAIL', fail, 'fail'],
-    ['برگهٔ شاهد', Number(prints.witness || 0), 'witness'],
-    ['ناموفق (خطای پرینتر)', Number(prints.failed || 0), 'warn'],
-    ['تکراری ردشده', Number(prints.duplicates || 0), 'muted'],
-    ['نرخ موفقیت PASS', okRate + '٪', ''],
-    ['شناسهٔ یکتا', Number(prints.unique_ids || 0), ''],
-  ].forEach(([label, value, tone]) => stats.appendChild(profileStat(label, value, tone)));
-  $('prof-account').textContent =
-    `ورود موفق: ${fa(account.logins || 0)}`
-    + ` · ورود ناموفق: ${fa(account.failed_logins || 0)}`
-    + ` · خروج: ${fa(account.logouts || 0)}`
-    + ` · تغییر رمز: ${fa(account.password_changes || 0)}`
-    + ` · کل رویدادهای حساب: ${fa(account.total || 0)}`;
+    + ` · عضو از: ${user.created_at_text || '—'}`
+    + (period.label ? ` · بازه: ${period.label}` : '');
   renderUserProfileTables();
 }
 
@@ -2050,11 +3203,15 @@ function applyPayload(data, keepMessage) {
   STATE.dedupCatalog = data.dedup_catalog || STATE.dedupCatalog;
   STATE.dedupDefault = data.dedup_default || STATE.dedupDefault;
   STATE.current = data.current || STATE.current;
+  STATE.actorIsAdmin = data.actor_is_admin !== false;
+  STATE.actorPerms = Array.isArray(data.actor_permissions) ? data.actor_permissions : null;
+  STATE.canChangeDedup = data.can_change_dedup !== false;
   STATE.visible = Array.isArray(data.visible) ? data.visible : null;
   STATE.query = typeof data.query === 'string' ? data.query : STATE.query;
 
-  // فهرست‌های ثابت (نقش/مجوز/تکرار) یک‌بار ساخته می‌شوند؛ گزینهٔ انتخاب‌شده نباید با هر تازه‌سازی بپرد
+  // فهرست‌های ثابت (نقش/مجوز/تکرار): اگر نقش‌های مجاز عوض شده باشد (ادمین/غیر ادمین)، بازسازی می‌شود
   if (STATE.roles.length && !$('f-role').options.length) buildRoleOptions();
+  else if (STATE.roles.length && [...$('f-role').options].map((o) => o.value).join(',') !== STATE.roles.join(',')) buildRoleOptions();
   if (STATE.permCatalog.length && !$('perms').children.length) buildCheckboxes();
 
   if (data.session && data.session.authenticated) {
@@ -2080,7 +3237,9 @@ async function load(query) {
 /* ------------------------------------------------------------ رندر */
 function renderCounts() {
   const admins = STATE.users.filter((u) => u.role === 'admin').length;
-  $('count').textContent = `${STATE.users.length} کاربر · ${admins} ادمین`;
+  $('count').textContent = STATE.actorIsAdmin === false
+    ? `${STATE.users.length} کاربر`
+    : `${STATE.users.length} کاربر · ${admins} ادمین`;
 
   const shown = STATE.visible ? STATE.visible.length : STATE.users.length;
   const filtered = STATE.visible && STATE.visible.length !== STATE.users.length;
@@ -2111,6 +3270,9 @@ function renderRows() {
     if (user.code) codeCell.appendChild(el('span', 'code-tag', user.code));
     else codeCell.textContent = '—';
     tr.appendChild(codeCell);
+    /* ۱.۶۶.۳۸: سهمیهٔ چاپ تکراریِ روزانهٔ این کاربر (۰ یا خالی ← «—») */
+    const quota = Number(user.dup_quota_daily || 0);
+    tr.appendChild(el('td', 'muted', quota > 0 ? fa(quota) : '—'));
     tr.appendChild(el('td', 'muted', user.created_at_text || '—'));
     tr.appendChild(el('td', 'muted', user.last_login_text || '—'));
     tr.appendChild(el('td', 'muted', user.dedup_text || '—'));
@@ -2163,22 +3325,41 @@ function setPillsDisabled(container, disabled) {
   [...container.querySelectorAll('input')].forEach((box) => { box.disabled = disabled; });
 }
 
+function applyActorLimits(isAdminRole, isSelf) {
+  const selfLocked = Boolean(isSelf && STATE.actorIsAdmin === false);
+  const allowed = STATE.actorPerms ? new Set(STATE.actorPerms) : null;
+  [...$('perms').querySelectorAll('input')].forEach((box) => {
+    const beyond = STATE.actorIsAdmin === false && allowed && !allowed.has(box.value);
+    box.disabled = Boolean(isAdminRole || selfLocked || beyond);
+  });
+  setPillsDisabled($('dedup'), Boolean(selfLocked || STATE.canChangeDedup === false));
+  if ($('f-role')) $('f-role').disabled = selfLocked;
+  if ($('f-code')) $('f-code').disabled = selfLocked;
+  if ($('f-quota')) $('f-quota').disabled = selfLocked;
+  if ($('btn-save')) $('btn-save').disabled = selfLocked;
+  if ($('btn-delete')) $('btn-delete').disabled = selfLocked;
+}
+
 /* ------------------------------------------------------------ انتخاب */
 function selectUser(username) {
   const user = STATE.users.find((u) => u.username === username);
   if (!user) return;
+  const isSelf = Boolean(STATE.current
+    && String(user.username || '').toLowerCase() === String(STATE.current).toLowerCase());
   STATE.selected = username;
   renderRows();
   $('form-title').textContent = 'ویرایش: ' + username;
   $('f-username').value = user.username;
-  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin';
+  $('f-username').disabled = String(user.username || '').toLowerCase() === 'admin'
+    || (isSelf && STATE.actorIsAdmin === false);
   $('f-role').value = user.role;
   $('f-code').value = user.code || '';
+  $('f-quota').value = user.dup_quota_daily != null ? user.dup_quota_daily : 0;
   $('f-password').value = '';
   $('f-confirm').value = '';
   setPillsOnline($('perms'), user.role === 'admin' ? STATE.permCatalog.map((p) => p.key) : user.permissions);
-  setPillsDisabled($('perms'), user.role === 'admin');
   setPillsOnline($('dedup'), user.dedup_parts);
+  applyActorLimits(user.role === 'admin', isSelf);
   say('کاربر «' + username + '» انتخاب شد.');
 }
 
@@ -2189,9 +3370,12 @@ function clearForm() {
   $('form').reset();
   $('f-username').disabled = false;
   $('f-role').value = STATE.roles[0] || 'operator';
-  setPillsOnline($('perms'), STATE.defaults);
-  setPillsDisabled($('perms'), $('f-role').value === 'admin');
+  const defPerms = (STATE.actorIsAdmin === false && STATE.actorPerms)
+    ? STATE.defaults.filter((k) => STATE.actorPerms.includes(k))
+    : STATE.defaults;
+  setPillsOnline($('perms'), defPerms);
   setPillsOnline($('dedup'), STATE.dedupDefault);
+  applyActorLimits($('f-role').value === 'admin', false);
   say('فرم برای کاربر تازه آماده است.');
 }
 
@@ -2211,6 +3395,8 @@ async function saveUser() {
     confirm: $('f-confirm').value,
     role: $('f-role').value,
     code: $('f-code').value.trim(),
+    // ۱.۶۶.۳۸: سهمیهٔ روزانهٔ چاپ تکراری (۰ یعنی بدون اجازه) — رشته هم قبول است
+    dup_quota_daily: $('f-quota').value,
     permissions: checkedValues($('perms')),
     dedup_parts: checkedValues($('dedup')),
     current: STATE.current,
@@ -2343,7 +3529,10 @@ $('btn-save-tpl').addEventListener('click', saveTemplates);
 
 document.querySelectorAll('#tabs .tab').forEach((tab) => {
   /* ۱.۴۶.۰: showView پیش از رفتن، «ذخیره نشده» را می‌پرسد (async) */
-  tab.addEventListener('click', () => { showView(tab.dataset.view); });
+  tab.addEventListener('click', async () => {
+    if (tab.dataset.view === 'history') { HIST_BARCODE_QUERY = null; $('hist-barcode').value = ''; }
+    await showView(tab.dataset.view);
+  });
 });
 document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
   tab.addEventListener('click', () => showSub(tab.dataset.sub));
@@ -2356,12 +3545,120 @@ document.querySelectorAll('#guide-tabs .guide-tab').forEach((tab) => {
 $('hist-from').addEventListener('input', () => renderHistory(HIST_DATA));
 $('hist-to').addEventListener('input', () => renderHistory(HIST_DATA));
 $('hist-search').addEventListener('input', () => {
+  HIST_BARCODE_QUERY = null; $('hist-barcode').value = '';
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, 200);
 });
 $('hist-search').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); loadHistory(); }
   if (event.key === 'Escape') { event.target.value = ''; loadHistory(); }
+});
+let failReportPreviousFocus = null;
+async function openFailReport(barcode) {
+  /* ۱.۶۶.۶۰: گزارش خطا در خود برنامه و داخل مودال نمایش داده می‌شود؛
+     پنجره یا تب جداگانه باز نمی‌کنیم. */
+  const value = String(barcode || '').trim();
+  if (!value) return;
+  const modal = $('modal-fail-report');
+  const title = $('fail-report-title');
+  const status = $('fail-report-status');
+  const wrap = $('fail-report-table-wrap');
+  const head = $('fail-report-head');
+  const body = $('fail-report-rows');
+  failReportPreviousFocus = document.activeElement;
+  title.textContent = 'گزارش خطاها — ' + value;
+  status.textContent = 'در حال بارگذاری گزارش خطاها…';
+  status.hidden = false;
+  wrap.hidden = true;
+  head.textContent = '';
+  body.textContent = '';
+  modal.hidden = false;
+  $('fail-report-close').focus();
+
+  const data = await call('history_fail_lines', value);
+  if (modal.hidden) return;
+  if (!data || !data.ok) {
+    status.textContent = (data && data.message) || 'گزارش خطاها بارگذاری نشد.';
+    return;
+  }
+  const lines = Array.isArray(data.rows) ? data.rows : [];
+  const headers = ['مرحله', 'نوع', 'قطعه', 'ایده‌آل', 'CH+', 'CH-',
+                   'STD', 'T+', 'T-', 'اندازه', 'خطا%'];
+  const keys = ['step', 'type', 'device', 'ideal',
+                'ch_p', 'ch_n', 'std', 't_p', 't_n', 'meas',
+                'error_pct'];
+  head.textContent = '';
+  headers.forEach((label) => head.appendChild(el('th', '', label)));
+  body.textContent = '';
+  if (!lines.length) {
+    const row = document.createElement('tr');
+    const cell = el('td', 'fail-report-empty', 'برای این سریال خطایی ثبت نشده است.');
+    cell.colSpan = headers.length;
+    row.appendChild(cell);
+    body.appendChild(row);
+  } else {
+    lines.forEach((line) => {
+      const row = document.createElement('tr');
+      keys.forEach((key) => {
+        const value = line[key];
+        const cell = el('td', '', value == null ? '' : String(value));
+        if (key !== 'run_text') cell.dir = 'ltr';
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+  const latestRun = lines.reduce((latest, line) =>
+    (!latest || Number(line.id || 0) > Number(latest.id || 0)) ? line : latest, null);
+  status.textContent = lines.length
+    ? `گزارش ${value} — ${fa(lines.length)} خطای یکتا — آخرین دور: ${latestRun.run_text || '—'}`
+    : `گزارش ${value} — خطایی ثبت نشده است.`;
+  wrap.hidden = false;
+}
+
+function closeFailReport() {
+  $('modal-fail-report').hidden = true;
+  if (failReportPreviousFocus && typeof failReportPreviousFocus.focus === 'function') {
+    failReportPreviousFocus.focus();
+  }
+  failReportPreviousFocus = null;
+}
+$('btn-event-detail-close').addEventListener('click', closeEventDetail);
+$('btn-event-detail-ok').addEventListener('click', closeEventDetail);
+$('modal-event-detail').addEventListener('click', (event) => {
+  if (event.target === $('modal-event-detail')) closeEventDetail();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('modal-event-detail').hidden) {
+    event.preventDefault();
+    closeEventDetail();
+  }
+});
+
+$('fail-report-close').addEventListener('click', closeFailReport);
+$('modal-fail-report').addEventListener('click', (event) => {
+  if (event.target === $('modal-fail-report')) closeFailReport();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('modal-fail-report').hidden) {
+    event.preventDefault();
+    closeFailReport();
+  }
+});
+
+function searchHistoryBarcode() {
+  const value = $('hist-barcode').value.trim();
+  if (!value) { $('hist-barcode').focus(); return; }
+  clearTimeout(searchTimer);
+  HIST_BARCODE_QUERY = value;
+  $('hist-search').value = '';
+  $('hist-from').value = ''; $('hist-to').value = '';
+  loadHistory();
+  openFailReport(value);
+}
+$('btn-hist-barcode').addEventListener('click', searchHistoryBarcode);
+$('hist-barcode').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); searchHistoryBarcode(); }
 });
 $('btn-hist-show').addEventListener('click', loadHistory);
 $('btn-hist-refresh').addEventListener('click', loadHistory);
@@ -2378,20 +3675,10 @@ $('btn-hist-clear').addEventListener('click', async () => {
 });
 $('btn-hist-export').addEventListener('click', exportHistory);
 
-/* ---------- ۱.۴۵.۰: آیکون‌های سبک متن — ضخیم/مورب/زیرخط/خط‌خورده ----------
-   هر گروه beside فونتِ خودش: pass/fail روی صفحهٔ چاپ، witness در فرم برگه،
-   و pos داخل مودال «پیش‌نمایش و جایگاه». */
+/* آیکون‌های سبک متن در پنجرهٔ پیش‌نمایش. */
 document.querySelectorAll('.style-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const prefix = btn.dataset.target;
-    /* ۱.۴۸.۰ (درخواست صاحب پروژه): سبکِ برگهٔ شاهد در خودِ صفحه فقط «نمایش» است؛
-       تغییرش در پنجرهٔ «پیش‌نمایش و جایگاه» انجام می‌شود. */
-    if (prefix === 'witness') {
-      if ($('modal-position').hidden) {
-        toast('سبک و فونت این برگه را از «پیش‌نمایش و جایگاه» عوض کنید.', 'ok');
-        return;
-      }
-    }
     const flags = styleFlags(styleGet(prefix));
     flags[btn.dataset.style] = !flags[btn.dataset.style];
     styleSet(prefix, flags);
@@ -2412,19 +3699,50 @@ $('btn-pos-fail').addEventListener('click', () => openPosition('fail'));
 $('btn-wit-preview').addEventListener('click', () => openPosition('witness'));
 
 $('btn-pos-save').addEventListener('click', async () => {
-  // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰)
+  if (!validPositionCopies()) return;
+  // «ثبت جایگاه»: ذخیره و بستن پیش‌نمایش (درخواست ۱.۴۲.۰) + ذخیرهٔ المان‌های مستقل (۱.۶۰.۰)
+  if (POS.elementsEdited && POS.target && ['pass', 'fail', 'witness'].includes(POS.target.kind)) {
+    const res = await call('position_save_elements', POS.target.kind, POS.elements || [], POS.selectedEl, POS.target.sampleId, POS.target.code);
+    if (!res || !res.ok) {
+      toast((res && res.message) || 'ذخیرهٔ المان‌ها ناموفق بود.', 'err');
+      return;
+    }
+    if (res.message) toast(res.message, 'ok');
+    POS.elementsEdited = false;
+  }
   if (await commitPosition()) closePosition();
 });
 $('btn-pos-close').addEventListener('click', closePosition);
 $('btn-pos-x').addEventListener('click', closePosition);
+$('pos-copies').addEventListener('input', () => {
+  rememberPositionEdit();
+  POS.copies = $('pos-copies').value;
+});
 /* فونت همین کادر: عوض کن، همان لحظه در پیش‌نمایش ببین (بدون ذخیره تا «ثبت جایگاه») */
 let posFontTimer = null;
 $('pos-font').addEventListener('input', () => {
-  clearTimeout(posFontTimer);
-  posFontTimer = setTimeout(() => {
-    if (!POS.data) return;
-    queuePreview(POS.x, POS.y);
-  }, 300);
+  if (!POS.data) return;
+  const value = $('pos-font').value.trim();
+  const num = Number(latinDigits(value));
+  if (value && (!Number.isFinite(num) || num < 8 || num > 400)) return;
+  rememberPositionEdit();
+  const cur = !POS.groupMode && selectedElement();
+  if (cur && cur.type !== 'text') return;
+  if (cur && cur.type === 'text') {
+    if (!value) return;
+    cur.font_px = num;
+    POS.elementsEdited = true;
+    renderPosition(POS.data);
+  } else {
+    POS.labelFont = value;
+    if (value && POS.elements && POS.elements.length) {
+      POS.elements.forEach((item) => { if (item.type === 'text') item.font_px = num; });
+      POS.elementsEdited = true;
+      renderPosition(POS.data);
+    }
+    clearTimeout(posFontTimer);
+    posFontTimer = setTimeout(() => queuePreview(POS.x, POS.y), 300);
+  }
 });
 $('pos-font').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') { event.preventDefault(); $('pos-stage').focus(); }
@@ -2433,6 +3751,7 @@ $('modal-position').addEventListener('click', (event) => {
   if (event.target === $('modal-position')) closePosition();
 });
 $('btn-pos-zero').addEventListener('click', () => {
+  rememberPositionEdit();
   POS.x = 0;
   POS.y = 0;
   updateReadout();
@@ -2441,16 +3760,17 @@ $('btn-pos-zero').addEventListener('click', () => {
 $('btn-pos-print').addEventListener('click', printPositionCurrent);
 $('pos-stage').addEventListener('pointerdown', (event) => {
   if (!POS.data) return;
+  rememberPositionEdit();
   POS.drag = { px: event.clientX, py: event.clientY, x: POS.x, y: POS.y };
   try { $('pos-stage').setPointerCapture(event.pointerId); } catch (err) { /* مرورگر قدیمی */ }
   event.preventDefault();
 });
 $('pos-stage').addEventListener('pointermove', (event) => {
   if (!POS.drag) return;
-  const dx = (event.clientX - POS.drag.px) / POS.scale;
-  const dy = (event.clientY - POS.drag.py) / POS.scale;
-  let next = clampToRoom(POS.drag.x + dx, POS.drag.y - dy);
-  next = clampToRoom(Math.round(next[0] * 2) / 2, Math.round(next[1] * 2) / 2);   // اسنپ نیم‌میلی‌متری
+  const dx = (event.clientX - POS.drag.px) / previewPointerScale();
+  const dy = (event.clientY - POS.drag.py) / previewPointerScale();
+  const snap = (v) => Math.max(-100, Math.min(100, Math.round(v * 2) / 2));   // اسنپ نیم‌میلی‌متری
+  const next = [snap(POS.drag.x + dx), snap(POS.drag.y - dy)];                // بدون محدودساز جایی (مورد۲)
   if (next[0] === POS.x && next[1] === POS.y) return;
   POS.x = next[0];
   POS.y = next[1];
@@ -2459,6 +3779,33 @@ $('pos-stage').addEventListener('pointermove', (event) => {
 });
 $('pos-stage').addEventListener('pointerup', endDrag);
 $('pos-stage').addEventListener('pointercancel', endDrag);
+
+let aboutPreviousFocus = null;
+function closeHiddenAbout() {
+  $('modal-about').hidden = true;
+  if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+  aboutPreviousFocus = null;
+}
+function handleHiddenAboutKey(event) {
+  if (event.key === 'Escape' && !$('modal-about').hidden) {
+    event.preventDefault();
+    $('modal-about').hidden = true;
+    if (aboutPreviousFocus && typeof aboutPreviousFocus.focus === 'function') aboutPreviousFocus.focus();
+    aboutPreviousFocus = null;
+    return;
+  }
+  if (event.ctrlKey && event.shiftKey && event.altKey && !event.metaKey && !event.repeat && event.code === 'KeyA' && $('modal-about').hidden && !document.querySelector('.modal:not([hidden])')) {
+    event.preventDefault();
+    aboutPreviousFocus = document.activeElement;
+    $('modal-about').hidden = false;
+    $('about-close').focus();
+  }
+}
+document.addEventListener('keydown', handleHiddenAboutKey);
+$('about-close').addEventListener('click', closeHiddenAbout);
+$('modal-about').addEventListener('click', (event) => {
+  if (event.target === $('modal-about')) closeHiddenAbout();
+});
 
 document.addEventListener('keydown', async (event) => {
   if (event.key === 'Escape' && !$('modal-profile').hidden) { closeUserProfile(); return; }
@@ -2478,17 +3825,49 @@ document.addEventListener('keydown', async (event) => {
   if (event.key === 'Enter' && event.ctrlKey && currentView === 'users') { event.preventDefault(); saveUser(); return; }
 });
 
+function nudgeElement(direction, fine) {
+  if (POS.data && (POS.data.render_mode || 'text') !== 'text') return false;
+  const els = (POS.elements && POS.elements.length) ? POS.elements : [];
+  if (!els.length) return false;
+  const targets = POS.groupMode ? els : (selectedElement() ? [selectedElement()] : []);
+  if (!targets.length) return false;
+  const step = fine ? 0.25 : 0.5;
+  const dx = direction === 'left' ? -step : (direction === 'right' ? step : 0);
+  const dy = direction === 'up' ? step : (direction === 'down' ? -step : 0);
+  rememberPositionEdit();
+  targets.forEach((el) => {
+    el.x_mm = Math.round(((Number(el.x_mm) || 0) + dx) * 100) / 100;
+    el.y_mm = Math.round(((Number(el.y_mm) || 0) + dy) * 100) / 100;
+  });
+  POS.elementsEdited = true;
+  renderPosition(POS.data);
+  return true;
+}
+
 /* ۱.۴۳.۱: کلیدهای مکان‌نما در فاز capture گرفته می‌شوند تا هیچ عنصری آن‌ها را
    نبلعد و «بین دکمه‌ها/صفحه» جابه‌جا نشوند؛ هدفِ فوکوس هم مهم نیست. */
 window.addEventListener('keydown', (event) => {
   if ($('modal-position').hidden || !POS.data) return;
   const tag = (event.target && event.target.tagName) || '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  /* ۱.۶۶.۱۰۴ (گزارش صاحب پروژه: «کلید چپ می‌زنم می‌ره پایین»): کلیدهای جهت‌دار
+     حق منوها و کادرهای عددی را نمی‌خورند؛ قبلاً با فوکوس روی منوی «چرخش/نوع»،
+     کلید چپ/راست مقدار منو را عوض می‌کرد و متن می‌چرخید — به‌نظر «جابه‌جایی
+     اشتباه». حالا فقط کادرهای متنی (تایپ/کرسر) کلید را برای خودشان نگه می‌دارند. */
+  const targetType = String((event.target && event.target.type) || '').toLowerCase();
+  const keepsArrows = tag === 'TEXTAREA'
+    || (tag === 'INPUT' && !['number', 'range', 'checkbox', 'radio'].includes(targetType));
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && String(event.key).toLowerCase() === 'z') {
+    const textInput = tag === 'TEXTAREA' || (tag === 'INPUT' && !['number'].includes(event.target.type));
+    if (!textInput && undoPositionEdit()) { event.preventDefault(); event.stopPropagation(); }
+    return;
+  }
+  if (keepsArrows) return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];
   if (!direction) return;
   event.preventDefault();
   event.stopPropagation();
+  if (nudgeElement(direction, event.ctrlKey)) return;
   nudgeLocal(direction, event.ctrlKey);
 }, true);
 
@@ -2598,6 +3977,26 @@ $('modal-unsaved').addEventListener('click', (event) => {
 });
 $('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
 $('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
+
+/* ۱.۶۶.۳۸: سیم‌کشی پنجرهٔ «تأیید چاپ تکراری» */
+document.addEventListener('keydown', handleDuplicateKeydown, true);
+$('btn-dup-yes').addEventListener('click', () => {
+  $('dup-step1').hidden = true;
+  $('dup-step2').hidden = false;
+  try { $('f-dup-user').focus(); } catch (err) { /* بی‌اهمیت */ }
+});
+$('btn-dup-no').addEventListener('click', () => {
+  const ev = DUP.ev;
+  closeDuplicate();
+  markDuplicateDeclined(ev);   // نمایش «رد شده» + ثبت در لاگ
+  toast('تکراری — رد شد؛ چاپی انجام نشد.', '');
+});
+$('btn-dup-x').addEventListener('click', () => closeDuplicate());
+$('btn-dup-back').addEventListener('click', () => {
+  $('dup-step2').hidden = true;
+  $('dup-step1').hidden = false;
+});
+$('dup-step2').addEventListener('submit', confirmDuplicatePrint);
 $('btn-confirm-x').addEventListener('click', () => closeConfirm(false));
 $('modal-confirm').addEventListener('click', (event) => {
   if (event.target === $('modal-confirm')) closeConfirm(false);
@@ -2607,8 +4006,8 @@ $('own-form').addEventListener('submit', saveOwnPassword);
 /* ------------------------------------------------------------ شروع */
 function demoApi() {
   /* داده‌ی نمونه برای دیدن ظاهر بدون پل (مثلاً در مرورگر) — هیچ چیزی ذخیره نمی‌شود. */
-  const perms = ['print', 'printer', 'folder', 'templates', 'witness', 'settings', 'history',
-                 'export_csv', 'manage_users', 'view_codes'];
+  const perms = ['print', 'preview', 'printer', 'folder', 'templates', 'witness', 'settings',
+                 'driver_settings', 'guide', 'history', 'export_csv', 'manage_users', 'view_codes'];
   const can = {};
   perms.forEach((key) => { can[key] = true; });
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
@@ -2633,14 +4032,15 @@ function demoApi() {
                     as_is: 'تاریخ و ساعت همان‌طور که در گزارش است چاپ می‌شود: 01/05/26 · 07:28:43',
                     jalali: 'تاریخ شمسی با ارقام فارسی و فونت Vazirmatn: ۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳' },
                   variables: ['{serial}', '{date}', '{time}', '{status}', '{filename}', '{id}',
-                              '{USER}', '{USER-CODE}', '{barcode}'], can, user };
+                              '{user}', '{user-code}', '{barcode}', 'QR{{serial}}', 'BARCODE{{serial}}',
+                              'R{90}', '{serial,1,5}', '{date,short}', '{date,compact}', '{time,short}'], can, user };
   const events = [
     { id: 1, result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
       filename: 'Board 1_260105_072843.txt',
       message: 'چاپ شد: Board 1_260105_072843.txt', ok: true, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' },
     { id: 2, result: 'duplicate', result_label: 'تکراری — چاپ نشد',
-      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      result_hint: 'همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
       filename: 'Board 1_260105_072843.txt',
       message: 'تکراری — چاپ نشد: Board 1_260105_072843.txt', ok: null, at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴' },
   ];
@@ -2650,12 +4050,18 @@ function demoApi() {
   const history = [
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', result: 'printed', result_label: 'چاپ PASS',
       result_hint: 'گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.',
-      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt',
+      detail: 'چاپ PASS با متن کادر PASS روی لیبل POSTEK C168 و بدون خطا انجام شد',
+      printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۴', result: 'duplicate', result_label: 'تکراری — چاپ نشد',
-      result_hint: 'همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
-      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt', printer: 'POSTEK C168 300s' },
+      detail: 'همین شناسه قبلاً چاپ شده بود و طبق شرط ضدتکرار دوباره چاپ نشد',
+      result_hint: 'همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.',
+      status: 'PASS', unique_id: '01/05/26 07:28:43', filename: 'Board 1_260105_072843.txt',
+      printer: 'POSTEK C168 300s' },
     { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', result: 'failed', result_label: 'ناموفق — خطای پرینتر',
-      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.',
+      detail: 'پرینتر خاموش بود؛ چاپ انجام نشد و با رسیدن فایل بعدی دوباره تلاش می‌شود',
+      print_error: 'پرینتر «POSTEK C168 300s» آماده نیست — کابل و برق را بررسی کنید',
+      result_hint: 'فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. دلیلش در ستون «وضعیت چاپ» ثبت می‌شود — پرینتر را درست کنید و برد را دوباره بفرستید.',
       status: 'FAIL', unique_id: '02/05/26 10:00:00', filename: 'Board 2_260502_100000.txt', printer: 'POSTEK C168 300s' },
   ];
   const users = [
@@ -2674,15 +4080,21 @@ function demoApi() {
   const usersPayload = () => ({ ok: true, message: '', users, current: 'admin',
     roles: ['admin', 'operator', 'maintenance', 'network', 'quality'],
     role_labels: { admin: 'ادمین', operator: 'اپراتور', maintenance: 'تعمیرات', network: 'نت', quality: 'کیفیت' },
-    defaults_by_role: { admin: perms, operator: ['print', 'history', 'view_codes'], maintenance: [], network: [], quality: [] },
-    default_operator_permissions: ['print', 'history', 'view_codes'],
+    defaults_by_role: { admin: perms, operator: ['history', 'view_codes'], maintenance: [], network: [], quality: [] },
+    default_operator_permissions: ['history', 'view_codes'],
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
+  let demoUiZoom = 100, demoPreviewZoom = 100;
+  let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
+    fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
+    default_templates: Object.assign({}, defaults),
+    ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
+    watch_method: 'queue', watch_recovery: 'auto',
     backup: { default_name: 'ict_printer_backup_20261209_081200.db', dir: 'C:/Users/You/AppData/Roaming/ICTPrinter' } });
   const position = (kind, x, y, code, font) => {
     const ox = x === null || x === undefined ? 0 : x;
@@ -2714,7 +4126,17 @@ function demoApi() {
   const witnessPayload = () => ({ ok: true, message: '', enabled: true, printer: print.printer,
     rows: witnessRows, count: witnessRows.length, total: witnessRows.length, query: '',
     variables: ['{code}', '{title}', '{barcode}', '{date}', '{time}', '{USER}', '{USER-CODE}'],
-    default_template: 'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}',
+    commands: [
+      ['{code}', 'کد همین نمونهٔ شاهد'], ['{title}', 'عنوان همین نمونهٔ شاهد'],
+      ['{barcode}', 'بارکد قطعهٔ ثبت‌شده برای همین شاهد'], ['{date}', 'تاریخ چاپ'],
+      ['{time}', 'ساعت چاپ'], ['{USER}', 'نام کاربری اپراتور'], ['{USER-CODE}', 'کد کاربر اپراتور'],
+      ['{barcode,2,10}', 'برش بارکد از نویسهٔ دوم تا دهم، شامل هر دو'],
+      ['{date,short}', 'تاریخ کوتاه'], ['{date,compact}', 'تاریخ بدون جداکننده'],
+      ['{time,short}', 'ساعت و دقیقه بدون ثانیه'], ['QR{{barcode}}', 'تولید QR از بارکد قطعه'],
+      ['BARCODE{{barcode}}', 'بارکد خطی Code 128؛ فقط نویسه‌های ASCII'],
+      ['R{90}', 'چرخش متن یا کد همان خط به اندازهٔ ۹۰ درجه'],
+    ].map(([token, description]) => ({token, description})),
+    default_template: defaults.witness,
     font_px: 34 });
   return {
     app_state: () => Object.assign({}, state),
@@ -2734,7 +4156,11 @@ function demoApi() {
     pick_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     set_folder: () => Object.assign({}, print, { message: 'پوشهٔ گزارش‌ها ثبت شد.' }),
     open_folder: () => Object.assign({}, print, { message: 'پوشه باز شد.' }),
-    save_templates: () => Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' }),
+    save_templates: (payload) => {
+      if (payload.pass_template !== undefined) print.templates.pass = payload.pass_template;
+      if (payload.fail_template !== undefined) print.templates.fail = payload.fail_template;
+      return Object.assign({}, print, { message: 'قالب‌ها ذخیره شد.' });
+    },
     set_datetime_mode: (mode) => {
       const chosen = mode === 'jalali' ? 'jalali' : 'as_is';
       return Object.assign({}, print, { datetime_mode: chosen,
@@ -2758,10 +4184,14 @@ function demoApi() {
       events: Number(after) > 0 ? [] : events }),
     history_list: (query) => ({ ok: true, rows: history.filter((r) => !query || r.filename.includes(query)),
       query, count: history.length, stats }),
+    history_barcode: (query) => ({ ok: true, barcode_mode: true, query, rows: history.filter((r) => r.serial === query), stats }),
     history_stats: () => ({ ok: true, stats }),
     export_csv: () => done('تاریخچه در فایل print_history.csv ذخیره شد.'),
     settings_state: settings,
-    settings_save: () => Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }),
+    default_templates_state: () => ({ok:true, templates:Object.assign({}, defaults)}),
+    settings_save: (payload) => { demoUiZoom = Number(payload.ui_zoom) || 100; demoPreviewZoom = Number(payload.preview_zoom) || 100;
+      defaults = Object.assign({}, payload.default_templates || defaults);
+      return Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }); },
     settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
       message: 'حداقل 60 × 50 — فعلی 60 × 50 (حرکت 10 میلی‌متر هر طرف)' }),
     backup_create: () => ({ ok: true, message: 'پشتیبان ساخته شد.', path: 'D:/backups/ict_printer_backup.db',
@@ -2803,20 +4233,34 @@ function demoApi() {
               code: 'A-1', permissions: ['print', 'history', 'settings'],
               created_at_text: '۱۴۰۴/۰۱/۰۲ ۰۸:۱۰', last_login_text: '۱۴۰۵/۰۹/۱۸ ۰۸:۱۲',
               exists: true },
-      prints: { user: name || 'admin', tests: 128, pass_printed: 105, fail_printed: 23,
-                witness: 6, failed: 2, duplicates: 7, errors: 0, skipped_empty: 0,
-                printed: 128, total_events: 143, unique_ids: 120,
-                first_at: '2026-11-01T08:00:00', last_at: '2026-12-09T09:00:00',
-                printers: [{ printer: 'POSTEK', count: 90 }],
-                recent_days: [{ date: '2026-12-03', count: 12 }, { date: '2026-12-04', count: 9 },
-                              { date: '2026-12-05', count: 0 }, { date: '2026-12-06', count: 15 },
-                              { date: '2026-12-07', count: 8 }, { date: '2026-12-08', count: 11 },
-                              { date: '2026-12-09', count: 4 }],
+      prints: { user: name || 'admin', tests: 4, pass_printed: 2, fail_printed: 2,
+                witness: 1, failed: 1, duplicates: 1, errors: 0, skipped_empty: 0,
+                printed: 4, total_events: 7, unique_ids: 6,
+                first_at: '2026-12-03T08:00:00', last_at: '2026-12-09T09:00:00',
+                printers: [{ printer: 'POSTEK', count: 7 }],
+                recent_days: [{ date: '2026-12-03', count: 1 }, { date: '2026-12-04', count: 1 },
+                              { date: '2026-12-05', count: 1 }, { date: '2026-12-06', count: 1 },
+                              { date: '2026-12-07', count: 1 }, { date: '2026-12-08', count: 1 },
+                              { date: '2026-12-09', count: 1 }],
                 recent: [] },
-      account: { actions: { login_ok: 12, login_fail: 1, logout: 8, password_change: 1 },
-                 logins: 12, failed_logins: 1, logouts: 8, password_changes: 1, total: 22,
-                 recent: [] },
-      prints_recent: [], period: { days: 1, label: '۱ روز — از نیمه‌شب امروز' },
+      account: { actions: { login_ok: 2, login_fail: 1, logout: 1, password_change: 0 },
+                 logins: 2, failed_logins: 1, logouts: 1, password_changes: 0, total: 4,
+                 recent: [
+                   { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲', action: 'login_ok', action_label: 'ورود موفق', actor: '', detail: '' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۶:۴۰', action: 'logout', action_label: 'خروج', actor: '', detail: '' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۵ — ۰۹:۱۰', action: 'login_fail', action_label: 'ورود ناموفق', actor: '', detail: 'wrong_password' },
+                   { created_at_text: '۱۴۰۵/۰۹/۱۲ — ۰۸:۰۰', action: 'login_ok', action_label: 'ورود موفق', actor: '', detail: '' },
+                 ] },
+      prints_recent: [
+        { created_at_text: '۱۴۰۵/۰۹/۱۸ — ۰۹:۰۲', result: 'printed', status: 'PASS', result_label: 'چاپ PASS', result_tone: 'ok', unique_id: 'SN-1007', filename: 'r7.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۷ — ۱۵:۴۵', result: 'printed', status: 'FAIL', result_label: 'چاپ FAIL', result_tone: 'ok', unique_id: 'SN-1006', filename: 'r6.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۶ — ۱۲:۲۰', result: 'witness', status: 'WITNESS', result_label: 'چاپ برگهٔ شاهد', result_tone: 'ok', unique_id: 'W-01', filename: 'w1.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۵ — ۱۰:۱۱', result: 'duplicate', status: 'PASS', result_label: 'تکراری — چاپ نشد', result_tone: 'warn', unique_id: 'SN-1001', filename: 'r5.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۴ — ۰۹:۳۰', result: 'failed', status: 'PASS', result_label: 'چاپ نشد — خطای پرینتر', result_tone: 'err', unique_id: 'SN-1004', filename: 'r4.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۳ — ۱۱:۰۰', result: 'printed', status: 'FAIL', result_label: 'چاپ FAIL', result_tone: 'ok', unique_id: 'SN-1002', filename: 'r2.txt', printer: 'POSTEK' },
+        { created_at_text: '۱۴۰۵/۰۹/۱۲ — ۰۸:۰۵', result: 'printed', status: 'PASS', result_label: 'چاپ PASS', result_tone: 'ok', unique_id: 'SN-1001', filename: 'r1.txt', printer: 'POSTEK' },
+      ],
+      period: { days: 0, label: 'همهٔ تاریخچه (بدون صفر شدن)' },
     }),
     login_log: (search, action) => ({ ok: true, query: search, action, only_me: false,
       filters: [{ label: 'همهٔ رویدادها', value: '' }, { label: 'ورود موفق', value: 'login_ok' },
@@ -2830,7 +4274,7 @@ function demoApi() {
     list_users: (query) => Object.assign(usersPayload(), {
       visible: users.map((u) => u.username).filter((n) => !query || n.includes(query)),
       query, total: users.length }),
-    role_defaults: (role) => ({ ok: true, role, permissions: role === 'admin' ? perms : ['print'] }),
+    role_defaults: (role) => ({ ok: true, role, permissions: role === 'admin' ? perms : ['history', 'view_codes'] }),
     create_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ کاربری ساخته نمی‌شود.' }),
     update_user: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ تغییری ذخیره نمی‌شود.' }),
     change_password: () => ({ ok: false, message: 'حالت نمایش طراحی است؛ رمزی عوض نمی‌شود.' }),
@@ -2846,6 +4290,7 @@ async function boot() {
     const state = await call('app_state');
     if (!state) return;
     applyTheme(state.theme_css);
+    applyDisplayZoom(state.ui_zoom, state.preview_zoom);
     if (state.authenticated) await enterApp(state);
     else showLogin(state);
     return;
@@ -2859,3 +4304,13 @@ async function boot() {
 if (window.pywebview && window.pywebview.api) boot();
 else window.addEventListener('pywebviewready', boot);
 setTimeout(boot, 400);
+
+// بازچینی محلی پیش‌نمایش بدون ذخیره یا تغییر هندسهٔ چاپ.
+let resizePreviewTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizePreviewTimer);
+  resizePreviewTimer = setTimeout(() => {
+    if (POS.data && !$('modal-position').hidden && !POS.drag && !POS.elDrag)
+      renderPosition(Object.assign({}, POS.data, { offset: [POS.x, POS.y] }));
+  }, 100);
+});

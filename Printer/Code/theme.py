@@ -19,7 +19,6 @@
 """
 import json
 import os
-import os
 import re
 import sys
 import tempfile
@@ -269,6 +268,10 @@ THEME_DEFS = {
 # -------------------------------------------------------------------
 # ابزار رنگ — خالص و قابل تست
 # -------------------------------------------------------------------
+import logging
+
+logger = logging.getLogger(__name__)
+
 def normalize_hex(color):
     """هر قالب رنگ hex («#abc» یا «abcdef») را به «#aabbcc» کوچک تبدیل می‌کند.
 
@@ -730,6 +733,22 @@ def init_window(root, palette=None):
     darken_window_frame(root)
 
 
+_WIN_ICON_REFS = []
+
+
+def set_app_user_model_id(app_id="ICT.Printer.App"):
+    """جداسازی پنجره از آیکون پیش‌فرض python.exe در نوار وظیفهٔ ویندوز."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(str(app_id))
+        return True
+    except Exception:
+        logger.debug("SetCurrentProcessExplicitAppUserModelID failed", exc_info=True)
+        return False
+
+
 def apply_app_icon(window):
     """آیکون برنامه را روی پنجره می‌گذارد (۱.۴۸.۰) — بهترین تلاش، هیچ‌وقت استثنا.
 
@@ -739,10 +758,72 @@ def apply_app_icon(window):
     try:
         import config
         path = getattr(config, "ICON_PATH", "")
-        if path and os.path.isfile(path):
+        if not (path and os.path.isfile(path)):
+            return ""
+        applied = False
+        try:
             window.iconbitmap(default=path)
-            return path
+            applied = True
+        except Exception:
+            logger.debug("iconbitmap(default=...) failed", exc_info=True)
+        try:
+            window.iconbitmap(path)
+            applied = True
+        except TypeError:
+            pass
+        except Exception:
+            logger.debug("iconbitmap(path) failed", exc_info=True)
+
+        if hasattr(window, "iconphoto"):
+            try:
+                import tkinter as tk
+                assets_dir = os.path.dirname(path)
+                photos = []
+                for name in ("icon-256.png", "icon-64.png", "icon-32.png"):
+                    png_path = os.path.join(assets_dir, name)
+                    if os.path.isfile(png_path):
+                        photos.append(tk.PhotoImage(master=window, file=png_path))
+                if photos:
+                    window.iconphoto(True, *photos)
+                    window._app_icon_photos = photos
+                    applied = True
+            except Exception:
+                logger.debug("iconphoto fallback failed", exc_info=True)
+
+        if sys.platform == "win32" and hasattr(window, "winfo_id"):
+            try:
+                import ctypes
+                from ctypes import wintypes
+                window.update_idletasks()
+                hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+                user32 = ctypes.WinDLL("user32", use_last_error=True)
+                user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+                user32.GetSystemMetrics.restype = ctypes.c_int
+                user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                                              ctypes.c_int, ctypes.c_int, wintypes.UINT]
+                user32.LoadImageW.restype = wintypes.HANDLE
+                user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT,
+                                                wintypes.WPARAM, wintypes.LPARAM]
+                user32.SendMessageW.restype = wintypes.LPARAM
+                h_small = user32.LoadImageW(None, path, 1,
+                                            user32.GetSystemMetrics(49) or 16,
+                                            user32.GetSystemMetrics(50) or 16, 0x0010)
+                h_big = user32.LoadImageW(None, path, 1,
+                                          user32.GetSystemMetrics(11) or 32,
+                                          user32.GetSystemMetrics(12) or 32, 0x0010)
+                if h_small:
+                    user32.SendMessageW(hwnd, 0x0080, 0, h_small)
+                    _WIN_ICON_REFS.append(h_small)
+                    applied = True
+                if h_big:
+                    user32.SendMessageW(hwnd, 0x0080, 1, h_big)
+                    _WIN_ICON_REFS.append(h_big)
+                    applied = True
+            except Exception:
+                logger.debug("Win32 WM_SETICON on Tk window failed", exc_info=True)
+        return path if applied else ""
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     return ""
 
@@ -773,6 +854,7 @@ def configure_ttk(style, palette=None):
     try:
         style.theme_use("clam")
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     font = ("Vazirmatn", 9)
     style.configure(".", background=p["CARD"], foreground=p["TEXT"],
@@ -903,6 +985,7 @@ def restyle_widget_tree(widget, palette=None):
             try:
                 value = current_widget.cget(option)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
             if not isinstance(value, str):
                 continue
@@ -915,10 +998,12 @@ def restyle_widget_tree(widget, palette=None):
                     current_widget.configure(**{option: role_map[key]})
                     changed += 1
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
         try:
             stack.extend(current_widget.winfo_children())
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             continue
     return changed
 

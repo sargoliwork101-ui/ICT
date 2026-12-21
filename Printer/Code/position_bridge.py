@@ -6,7 +6,7 @@
 """همان هندسه و همان محدودیت‌های `printer_app.open_position_preview`.
 
 هیچ محاسبه‌ای این‌جا بازنویسی نشده است: ابعاد صفحهٔ سفید از `preview_canvas_mm`،
-بازهٔ مجاز از **خود متن** با `offset_room_for_text`، چیدمان واقعی با `measure_layout`
+بازهٔ راهنما (بدون اعمال خودکار — مورد۲) از **خود متن** با `offset_room_for_text`، چیدمان واقعی با `measure_layout`
 و گام‌های صفحه‌کلید با `nudge_offset` می‌آیند. پل فقط خروجی را به میلی‌متر برمی‌گرداند
 تا رابط HTML آن را بکشد؛ جاوااسکریپت هیچ هندسه‌ای حساب نمی‌کند.
 
@@ -98,17 +98,18 @@ class PositionBridge:
         using_driver_area = False
         if caps:
             try:
-                dpi = (caps.get("dpi") or (203, 203))[0] or 203
+                dpi_x, dpi_y = caps.get("dpi") or (203, 203)
+                dpi_x, dpi_y = dpi_x or 203, dpi_y or 203
                 printable_px = caps["printable_px"]
                 dev_w = max(1, int(printable_px[0]))
                 dev_h = max(1, int(printable_px[1]))
-                page_w_mm = max(2.0, printable_px[0] / dpi * 25.4)
-                page_h_mm = max(2.0, printable_px[1] / dpi * 25.4)
+                page_w_mm = max(2.0, printable_px[0] / dpi_x * 25.4)
+                page_h_mm = max(2.0, printable_px[1] / dpi_y * 25.4)
                 physical = {
-                    "x_mm": round(-caps["physical_offset_px"][0] / dpi * 25.4, 2),
-                    "y_mm": round(-caps["physical_offset_px"][1] / dpi * 25.4, 2),
-                    "w_mm": round(caps["physical_px"][0] / dpi * 25.4, 2),
-                    "h_mm": round(caps["physical_px"][1] / dpi * 25.4, 2),
+                    "x_mm": round(-caps["physical_offset_px"][0] / dpi_x * 25.4, 2),
+                    "y_mm": round(-caps["physical_offset_px"][1] / dpi_y * 25.4, 2),
+                    "w_mm": round(caps["physical_px"][0] / dpi_x * 25.4, 2),
+                    "h_mm": round(caps["physical_px"][1] / dpi_y * 25.4, 2),
                 }
                 using_driver_area = True
             except Exception:
@@ -150,10 +151,11 @@ class PositionBridge:
         else:
             x0 = y0 = box_w = 0.0
         box_h = float(measured.get("text_block_height") or measured.get("font_height") or 0)
+        dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
         return printing.offset_room_for_text(
             geo["paper_w_mm"], geo["paper_h_mm"], geo["canvas_w_mm"], geo["canvas_h_mm"],
-            text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
-            text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
+            text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm_y,
+            text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm_y)
 
     def _font_override(self, font_px):
         """فونتِ روی صفحهٔ کاربر → عدد معتبر؛ خالی = «خودکار» (None)؛ نامعتبر = استثنا."""
@@ -204,7 +206,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ پیش‌نمایش
     def _build(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-               font_px=None, style=None):
+               font_px=None, style=None, render_mode=None):
         sheet = self._sheet(kind, template, sample_id, code, font_px, style)
         if sheet is None:
             return {"ok": False, "kind": kind, "message": "این کد شاهد پیدا نشد."}
@@ -226,41 +228,101 @@ class PositionBridge:
                 offset_y = 0.0
         else:
             offset_x, offset_y = wanted
-        offset_x, offset_y = printing.clamp_offset_to_room(offset_x, offset_y, room)
+        # مورد۲/§۲۰۰: بدون clamp خودکار — کادر خط‌چین فقط راهنماست؛ جای واقعی
+        # همانی است که کاربر کشیده/ثبت کرده و چاپ همان را می‌فرستد. بیرون‌بودن
+        # با مقایسهٔ raw/printed پایین‌تر پرچم می‌شود (off_page / خطوط قرمز).
 
         dev_per_mm = geo["dev_w"] / geo["page_w_mm"]
+        dev_per_mm_y = geo["dev_h"] / geo["page_h_mm"]
+        # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): خطوط و پرچم‌ها روی مقدار **مؤثر**
+        # (آفست + جابه‌جایی) سنجیده می‌شوند تا پیش‌نمایش همانی را نشان دهد که
+        # چاپ می‌نشیند (قانون ۱۳)؛ data["offset"] خالص می‌ماند تا ذخیره/درگ
+        # جابه‌جایی را جمع نزند و «صفر کردن» کامل برگردد.
+        shift = printing.print_shift(self.main.history.get_kv)
+        eff_x = offset_x + shift[0]
+        eff_y = offset_y + shift[1]
         args = (text, box, geo["dev_w"], geo["dev_h"])
         kwargs = {"font_height": font_px_effective,
-                  "offset_x_px": int(round(offset_x * dev_per_mm)),
-                  "offset_y_px": -int(round(offset_y * dev_per_mm))}      # +Y = بالا
+                  "offset_x_px": int(round(eff_x * dev_per_mm)),
+                  "offset_y_px": -int(round(eff_y * dev_per_mm_y))}      # +Y = بالا
         raw = printing.measure_layout(*args, clamp=False, **kwargs)
         printed = printing.measure_layout(*args, clamp=True, **kwargs)
         off_page = (raw["lines"] != printed["lines"]) or bool(
             raw["off_left"] or raw["off_right"] or raw["off_top"] or raw["off_bottom"])
         lines = [{
             "x_mm": round(px / dev_per_mm, 3),
-            "y_mm": round(py / dev_per_mm, 3),
+            "y_mm": round(py / dev_per_mm_y, 3),
             "w_mm": round(pw / dev_per_mm, 3),
             "text": line_text,
-            # داخل ناحیهٔ چاپ (لیبل) است؟ بیرون از آن روی کاغذ بریده می‌شود
+            # بیرون از محدودهٔ درایور، چاپ فیزیکی ممکن است محدود شود.
             "ok": bool(px >= 0 and px + pw <= geo["dev_w"] and py >= 0 and py < geo["dev_h"]),
         } for px, py, line_text, pw in raw["lines"]]
+        rmode = "text"
+        if kind in ("pass", "fail"):
+            rmode = render_mode if render_mode is not None else (self.main.history.get_kv(f"{kind}_render_mode", "text") or "text")
+        elif kind == WITNESS_KIND:
+            rmode = render_mode if render_mode is not None else ((sheet["sample"] or {}).get("render_mode") or "text")
+        if rmode not in ("text", "qr", "barcode"):
+            raise ValueError("نوع چاپ نامعتبر است")
+        code_svg, code_warn = "", ""
+        if rmode in ("qr", "barcode"):
+            try:
+                import codes as _codes
+                code_svg, code_warn = _codes.render_svg_data_uri(rmode, sheet["text"])
+            except Exception as exc:
+                code_warn = str(exc)
+        elements_preview = []
+        if kind in ("pass", "fail"):
+            import label_elements as _le
+            raw_els = self.main.history.get_kv(f"{kind}_elements", "") or ""
+            _st, _ctx = self.main._sample_context(kind)
+            source_template = template if template is not None else self.main._templates()[kind]
+            if raw_els.strip():
+                linked = _le.link_template_elements(raw_els, source_template)
+                elements_preview = _le.preview_elements(
+                    _le.apply_label_style(linked, sheet["style"]), _ctx)
+            elif _le.has_directives(source_template):
+                auto_els = _le.parse_template_lines(
+                    source_template, page_h_mm=geo["page_h_mm"],
+                    font_px=font_px_effective, style=sheet["style"])
+                elements_preview = _le.preview_elements(auto_els, _ctx)
+        if kind == WITNESS_KIND:
+            import label_elements as _le
+            import witness_bridge as _wb
+            sample = sheet["sample"]
+            source = sample.get("template", "") if template is None else template
+            ctx = self.witness._context(sample)
+            raw_els = sample.get("elements") or ""
+            if raw_els:
+                elements_preview = _wb.preview_layout(sample, ctx, source, style=sheet["style"])
+            elif _le.has_directives(source):
+                raw_auto = _le.parse_template_lines(source, page_h_mm=geo["page_h_mm"],
+                                                    font_px=font_px_effective, style=sheet["style"])
+                elements_preview = _wb.preview_layout(sample, ctx, source, raw_auto, sheet["style"])
+        # Whole-label QR/barcode overrides independent element layout in printing.
+        if rmode in ("qr", "barcode"):
+            elements_preview = []
         data = {
             "ok": True,
             "message": "",
             "kind": kind,
             "label": sheet["label"],
             "offset": [offset_x, offset_y],
+            "print_shift": [shift[0], shift[1]],
             "room": list(room),
             "lines": lines,
-            "font_mm": round(raw["font_height"] / dev_per_mm, 3),
+            "render_mode": rmode,
+            "code_svg": code_svg,
+            "code_warn": code_warn,
+            "elements": elements_preview,
+            "font_mm": round(raw["font_height"] / dev_per_mm_y, 3),
             "font_px": font_px_effective,
             # ۱.۴۵.۰: سبک متن — هم رشته و هم CSS آمادهٔ رابط
             "style": sheet["style"],
             "style_flags": text_style.normalize(sheet["style"]),
             "style_css": text_style.to_css(sheet["style"]),
             "style_text": text_style.label(sheet["style"]),
-            "line_step_mm": round(raw["line_step"] / dev_per_mm, 3),
+            "line_step_mm": round(raw["line_step"] / dev_per_mm_y, 3),
             "off_page": off_page,
             **geo,
         }
@@ -271,21 +333,22 @@ class PositionBridge:
         return data
 
     def preview(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                font_px=None, style=None):
+                font_px=None, style=None, render_mode=None):
         """چیدمان متن با آفست (x, y) و فونتِ روی صفحه؛ خالی = ذخیره‌شدهٔ همان کادر."""
         self._repeat = None
         try:
-            return self._build(_kind(kind), x, y, template, sample_id, code, font_px, style)
+            return self._build(_kind(kind), x, y, template, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": _kind(kind), "message": f"فونت: {exc}"}
 
     # ------------------------------------------------------------ ثبت
     def commit(self, kind, x=None, y=None, sample_id=None, code="", font_px=None,
-               style=None):
+               style=None, render_mode=None, copies=None):
         """ثبت جایگاه (و اگر داده شود، فونت و سبکِ) همان کادر — فقط برای همان کادر."""
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, None, sample_id, code, font_px, style)
+            count = printing.parse_copies(copies) if copies is not None else None
+            data = self._build(kind, x, y, None, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -315,7 +378,21 @@ class PositionBridge:
                 data["sample"] = font_result.get("sample") or data["sample"]
                 data["font_saved"] = True
                 data["message"] = f"{data['message']} · {font_result.get('message', '')}".strip(" ·")
+            if render_mode is not None:
+                mode_result = self.witness.store.update_render_mode(sample_id, code, render_mode)
+                if not mode_result.get("ok"):
+                    return {"ok": False, "kind": kind, "message": mode_result.get("message", "")}
+                data["sample"] = mode_result.get("sample")
+            if count is not None:
+                copy_result = self.witness.store.update_copies(sample_id, code, count)
+                if not copy_result.get("ok"):
+                    return {"ok": False, "kind": kind, "message": copy_result.get("message", "")}
+                data["sample"] = copy_result["sample"]
             return data
+        if count is not None:
+            self.main.history.set_kv(f"{kind}_copies", str(count))
+        if render_mode is not None:
+            self.main.history.set_kv(f"{kind}_render_mode", render_mode)
         self.main.history.set_kv(f"offset_{kind}_x_mm", f"{offset_x:g}")
         self.main.history.set_kv(f"offset_{kind}_y_mm", f"{offset_y:g}")
         self._repeat = None
@@ -342,7 +419,7 @@ class PositionBridge:
 
     # ------------------------------------------------------------ چاپ بدون ذخیره
     def print_current(self, kind, x=None, y=None, template=None, sample_id=None, code="",
-                      font_px=None, style=None):
+                      font_px=None, style=None, elements=None, render_mode=None, copies=None):
         """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و **هیچ چیز ذخیره نمی‌شود**.
 
         درخواست صاحب پروژه (۱.۴۲.۰): «چاپ هم باید چاپ کنه در همین صفحه بمونه و
@@ -350,7 +427,8 @@ class PositionBridge:
         """
         kind = _kind(kind)
         try:
-            data = self._build(kind, x, y, template, sample_id, code, font_px, style)
+            count = printing.parse_copies(copies) if copies is not None else None
+            data = self._build(kind, x, y, template, sample_id, code, font_px, style, render_mode)
         except (ValueError, TypeError) as exc:
             return {"ok": False, "kind": kind, "message": f"فونت: {exc}"}
         if not data.get("ok"):
@@ -359,7 +437,7 @@ class PositionBridge:
             # همان «چاپ برگه» ولی با متن/جایگاهِ روی صفحه — و بدون ثبت هیچ تغییری
             result = self.witness.print_sheet(sample_id, code, template=template,
                                               offset=tuple(data["offset"]),
-                                              font_px=font_px, style=data.get("style"))
+                                              font_px=font_px, style=data.get("style"), elements=elements, render_mode=render_mode, copies=count)
             self._repeat = None
             result.setdefault("kind", kind)
             result["offset"] = list(data["offset"])
@@ -371,11 +449,21 @@ class PositionBridge:
             self.main._fonts()[kind], self.main._default_font_px())
         offset_x, offset_y = data["offset"]
         try:
-            self.printer_module.print_label(
+            rmode = data.get("render_mode") or "text"
+            extra_kw = {"render_mode": rmode} if rmode != "text" else {}
+            els = elements if elements is not None else (data.get("elements") or [])
+            if els:
+                _st, _ctx = self.main._sample_context(kind)
+                import label_elements as _le
+                extra_kw["elements"] = _le.apply_label_style(els, data.get("style"))
+                extra_kw["context"] = _ctx
+            printing.print_copies(self.printer_module, count if count is not None else self.main.history.get_kv(f"{kind}_copies", "1"),
                 printer, self._sample_text(kind, template), box=(kind == "pass"),
                 offset_x_mm=offset_x, offset_y_mm=offset_y, font_height_px=font,
+                shift_mm=printing.print_shift(self.main.history.get_kv),
                 style=data.get("style"),
                 job_name=f"ICT Printer {kind.upper()} PREVIEW",
+                **extra_kw,
                 **self.main._paper_kwargs(printer))
         except Exception as exc:
             return {"ok": False, "kind": kind, "message": f"چاپ با خطا مواجه شد: {exc}"}
@@ -423,3 +511,54 @@ class PositionBridge:
             return data
         self._repeat = (kind, direction, data["offset"][0], data["offset"][1])
         return data
+
+    # ------------------------------------------------------------ طراح چندالمانی (۱.۶۰.۰)
+    def preview_elements(self, kind, elements=None, sample_id=None, code=""):
+        """پیش‌نمایش زندهٔ المان‌های مستقل بدون ذخیره در دیتابیس."""
+        kind = _kind(kind)
+        if kind == WITNESS_KIND:
+            sample = self.witness.find_sample(sample_id, code) if self.witness else None
+            if not sample:
+                return {"ok": False, "kind": kind, "message": "کد شاهد پیدا نشد."}
+            import witness_bridge as _wb
+            # Preserve edited raw text while resolving witness-only variables.
+            import label_elements as _le
+            source = _le.parse_elements(elements or [])
+            ctx = self.witness._context(sample)
+            resolved = [dict(e, text=templates_text.render_template(e["text"], ctx, variables=_wb.SHEET_KEYS)) for e in source]
+            items = _le.preview_elements(resolved)
+            for item, original in zip(items, source):
+                item["text"] = original["text"]
+            return {"ok": True, "kind": kind, "elements": items}
+        if kind not in ("pass", "fail"):
+            return {"ok": False, "kind": kind, "message": "نوع برگه نامعتبر است."}
+        import label_elements as _le
+        _st, ctx = self.main._sample_context(kind)
+        return {
+            "ok": True,
+            "kind": kind,
+            "elements": _le.preview_elements(elements or [], ctx),
+        }
+
+    def save_elements(self, kind, elements=None, reference_id=None, sample_id=None, code=""):
+        """ذخیرهٔ المان‌های مستقل در kv (لیست خالی = بازگشت به حالت ساده)."""
+        kind = _kind(kind)
+        if kind == WITNESS_KIND:
+            if not self.witness or not self.witness.enabled:
+                return {"ok": False, "kind": kind, "message": "نمونه‌های شاهد غیرفعال است."}
+            result = self.witness.store.update_elements(sample_id, code, elements)
+            result["kind"] = kind
+            return result
+        if kind not in ("pass", "fail"):
+            return {"ok": False, "kind": kind, "message": "نوع برگه نامعتبر است."}
+        import label_elements as _le
+        serialized = _le.serialize_elements(elements or [])
+        self.main.history.set_kv(f"{kind}_elements", serialized)
+        if reference_id is not None:
+            self.main.history.set_kv(f"{kind}_position_reference", str(reference_id or ""))
+        _st, ctx = self.main._sample_context(kind)
+        items = _le.preview_elements(serialized, ctx) if serialized else []
+        msg = (f"{len(items)} المان برای {kind.upper()} ذخیره شد."
+               if items else f"حالت چندالمانی {kind.upper()} پاک شد (بازگشت به حالت ساده).")
+        return {"ok": True, "kind": kind, "elements": items, "message": msg}
+

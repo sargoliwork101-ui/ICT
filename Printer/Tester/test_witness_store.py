@@ -453,7 +453,9 @@ class TestPartBarcode(StoreBase):
         self.assertEqual(self.store.barcode_owner("A-1", row["id"])["code"], "W-2")
 
     def test_long_barcode_is_rejected(self):
-        result = self.store.save(sample(part_barcode="X" * 200))
+        # ۱.۵۵.۳: سقف طول بارکد ۲۵۶ است؛ رد شدن باید بالای همان سقف باشد (نه ۲۰۰)
+        too_long = "X" * (witness_store.BARCODE_MAX_LEN + 1)
+        result = self.store.save(sample(part_barcode=too_long))
         self.assertFalse(result["ok"])
         self.assertIn("بارکد", result["message"])
 

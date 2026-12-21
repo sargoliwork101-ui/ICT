@@ -14,8 +14,13 @@ import result_labels
 import storage
 
 DEFAULT_LIMIT = 500
-MAX_LIMIT = 5000
+PROFILE_RECENT_LIMIT = 2000
 ALL_ACTIONS_LABEL = "همهٔ رویدادها"
+_FA_AR_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def _norm_search(text):
+    return str(text or "").translate(_FA_AR_DIGITS).strip().lower()
 
 
 class LogsBridge:
@@ -33,7 +38,7 @@ class LogsBridge:
             number = int(value)
         except (TypeError, ValueError):
             return DEFAULT_LIMIT
-        return max(1, min(number, MAX_LIMIT))
+        return max(1, number)
 
     @staticmethod
     def filters():
@@ -42,27 +47,59 @@ class LogsBridge:
             {"label": auth.action_label(action), "value": action} for action in auth.ACTIONS]
 
     # ------------------------------------------------------------ رویدادها
-    def login_events(self, search="", action="", only_me=False, limit=DEFAULT_LIMIT):
+    def login_events(self, search="", action="", only_me=False, limit=DEFAULT_LIMIT, offset=0):
         query = str(search or "").strip()
+        needle = _norm_search(query)
         chosen = str(action or "")
         if chosen not in auth.ACTIONS:
             chosen = ""          # فیلتر ناشناخته نادیده گرفته می‌شود (نه خطا)
-        rows = self.store.list_events(
-            limit=self._limit(limit),
-            username=self.current_user if (only_me and self.current_user) else None,
-            search=query,
-            actions=[chosen] if chosen else None)
-        out = []
-        for row in rows:
-            item = dict(row)
-            item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
-            item["action_label"] = auth.action_label(row.get("action"))
-            out.append(item)
+        page_size = self._limit(limit)
+        try:
+            start = max(0, int(offset or 0))
+        except (TypeError, ValueError):
+            start = 0
+        user_filter = self.current_user if (only_me and self.current_user) else None
+        action_filter = [chosen] if chosen else None
+        if needle:
+            # جستجو و فیلتر روی کل داده‌ها انجام می‌شود (بدون سقف ۵۰۰۰) و خروجی صفحه‌بندی می‌شود.
+            rows = self.store.list_events(
+                limit=None, username=user_filter, search="", actions=action_filter)
+            matched = []
+            for row in rows:
+                item = dict(row)
+                item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
+                item["action_label"] = auth.action_label(row.get("action"))
+                hay = _norm_search(" ".join([
+                    str(item.get("created_at") or ""),
+                    str(item.get("created_at_text") or ""),
+                    str(item.get("username") or ""),
+                    str(item.get("action") or ""),
+                    str(item.get("action_label") or ""),
+                    str(item.get("actor") or ""),
+                    str(item.get("detail") or ""),
+                ]))
+                if needle in hay:
+                    matched.append(item)
+            total = len(matched)
+            out = matched[start:start + page_size]
+        else:
+            total = self.store.count_events(username=user_filter, actions=action_filter)
+            rows = self.store.list_events(
+                limit=page_size, offset=start, username=user_filter,
+                search="", actions=action_filter)
+            out = []
+            for row in rows:
+                item = dict(row)
+                item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
+                item["action_label"] = auth.action_label(row.get("action"))
+                out.append(item)
         return {
             "ok": True,
             "message": "",
             "rows": out,
             "count": len(out),
+            "total": total,
+            "has_more": (start + len(out)) < total,
             "query": query,
             "action": chosen,
             "only_me": bool(only_me),
@@ -94,19 +131,16 @@ class LogsBridge:
             user = self.store.get_user(name)
         except Exception:
             user = None
-        prints = self.history.user_profile(name, since=since)
-        account_rows = self.store.list_events(limit=5000, username=name)
-        actions = {}
-        for row in account_rows:
-            key = str(row.get("action") or "")
-            actions[key] = actions.get(key, 0) + 1
-        last_login = ""
-        for row in account_rows:
-            if row.get("action") == "login_ok":
-                last_login = row.get("created_at") or ""
-                break
+        canonical_name = (user or {}).get("username") or name
+        prints = self.history.user_profile(
+            canonical_name, since=since, recent_limit=PROFILE_RECENT_LIMIT)
+        # شمارش و آخرین ورود روی کل رویدادهای دیتابیس (بدون سقف ۵۰۰۰)؛ نمایش مرحله‌به‌مرح.
+        actions = self.store.action_counts(username=canonical_name)
+        account_total = self.store.count_events(username=canonical_name)
+        last_login = self.store.last_login(canonical_name)
+        account_rows = self.store.list_events(limit=PROFILE_RECENT_LIMIT, username=canonical_name)
         recent_account = []
-        for row in account_rows[:12]:
+        for row in account_rows:
             item = dict(row)
             item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
             item["action_label"] = auth.action_label(row.get("action"))
@@ -115,12 +149,12 @@ class LogsBridge:
         for row in prints.get("recent", []):
             item = dict(row)
             item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
-            info = result_labels.item(row.get("result"))
+            info = result_labels.history_item(row.get("result"), row.get("status"))
             item["result_label"] = info["label"] or (row.get("result") or "")
             item["result_tone"] = info["tone"]
             recent_prints.append(item)
         identity = {
-            "username": name,
+            "username": canonical_name,
             "role": (user or {}).get("role", ""),
             "role_label": auth.role_label((user or {}).get("role", "")),
             "code": (user or {}).get("code", ""),
@@ -139,7 +173,7 @@ class LogsBridge:
                         "failed_logins": actions.get("login_fail", 0),
                         "logouts": actions.get("logout", 0),
                         "password_changes": actions.get("password_change", 0),
-                        "total": len(account_rows),
+                        "total": account_total,
                         "recent": recent_account},
             "prints_recent": recent_prints,
             "period": {"days": days, "label": storage.period_label(days)},

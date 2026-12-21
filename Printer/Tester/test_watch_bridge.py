@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -26,6 +27,7 @@ sys.path.insert(0, CODE_DIR)
 import helpers          # noqa: E402
 import auth             # noqa: E402
 import main_bridge      # noqa: E402
+import watch_job_queue  # noqa: E402
 import printing         # noqa: E402
 import storage          # noqa: E402
 import watch_bridge     # noqa: E402
@@ -63,7 +65,7 @@ class FakePrinter:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None, style=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None, **kwargs):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
@@ -95,6 +97,9 @@ class WatchBase(unittest.TestCase):
             permissions=["print", "printer", "folder", "templates", "settings", "history"])
         self.main.printer = "POSTEK"
         self.main.folder = self.folder
+        # ۱.۶۶.۳۶ (مورد۱): قراردادهای قدیمیِ این تست‌ها = «روش فعلی» (پردازش مستقیم
+        # در لحظهٔ رویداد)؛ روش جدید (صف + کارگر) کلاس جداگانهٔ TestQueueMethod دارد.
+        watch_bridge.set_watch_method(self.history, "inline")
         self.bridge = watch_bridge.WatchBridge(
             self.main, self.store, printer_module=self.printer,
             watcher_factory=lambda folder, on_ready=None, **_k: FakeWatcher(folder, on_ready),
@@ -105,10 +110,23 @@ class WatchBase(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
-    def report(self, name="pass_sample.txt", src="pass_sample.txt"):
+    def report(self, name="pass_sample.txt", src="pass_sample.txt", serial="SN-WATCH-1"):
+        """کپی نمونهٔ گزارش با «Serial Number» پر.
+
+        ۱.۶۶.۸۲: هر شرطِ تیک‌خوردهٔ خالی جلوی چاپ را می‌گیرد؛ موضوع این تست‌ها
+        صف/قالب/آفست است، پس گزارشِ ورودی باید سریال داشته باشد.
+        """
         path = os.path.join(self.folder, name)
-        shutil.copyfile(helpers.sample_path(src), path)
+        helpers.copy_sample(src, path, serial=serial)
         return path
+
+
+class TestPartialCopyFailure(WatchBase):
+    def test_partial_failure_detail_is_visible_without_blind_retry(self):
+        self.bridge._push('failed', {'filename': 'x.txt', 'print_error': '1 of 3 sent'})
+        event = self.bridge._events[-1]
+        self.assertIn('1 of 3 sent', event['message'])
+        self.assertNotIn('دوباره تلاش کنید', event['message'])
 
 
 class TestLifecycle(WatchBase):
@@ -199,6 +217,41 @@ class TestProcessing(WatchBase):
         events = self.bridge.events(0)["events"]
         self.assertEqual([e["result"] for e in events], ["printed", "duplicate"])
 
+    def test_auto_watch_uses_only_the_current_accounts_dedup_checks(self):
+        for username, _role in self.store.list_users():
+            self.store.set_dedup_parts(username, [])
+        self.store.set_dedup_parts("admin", ["serial"])
+        self.assertTrue(self.store.create_user(
+            "switch_user", "pass1234", "operator", dedup_parts=["date"])[0])
+        self.assertTrue(self.store.create_user(
+            "no_checks", "pass1234", "operator", dedup_parts=[])[0])
+        with open(helpers.sample_path("pass_sample.txt"),
+                  encoding="utf-8-sig") as handle:
+            source = handle.read()
+        first = os.path.join(self.folder, "first.txt")
+        second = os.path.join(self.folder, "second.txt")
+        with open(first, "w", encoding="utf-8") as handle:
+            handle.write(helpers.fill_serial(source, "SHARED-42"))
+        with open(second, "w", encoding="utf-8") as handle:
+            handle.write(helpers.fill_serial(
+                source.replace("07:28:43", "09:30:00").replace("01/05/26", "02/05/26"),
+                "SHARED-42"))
+
+        self.assertEqual(self.bridge._process_path(first)[0], "printed")
+        self.main.username = "switch_user"
+        self.main.code = "switch_user"
+        # فقط تاریخ برای این حساب فعال است و تاریخِ گزارش عوض شده؛ سریالِ تکراری
+        # که فقط حساب admin انتخاب کرده نباید روی این نشست اثر بگذارد.
+        self.assertEqual(self.bridge._process_path(second)[0], "printed")
+        third = os.path.join(self.folder, "third.txt")
+        with open(third, "w", encoding="utf-8") as handle:
+            handle.write(helpers.fill_serial(source, "SHARED-42"))
+        self.main.username = "no_checks"
+        self.main.code = "no_checks"
+        # ۱.۶۶.۸۰: بدون هیچ تیک، ضدتکرار خاموش است و لیبل چاپ می‌شود
+        self.assertEqual(self.bridge._process_path(third)[0], "printed")
+        self.assertEqual(len(self.printer.calls), 3)
+
     def test_fail_file_uses_fail_template_and_no_box(self):
         self.history.set_kv("fail_template", "FAILED {date}")
         self.bridge.start()
@@ -270,6 +323,22 @@ class TestProcessing(WatchBase):
 
 
 class TestEvents(WatchBase):
+    def test_empty_fail_event_uses_fail_label_and_error_tone(self):
+        event = self.bridge._push("skipped_empty", {
+            "filename": "empty-fail.txt", "status": "FAIL",
+        })
+        self.assertEqual(event["result_label"], "FAIL — متن خالی")
+        self.assertEqual(event["result_tone"], "err")
+        self.assertIn("FAIL — متن خالی", event["message"])
+        self.assertEqual(event["status"], "FAIL")
+
+    def test_empty_pass_event_keeps_the_generic_label_and_warning_tone(self):
+        event = self.bridge._push("skipped_empty", {
+            "filename": "empty-pass.txt", "status": "PASS",
+        })
+        self.assertEqual(event["result_label"], "چاپ نشد — متن خالی")
+        self.assertEqual(event["result_tone"], "warn")
+
     def test_events_are_incremental(self):
         self.bridge.start()
         FakeWatcher.instances[0].deliver(self.report())
@@ -509,6 +578,129 @@ class TestWitnessStat147(WitnessBase):
         stats = self.bridge.status()["stats"]
         self.assertEqual(stats["witness"], 2)
         self.assertEqual(stats["duplicates"], 0)
+
+
+class TestQueueMethod(WatchBase):
+    """مورد۱ (۱.۶۶.۳۶): روش جدید — رویداد فقط «سریع ثبت» در صف پایدار؛
+    پردازش/چاپ با کارگر جداگانه؛ قرارداد چاپ همان قرارداد روش فعلی است."""
+
+    def setUp(self):
+        super().setUp()
+        watch_bridge.set_watch_method(self.history, "queue")
+
+    def _queue(self):
+        return watch_job_queue.WatchJobQueue(self.bridge._queue_db)
+
+    def _pump(self, predicate, timeout=6.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.05)
+        return predicate()
+
+    def test_default_is_new_method(self):
+        fresh = storage.PrintHistory(os.path.join(self.tmp.name, "fresh.db"))
+        self.assertEqual(watch_bridge.watch_method(fresh), "queue")
+
+    def test_method_values_and_errors(self):
+        for value in ("queue", "new", "جدید", "صف", ""):
+            self.assertEqual(watch_bridge.parse_method(value), "queue", value)
+        for value in ("inline", "old", "فعلی", "مستقیم"):
+            self.assertEqual(watch_bridge.parse_method(value), "inline", value)
+        with self.assertRaises(ValueError):
+            watch_bridge.parse_method("magic")
+
+    def test_recovery_policy_values_and_default(self):
+        fresh = storage.PrintHistory(os.path.join(self.tmp.name, "fresh2.db"))
+        self.assertEqual(watch_bridge.watch_recovery(fresh), "auto")
+        self.assertEqual(watch_bridge.set_watch_recovery(fresh, "دستی"), "manual")
+        self.assertEqual(watch_bridge.watch_recovery(fresh), "manual")
+        with self.assertRaises(ValueError):
+            watch_bridge.parse_recovery("گاهی")
+
+    def test_start_activates_queue_and_status_is_complete(self):
+        status = self.bridge.start()
+        self.assertTrue(status["watching"])
+        self.assertEqual(status["method"], "queue")
+        self.assertIn("جدید", status["method_label"])
+        self.assertEqual(status["recovery_policy"], "auto")
+        queue = status["queue"]
+        self.assertIsNotNone(queue, "روش جدید باید وضعیت صف بدهد")
+        self.assertTrue(queue["owner"], "کارگر باید مالک صف باشد")
+        self.assertEqual(queue["pending"], 0)
+        self.assertNotIn("روش جدید:", status["message"])
+        self.assertNotIn("صف پایدار", status["message"])
+
+    def test_delivered_file_is_processed_through_the_queue(self):
+        self.bridge.start()
+        path = self.report()
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._pump(lambda: len(self.bridge._events) >= 1),
+                        "رویداد باید بعد از پردازشِ کارگر برسد")
+        event = self.bridge._events[-1]
+        self.assertEqual(event["result"], "printed")
+        self.assertEqual(event["filename"], "pass_sample.txt")
+        counts = self._queue().counts()
+        self.assertEqual(counts["done"], 1, counts)
+        self.assertEqual(counts["pending"] + counts["running"], 0, counts)
+
+    def test_duplicate_delivery_does_not_create_second_job(self):
+        self.bridge.start()
+        path = self.report()
+        watcher = FakeWatcher.instances[-1]
+        watcher.deliver(path)
+        watcher.deliver(path)          # تکرارِ رویداد با امضای یکسان
+        self.assertTrue(self._pump(lambda: self._queue().counts()["done"] == 1))
+        time.sleep(0.3)                # اگر کارِ دومی می‌بود، همین‌جا لو می‌رود
+        counts = self._queue().counts()
+        self.assertEqual(counts["done"], 1, counts)
+        self.assertEqual(counts["pending"] + counts["running"], 0, counts)
+
+    def test_stop_keeps_pending_jobs_and_frees_the_lock(self):
+        self.bridge.start()
+        lock = self.bridge._queue_db + ".lock"
+        self.assertTrue(os.path.exists(lock))
+        status = self.bridge.stop()
+        self.assertFalse(status["watching"])
+        self.assertIn("صف", status["message"])
+        self.assertFalse(os.path.exists(lock), "توقف تمیز باید قفل را آزاد کند")
+        # کارِ ثبت‌نشده بعد از توقف در صف می‌ماند و اجرای بعدی بهش می‌رسد
+        queue = self._queue()
+        queue.enqueue(self.folder, os.path.join(self.folder, "late.txt"), "3:4")
+        self.assertEqual(queue.counts()["pending"], 1)
+        self.bridge.start()
+        self.assertTrue(self._pump(lambda: self._queue().counts()["failed"] == 1),
+                        "اجرای بعدی باید کارِ مانده را بردارد")
+        self.bridge.stop()
+
+    def test_status_is_json_safe_with_queue(self):
+        self.bridge.start()
+        payload = json.dumps(self.bridge.status(), ensure_ascii=False)
+        self.assertIn("method", payload)
+        self.assertIn("queue", payload)
+        self.bridge.stop()
+
+    def test_inline_fallback_when_queue_cannot_be_created(self):
+        """اگر صف ساخته نشد، گزارش نباید گم شود — پردازش مستقیم انجام می‌شود."""
+        self.bridge.start()
+        self.bridge._queue = None       # شبیهٔ خطای دیتابیس صف
+        path = self.report()
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._pump(lambda: len(self.bridge._events) >= 1))
+        self.assertEqual(self.bridge._events[-1]["result"], "printed")
+        self.bridge.stop()
+
+
+class TestDuplicatePrintApprovalMessage(unittest.TestCase):
+    """۱.۶۶.۴۱ (درخواست صاحب پروژه): چاپِ تکراریِ تأییدشده باید در فیدِ پایش
+    هم روشن بگوید «چاپ شد — با تأیید سرپرست» (منبع: process_duplicate)."""
+
+    def test_process_duplicate_message_marks_approval(self):
+        path = os.path.join(CODE_DIR, "watch_bridge.py")
+        with open(path, encoding="utf-8") as handle:
+            src = handle.read()
+        self.assertIn("چاپ شد — با تأیید سرپرست", src)
 
 
 if __name__ == "__main__":

@@ -349,6 +349,15 @@ class TestBackup(SettingsBase):
         self.assertEqual(self.history.get_kv("folder"), "D:/reports")
         self.assertTrue(restored.get("safety_path"))
 
+    def test_theme_restore_warning_is_exposed(self):
+        dest = os.path.join(self.tmp.name, "backup.db")
+        self.assertTrue(self.bridge.backup_create(dest)["ok"])
+        with mock.patch.object(theme, 'set_theme', side_effect=OSError('read only')):
+            result = self.bridge.backup_restore(dest)
+        self.assertTrue(result['ok'])
+        self.assertIn('تم', result['message'])
+        self.assertTrue(result['theme_warning'])
+
     def test_restore_rejects_foreign_file(self):
         foreign = os.path.join(self.tmp.name, "foreign.db")
         with open(foreign, "wb") as fh:

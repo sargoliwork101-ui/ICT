@@ -92,6 +92,23 @@ class TestFindMatch(unittest.TestCase):
         self.assertIsNotNone(hit)
         self.assertEqual(hit["how"], "body")
 
+    def test_space_separated_barcode_as_complete_table_cell(self):
+        barcode = 'L20251210 15:12 67099 0263 H2'
+        log = EMPTY_SERIAL_LOG + '2\t' + barcode + '\tPASS\n'
+        hit = witness_match.find_match(log, {}, rows(barcode))
+        self.assertEqual(hit['how'], 'body')
+
+    def test_do_not_match_barcode_as_substring_of_table_cell(self):
+        barcode = 'L20251210 15:12 67099 0263 H2'
+        log = EMPTY_SERIAL_LOG + '2\tX' + barcode + 'Y\tPASS\n'
+        self.assertIsNone(witness_match.find_match(log, {}, rows(barcode)))
+
+    def test_same_barcode_prefers_oldest_id_even_if_code_sorts_earlier(self):
+        samples = rows('SN-2601-0042', 'SN-2601-0042')
+        samples[0]['code'], samples[1]['code'] = 'Z-OLD', 'A-NEW'
+        hit = witness_match.find_match(HEADER_LOG, {}, samples)
+        self.assertEqual(hit['sample']['id'], 1)
+
     def test_no_barcode_no_match(self):
         parsed = ict_parser.parse_ict_text(EMPTY_SERIAL_LOG)
         self.assertIsNone(witness_match.find_match(EMPTY_SERIAL_LOG, parsed, rows("SN-2601-0042")))

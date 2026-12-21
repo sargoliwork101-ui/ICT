@@ -135,10 +135,13 @@ class TestPreview(PositionBase):
         self.assertLessEqual(min_y, 0)
         self.assertGreaterEqual(max_y, 0)
 
-    def test_offset_is_clamped_to_room(self):
+    def test_offset_is_kept_exactly_as_given(self):
+        """مورد۲: پیش‌نمایش جای واقعی را نشان می‌دهد؛ بیرون‌بودن فقط هشدار دارد."""
         data = self.bridge.preview("pass", 500, -500)
-        min_x, max_x, min_y, max_y = data["room"]
-        self.assertEqual(data["offset"], [max_x, min_y])
+        self.assertEqual(data["offset"], [500, -500],
+                         "کادر فقط راهنماست — جای کاربر نباید جابه‌جا شود (مورد۲)")
+        self.assertTrue(any(not line["ok"] for line in data["lines"]),
+                        "بیرون‌بودن باید هشدار داشته باشد (هشدار، نه برش)")
 
     def test_text_outside_label_is_flagged(self):
         data = self.bridge.preview("pass", 500, 0)
@@ -171,11 +174,12 @@ class TestCommit(PositionBase):
         self.assertEqual(self.main.state()["offsets"]["pass"], [2.5, -1.0])
         self.assertIn("PASS", result["message"])
 
-    def test_commit_clamps_to_room(self):
+    def test_commit_keeps_user_offset(self):
+        """مورد۲: ذخیره بدون جابه‌جایی خودکار — همان عدد کاربر ثبت می‌شود."""
         result = self.bridge.commit("pass", 500, 0)
-        min_x, max_x, _min_y, _max_y = result["room"]
-        self.assertEqual(result["offset"][0], max_x)
-        self.assertEqual(self.history.get_kv("offset_pass_x_mm"), f"{max_x:g}")
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual(result["offset"], [500, 0])
+        self.assertEqual(self.history.get_kv("offset_pass_x_mm"), "500")
 
     def test_commit_does_not_touch_other_kind(self):
         self.bridge.commit("fail", 3, 0)
@@ -202,11 +206,12 @@ class TestNudge(PositionBase):
         self.bridge.nudge("pass", "right")
         self.assertEqual(self.history.get_kv("offset_pass_x_mm", "0"), "0")
 
-    def test_nudge_stays_inside_room(self):
+    def test_nudge_stops_only_at_the_sanity_bound(self):
+        """مورد۲: گام آزاد است — فقط سقف سلامت ±۱۰۰mm (مثل printing.nudge_offset)."""
         data = self.bridge.nudge("pass", "right")
         for _ in range(400):
             data = self.bridge.nudge("pass", "right")
-        self.assertEqual(data["offset"][0], data["room"][1])
+        self.assertEqual(data["offset"][0], 100.0)
 
     def test_unknown_direction_is_refused(self):
         result = self.bridge.nudge("pass", "sideways")
@@ -222,14 +227,16 @@ class FakePrinterModule:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None, style=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None,
+                    shift_mm=None, **kwargs):
+        # shift_mm: جابه‌جایی کلی چاپ (۱.۶۶.۵۳) — ثبت می‌شود تا تست عبورش را ببیند.
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
                            "job_name": job_name, "offset_x_mm": offset_x_mm,
                            "offset_y_mm": offset_y_mm, "font_height_px": font_height_px,
                            "paper_width_mm": paper_width_mm,
-                           "paper_height_mm": paper_height_mm})
+                           "paper_height_mm": paper_height_mm, "shift_mm": shift_mm})
         return None
 
 
@@ -284,11 +291,11 @@ class TestPrintCurrent(PositionBase):
         self.assertFalse(result["ok"])
         self.assertIn("کاغذ تمام شد", result["message"])
 
-    def test_print_clamps_the_position_like_the_preview(self):
-        room = self.bridge.preview("pass", 500, 0)["room"]
+    def test_print_sends_the_offset_the_user_chose(self):
+        """مورد۲: چاپ همان جایی را می‌فرستد که روی صفحه است (بدون clamp سمت سرور)."""
         result = self.bridge.print_current("pass", 500, 0)
         self.assertTrue(result["ok"], result.get("message"))
-        self.assertEqual(self.printer.calls[0]["offset_x_mm"], room[1])
+        self.assertEqual(self.printer.calls[0]["offset_x_mm"], 500)
 
 
 class TestPure(unittest.TestCase):
@@ -299,7 +306,7 @@ class TestPure(unittest.TestCase):
 
     def test_bridge_reuses_printing_geometry(self):
         src = open(os.path.join(CODE_DIR, "position_bridge.py"), encoding="utf-8").read()
-        for helper in ("preview_canvas_mm", "offset_room_for_text", "clamp_offset_to_room",
+        for helper in ("preview_canvas_mm", "offset_room_for_text",
                        "measure_layout", "nudge_offset"):
             self.assertIn(helper, src, f"منطق {helper} باید از printing بیاید، نه بازنویسی")
 

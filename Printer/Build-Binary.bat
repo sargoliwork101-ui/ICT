@@ -29,6 +29,12 @@ if errorlevel 1 (
   python -m pip install pyinstaller
   if errorlevel 1 ( pause & exit /b 1 )
 )
+python -c "import segno" >nul 2>nul
+if errorlevel 1 (
+  echo [اطلاع] در حال نصب segno (برای تولید QR Code)...
+  python -m pip install segno
+  if errorlevel 1 ( pause & exit /b 1 )
+)
 
 REM ---------- ۲) کامپایل همهٔ ماژول‌های Code\*.py به باینری بومی (.pyd) ----------
 echo.
@@ -71,6 +77,7 @@ python -m PyInstaller --noconfirm --clean --onefile --noconsole ^
   --hidden-import "pywintypes" ^
   --hidden-import "PIL" ^
   --hidden-import "PIL.Image" ^
+  --hidden-import "segno" ^
   "build_pyd\ui_launcher.py"
 
 set "BUILD_ERR=%errorlevel%"

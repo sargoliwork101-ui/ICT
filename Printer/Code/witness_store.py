@@ -15,8 +15,11 @@
 پیام‌های فارسی و بازه‌ها یک‌جا و یک‌دست بمانند. تغییر ساختار دیتابیس با
 `CREATE TABLE IF NOT EXISTS` انجام می‌شود — هیچ داده‌ای پاک نمی‌شود (قانون ۵).
 """
+from contextlib import contextmanager
 import re
 import sqlite3
+
+import db
 from datetime import datetime
 
 import jalali
@@ -44,11 +47,20 @@ def default_template():
     return _DEFAULT_TEMPLATE
 
 
+@contextmanager
 def _connect(db_path):
-    conn = sqlite3.connect(db_path)
+    # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
+    conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -111,7 +123,7 @@ def _ensure_id_column(conn):
     اگر جدولی از قبل بوده و ستون یکتای عددی ندارد، همان داده‌ها (کد، عنوان، متن، فونت،
     جایگاه، تاریخ‌ها) به جدولِ تازه منتقل می‌شوند؛ هیچ ردیفی دور ریخته نمی‌شود (قانون ۵).
     """
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if not columns or "id" in columns:
         return
     if "code" not in columns or "template" not in columns:
@@ -121,7 +133,7 @@ def _ensure_id_column(conn):
     conn.execute("ALTER TABLE witness_samples RENAME TO witness_samples_old")
     conn.execute("""CREATE TABLE witness_samples(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        code TEXT NOT NULL UNIQUE,
         title TEXT NOT NULL DEFAULT '',
         template TEXT NOT NULL,
         font_px TEXT NOT NULL DEFAULT '',
@@ -150,7 +162,7 @@ def _ensure_id_column(conn):
 
 def _ensure_barcode_column(conn):
     """۱.۴۴.۰: ستون «بارکد قطعه» را به جدول‌های قدیمی هم اضافه می‌کند (بدون از دست‌دادن داده)."""
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if columns and "part_barcode" not in columns:
         conn.execute("ALTER TABLE witness_samples "
                      "ADD COLUMN part_barcode TEXT NOT NULL DEFAULT ''")
@@ -158,10 +170,26 @@ def _ensure_barcode_column(conn):
 
 def _ensure_style_column(conn):
     """۱.۴۵.۰: ستون «سبک متن» (ضخیم/مورب/زیرخط/خط‌خورده) برای جدول‌های قدیمی."""
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(witness_samples)")]
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")]
     if columns and "style" not in columns:
         conn.execute("ALTER TABLE witness_samples "
                      "ADD COLUMN style TEXT NOT NULL DEFAULT ''")
+
+
+def _ensure_status_print_columns(conn):
+    """گزینه‌های چاپ PASS/FAIL؛ نمونه‌های قدیمی هر دو را فعال نگه می‌دارند."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+    for name in ("print_on_pass", "print_on_fail"):
+        if columns and name not in columns:
+            conn.execute(f"ALTER TABLE witness_samples ADD COLUMN {name} INTEGER NOT NULL DEFAULT 1")
+
+
+def _checkbox(value, default=1):
+    if value is None:
+        return int(default)
+    if isinstance(value, str):
+        return int(value.strip().lower() not in ("", "0", "false", "off", "no"))
+    return int(bool(value))
 
 
 def clean(data):
@@ -186,6 +214,8 @@ def clean(data):
         "offset_x_mm": f"{_number(data.get('offset_x_mm'), printing.parse_offset):g}",
         "offset_y_mm": f"{_number(data.get('offset_y_mm'), printing.parse_offset):g}",
         "part_barcode": _barcode(data.get("part_barcode")),
+        "print_on_pass": _checkbox(data.get("print_on_pass"), 1),
+        "print_on_fail": _checkbox(data.get("print_on_fail"), 1),
         # ۱.۴۵.۰: سبک متن — «bold,italic»؛ ناشناخته‌ها بی‌صدا کنار گذاشته می‌شوند
         "style": text_style.to_string(data.get("style")),
     }
@@ -203,7 +233,7 @@ class WitnessStore:
         with _connect(self.db_path) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS witness_samples(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                code TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                code TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL DEFAULT '',
                 template TEXT NOT NULL,
                 font_px TEXT NOT NULL DEFAULT '',
@@ -215,6 +245,14 @@ class WitnessStore:
             _ensure_id_column(conn)
             _ensure_barcode_column(conn)
             _ensure_style_column(conn)
+            _ensure_status_print_columns(conn)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(witness_samples)")}
+            if "elements" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN elements TEXT NOT NULL DEFAULT ''")
+            if "render_mode" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN render_mode TEXT NOT NULL DEFAULT 'text'")
+            if "copies" not in columns:
+                conn.execute("ALTER TABLE witness_samples ADD COLUMN copies INTEGER NOT NULL DEFAULT 1")
 
     # ------------------------------------------------------------ خواندن
     def count(self):
@@ -230,7 +268,7 @@ class WitnessStore:
         if query:
             sql += " WHERE code LIKE ? OR title LIKE ? OR template LIKE ? OR part_barcode LIKE ?"
             params = [f"%{query}%"] * 4
-        sql += " ORDER BY code COLLATE NOCASE"
+        sql += " ORDER BY LOWER(code)"
         with _connect(self.db_path) as conn:
             return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
@@ -264,7 +302,7 @@ class WitnessStore:
         if not text:
             return None
         with _connect(self.db_path) as conn:
-            row = conn.execute("SELECT * FROM witness_samples WHERE code=? COLLATE NOCASE",
+            row = conn.execute("SELECT * FROM witness_samples WHERE LOWER(code)=LOWER(?)",
                                (text,)).fetchone()
         return dict(row) if row else None
 
@@ -323,6 +361,18 @@ class WitnessStore:
         target = self.find(row["id"], reference)
         if target is not None:
             row["id"] = int(target["id"])
+        for flag in ("print_on_pass", "print_on_fail"):
+            if flag not in data:
+                row[flag] = _checkbox((target or {}).get(flag), 1)
+        mode = str(data.get("render_mode", (target or {}).get("render_mode", "text")) or "text").lower()
+        if mode not in ("text", "qr", "barcode"):
+            return {"ok": False, "message": "نوع چاپ نامعتبر است.", "sample": None}
+        try:
+            copies = printing.parse_copies(data.get("copies", (target or {}).get("copies", 1)))
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc), "sample": None}
+        import label_elements
+        elements = label_elements.serialize_elements(data.get("elements", (target or {}).get("elements", "")))
         try:
             with _connect(self.db_path) as conn:
                 if row["id"]:
@@ -330,25 +380,42 @@ class WitnessStore:
                                           (row["id"],)).fetchone()
                     if not exists:
                         return {"ok": False, "message": "این کد شاهد پیدا نشد.", "sample": None}
+                    conflict = conn.execute(
+                        "SELECT id FROM witness_samples WHERE LOWER(code)=LOWER(?) AND id<>?",
+                        (row["code"], row["id"])).fetchone()
+                    if conflict:
+                        return {"ok": False,
+                                "message": f"کد «{row['code']}» قبلاً ثبت شده است.",
+                                "sample": None}
                     conn.execute(
                         "UPDATE witness_samples SET code=?, title=?, template=?, font_px=?, "
                         "offset_x_mm=?, offset_y_mm=?, part_barcode=?, style=?, "
-                        "updated_at=? WHERE id=?",
+                        "print_on_pass=?, print_on_fail=?, updated_at=? WHERE id=?",
                         (row["code"], row["title"], row["template"], row["font_px"],
                          row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
-                         row["style"], now, row["id"]))
+                         row["style"], row["print_on_pass"], row["print_on_fail"],
+                         now, row["id"]))
                     sample_id = row["id"]
                     created = False
                 else:
+                    conflict = conn.execute(
+                        "SELECT id FROM witness_samples WHERE LOWER(code)=LOWER(?)",
+                        (row["code"],)).fetchone()
+                    if conflict:
+                        return {"ok": False,
+                                "message": f"کد «{row['code']}» قبلاً ثبت شده است.",
+                                "sample": None}
                     cursor = conn.execute(
                         "INSERT INTO witness_samples(code, title, template, font_px, "
-                        "offset_x_mm, offset_y_mm, part_barcode, style, created_at, "
-                        "updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "offset_x_mm, offset_y_mm, part_barcode, style, print_on_pass, "
+                        "print_on_fail, created_at, updated_at) "
+                        "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (row["code"], row["title"], row["template"], row["font_px"],
                          row["offset_x_mm"], row["offset_y_mm"], row["part_barcode"],
-                         row["style"], now, now))
+                         row["style"], row["print_on_pass"], row["print_on_fail"], now, now))
                     sample_id = int(cursor.lastrowid)
                     created = True
+                conn.execute("UPDATE witness_samples SET elements=?, render_mode=?, copies=? WHERE id=?", (elements, mode, copies, sample_id))
         except sqlite3.IntegrityError:
             return {"ok": False, "sample": None,
                     "message": f"کد «{row['code']}» قبلاً ثبت شده است — کدهای شاهد یکتا هستند."}
@@ -472,6 +539,40 @@ class WitnessStore:
             number += 1
         raise ValueError("کد آزادی برای کپی پیدا نشد — چند کد را پاک کنید.")
 
+    def update_render_mode(self, sample_id=None, code="", render_mode=None):
+        if render_mode not in ("text", "qr", "barcode"):
+            return {"ok": False, "message": "نوع چاپ نامعتبر است."}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET render_mode=?, updated_at=? WHERE id=?",
+                         (render_mode, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "نوع چاپ ذخیره شد."}
+
+    def update_copies(self, sample_id=None, code="", copies=1):
+        try:
+            value = printing.parse_copies(copies)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET copies=?, updated_at=? WHERE id=?",
+                         (value, datetime.now().isoformat(timespec="seconds"), sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "تعداد چاپ ثبت شد."}
+
+    def update_elements(self, sample_id=None, code="", elements=None):
+        import label_elements
+        sample = self.find(sample_id, code)
+        if not sample:
+            return {"ok": False, "message": "این کد شاهد پیدا نشد."}
+        serialized = label_elements.serialize_elements(elements or [])
+        with _connect(self.db_path) as conn:
+            conn.execute("UPDATE witness_samples SET elements=? WHERE id=?", (serialized, sample["id"]))
+        return {"ok": True, "sample": self.get(sample["id"]), "message": "چیدمان شاهد ذخیره شد."}
+
     def copy(self, sample_id=None, code="", new_code=None):
         """۱.۴۳.۰: یک کد شاهد را با همهٔ جزئیاتش کپی می‌کند (مبدأ دست نمی‌خورد)."""
         source = self.find(sample_id, code)
@@ -489,7 +590,13 @@ class WitnessStore:
                             "font_px": source.get("font_px") or "",
                             "offset_x_mm": source.get("offset_x_mm") or "0",
                             "offset_y_mm": source.get("offset_y_mm") or "0",
-                            "part_barcode": ""})
+                            "part_barcode": "",
+                            "style": source.get("style") or "",
+                            "elements": source.get("elements") or "",
+                            "render_mode": source.get("render_mode") or "text",
+                            "copies": source.get("copies", 1),
+                            "print_on_pass": source.get("print_on_pass", 1),
+                            "print_on_fail": source.get("print_on_fail", 1)})
         if not result.get("ok"):
             return result
         row = result.get("sample") or {}

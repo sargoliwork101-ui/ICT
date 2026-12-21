@@ -10,7 +10,7 @@ echo.
 
 if not exist "Packaging\offline_wheels" mkdir "Packaging\offline_wheels"
 
-python -m pip download -d "Packaging\offline_wheels" pyinstaller pywebview pywin32 pillow
+python -m pip download --only-binary=:all: -d "Packaging\offline_wheels" pyinstaller pywebview pywin32 pillow segno pythonnet pymysql
 if errorlevel 1 (
   echo.
   echo [خطا] دانلود پیش‌نیازها انجام نشد. اتصال اینترنت را بررسی کنید.

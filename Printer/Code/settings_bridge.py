@@ -15,9 +15,11 @@
 `test_settings_bridge.py` این برابری را قفل می‌کند تا ظاهر پذیرفته‌شده عوض نشود.
 """
 import os
+import sqlite3
 
 import backup
 import config
+import default_templates
 import jalali
 import printing
 import storage
@@ -66,6 +68,10 @@ _DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567
 
 
 # ---------------------------------------------------------------- توابع خالص
+import logging
+
+logger = logging.getLogger(__name__)
+
 def _digits(text):
     """ارقام فارسی/عربی را به انگلیسی تبدیل می‌کند (ورودی کاربر ممکن است فارسی باشد)."""
     return str(text if text is not None else "").strip().translate(_DIGIT_MAP)
@@ -141,6 +147,28 @@ def theme_swatches(name):
     return [palette[key] for key in _SWATCH_KEYS]
 
 
+def parse_display_zoom(value, minimum, maximum):
+    raw = _digits(value).strip()
+    if not raw.isascii() or not raw.isdigit() or not minimum <= int(raw) <= maximum:
+        raise ValueError(f"مقدار زوم باید عدد صحیح بین {minimum} و {maximum} باشد")
+    return int(raw)
+
+
+def display_zoom(history, key, minimum, maximum):
+    try:
+        return parse_display_zoom(history.get_kv(key, "100"), minimum, maximum)
+    except (ValueError, TypeError):
+        return 100
+
+
+def _shift_value(history, key):
+    """مقدار جابه‌جایی کلی از kv — نامعتبر = صفر (نباید ذخیرهٔ خراب چاپ را بشکند)."""
+    try:
+        return printing.parse_offset(history.get_kv(key, ""))
+    except (ValueError, TypeError):
+        return 0.0
+
+
 class SettingsBridge:
     """تنظیمات برنامه برای رابط تازه."""
 
@@ -187,20 +215,30 @@ class SettingsBridge:
             "printer": (self.main.printer or "").strip(),
             "font_px": font_px,
             "test_text": test_text,
+            "default_templates": default_templates.read(history),
             "paper": {"w": paper_w, "h": paper_h, "saved": saved, "detected": detected},
             "canvas": {"w": history.get_kv("preview_canvas_w_mm", ""),
                        "h": history.get_kv("preview_canvas_h_mm", "")},
+            # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): صفر/خالی = رفتار قبلی (برگشت با صفر)
+            "print_shift": {"x": _shift_value(history, printing.PRINT_SHIFT_X_KEY),
+                            "y": _shift_value(history, printing.PRINT_SHIFT_Y_KEY)},
+            "ui_zoom": display_zoom(history, "ui_zoom", 75, 150),
+            "preview_zoom": display_zoom(history, "preview_zoom", 50, 200),
             "theme": current,
             "themes": [{"name": name, "label": theme.theme_label(name),
                         "swatches": theme_swatches(name), "css": theme_css(name)}
                        for name in theme.theme_names()],
             "witness_enabled": witness_bridge.is_enabled(history),
             "auto_backup_enabled": history.get_kv("auto_backup_enabled", "1") != "0",
-            "auto_backup_interval_hours": int(history.get_kv("auto_backup_interval_hours", "24") or 24),
+            "auto_backup_interval_hours": self._safe_int(
+                history.get_kv("auto_backup_interval_hours", "24"), 24, minimum=1),
             # ۱.۴۲.۴: تعداد رویدادهای کارت «پایش خودکار» از همین صفحه تنظیم می‌شود
             "watch_limit": watch_bridge.watch_limit(history),
             # ۱.۴۶.۰: «زیرپوشه‌های این مسیر هم بررسی شوند»
             "watch_recursive": watch_bridge.watch_recursive(history),
+            # ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) و سیاست بازیابی (خودکار/دستی)
+            "watch_method": watch_bridge.watch_method(history),
+            "watch_recovery": watch_bridge.watch_recovery(history),
             # ۱.۴۷.۰: بازهٔ شمارش کارت آمار («روزبه‌روز از صفر»؛ دیفالت ۱ روز)
             "stats_period": history.period_days(),
             "stats_periods": [{"value": value, "label": label}
@@ -208,6 +246,16 @@ class SettingsBridge:
             "backup": {"default_name": backup.default_name(),
                        "dir": os.path.dirname(history.db_path) or "."},
         }
+
+    @staticmethod
+    def _safe_int(value, default, minimum=None):
+        try:
+            number = int(str(value).strip() or default)
+        except (TypeError, ValueError):
+            number = default
+        if minimum is not None and number < minimum:
+            number = minimum
+        return number
 
     def canvas_hint(self, paper_w, paper_h, canvas_w="", canvas_h=""):
         """راهنمای زندهٔ «حداقل ابعاد صفحهٔ سفید» — همان متن پنجرهٔ Tk."""
@@ -236,6 +284,19 @@ class SettingsBridge:
         if not isinstance(payload, dict):
             return {"ok": False, "message": "اطلاعات تنظیمات نامعتبر است."}
         history = self.history
+        zoom_values = {}
+        try:
+            for key, low, high in (("ui_zoom", 75, 150), ("preview_zoom", 50, 200)):
+                if key in payload:
+                    zoom_values[key] = parse_display_zoom(payload[key], low, high)
+        except ValueError as exc:
+            return {"ok": False, "message": str(exc)}
+        new_defaults = None
+        if "default_templates" in payload:
+            try:
+                new_defaults = default_templates.validate(payload["default_templates"])
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
 
         try:
             font_px = printing.parse_font_px(_digits(payload.get("font_px")))
@@ -265,6 +326,26 @@ class SettingsBridge:
             new_recursive = watch_bridge.parse_recursive(payload.get("watch_recursive"))
             recursive_changed = new_recursive != watch_bridge.watch_recursive(history)
 
+        # ۱.۶۶.۳۶ (مورد۱): روش پایش — نبودِ کلید یعنی دست‌نزدن؛ خطا یعنی ذخیره نمی‌شود
+        new_method = None
+        method_changed = False
+        if "watch_method" in payload:
+            try:
+                new_method = watch_bridge.parse_method(payload.get("watch_method"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"روش پایش: {exc}"}
+            method_changed = new_method != watch_bridge.watch_method(history)
+
+        # ۱.۶۶.۳۶ (مورد۱): سیاست بازیابی کارهای ناتمام
+        new_recovery = None
+        recovery_changed = False
+        if "watch_recovery" in payload:
+            try:
+                new_recovery = watch_bridge.parse_recovery(payload.get("watch_recovery"))
+            except ValueError as exc:
+                return {"ok": False, "message": f"سیاست بازیابی: {exc}"}
+            recovery_changed = new_recovery != watch_bridge.watch_recovery(history)
+
         # ۱.۴۷.۰: بازهٔ شمارش کارت آمار — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
         new_period = None
         period_changed = False
@@ -290,22 +371,42 @@ class SettingsBridge:
                 return {"ok": False, "message": str(exc)}
             canvas = (f"{cw:g}", f"{ch:g}")
 
+        shift_updates = {}
+        for axis in ("x", "y"):
+            key = f"print_shift_{axis}_mm"
+            if key in payload:
+                try:
+                    shift_updates[key] = printing.parse_offset(payload.get(key))
+                except ValueError as exc:
+                    return {"ok": False, "message": f"جابه‌جایی کلی: {exc}"}
+
         if theme_changed:
             try:
                 theme.set_theme(name)
             except (ValueError, OSError) as exc:
                 return {"ok": False, "message": f"ذخیرهٔ تم ناموفق بود: {exc}"}
 
+        if new_defaults is not None:
+            for kind, value in new_defaults.items():
+                history.set_kv("default_template_" + kind, value)
+        for key, value in zoom_values.items():
+            history.set_kv(key, str(value))
         history.set_kv("print_font_px", str(font_px))
         history.set_kv("test_print_text", text)
         history.set_kv("preview_canvas_w_mm", canvas[0])
         history.set_kv("preview_canvas_h_mm", canvas[1])
+        for key, value in shift_updates.items():
+            history.set_kv(key, f"{value:g}")
         history.set_kv("paper_w_mm", f"{width:g}")
         history.set_kv("paper_h_mm", f"{height:g}")
         if new_watch_limit is not None:
             history.set_kv(watch_bridge.WATCH_LIMIT_KEY, str(new_watch_limit))
         if new_recursive is not None:
             watch_bridge.set_watch_recursive(history, new_recursive)
+        if new_method is not None:
+            watch_bridge.set_watch_method(history, new_method)
+        if new_recovery is not None:
+            watch_bridge.set_watch_recovery(history, new_recovery)
         if new_period is not None:
             history.set_period_days(new_period)
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
@@ -336,13 +437,25 @@ class SettingsBridge:
             note = (" — پایش خودکار دوباره راه افتاد و از حالا زیرپوشه‌ها هم بررسی می‌شوند"
                     if new_recursive else
                     " — پایش خودکار دوباره راه افتاد و دیگر زیرپوشه‌ها بررسی نمی‌شوند")
+        if method_changed:
+            label = watch_bridge.METHOD_LABELS.get(new_method, new_method)
+            if new_method == watch_bridge.METHOD_QUEUE:
+                note += (f" — پایش خودکار دوباره راه افتاد و از حالا روش «{label}» "
+                         "فعال است؛ برای بازگشت اضطراری همین گزینه را روی «فعلی» بگذارید")
+            else:
+                note += (f" — پایش خودکار دوباره راه افتاد و از حالا روش «{label}» "
+                         "فعال است؛ برای برگشتن به روش جدید دوباره «جدید» را انتخاب کنید")
+        if recovery_changed:
+            label = watch_bridge.RECOVERY_LABELS.get(new_recovery, new_recovery)
+            note += (f" — سیاست بازیابی «{label}» ثبت شد و در اجرای بعدی پایش اعمال "
+                     "می‌شود")
         if period_changed:
             note += f" — کارت آمار از حالا «{storage.period_label(new_period)}» را می‌شمارد"
         data["stats_period"] = history.period_days()
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
                            + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
                            + note)
-        if recursive_changed:
+        if recursive_changed or method_changed:
             data["watch_restart"] = True
         return data
 
@@ -353,6 +466,7 @@ class SettingsBridge:
             import auth
             auth.UserStore(self.history.db_path)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     def backup_create(self, dest_path):
@@ -394,13 +508,21 @@ class SettingsBridge:
         if not report.get("ok"):
             return {"ok": False, "message": report.get("message", "بازگردانی انجام نشد.")}
         report = dict(report)
+        migration_warning = ""
         try:
-            report["size"] = os.path.getsize(self.history.db_path)     # backup.describe به اندازه نیاز دارد
+            storage.PrintHistory(self.history.db_path)
+        except (sqlite3.Error, OSError) as exc:
+            migration_warning = f" بازگردانی انجام شد اما به‌روزرسانی تاریخچه ناموفق بود: {exc}. برنامه را مجدداً اجرا کنید."
+        try:
+            # ۱.۶۶.۵۵: در حالت سرور ممکن است فایل محلی نباشد
+            report["size"] = (os.path.getsize(self.history.db_path)
+                              if os.path.exists(self.history.db_path) else 0)
         except OSError:
             report["size"] = 0
         return {
             "ok": True,
-            "message": "بازگردانی انجام شد.",
+            "message": report.get("message", "بازگردانی انجام شد.") + migration_warning,
+            "theme_warning": report.get("theme_warning", ""),
             "safety_path": report.get("safety_path") or "",
             "summary": backup.describe(report),
             "users": report["users"],

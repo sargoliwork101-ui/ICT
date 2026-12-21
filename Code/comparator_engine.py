@@ -5,40 +5,52 @@
 
 import io
 import csv
+import logging
+
+logger = logging.getLogger(__name__)
 
 def parse_pattern_content(file_content_str):
     """
     تبدیل محتوای متنی به دیکشنری با کلید Device
     خروجی: (patterns_dict, headers_list)
     """
+    if not isinstance(file_content_str, str):
+        return None, None
     patterns = {}
     headers = []
+    header_indices = []
     try:
         f = io.StringIO(file_content_str)
         reader = csv.reader(f)
         
         for row in reader:
             if not row: continue
-            # حذف فاصله‌های اضافی و کاراکترهای BOM
-            clean_row = [c.strip().replace('\ufeff', '') for c in row if c.strip()]
+            # حذف فاصله‌های اضافی و کاراکترهای BOM (سلول‌های خالی برای هم‌ترازی ستون‌ها حفظ می‌شوند)
+            clean_row = [c.strip().replace('\ufeff', '') for c in row]
+            if not any(clean_row):
+                continue
             
             # تشخیص هدر (اولین خط غیر خالی که Device داشته باشد)
             if not headers:
                 if 'Device' in clean_row:
-                    headers = clean_row
+                    header_indices = [(i, h) for i, h in enumerate(clean_row) if h]
+                    headers = [h for _, h in header_indices]
                 continue
             
-            # خواندن دیتا
-            if len(clean_row) >= len(headers):
-                item = {}
-                for i, h in enumerate(headers):
-                    if i < len(clean_row):
-                        item[h] = clean_row[i]
+            # خواندن دیتا بر اساس اندیس واقعی هر ستون
+            if len(clean_row) > max(i for i, _ in header_indices):
+                item = {h: clean_row[i] for i, h in header_indices}
                 
-                if 'Device' in item:
-                    patterns[item['Device']] = item
-    except Exception as e:
-        print(f"Error parsing pattern: {e}")
+                dev_key = item.get('Device', '')
+                if dev_key:
+                    key = dev_key
+                    suffix = 2
+                    while key in patterns:
+                        key = f"{dev_key}#{suffix}"
+                        suffix += 1
+                    patterns[key] = item
+    except Exception:
+        logger.exception("parse_pattern_content failed")
         return None, None
     return patterns, headers
 

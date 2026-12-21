@@ -23,20 +23,22 @@ CODE_DIR = helpers.CODE_DIR
 
 class TestCatalog(unittest.TestCase):
     def test_catalog_shape(self):
-        self.assertEqual(len(p.CATALOG), 10)
-        self.assertEqual(len(set(p.KEYS)), 10)
+        self.assertEqual(len(p.CATALOG), 14)
+        self.assertEqual(len(set(p.KEYS)), 14)
         for key, label in p.CATALOG:
             self.assertTrue(key.isascii())
             self.assertTrue(label.strip())
 
     def test_expected_keys_present(self):
-        for key in ("print", "printer", "folder", "templates", "settings",
-                    "history", "export_csv", "manage_users", "view_codes", "witness"):
+        for key in ("print", "preview", "printer", "folder", "templates", "settings",
+                    "driver_settings", "guide", "history", "export_csv",
+                    "manage_users", "view_codes", "witness"):
             self.assertIn(key, p.KEYS)
 
     def test_default_operator_is_subset(self):
-        self.assertTrue(set(p.DEFAULT_OPERATOR) <= set(p.KEYS))
-        self.assertIn("print", p.DEFAULT_OPERATOR)
+        # ۱.۶۶.۵۴: اپراتور فقط می‌بیند؛ چاپ/پیش‌نمایش/راهنما ندارد
+        self.assertEqual(p.DEFAULT_OPERATOR, ("history", "view_codes"))
+        self.assertNotIn("print", p.DEFAULT_OPERATOR)
         self.assertNotIn("settings", p.DEFAULT_OPERATOR)
 
 
@@ -94,7 +96,7 @@ class TestStore(unittest.TestCase):
     def test_detailed_list_has_permissions(self):
         row = {r["username"]: r for r in self.users.list_users_detailed()}["operator"]
         self.assertIn("permissions", row)
-        self.assertIn("print", row["permissions"])
+        self.assertIn("history", row["permissions"])
 
     def test_create_with_permissions(self):
         ok, msg = self.users.create_user("ali", "pass1234", "operator", code="1024",
@@ -165,11 +167,11 @@ class TestAppWiring(unittest.TestCase):
             "open_users": "manage_users",
             "test_print": "print",
             "open_settings": "settings",
-            "show_driver_settings": "settings",
+            "show_driver_settings": "driver_settings",
             "choose_folder": "folder",
             "export_csv": "export_csv",
             "show_history": "history",
-            "open_position_preview": "print",
+            "open_position_preview": "preview",
         }
         for method, permission in expected.items():
             start = self.src.index(f"def {method}(")
@@ -193,8 +195,9 @@ class TestAppWiring(unittest.TestCase):
         block_folder = block[start:block.index("if not self.can(", start + 5)]
         self.assertIn("btn_open_folder", block_folder)
         self.assertIn("btn_view_log", block_folder)
-        for permission in ("folder", "printer", "settings", "print",
-                           "templates", "export_csv", "history", "manage_users"):
+        for permission in ("folder", "printer", "settings", "print", "preview",
+                           "guide", "templates", "export_csv", "history",
+                           "manage_users"):
             self.assertIn(f'self.can("{permission}")', block)
 
     def test_panel_needs_view_codes(self):

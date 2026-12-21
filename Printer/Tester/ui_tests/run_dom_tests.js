@@ -1,0 +1,419 @@
+#!/usr/bin/env node
+/* -------------------------------------------------------------------
+ * Project: ICT Printer
+ * Module: تست واقعیِ DOM رابط (jsdom) — بدون مرورگر، بدون اینترنت
+ * Version: 1.66.98
+ * -------------------------------------------------------------------
+ * app.js را داخل یک DOM واقعی اجرا می‌کند (حالت DEMO خودش) و رفتار را
+ * می‌سنجد، نه متن را: ورود، رفتن به تاریخچه، رندر ردیف‌ها، خلاصهٔ ۵ کلمه‌ای،
+ * تولتیپ، پنجرهٔ «توضیح رویداد» و نبودِ نام فایل در جدول.
+ *
+ * خروجی: JSONبا {ok, checks:[{name, ok, note}], errors} و کد خروج ۰/۱.
+ * ------------------------------------------------------------------- */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const UI_DIR = path.resolve(__dirname, "..", "..", "ui");
+const checks = [];
+function check(name, ok, note) {
+  checks.push({ name, ok: !!ok, note: note === undefined ? "" : String(note) });
+}
+
+function readHtmlWithInlineScripts() {
+  let html = fs.readFileSync(path.join(UI_DIR, "index.html"), "utf8");
+  const appJs = fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8");
+  const appCss = fs.readFileSync(path.join(UI_DIR, "style.css"), "utf8");
+  html = html.replace('<script src="app.js"></script>',
+                      "<script>\n" + appJs + "\n</script>");
+  // ۱.۶۶.۹۱: استایل هم درون صفحه گذاشته می‌شود تا jsdom بتواند واقعاً آبشار CSS
+  // (display/grid-template-columns/gap) را محاسبه کند — نه فقط کلاس‌ها را.
+  html = html.replace('<link rel="stylesheet" href="style.css">',
+                      "<style>\n" + appCss + "\n</style>");
+  return html;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function main() {
+  const virtualConsole = new VirtualConsole();
+  const consoleErrors = [];
+  virtualConsole.on("jsdomError", (error) => consoleErrors.push(String(error && error.message)));
+  virtualConsole.on("error", (...args) => consoleErrors.push(args.join(" ")));
+
+  const dom = new JSDOM(readHtmlWithInlineScripts(), {
+    url: "http://localhost/index.html",
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    virtualConsole,
+  });
+  const { window } = dom;
+  const { document } = window;
+  await sleep(800);   // boot() در app.js با ۴۰۰ میلی‌ثانیه تأخیر اجرا می‌شود
+
+  // ---- ۱) ورود (حالت DEMO هر نام کاربری/رمزی را می‌پذیرد) ----
+  document.getElementById("login-user").value = "admin";
+  document.getElementById("login-pass").value = "admin";
+  document.getElementById("login-form").dispatchEvent(
+    new window.Event("submit", { bubbles: true, cancelable: true }));
+  await sleep(250);
+  check("ورود انجام شد و برنامه باز شد", document.getElementById("app").hidden === false);
+
+  // ---- ۲) رفتن به تاریخچه ----
+  const historyTab = document.querySelector('[data-view="history"]');
+  historyTab.click();
+  await sleep(300);
+  const rows = document.querySelectorAll("#hist-rows tr");
+  check("جدول تاریخچه ردیف دارد", rows.length >= 2, rows.length + " ردیف");
+
+  // ---- ۳) نام فایل هیچ‌جا در ردیف‌ها نیست ----
+  const bodyText = Array.from(rows).map((tr) => tr.textContent).join(" | ");
+  check("نام فایل در ردیف‌ها دیده نمی‌شود",
+        !/Board\s*\d|\.txt/.test(bodyText), bodyText.slice(0, 120));
+
+  // ---- ۴) سرستون «فایل» وجود ندارد ----
+  const headers = Array.from(document.querySelectorAll("#hist-rows"))
+    .map((node) => node.closest("table").querySelectorAll("thead th"));
+  const headerTexts = headers.length ? Array.from(headers[0]).map((th) => th.textContent.trim()) : [];
+  check("ستون «فایل» در سرستون‌ها نیست", headerTexts.length > 0 && !headerTexts.includes("فایل"),
+        headerTexts.join("،"));
+
+  // ---- ۵) توضیح رویداد: ۵ کلمه + تولتیپ ----
+  const detailButtons = Array.from(document.querySelectorAll("#hist-rows .detail-short"));
+  check("دکمهٔ خلاصهٔ توضیح رویداد ساخته شد", detailButtons.length >= 1,
+        detailButtons.length + " دکمه");
+  if (detailButtons.length) {
+    const button = detailButtons[0];
+    const words = button.textContent.replace("…", "").trim().split(/\s+/).filter(Boolean);
+    check("خلاصه بیش از ۵ کلمه نیست", words.length <= 5, words.length + " کلمه: " + button.textContent);
+    check("متن کامل در تولتیپ است", (button.title || "").length > button.textContent.length,
+          button.title);
+
+    // ---- ۶) کلیک ← پنجرهٔ کامل ----
+    button.click();
+    await sleep(60);
+    const modal = document.getElementById("modal-event-detail");
+    check("پنجرهٔ «توضیح رویداد» باز شد", modal.hidden === false);
+    const text = document.getElementById("event-detail-text").textContent.trim();
+    check("پنجره متن کامل را نشان می‌دهد", text === button.title.trim(), text);
+    document.getElementById("btn-event-detail-ok").click();
+    await sleep(60);
+    check("پنجره با دکمهٔ بستن بسته شد", modal.hidden === true);
+  }
+
+  // ---- ۷) برچسب وضعیت چاپ بدون دایرهٔ رنگی ----
+  const badges = Array.from(document.querySelectorAll("#hist-rows .print-status"))
+    .map((node) => node.textContent.trim());
+  check("برچسب وضعیت چاپ فقط متن است",
+        badges.length >= 1 && badges.every((text) => /^(چاپ شد|چاپ نشد)$/.test(text)),
+        badges.join(" | "));
+  check("برچسب وضعیت چاپ کلاس رنگی دارد",
+        document.querySelectorAll("#hist-rows .print-status.ok, #hist-rows .print-status.bad").length >= 1);
+
+  // ---- ۸) تنظیمات ← چاپ و ابعاد: همهٔ ورودی‌ها در دسته‌ها هستند ----
+  document.querySelector('[data-view="settings"]').click();
+  await sleep(120);
+  const printSub = document.querySelector('[data-sub="print"]');
+  printSub.click();
+  await sleep(80);
+  const panel = document.getElementById("set-print");
+  check("تب «چاپ و ابعاد» باز شد", panel.hidden === false);
+  const groups = panel.querySelectorAll(".settings-group");
+  check("صفحهٔ چاپ و ابعاد چهار دسته دارد", groups.length === 4, groups.length + " دسته");
+  const inputs = Array.from(panel.querySelectorAll("input"));
+  const allSized = inputs.every((input) =>
+    input.closest(".unit-field") || input.classList.contains("num") || input.closest(".stepper"));
+  check("همهٔ ورودی‌های عددی هم‌اندازه‌اند", allSized,
+        inputs.map((i) => i.id).join("،"));
+
+  // ---- ۹) تنظیمات ← پشتیبان: دو دسته ----
+  document.querySelector('[data-sub="backup"]').click();
+  await sleep(80);
+  const backup = document.getElementById("set-backup");
+  check("تب پشتیبان باز شد", backup.hidden === false);
+  check("صفحهٔ پشتیبان دو دسته دارد",
+        backup.querySelectorAll(".settings-group").length === 2);
+
+  // ---- ۱۰) ۱.۶۶.۹۱: دو دکمهٔ پشتیبان دقیقاً نصفِ عرض، هم‌اندازه، با فاصله ----
+  const row = backup.querySelector(".form-actions");
+  const rowStyle = row ? window.getComputedStyle(row) : null;
+  const rawCols = rowStyle ? rowStyle.gridTemplateColumns.replace(/\s+/g, " ").trim() : "";
+  const repeated = rawCols.match(/repeat\((\d+),/);
+  const trackCount = repeated ? parseInt(repeated[1], 10)
+                              : rawCols.split(" ").filter(Boolean).length;
+  check("ردیف دو دکمهٔ پشتیبان شبکه‌ای (grid) است",
+        !!rowStyle && rowStyle.display === "grid", rowStyle ? rowStyle.display : "بدون ردیف");
+  check("عرض دو دکمهٔ پشتیبان ۵۰/۵۰ است",
+        trackCount === 2 && /1fr/.test(rawCols) && !/auto/.test(rawCols), rawCols);
+  const rowButtons = row ? Array.from(row.children) : [];
+  const sameWidth = rowButtons.length === 2 && rowButtons.every((btn) => {
+    const style = window.getComputedStyle(btn);
+    return style.width === "100%" && parseFloat(style.minWidth) === 0;
+  });
+  check("هر دو دکمهٔ پشتیبان تمام‌عرضِ خانهٔ خودشان‌اند (هم‌اندازه)",
+        sameWidth, rowButtons.map((btn) => btn.id).join("،"));
+  check("دکمه‌های پشتیبان به هم نمی‌چسبند",
+        !!rowStyle && parseFloat(rowStyle.columnGap) >= 8,
+        rowStyle ? rowStyle.columnGap : "");
+
+  // ---- ۱۱) ۱.۶۶.۹۲: یکسان‌سازی اندازه‌ها و ردیف دکمه‌های هم‌اندازه ----
+  const app = document.getElementById("app");
+  const heightsOf = (selector) => {
+    const out = new Set();
+    app.querySelectorAll(selector).forEach((el) => {
+      const h = window.getComputedStyle(el).height;
+      if (h !== "auto" && h !== "100%") out.add(h);
+    });
+    return out;
+  };
+  const buttonHeights = heightsOf(".btn, .btn-sm, .btn-icon, .subtab");
+  check("همهٔ دکمه‌ها و تب‌ها یک ارتفاع دارند", buttonHeights.size === 1,
+        [...buttonHeights].join("، "));
+  const fieldHeights = heightsOf("input:not([type=checkbox]):not([type=radio]), select, .unit-field, .select-wrap");
+  check("همهٔ کادرها و منوها یک ارتفاع دارند", fieldHeights.size === 1,
+        [...fieldHeights].join("، "));
+  const iconSizes = [...app.querySelectorAll(".btn-icon")].map((el) => {
+    const style = window.getComputedStyle(el);
+    return style.width + "x" + style.height;
+  });
+  check("همهٔ آیکون‌دکمه‌ها مربع و هم‌اندازه‌اند",
+        new Set(iconSizes).size === 1 && /^(\d+)pxx\1px$/.test(iconSizes[0]),
+        [...new Set(iconSizes)].join("، "));
+
+  // ردیف هم‌اندازه: یا ستون‌های خودکارِ مساوی (grid-auto-flow:column) یا
+  // قالب صریحِ repeat(N, minmax(0,1fr)) — هر دو یعنی همهٔ دکمه‌ها یک‌اندازه.
+  const equalRowInfo = (row) => {
+    if (!row) return { ok: false, note: "ردیف نیست" };
+    const style = window.getComputedStyle(row);
+    if (style.display !== "grid") return { ok: false, note: "display=" + style.display };
+    const raw = style.gridTemplateColumns.replace(/\s+/g, " ").trim();
+    const repeated = raw.match(/^repeat\((\d+), minmax\(0px, 1fr\)\)$/);
+    if (repeated) return { ok: true, count: parseInt(repeated[1], 10), note: raw };
+    if (style.gridAutoFlow === "column" && /minmax\(0px, 1fr\)/.test(style.gridAutoColumns)) {
+      return { ok: true, count: row.children.length, note: "auto-column" };
+    }
+    return { ok: false, note: raw || "بدون ستون" };
+  };
+  const isEqualRow = (row, count) => {
+    const info = equalRowInfo(row);
+    return info.ok && (count === undefined || info.count === count);
+  };
+  document.querySelector('[data-sub="db"]').click();
+  await sleep(80);
+  const dbPanel = document.getElementById("set-db");
+  check("ردیف سه دکمهٔ دیتابیس هم‌اندازه است (هر کدام یک‌سوم)",
+        isEqualRow(dbPanel.querySelector(".row-inline"), 3),
+        JSON.stringify(equalRowInfo(dbPanel.querySelector(".row-inline"))));
+  check("شش فیلد دیتابیس در شبکهٔ یکسان‌اند",
+        dbPanel.querySelectorAll(".field-grid .field").length === dbPanel.querySelectorAll(".field").length
+        && dbPanel.querySelectorAll(".field").length === 6);
+
+  document.querySelector('[data-sub="driver"]').click();
+  await sleep(80);
+  const driverRow = document.querySelector("#set-driver .row-inline");
+  check("ردیف سه دکمهٔ درایور هم‌اندازه است (هر کدام یک‌سوم)",
+        isEqualRow(driverRow, 3), JSON.stringify(equalRowInfo(driverRow)));
+  check("ردیف دکمه‌های درایور تمام‌عرض کارت است",
+        !!driverRow && window.getComputedStyle(driverRow).width === "100%"
+        && window.getComputedStyle(document.querySelector("#set-driver .panel-foot")).display === "block",
+        driverRow ? window.getComputedStyle(driverRow).width : "—");
+
+  document.querySelector('[data-sub="theme"]').click();
+  await sleep(80);
+  const zoomBox = document.querySelector("#set-theme .display-zoom-controls");
+  check("بزرگ‌نمایی‌های «ظاهر برنامه» در شبکهٔ یکسان‌اند",
+        !!zoomBox && window.getComputedStyle(zoomBox).display === "grid"
+        && zoomBox.querySelectorAll(".field").length === 2,
+        zoomBox ? window.getComputedStyle(zoomBox).display : "بدون جعبه");
+
+  check("ردیف دکمه‌های کاربران و شاهد هم‌اندازه است",
+        isEqualRow(document.querySelector("#view-users .form-actions"))
+        && isEqualRow(document.querySelector("#view-witness .form-actions")));
+  check("ردیف دکمه‌های پنجرهٔ پوشه هم‌اندازه است",
+        isEqualRow(document.querySelector("#modal-folder .form-actions")));
+
+  // ---- ۱۲) ۱.۶۶.۹۳: راهنما با مثال‌های واضح ----
+  document.querySelector('[data-view="guide"]').click();
+  await sleep(120);
+  const exampleTab = document.querySelector('#guide-tabs [data-guide="examples"]');
+  check("تب «مثال‌های کامل» در راهنما هست", !!exampleTab,
+        exampleTab ? exampleTab.textContent.trim() : "پیدا نشد");
+  if (exampleTab) {
+    exampleTab.click();
+    await sleep(80);
+  }
+  const examplePane = document.getElementById("guide-examples");
+  const exampleItems = examplePane ? examplePane.querySelectorAll(".guide-list li") : [];
+  check("بخش مثال‌ها باز می‌شود و بندهایش را نشان می‌دهد",
+        !!examplePane && examplePane.hidden === false && exampleItems.length >= 12,
+        exampleItems.length + " بند");
+  check("متن مثال‌ها روی صفحه دیده می‌شود",
+        exampleItems.length > 0 && exampleItems[0].textContent.indexOf("مثال") !== -1,
+        exampleItems.length ? exampleItems[0].textContent.slice(0, 40) : "");
+
+  // ---- ۱۳) ۱.۶۶.۹۶: سرصفحهٔ تاریخچه فقط آیکون + تولتیپ، و هیچ دکمه‌ای «…» ندارد ----
+  document.querySelector('[data-view="history"]').click();
+  await sleep(120);
+  const histActions = document.querySelector("#view-history .page-actions");
+  const histButtons = histActions ? Array.from(histActions.querySelectorAll("button")) : [];
+  check("سه دکمهٔ سرصفحهٔ تاریخچه فقط آیکون‌اند",
+        histButtons.length === 3 && histButtons.every((btn) =>
+          btn.classList.contains("btn-icon") && btn.textContent.trim() === ""));
+  check("متن دکمه‌های تاریخچه در تولتیپ (title) است",
+        histButtons.length === 3 && histButtons.every((btn) => (btn.getAttribute("title") || "").length > 4
+          && (btn.getAttribute("aria-label") || "").length > 3),
+        histButtons.map((btn) => btn.getAttribute("title")).join(" | "));
+  check("ردیف سرصفحه یک‌خطی است (تازه‌سازی زیر دکمه‌ها نمی‌افتد)",
+        histButtons.length === 3 && histButtons[2].id === "btn-hist-refresh");
+
+  // ---- ۱۴) ۱.۶۶.۹۹: شمارهٔ نسخه در گوشهٔ بالا-راست، زیر متن‌های عنوان برنامه ----
+  const versionBadge = document.getElementById("app-version");
+  check("شمارهٔ نسخه زیر متن‌های عنوان برنامه است",
+        !!versionBadge && versionBadge.parentElement.classList.contains("brand-text")
+        && versionBadge === versionBadge.parentElement.lastElementChild,
+        versionBadge ? versionBadge.parentElement.className : "پیدا نشد");
+  check("مقدار نسخه همان لحظهٔ ورود نوشته می‌شود",
+        !!versionBadge && /^نسخه\s+\S+/.test(versionBadge.textContent.trim()),
+        versionBadge ? versionBadge.textContent.trim() : "");
+  check("نسخه در سرصفحهٔ تنظیمات و کنار دکمه‌ها نیست",
+        document.getElementById("settings-version") === null
+        && document.querySelectorAll("#view-settings .page-actions button").length === 1);
+  check("نسخه روی همهٔ صفحه‌ها دیده می‌شود",
+        !!versionBadge && !versionBadge.closest("[hidden]"));
+
+  // ---- ۱۵) ۱.۶۶.۱۰۰: پنجرهٔ پیش‌نمایش = ۷۰٪ عرض پنجرهٔ برنامه (سقف ۵۶۰px برداشته شد) ----
+  const posModal = document.querySelector("#modal-position .pos-modal");
+  check("پنجرهٔ پیش‌نمایش دکمهٔ قاب مودال را دارد",
+        !!posModal && posModal.classList.contains("modal-card"));
+  // قاعده‌های سطح‌بالا (قواعد @media جدا می‌مانند تا با قاعدهٔ اصلی قاطی نشوند)
+  const cssRules = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    for (const rule of Array.from(sheet.cssRules || [])) {
+      if (!rule.selectorText) continue;
+      cssRules.push(rule);
+    }
+  }
+  const pick = (selector) => cssRules.filter((rule) => rule.selectorText === selector).pop();
+  const posModalRule = pick("#modal-position .pos-modal");
+  check("عرض پنجرهٔ پیش‌نمایش ۷۰٪ پنجرهٔ برنامه است",
+        !!posModalRule && posModalRule.style.width === "70vw",
+        posModalRule ? posModalRule.style.width : "قاعده پیدا نشد");
+  check("سقف ۵۶۰ پیکسلی مودال روی پیش‌نمایش نمی‌ماند",
+        !!posModalRule && posModalRule.style.maxWidth === "70vw",
+        posModalRule ? posModalRule.style.maxWidth : "قاعده پیدا نشد");
+  const canvasRule = pick(".pos-canvas");
+  check("کادر پیش‌نمایش کشسان است و ارتفاع ثابت قبلی را ندارد",
+        !!canvasRule && /1 1 auto/.test(canvasRule.style.flex || "")
+        && canvasRule.style.minHeight !== "340px",
+        canvasRule
+          ? "flex=" + canvasRule.style.flex + " min-height=" + canvasRule.style.minHeight
+          : "قاعده پیدا نشد: " + cssRules.filter((r) => /pos-canvas/.test(r.selectorText))
+              .map((r) => r.selectorText).join(","));
+
+  // ---- ۱۶) ۱.۶۶.۱۰۱: همهٔ گزینه‌ها در ستون چپ، دسته‌بندی‌شده، و پیش‌نمایش تمام‌قد ----
+  const posBodyRule = pick("#modal-position .pos-body");
+  check("پنجرهٔ پیش‌نمایش دو ستون دارد و پیش‌نمایش تمام‌قد است",
+        !!posBodyRule && /canvas/.test(posBodyRule.style.gridTemplateAreas || ""),
+        posBodyRule ? posBodyRule.style.gridTemplateAreas : "قاعده پیدا نشد");
+  const posSideRule = pick("#modal-position .pos-side");
+  check("ستون چپ گزینه‌ها قاعدهٔ چیدمان خودش را دارد",
+        !!posSideRule && posSideRule.style.gridArea === "side",
+        posSideRule ? posSideRule.style.gridArea : "قاعده پیدا نشد");
+  const posSide = document.querySelector("#modal-position .pos-side");
+  const controlsInSide = ["#pos-font", "#pos-copies", "#style-pos", "#pos-designer",
+                          "#pos-readout", "#btn-pos-save", "#btn-pos-close"];
+  check("همهٔ گزینه‌ها (فونت، تعداد، سبک متن، جایگاه، چیدمان) در ستون چپ‌اند",
+        !!posSide && controlsInSide.every((sel) => !!posSide.querySelector(sel)),
+        posSide ? controlsInSide.filter((sel) => !posSide.querySelector(sel)).join(", ") : "ستون پیدا نشد");
+  check("هیچ گزینه‌ای در سرصفحهٔ پنجره نمانده است",
+        document.querySelectorAll(
+          "#modal-position .card-head .field, #modal-position .card-head .style-group, " +
+          "#modal-position .card-head input").length === 0);
+  const posGroups = posSide ? Array.from(posSide.querySelectorAll(".pos-group")) : [];
+  const posTitles = posSide ? Array.from(posSide.querySelectorAll(".pos-group-title")) : [];
+  check("گزینه‌ها در گروه‌های عنوان‌دار دسته‌بندی شده‌اند",
+        posGroups.length >= 3 && posTitles.length === posGroups.length,
+        "گروه‌ها: " + posGroups.length + " / عنوان‌ها: " + posTitles.length);
+  check("هیچ توضیح یا پاراگراف اضافه‌ای در پنجرهٔ پیش‌نمایش نیست",
+        !document.getElementById("pos-note")
+        && !document.querySelector("#modal-position .pos-hint")
+        && document.querySelectorAll("#modal-position .pos-body > p").length === 0);
+  const pairsRule = pick(".pos-group-grid");
+  check("کادرهای «اندازه و تعداد» دو ستونِ مساوی دارند",
+        !!pairsRule && /repeat\(2,\s*minmax\(0(px)?,\s*1fr\)\)/.test(pairsRule.style.gridTemplateColumns || ""),
+        pairsRule ? pairsRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  const styleRule = pick(".pos-group .style-group");
+  check("چهار کلید سبک متن یک ردیفِ مساوی‌اند",
+        !!styleRule && /repeat\(4/.test(styleRule.style.gridTemplateColumns || ""),
+        styleRule ? styleRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  const sideTitles = Array.from(document.querySelectorAll("#modal-position .pos-side .pos-group-title"))
+    .map((node) => node.textContent.trim());
+  check("عنوان گروه‌ها به‌ترتیب «اندازه و تعداد»، «جایگاه فعلی»، «چیدمان» است",
+        sideTitles.slice(0, 2).join(" | ") === "اندازه و تعداد | جایگاه فعلی"
+        && sideTitles.length >= 3,
+        sideTitles.join(" | "));
+  const targetChip = document.getElementById("pos-target");
+  check("نشانِ کادر (PASS/FAIL) گوشهٔ بالا-چپِ پنجره است",
+        !!targetChip && !!targetChip.closest(".pos-head-tools")
+        && targetChip.closest(".pos-head-tools").lastElementChild.id === "btn-pos-x");
+  check("خطِ «بازهٔ پیشنهادی» از پنجره حذف شده است",
+        !document.getElementById("pos-room"));
+  const sideActions = document.querySelector("#modal-position .pos-side .pos-actions");
+  check("چهار دکمهٔ عملیات در ستون چپ و در دو ردیف‌اند",
+        !!sideActions && sideActions.querySelectorAll("button").length === 4);
+  const sideActionsRule = pick(".pos-side .pos-actions");
+  check("ردیف دکمه‌ها دو ستونِ مساوی است",
+        !!sideActionsRule && /repeat\(2,\s*minmax\(0(px)?,\s*1fr\)\)/.test(sideActionsRule.style.gridTemplateColumns || ""),
+        sideActionsRule ? sideActionsRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  check("ویرایشگر المان کادرهای X و Y دارد",
+        !!document.getElementById("el-x") && !!document.getElementById("el-y")
+        && document.getElementById("el-x").type === "number"
+        && document.getElementById("el-y").type === "number");
+  check("کادرهای X/Y داخل ویرایشگر المان در ستون چپ‌اند",
+        !!posSide && !!posSide.querySelector("#el-x") && !!posSide.querySelector("#el-y"));
+  check("کادر پیش‌نمایش هنوز مرحلهٔ خودش را دارد",
+        !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
+        && !document.getElementById("pos-canvas").closest(".pos-side"));
+
+  // ---- ۱۷) ۱.۶۶.۱۰۵: خواندن جایگاه «راست‌به‌چپ» و بدون قاطی‌شدن عدد و برچسب ----
+  dom.window.eval(`
+    POS.data = { ok: true, kind: 'pass', render_mode: 'text', offset: [0, 0], print_shift: [0, 0],
+      elements: [{ id: 'probe', type: 'text', x_mm: -5.49, y_mm: 0.13, text: 'a', rotation: 0 }] };
+    POS.elements = POS.data.elements; POS.selectedEl = 'probe'; POS.groupMode = true;
+    updateReadout();
+  `);
+  const readoutText = document.getElementById("pos-readout").textContent;
+  check("برچسب «مرجع گروه» اولِ خط می‌آید (راست‌به‌چپ)",
+        readoutText.startsWith("مرجع گروه:"), readoutText);
+  check("بخش عددی X/Y داخل ایزولهٔ LTR بسته شده است",
+        readoutText.indexOf("\u2066X = ") > 0 && readoutText.endsWith("mm\u2069"),
+        readoutText);
+  const readoutRule = pick(".pos-readout");
+  check("خواندن جایگاه راست‌به‌چپ نمایش داده می‌شود",
+        !!readoutRule && readoutRule.style.direction === "rtl"
+        && readoutRule.style.unicodeBidi === "plaintext",
+        readoutRule ? "direction=" + readoutRule.style.direction + " bidi=" + readoutRule.style.unicodeBidi : "قاعده پیدا نشد");
+  dom.window.eval(`
+    POS.data.elements = []; POS.elements = []; POS.selectedEl = ''; POS.x = 1.5; POS.y = -2;
+    updateReadout();
+  `);
+  const plainReadout = document.getElementById("pos-readout").textContent;
+  check("بدون المان هم ترتیب «X بعد Y» به‌هم نمی‌ریزد",
+        plainReadout.indexOf("\u2066X = +1.50 mm") === 0 && plainReadout.endsWith("Y = -2.00 mm\u2069"),
+        plainReadout);
+
+  check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
+
+  dom.window.close();
+  const failed = checks.filter((item) => !item.ok);
+  process.stdout.write(JSON.stringify({ ok: failed.length === 0, checks }, null, 1) + "\n");
+  process.exit(failed.length === 0 ? 0 : 1);
+}
+
+main().catch((error) => {
+  process.stdout.write(JSON.stringify(
+    { ok: false, checks, errors: String(error && error.stack || error) }, null, 1) + "\n");
+  process.exit(1);
+});

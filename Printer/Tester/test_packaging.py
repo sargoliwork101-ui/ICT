@@ -4,7 +4,7 @@
 چون PyInstaller و ویندوز در محیط تست نیست، خودِ exe ساخته نمی‌شود؛ ولی همهٔ
 قطعه‌های لازم بررسی می‌شوند:
   - `Build-Exe.bat` هست و دقیقاً همین spec را اجرا می‌کند (با نصب PyInstaller)
-  - `Packaging/ICTPrinter.spec` رابط و فونت‌ها و آیکون را بسته‌بندی می‌کند
+  - `Packaging/ICTPrinter.spec` رابط و فونت‌ها و آیکون را در تک‌فایل بسته‌بندی می‌کند
   - `Assets/ICTPrinter.ico` یک فایل ico واقعی با همهٔ اندازه‌های ویندوز است
   - برنامه هم همان آیکون را روی پنجره‌های Tk می‌گذارد
   - مسیر فایل‌ها در حالت exe (`sys._MEIPASS`) درست حل می‌شود
@@ -49,7 +49,7 @@ class TestBuildScript(unittest.TestCase):
         text = read(BAT)
         self.assertIn('python -m PyInstaller --noconfirm --clean "Packaging\\ICTPrinter.spec"',
                       text)
-        self.assertIn("dist\\ICTPrinter\\ICTPrinter.exe", text)
+        self.assertIn("dist\\ICTPrinter.exe", text)
 
     def test_bat_checks_python_and_installs_pyinstaller(self):
         text = read(BAT)
@@ -60,9 +60,43 @@ class TestBuildScript(unittest.TestCase):
         self.assertIn("chcp 65001", text)
         self.assertIn("ساخت انجام نشد", text)
 
-    def test_bat_warns_about_the_single_folder_output(self):
-        self.assertIn("کل پوشهٔ dist\\ICTPrinter را کپی کنید", read(BAT))
+    def test_bat_reports_the_onefile_output(self):
+        # ۱.۵۵.۰: خروجی تک‌فایل است؛ پیام و دستورِ «کپی کل پوشه» نباید برگردد
+        text = read(BAT)
+        self.assertIn("dist\\ICTPrinter.exe", text)
+        self.assertNotIn("dist\\ICTPrinter\\ICTPrinter.exe", text)
+        self.assertNotIn("کل پوشهٔ dist\\ICTPrinter را کپی کنید", text)
+    def test_bat_describes_single_file_output(self):
+        self.assertIn("تک‌فایل", read(BAT))
+        self.assertIn("dist\\ICTPrinter.exe", read(BAT))
 
+    def test_all_build_dependencies_are_verified_and_fail_closed(self):
+        text = read(BAT)
+        for command in ('import PyInstaller', 'import segno', 'import webview',
+                        'from PIL import Image, ImageDraw, ImageFont, ImageWin',
+                        'import win32print, win32ui, win32con, win32api, pywintypes', 'import clr'):
+            self.assertIn(command, text)
+        self.assertIn('python -m pip install pillow %PIP_EXTRA%', text)
+        self.assertIn('python -m pip install %PIP_EXTRA% -r "requirements-ui.txt"', text)
+        self.assertIn('python -m pip install %PIP_EXTRA% pywin32', text)
+        self.assertIn('python -m pip install pythonnet %PIP_EXTRA%', text)
+        import re
+        for package in ('pyinstaller %PIP_EXTRA%', 'segno %PIP_EXTRA%',
+                        '%PIP_EXTRA% -r "requirements-ui.txt"', 'pillow %PIP_EXTRA%',
+                        '%PIP_EXTRA% pywin32', 'pythonnet %PIP_EXTRA%'):
+            self.assertRegex(text, re.escape('python -m pip install ' + package)
+                             + r'\s+if errorlevel 1 goto :dependency_error')
+        self.assertGreaterEqual(text.count('goto :dependency_error'), 8)
+        self.assertIn(':dependency_error', text)
+        self.assertIn('if not exist "dist\\ICTPrinter.exe"', text)
+
+    def test_spec_is_single_file_with_webview2_and_image_modules(self):
+        spec = read(SPEC)
+        self.assertIn('"webview.platforms.edgechromium"', spec)
+        self.assertIn('"PIL.ImageWin"', spec)
+        self.assertNotIn('COLLECT(', spec)
+        self.assertIn('a.binaries,', spec)
+        self.assertIn('a.datas,', spec)
 
 class TestSpecFile(unittest.TestCase):
     def setUp(self):
@@ -85,6 +119,30 @@ class TestSpecFile(unittest.TestCase):
         self.assertIn("icon=ICON", self.spec)
         self.assertIn("console=False", self.spec)
         self.assertIn('name="ICTPrinter"', self.spec)
+
+    def test_spec_collects_real_app_assets_in_single_file(self):
+        captured = {}
+        def analysis(scripts, **kwargs):
+            captured['analysis'] = (scripts, kwargs)
+            return type('BuildAnalysis', (), {'pure': [], 'scripts': [], 'binaries': [], 'datas': []})()
+        def exe(*args, **kwargs):
+            captured['exe'] = (args, kwargs)
+            return object()
+        namespace = {'SPECPATH': os.path.dirname(SPEC), 'Analysis': analysis,
+                     'PYZ': lambda pure: object(), 'EXE': exe}
+        exec(compile(self.spec, SPEC, 'exec'), namespace)
+        scripts, options = captured['analysis']
+        self.assertTrue(os.path.isfile(scripts[0]))
+        self.assertEqual(os.path.basename(scripts[0]), 'ui_launcher.py')
+        self.assertEqual({dest for _, dest in options['datas']}, {'ui', 'Assets'})
+        for source, _ in options['datas']:
+            self.assertTrue(os.path.isdir(source), source)
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'ui', 'index.html')))
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, 'Assets', 'fonts', 'Vazirmatn-Regular.ttf')))
+        self.assertIn('webview.platforms.edgechromium', options['hiddenimports'])
+        self.assertIn('PIL.ImageWin', options['hiddenimports'])
+        self.assertFalse(captured['exe'][1]['console'])
+        self.assertEqual(captured['exe'][1]['name'], 'ICTPrinter')
 
     def test_heavy_modules_are_excluded(self):
         for name in ("matplotlib", "numpy", "pandas"):
@@ -147,12 +205,63 @@ class TestIconIsApplied(unittest.TestCase):
                                                                      "printer_app.py")))
         self.assertIn("theme.apply_app_icon(win)", read(os.path.join(helpers.CODE_DIR,
                                                                     "login.py")))
+        self.assertIn("theme.set_app_user_model_id()", read(os.path.join(helpers.CODE_DIR,
+                                                                         "printer_app.py")))
+        self.assertIn("theme.set_app_user_model_id()", read(os.path.join(helpers.CODE_DIR,
+                                                                         "login.py")))
+
+    def test_small_ico_layers_are_bmp_dib_for_tk_and_win32(self):
+        for width, height, payload in ico_entries(ICO):
+            if min(width, height) <= 48:
+                self.assertTrue(payload.startswith(b"\x28\x00\x00\x00"),
+                                f"لایهٔ {width}×{height} باید BMP/DIB باشد")
+
+    def test_webview_launcher_applies_window_icon_and_app_id(self):
+        from unittest import mock
+        import ui_launcher
+        self.assertTrue(os.path.isfile(ui_launcher.ICON_PATH))
+        self.assertTrue(ui_launcher.ICON_PATH.endswith(os.path.join("Assets", "ICTPrinter.ico")))
+        self.assertTrue(callable(ui_launcher._set_windows_app_id))
+        self.assertTrue(callable(ui_launcher._apply_native_window_icon))
+
+        class FakeEvent:
+            def __init__(self):
+                self.handlers = []
+
+            def __iadd__(self, fn):
+                self.handlers.append(fn)
+                return self
+
+        class FakeWindow:
+            def __init__(self):
+                self.events = type("Events", (), {
+                    "shown": FakeEvent(), "loaded": FakeEvent(), "closed": FakeEvent()})()
+
+        fake_win = FakeWindow()
+        fake_webview = mock.Mock()
+        fake_webview.create_window.return_value = fake_win
+        fake_api = mock.Mock()
+        built = ui_launcher.build_window(fake_webview, api=fake_api)
+        self.assertIs(built, fake_win)
+        self.assertEqual(len(fake_win.events.shown.handlers), 1)
+        self.assertEqual(len(fake_win.events.loaded.handlers), 1)
+        with mock.patch.object(ui_launcher, "_apply_native_window_icon") as apply_icon:
+            fake_win.events.shown.handlers[0]()
+            apply_icon.assert_called_once_with(fake_win)
+
+    def test_ui_favicon_exists_and_is_linked_offline(self):
+        favicon = os.path.join(ROOT, "ui", "favicon.png")
+        html = read(os.path.join(ROOT, "ui", "index.html"))
+        self.assertTrue(os.path.isfile(favicon))
+        self.assertIn('<link rel="icon" type="image/png" href="favicon.png">', html)
 
 
 class TestFrozenPaths(unittest.TestCase):
     def test_ui_launcher_uses_meipass(self):
         src = read(os.path.join(helpers.CODE_DIR, "ui_launcher.py"))
-        self.assertIn('getattr(sys, "_MEIPASS", os.path.join(HERE, os.pardir))', src)
+        # ۱.۵۵.۲: مسیر با _find_bundle_dir تشخیص داده می‌شود (PyInstaller + Nuitka + اجرای مستقیم)
+        self.assertIn('meipass = getattr(sys, "_MEIPASS", None)', src)
+        self.assertIn("def _find_bundle_dir():", src)
         self.assertIn('UI_DIR = os.path.abspath(os.path.join(_BUNDLE, "ui"))', src)
 
     def test_config_bundle_dir_falls_back_to_the_repo(self):
@@ -164,6 +273,37 @@ class TestFrozenPaths(unittest.TestCase):
         ignore = read(os.path.join(helpers.REPO_ROOT, os.pardir, ".gitignore"))
         self.assertIn("Printer/build/", ignore)
         self.assertIn("Printer/dist/", ignore)
+
+
+class TestBundledFontsForExe(unittest.TestCase):
+    def test_frozen_font_directory_is_inside_meipass(self):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as bundle:
+            script = ('import sys; sys._MEIPASS=sys.argv[1]; sys.path.insert(0,sys.argv[2]); '
+                      'import fonts; print(fonts.FONT_DIR)')
+            output = subprocess.check_output([sys.executable, '-c', script, bundle, helpers.CODE_DIR], text=True).strip()
+            self.assertEqual(os.path.normpath(output), os.path.join(bundle, 'Assets', 'fonts'))
+
+    def test_webview_launcher_registers_fonts_for_printing_and_cleans_up(self):
+        from unittest import mock
+        import ui_launcher
+        fonts = ui_launcher.fonts
+        webview = mock.Mock()
+        with mock.patch.dict(sys.modules, {'webview': webview}), \
+             mock.patch.object(ui_launcher, 'INDEX_PATH', __file__), \
+             mock.patch.object(ui_launcher, 'create_api'), \
+             mock.patch.object(ui_launcher, 'build_window'), \
+             mock.patch.object(fonts, 'register_fonts') as register, \
+             mock.patch.object(fonts, 'unregister_fonts') as unregister:
+            self.assertEqual(ui_launcher.main([]), 0)
+            register.assert_called_once_with()
+            unregister.assert_called_once_with()
+            webview.start.assert_called_once()
+
+    def test_all_three_font_files_and_license_are_in_bundled_assets(self):
+        for filename in ('Vazirmatn-Regular.ttf', 'Vazirmatn-Medium.ttf', 'Vazirmatn-Bold.ttf', 'OFL.txt'):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, 'Assets', 'fonts', filename)))
+        self.assertIn('(ASSETS, "Assets")', read(SPEC))
 
 
 if __name__ == "__main__":

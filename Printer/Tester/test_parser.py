@@ -36,7 +36,8 @@ class TestParseReport(unittest.TestCase):
         self.assertTrue(parsed["error"])
 
     def test_bom_is_tolerated(self):
-        text = open(helpers.sample_path("pass_sample.txt"), "rb").read()
+        with open(helpers.sample_path("pass_sample.txt"), "rb") as fh:
+            text = fh.read()
         parsed = ict_parser.parse_ict_text((b"\xef\xbb\xbf" + text).decode("utf-8-sig"))
         self.assertTrue(parsed["ok"])
 
@@ -67,3 +68,44 @@ class TestParseReport(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class TestFailRows(unittest.TestCase):
+    """هر خطای گزارش FAIL = یک ردیف جدا برای لاگ خطاها (۱.۶۶.۵۷)."""
+
+    def test_fail_sample_rows_are_parsed(self):
+        parsed = ict_parser.parse_report_file(helpers.sample_path("fail_sample.txt"))
+        rows = parsed.get("rows") or []
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["step"], "1")
+        self.assertEqual(rows[0]["device"], "RA1")
+        self.assertEqual(rows[2]["error_pct"], "-50%")
+        self.assertEqual(rows[2]["result"], "FAIL")
+
+    def test_pass_sample_rows_are_parsed_too(self):
+        parsed = ict_parser.parse_report_file(helpers.sample_path("pass_sample.txt"))
+        self.assertEqual(len(parsed.get("rows") or []), 3)
+
+    def test_broken_file_has_no_rows(self):
+        parsed = ict_parser.parse_report_file(helpers.sample_path("broken_sample.txt"))
+        self.assertEqual(parsed.get("rows") or [], [])
+
+    def test_real_upload_format_without_result_column(self):
+        # فایل واقعی دستگاه: بدون ستون Result و با CRLF
+        text = ("Product Name: \r\n"
+                "Serial Number: SN9\r\n"
+                "Status: FAIL\r\n"
+                "Date: 12/15/26\r\n"
+                "Time: 15:22:27\r\n"
+                "Step\tBoard\tType\tDevice\tIdeal\tCH+\tCH-\tLC\tSTD\tT+\tT-\tMeas\tError%\r\n"
+                "745\t1\tJ\tREL1_1_2\t200\t101\t107\tB1\t200\t0\t0\t0.823\t-99%\r\n"
+                "749\t1\tJ\tREL1_5_6\t200\t100\t101\tB1\t200\t0\t0\t0.854\t-99%\r\n\r\n")
+        parsed = ict_parser.parse_ict_text(text)
+        self.assertTrue(parsed["ok"])
+        rows = parsed.get("rows") or []
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["step"], "745")
+        self.assertEqual(rows[0]["ch_p"], "101")
+        self.assertEqual(rows[0]["error_pct"], "-99%")
+        self.assertEqual(rows[0].get("result"), "")

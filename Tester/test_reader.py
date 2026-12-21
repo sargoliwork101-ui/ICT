@@ -126,11 +126,11 @@ class TestPaginationAndSort(unittest.TestCase):
         details = self.db.get_tests_for_report(rows[0]["id"])
         self.assertEqual([d["device"] for d in details], ["R1", "C1", "R2"])
 
-    def test_cursor_iterator(self):
-        cursor = self.db.get_reports_cursor({})
-        rows = cursor.fetchall()
+    def test_rows_generator_yields_and_closes(self):
+        # A20 (27.23): خروجی CSV باید از ژنراتوری استفاده کند که اتصال را می‌بندد
+        rows = list(self.db.get_reports_rows({}))
         self.assertEqual(len(rows), 2)
-        cursor.close()
+        self.assertIn("filename", rows[0].keys())
 
 
 if __name__ == "__main__":

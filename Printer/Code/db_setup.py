@@ -19,6 +19,7 @@ import sqlite3
 
 import auth
 import config
+import db
 import storage
 
 _REQUIRED_TABLES = ("printed_ids", "events", "kv", "users", "account_events")
@@ -26,6 +27,12 @@ _REQUIRED_TABLES = ("printed_ids", "events", "kv", "users", "account_events")
 
 def tables_in(db_path):
     """نام جدول‌های موجود در فایل (خالی اگر فایل نباشد/دیتابیس نباشد)."""
+    if db.is_server_path(db_path):
+        # ۱.۶۶.۵۵ (حالت سرور): جدول‌ها روی سرور زندگی می‌کنند
+        try:
+            return set(db.server_tables())
+        except sqlite3.Error:
+            return set()
     if not os.path.isfile(db_path):
         return set()
     try:
@@ -44,7 +51,15 @@ def ensure_database(db_path=None):
     """
     path = str(db_path or config.DB_PATH)
     folder = os.path.dirname(path)
-    existed = os.path.isfile(path)
+    if db.is_server_path(path):
+        # ۱.۶۶.۵۵ (حالت سرور): «وجود» یعنی جدول‌های سرور
+        try:
+            existed = bool(db.server_tables())
+        except sqlite3.Error as exc:
+            return {"ok": False, "path": path, "created": False,
+                    "message": f"اتصال به سرور ممکن نشد: {exc}"}
+    else:
+        existed = os.path.isfile(path)
     try:
         if folder:
             os.makedirs(folder, exist_ok=True)

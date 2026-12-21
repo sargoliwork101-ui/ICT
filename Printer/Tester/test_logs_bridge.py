@@ -111,7 +111,8 @@ class TestStats(LogsBase):
 
 class TestPure(unittest.TestCase):
     def test_bridge_has_no_gui_imports(self):
-        src = open(os.path.join(CODE_DIR, "logs_bridge.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "logs_bridge.py"), encoding="utf-8") as fh:
+            src = fh.read()
         for banned in ("import tkinter", "import webview", "http.server"):
             self.assertNotIn(banned, src, f"{banned} نباید در پل لاگ باشد")
 
@@ -155,6 +156,79 @@ class TestUserProfile147(LogsBase):
         result = self.bridge.user_profile("admin")
         self.assertEqual(result["period"]["days"], 7)
         self.assertEqual(result["user"]["username"], "admin")
+
+    def test_profile_all_history_returns_all_days_fail_labels_and_case_insensitive(self):
+        import sqlite3
+        with sqlite3.connect(self.db) as conn:
+            for i in range(15):
+                day = "2026-12-16" if i >= 3 else "2026-12-10"
+                result_kind = "skipped_empty" if i == 2 else "printed"
+                status = "FAIL" if i in (0, 2, 14) else "PASS"
+                conn.execute(
+                    "INSERT INTO events(unique_id, filename, status, result, printer, detail, "
+                    "created_at, user) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                    (f"P-{i}", f"f{i}.txt", status, result_kind, "POSTEK", "",
+                     f"{day}T10:{i:02d}:00", "Admin" if i == 0 else "admin"))
+            for i in range(15):
+                day = "2026-12-16" if i >= 3 else "2026-12-10"
+                conn.execute(
+                    "INSERT INTO account_events(username, action, actor, detail, created_at) "
+                    "VALUES(?, ?, ?, ?, ?)",
+                    ("Admin" if i == 0 else "admin", "login_ok", "", "", f"{day}T09:{i:02d}:00"))
+        profile = self.bridge.user_profile("admin", days=0)
+        self.assertTrue(profile["ok"])
+        self.assertEqual(profile["user"]["username"], "admin")
+        self.assertEqual(profile["prints"]["total_events"], 15)
+        self.assertEqual(len(profile["prints_recent"]), 15)
+        self.assertEqual({r["created_at"][:10] for r in profile["prints_recent"]},
+                         {"2026-12-10", "2026-12-16"})
+        by_uid = {r["unique_id"]: r for r in profile["prints_recent"]}
+        self.assertEqual(by_uid["P-14"]["result_label"], "چاپ FAIL")
+        self.assertEqual(by_uid["P-14"]["result_tone"], "ok")
+        self.assertEqual(by_uid["P-0"]["result_label"], "چاپ FAIL")
+        self.assertEqual(by_uid["P-2"]["result_label"], "FAIL — متن خالی")
+        self.assertEqual(by_uid["P-2"]["result_tone"], "err")
+        self.assertEqual(len(profile["account"]["recent"]), profile["account"]["total"])
+        self.assertIn("2026-12-10", {r["created_at"][:10] for r in profile["account"]["recent"]})
+
+    def test_login_events_search_matches_jalali_and_persian_action_label(self):
+        import jalali
+        jalali_today = jalali.format_date(
+            self.bridge.login_events()["rows"][0]["created_at"])
+        ascii_today = jalali_today.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+        self.assertGreaterEqual(len(self.bridge.login_events(search=jalali_today)["rows"]), 1)
+        self.assertGreaterEqual(len(self.bridge.login_events(search=ascii_today)["rows"]), 1)
+        fail_rows = self.bridge.login_events(search="ورود ناموفق")["rows"]
+        self.assertEqual([r["username"] for r in fail_rows], ["operator"])
+
+    def test_no_5000_cap_on_search_filter_paging_and_profile_totals(self):
+        import sqlite3
+        with sqlite3.connect(self.db) as conn:
+            conn.executemany(
+                "INSERT INTO account_events(username, action, actor, detail, created_at) "
+                "VALUES(?, ?, ?, ?, ?)",
+                [("admin", "login_ok", "", f"bulk-{i}", f"2026-12-16T08:00:{i % 60:02d}")
+                 for i in range(5010)])
+            conn.execute("UPDATE account_events SET detail='NEEDLE_OLD' WHERE id=1")
+        found = self.bridge.login_events(search="NEEDLE_OLD")
+        self.assertEqual(found["total"], 1)
+        self.assertEqual(len(found["rows"]), 1)
+        self.assertEqual(found["rows"][0]["detail"], "NEEDLE_OLD")
+        page1 = self.bridge.login_events(limit=500, offset=0)
+        page2 = self.bridge.login_events(limit=500, offset=500)
+        self.assertEqual(page1["total"], 5014)
+        self.assertTrue(page1["has_more"])
+        self.assertEqual(len(page2["rows"]), 500)
+        self.assertTrue({r["id"] for r in page1["rows"]}.isdisjoint({r["id"] for r in page2["rows"]}))
+        profile = self.bridge.user_profile("admin", days=0)
+        self.assertEqual(profile["account"]["total"], 5013)
+        self.assertEqual(profile["account"]["logins"], 5011)
+        self.assertEqual(len(profile["account"]["recent"]), logs_bridge.PROFILE_RECENT_LIMIT)
+
+    def test_dup_declined_is_in_filters(self):
+        filters = self.bridge.login_events()["filters"]
+        by_val = {f["value"]: f["label"] for f in filters}
+        self.assertEqual(by_val.get("dup_declined"), "انصراف از چاپ تکراری")
 
 
 if __name__ == "__main__":

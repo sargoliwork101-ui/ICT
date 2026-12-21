@@ -4,10 +4,15 @@
 # Version: 1.48.0
 # -------------------------------------------------------------------
 
+from contextlib import contextmanager
 import csv
+import hashlib
+import json
 import os
 import sqlite3
 from datetime import date, datetime, timedelta
+
+import db
 
 # ۱.۴۷.۰ (درخواست صاحب پروژه): «این تعداد روزبه‌روز از صفر شروع بشه و در
 # تنظیمات قابل تنظیم باشه (۷ روزه، یک ماهه…) — دیفالتش ۱ روز.»
@@ -59,8 +64,18 @@ def _clean_user(user):
     return str(user or "").strip()
 
 
+def _csv_cell(value):
+    """جلوگیری از تزریق فرمول در خروجی CSV (Excel/Calc)."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return value
+
+
+@contextmanager
 def _connect(db_path):
-    conn = sqlite3.connect(db_path)
+    # ۱.۶۶.۵۵: از دروازهٔ واحد — محلی SQLite یا سرور در حالت سرور
+    conn = db.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     # ۱.۵۴.۰: بهینه‌سازی سرعت خواندن/نوشتن هم‌زمان و جلوگیری از کند شدن با رشد دیتابیس
@@ -68,7 +83,27 @@ def _connect(db_path):
     conn.execute("PRAGMA temp_store=MEMORY")
     conn.execute("PRAGMA cache_size=-8000")
     conn.execute("PRAGMA busy_timeout=5000")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def fail_run_text(row):
+    """زمانِ دورِ یک ردیف لاگ خطا برای نمایش: تاریخ میلادی فایل → شمسی."""
+    date = str((row or {}).get("run_date") or "").strip()
+    time_ = str((row or {}).get("run_time") or "").strip()
+    try:
+        moment = datetime.strptime(f"{date} {time_}".strip(),
+                                   "%m/%d/%y %H:%M:%S")
+    except ValueError:
+        return f"{date} {time_}".strip()
+    import jalali
+    return jalali.format_datetime(moment)
 
 
 class PrintHistory:
@@ -101,12 +136,75 @@ class PrintHistory:
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(events)")}
             if "user" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
+            if "serial" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
+            for column in ("test_date", "test_time", "test_status", "confirmer", "approval_reason",
+                           "print_error"):
+                if column not in columns:
+                    conn.execute(f"ALTER TABLE events ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            # ۱.۶۶.۷۸: ستون «وضعیت چاپ» — ۱ = لیبل واقعاً چاپ شد، ۰ = چاپ نشد (دلیلش در print_error)
+            if "printed" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN printed INTEGER NOT NULL DEFAULT 0")
+                # رکوردهای قدیمی به‌صورت محافظه‌کارانه: فقط چاپ‌های موفقِ ثبت‌شده علامت می‌خورند
+                conn.execute("UPDATE events SET printed=1 WHERE result IN ('printed','witness')")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_serial ON events(serial, id DESC)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
                          "ON events(user, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
+            # ۱.۶۶.۶۳: جدول مستقل برای رکوردهای جدید؛ جدول قدیمی fail_lines
+            # نه تغییر می‌کند، نه backfill می‌شود و نه در گزارش‌های جدید خوانده می‌شود.
+            # db.connect مسیر نوشتن/خواندن را به دیتابیس فعال (محلی یا سرور) می‌برد.
+            conn.execute("""CREATE TABLE IF NOT EXISTS fail_run_lines(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_key CHAR(64) NOT NULL,
+                source_folder TEXT NOT NULL DEFAULT '',
+                report_name TEXT NOT NULL DEFAULT '',
+                serial VARCHAR(191) NOT NULL DEFAULT '',
+                run_date TEXT NOT NULL DEFAULT '',
+                run_time TEXT NOT NULL DEFAULT '',
+                line_no INTEGER NOT NULL DEFAULT 0,
+                step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT,
+                ch_p TEXT, ch_n TEXT, lc TEXT, std TEXT,
+                t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
+                UNIQUE(run_key, line_no))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_run_lines_serial "
+                         "ON fail_run_lines(serial, id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
                          "ON events(result, created_at DESC)")
+        self._migrate_condition_keys()
+
+    def _migrate_condition_keys(self):
+        """مهاجرتِ یک‌باره (۱.۶۶.۳۹): شناسه‌های قدیمیِ ترکیبی → کلیدهای شرط.
+
+        درخواست صاحب پروژه: «این‌ها باید توی دیتابیس بمونه و هیچوقت چاپ نشه
+        اگر این شرط‌ها تکرار شد» — پس رکوردهای قدیمی هم باید به شرطِ مستقل
+        تبدیل شوند تا کپیِ همان فایلِ قدیمی هم گیر بیفتد. فقط یک‌بار اجرا
+        می‌شود (پرچم در kv)؛ شکستِ مهاجرت نباید راه‌اندازی را بشکند.
+        """
+        try:
+            if self.get_kv("cond_keys_migrated"):
+                return
+            import dedup as dedup_rules
+            with _connect(self.db_path) as conn:
+                rows = conn.execute(
+                    "SELECT unique_id, printed_at, printer, status, filename "
+                    "FROM printed_ids WHERE unique_id NOT LIKE ?",
+                    (dedup_rules.KEY_PREFIX + "%",)).fetchall()
+                for row in rows:
+                    for key in dedup_rules.keys_from_old_uid(row["unique_id"]):
+                        conn.execute(
+                            "INSERT OR IGNORE INTO printed_ids"
+                            "(unique_id, printed_at, printer, status, filename) "
+                            "VALUES(?, ?, ?, ?, ?)",
+                            (key, row["printed_at"], row["printer"] or "",
+                             row["status"] or "", row["filename"] or ""))
+            # پرچم فقط وقتی ثبت می‌شود که واقعاً رکوردِ قدیمی‌ای مهاجرت کرده باشد —
+            # دیتابیسِ تازه پرچم نمی‌گیرد (پاک‌بودن kv برای پشتیبان/تست‌ها).
+            if rows:
+                self.set_kv("cond_keys_migrated", "1")
+        except Exception:
+            pass  # مهاجرت نباید ساختِ تاریخچه را متوقف کند
 
     # ---- تنظیمات کاربر (کلید/مقدار) ----
     def get_kv(self, key, default=""):
@@ -129,23 +227,130 @@ class PrintHistory:
                                (unique_id,)).fetchone()
         return row is not None
 
-    def record_printed(self, unique_id, filename, status, printer, user=""):
+    def record_printed(self, unique_id, filename, status, printer, user="", keys=(),
+                       detail="", serial="", test_date="", test_time="", test_status="",
+                       confirmer="", approval_reason=""):
+        """ثبتِ چاپِ موفق: شناسهٔ ترکیبی + کلیدهای شرطِ مستقل (هر کدام یک‌بار).
+
+        ``detail`` در ستون «توضیح»ِ تاریخچه می‌نشیند (مثلاً «با تأیید سرپرست …»).
+        """
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT OR IGNORE INTO printed_ids(unique_id, printed_at, printer, status, filename) "
                          "VALUES(?, ?, ?, ?, ?)",
                          (unique_id, now, printer, status, filename))
+            for key in keys or ():
+                if key and key != unique_id:
+                    conn.execute("INSERT OR IGNORE INTO printed_ids"
+                                 "(unique_id, printed_at, printer, status, filename) "
+                                 "VALUES(?, ?, ?, ?, ?)",
+                                 (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user) VALUES(?, ?, ?, 'printed', ?, '', ?, ?)",
-                         (unique_id, filename, status, printer, now, _clean_user(user)))
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, "
+                         "approval_reason, printed, print_error) "
+                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '')",
+                         (unique_id, filename, status, printer, str(detail or ""), now,
+                          _clean_user(user), str(serial or "").strip(), str(test_date or ""),
+                          str(test_time or ""), str(test_status or ""), str(confirmer or ""),
+                          str(approval_reason or "")))
 
-    def record_event(self, unique_id, filename, status, result, printer="", detail="", user=""):
+    def is_duplicate(self, unique_id, keys=()):
+        """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
+
+        (درخواست صاحب پروژه: «اگر یکیشون هم تکراری بود پرینت نده» — شرط‌ها
+        مستقل‌اند و مقادیرشان تا ابد در همین جدول می‌ماند.)
+        """
+        if unique_id and self.is_printed(unique_id):
+            return True
+        for key in keys or ():
+            if key and self.is_printed(key):
+                return True
+        return False
+
+    def record_event(self, unique_id, filename, status, result, printer="", detail="", user="", serial="",
+                     test_date="", test_time="", test_status="", confirmer="", approval_reason="",
+                     printed=False, print_error=""):
+        """ثبت رویداد. ``print_error`` دلیلِ فارسیِ چاپ‌نشدن است (۱.۶۶.۷۸)."""
         now = datetime.now().isoformat(timespec="seconds")
         with _connect(self.db_path) as conn:
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
-                         "created_at, user) VALUES(?, ?, ?, ?, ?, ?, ?, ?)",
+                         "created_at, user, serial, test_date, test_time, test_status, confirmer, "
+                         "approval_reason, printed, print_error) "
+                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, result, printer, str(detail), now,
-                          _clean_user(user)))
+                          _clean_user(user), str(serial or "").strip(), str(test_date or ""),
+                          str(test_time or ""), str(test_status or ""), str(confirmer or ""),
+                          str(approval_reason or ""), 1 if printed else 0, str(print_error or "")))
+
+    # ---- لاگ خطاها (۱.۶۶.۵۷) ----
+    FAIL_COLUMNS = ("step", "board", "type", "device", "ideal", "ch_p",
+                    "ch_n", "lc", "std", "t_p", "t_n", "meas", "error_pct",
+                    "result")
+
+    def record_fail_lines(self, parsed, lines):
+        """ذخیرهٔ هر خطای گزارش FAIL = یک رکورد جدا (کلید: نام فایلِ دور)."""
+        report_name = str((parsed or {}).get("filename") or "").strip()
+        if not report_name or not lines:
+            return 0
+        serial = str((parsed or {}).get("serial") or "").strip()
+        run_date = str((parsed or {}).get("date") or "").strip()
+        run_time = str((parsed or {}).get("time") or "").strip()
+        source_folder = str((parsed or {}).get("source_folder") or "").strip()
+        # اثر انگشت مرکب مانع برخورد نام فایل یکسان در پوشه‌ها/دورهای متفاوت است.
+        identity = json.dumps([serial, source_folder, run_date, run_time, report_name],
+                              ensure_ascii=False, separators=(",", ":"))
+        run_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+        with _connect(self.db_path) as conn:
+            # پردازش دوبارهٔ همان فایل در همان پوشه/دور → جایگزینی فقط در جدول تازه.
+            conn.execute("DELETE FROM fail_run_lines WHERE run_key = ?", (run_key,))
+            for index, line in enumerate(lines):
+                conn.execute(
+                    "INSERT INTO fail_run_lines(run_key, source_folder, report_name, "
+                    "serial, run_date, run_time, line_no, step, board, type, device, ideal, "
+                    "ch_p, ch_n, lc, std, t_p, t_n, meas, error_pct, result) "
+                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (run_key, source_folder, report_name, serial, run_date, run_time, index,
+                     *[str(line.get(col) or "") for col in self.FAIL_COLUMNS]))
+        return len(lines)
+
+    def fail_lines_for_serial(self, serial):
+        """همهٔ خطاهای ثبت‌شده برای یک بارکد — مرتب‌شده به ترتیب دورها."""
+        value = str(serial or "").strip()
+        with _connect(self.db_path) as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM fail_run_lines WHERE serial = ? ORDER BY id",
+                (value,)).fetchall()]
+        # نام فایل خوانا را برای سازگاری پل‌های قبلی با کلید ``file_name`` هم می‌دهیم.
+        for row in rows:
+            row["file_name"] = row.get("report_name") or ""
+        return rows
+
+    def unique_fail_lines_for_serial(self, serial):
+        """نمایش یک‌بارهٔ خطاهای یکتای یک بارکد، مستقل از زمان/نام فایلِ دور.
+
+        لاگ خام هر دور در جدول تازه و ``fail_lines_for_serial`` می‌ماند؛ جدول قدیمی
+        اصلاً خوانده یا تغییر داده نمی‌شود. در گزارش، خطاهای با پوشه و مقادیر خط
+        یکسان ادغام می‌شوند؛ ردیف آخر زمان آخرین دور و ``repeat_count`` شمار تکرار را می‌دهد.
+        """
+        rows = self.fail_lines_for_serial(serial)
+        positions = {}
+        unique = []
+        for row in rows:
+            signature = (" ".join(str(row.get("source_folder") or "").split()).casefold(),) + tuple(
+                " ".join(str(row.get(key) or "").split()).casefold()
+                for key in self.FAIL_COLUMNS)
+            if signature in positions:
+                index = positions[signature]
+                repeats = unique[index]["repeat_count"] + 1
+                latest = dict(row)
+                latest["repeat_count"] = repeats
+                unique[index] = latest
+            else:
+                positions[signature] = len(unique)
+                item = dict(row)
+                item["repeat_count"] = 1
+                unique.append(item)
+        return unique
 
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):
@@ -159,15 +364,25 @@ class PrintHistory:
                 params.append(since)
         if search:
             where.append("(unique_id LIKE ? OR filename LIKE ? OR status LIKE ?"
-                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ?)")
+                         " OR result LIKE ? OR detail LIKE ? OR user LIKE ? OR serial LIKE ?"
+                         " OR test_date LIKE ? OR test_time LIKE ? OR test_status LIKE ?"
+                         " OR confirmer LIKE ? OR approval_reason LIKE ?)")
             like = f"%{search}%"
-            params.extend([like] * 6)
+            params.extend([like] * 12)
         if where:
             sql += " WHERE " + " AND ".join(where)
         sql += " ORDER BY id DESC LIMIT ?"
         params.append(limit)
         with _connect(self.db_path) as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    def history_for_serial(self, serial):
+        value = str(serial or "").strip()
+        if not value:
+            return []
+        with _connect(self.db_path) as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT * FROM events WHERE serial = ? ORDER BY id DESC", (value,))]
 
     # ---- بازهٔ شمارش (۱.۴۷.۰) ----
     def period_days(self):
@@ -192,7 +407,8 @@ class PrintHistory:
                 "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
                 + where + " GROUP BY result, status", params).fetchall()
         counts = {"printed": 0, "pass_printed": 0, "fail_printed": 0, "witness": 0,
-                  "failed": 0, "duplicates": 0, "errors": 0, "skipped_empty": 0, "total": 0}
+                  "failed": 0, "duplicates": 0, "errors": 0, "skipped_empty": 0,
+                  "missing_field": 0, "incomplete": 0, "total": 0}
         for row in rows:
             result = str(row["result"] or "")
             number = int(row["c"] or 0)
@@ -213,16 +429,24 @@ class PrintHistory:
                 counts["errors"] += number
             elif result == "skipped_empty":
                 counts["skipped_empty"] += number
+            elif result == "missing_field":
+                counts["missing_field"] += number
+            elif result == "incomplete":
+                counts["incomplete"] += number
         counts["days"] = self.period_days() if days is None else normalize_period(days)
         counts["period_label"] = period_label(counts["days"])
         counts["since"] = since or ""
         return counts
 
     # ---- پروندهٔ یک کاربر (۱.۴۷.۰) ----
-    def user_profile(self, username, since=None, recent_days=7):
+    def user_profile(self, username, since=None, recent_days=7, recent_limit=500):
         """همه‌چیزِ یک کاربر از تاریخچهٔ چاپ: چند تست، چند OK/FAIL/شاهد، آخرین کارها."""
         name = _clean_user(username)
-        where = " WHERE user = ?"
+        try:
+            limit = max(1, min(int(recent_limit), 5000))
+        except (TypeError, ValueError):
+            limit = 500
+        where = " WHERE LOWER(user) = LOWER(?)"
         params = [name]
         if since:
             where += " AND created_at >= ?"
@@ -232,8 +456,8 @@ class PrintHistory:
                 "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
                 + where + " GROUP BY result, status", params).fetchall()
             totals = conn.execute(
-                "SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN unique_id <> '' THEN 1 ELSE 0 END), 0) u"
-                " FROM events" + where, params).fetchone()
+                "SELECT COUNT(*) c, COUNT(DISTINCT CASE WHEN COALESCE(unique_id, '') <> '' "
+                "THEN unique_id END) u FROM events" + where, params).fetchone()
             first_last = conn.execute(
                 "SELECT MIN(created_at) a, MAX(created_at) b FROM events" + where,
                 params).fetchone()
@@ -242,7 +466,8 @@ class PrintHistory:
                 " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
                 params).fetchall()
             recent = conn.execute(
-                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT 12", params).fetchall()
+                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT ?",
+                params + [limit]).fetchall()
         counts = {"pass_printed": 0, "fail_printed": 0, "witness": 0, "failed": 0,
                   "duplicates": 0, "errors": 0, "skipped_empty": 0, "printed": 0}
         for row in rows:
@@ -285,7 +510,7 @@ class PrintHistory:
         with _connect(self.db_path) as conn:
             rows = conn.execute(
                 "SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM events"
-                " WHERE user = ? AND created_at >= ? AND result IN ('printed', 'witness')"
+                " WHERE LOWER(user) = LOWER(?) AND created_at >= ? AND result IN ('printed', 'witness')"
                 " GROUP BY d", (username, since)).fetchall()
         found = {str(r["d"]): int(r["c"]) for r in rows}
         out = []
@@ -303,13 +528,18 @@ class PrintHistory:
 
     def export_csv(self, path):
         rows = self.history(limit=10**9)
+        fields = ["id", "created_at", "result", "status", "print_status", "print_error",
+                  "unique_id", "filename", "printer", "detail",
+                  "user", "serial", "test_date", "test_time", "test_status",
+                  "confirmer", "approval_reason"]
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-            writer = csv.DictWriter(fh, fieldnames=["id", "created_at", "result", "status",
-                                                    "unique_id", "filename", "printer", "detail",
-                                                    "user"])
+            writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
             writer.writeheader()
             for r in rows:
-                writer.writerow(r)
+                row = dict(r)
+                row["print_status"] = "چاپ شد" if int(row.get("printed") or 0) else "چاپ نشد"
+                writer.writerow({k: _csv_cell(row.get(k, "")) for k in fields})
+        return len(rows)
 
     # ---- تلاش دوباره برای چاپ‌های ناموفق ----
     def failed_items(self):

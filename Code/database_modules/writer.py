@@ -3,6 +3,11 @@
 # Description: Handling Insertions (Updated with Board & LC)
 # -------------------------------------------------------------------
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 def _safe_float(v, default=0.0):
     try:
         return float(v)
@@ -112,7 +117,8 @@ class DatabaseWriter:
                         conn.rollback()  # هدرِ نیمه‌کاره برمی‌گردد؛ سربرگ یتیم ممکن نیست
                         # یک گزارش مشکل‌دار نباید بقیهٔ دسته را خراب کند
                         continue
-        except Exception as e: print(f"DB Error: {e}")
+        except Exception:
+            logger.exception("insert_batch_transactions failed")
         return inserted_count
 
     def _insert_one_report(self, cursor, report_data, ok_rows):
@@ -158,6 +164,6 @@ class DatabaseWriter:
                     return {"inserted": 1, "skipped_empty": 0, "duplicates": 0}
                 conn.commit()
                 return {"inserted": 0, "skipped_empty": 0, "duplicates": 1}
-        except Exception as e:
-            print(f"DB Error (insert_ready_report): {e}")
+        except Exception:
+            logger.exception("insert_ready_report failed")
             return {"inserted": 0, "skipped_empty": 0, "duplicates": 0}

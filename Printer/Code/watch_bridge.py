@@ -12,13 +12,17 @@
 """
 import os
 import threading
+import time
 
 import app_core
 import config
 import jalali
+import print_reasons
 import printing
 import result_labels
 import storage
+import watch_job_queue
+import watch_queue_worker
 import watcher
 import witness_bridge
 
@@ -38,6 +42,97 @@ WATCH_LIMIT_DEFAULT = 15
 WATCH_LIMIT_MIN = 5
 WATCH_LIMIT_MAX = 100
 
+# ۱.۶۶.۳۶ (مورد۱ فایل ایده‌ها): انتخاب «روش جدید» و «روش فعلی» در تنظیمات.
+# پیش‌فرض روش جدید است تا در صورت مشکل بتوان به روش قبلی برگشت (بازگشت اضطراری).
+WATCH_METHOD_KEY = "watch_method"
+METHOD_QUEUE = "queue"        # روش جدید: ثبت سریع در صف پایدار + پردازش جداگانه
+METHOD_INLINE = "inline"      # روش فعلی: پردازش و چاپ همان لحظهٔ رویداد (بدون تغییر)
+METHOD_LABELS = {
+    METHOD_QUEUE: "جدید — صف پایدار",
+    METHOD_INLINE: "فعلی — پردازش مستقیم",
+}
+
+# ۱.۶۶.۳۶: سیاست بازیابی کارهای ناتمام بعد از بسته‌شدن برنامه (مورد۱، بند بازیابی)
+WATCH_RECOVERY_KEY = "watch_recovery"
+RECOVERY_AUTO = "auto"        # پیش‌فرض: دوباره در صف — ممکن است چاپ تکراری بدهد
+RECOVERY_MANUAL = "manual"    # فقط «نامطمئن»؛ بدون تصمیم کاربر چیزی چاپ نمی‌شود
+RECOVERY_LABELS = {
+    RECOVERY_AUTO: "خودکار (پیش‌فرض — با خطر چاپ تکراری)",
+    RECOVERY_MANUAL: "دستی — هر مورد با تصمیم کاربر",
+}
+
+_METHOD_ALIASES = {
+    "queue": METHOD_QUEUE, "new": METHOD_QUEUE, "1": METHOD_QUEUE,
+    "جدید": METHOD_QUEUE, "صف": METHOD_QUEUE, "صف پایدار": METHOD_QUEUE,
+    "inline": METHOD_INLINE, "old": METHOD_INLINE, "0": METHOD_INLINE,
+    "فعلی": METHOD_INLINE, "مستقیم": METHOD_INLINE, "پردازش مستقیم": METHOD_INLINE,
+}
+_RECOVERY_ALIASES = {
+    "auto": RECOVERY_AUTO, "1": RECOVERY_AUTO, "خودکار": RECOVERY_AUTO,
+    "manual": RECOVERY_MANUAL, "0": RECOVERY_MANUAL, "دستی": RECOVERY_MANUAL,
+}
+
+
+def parse_method(value):
+    """مقدار «روش پایش» → `queue` یا `inline`؛ خالی = پیش‌فرض (جدید).
+
+    نامعتبر → ValueError با پیام فارسی (قاعدهٔ بقیهٔ تنظیمات).
+    """
+    if isinstance(value, bool):
+        value = "queue" if value else "inline"
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return METHOD_QUEUE
+    if raw in _METHOD_ALIASES:
+        return _METHOD_ALIASES[raw]
+    raise ValueError("روش پایش باید «جدید» (صف پایدار) یا «فعلی» (پردازش مستقیم) باشد")
+
+
+def watch_method(history):
+    """روش انتخابی پایش (kv؛ پیش‌فرض روش جدید)."""
+    try:
+        return parse_method(history.get_kv(WATCH_METHOD_KEY, ""))
+    except (ValueError, TypeError):
+        return METHOD_QUEUE
+
+
+def set_watch_method(history, value):
+    """ذخیرهٔ روش پایش؛ مقدار برگشتی = روشِ ثبت‌شده."""
+    method = parse_method(value)
+    history.set_kv(WATCH_METHOD_KEY, method)
+    return method
+
+
+def parse_recovery(value):
+    """مقدار «سیاست بازیابی» → `auto` یا `manual`؛ خالی = پیش‌فرض (خودکار)."""
+    if isinstance(value, bool):
+        value = RECOVERY_AUTO if value else RECOVERY_MANUAL
+    raw = str(value or "").strip().lower()
+    if not raw:
+        return RECOVERY_AUTO
+    if raw in _RECOVERY_ALIASES:
+        return _RECOVERY_ALIASES[raw]
+    raise ValueError("سیاست بازیابی باید «خودکار» یا «دستی» باشد")
+
+
+def watch_recovery(history):
+    """سیاست بازیابی انتخابی (kv؛ پیش‌فرض خودکار)."""
+    try:
+        return parse_recovery(history.get_kv(WATCH_RECOVERY_KEY, ""))
+    except (ValueError, TypeError):
+        return RECOVERY_AUTO
+
+
+def set_watch_recovery(history, value):
+    """ذخیرهٔ سیاست بازیابی؛ مقدار برگشتی = سیاستِ ثبت‌شده."""
+    policy = parse_recovery(value)
+    history.set_kv(WATCH_RECOVERY_KEY, policy)
+    return policy
+
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 def parse_watch_limit(value):
     """«تعداد رویدادهای نمایش» → عدد معتبر (۵ تا ۱۰۰)؛ ارقام فارسی هم پذیرفته می‌شود.
@@ -109,13 +204,19 @@ class WatchBridge:
     """چرخهٔ عمر پایش + صف رویدادهای قابل‌خواندن از رابط (تازه‌ترین‌ها)."""
 
     def __init__(self, main_bridge, store, printer_module=None, watcher_factory=None,
-                 witness_bridge=None):
+                 witness_bridge=None, queue_db_path=None):
         self._main = main_bridge
         self._store = store
         self._printer = printer_module or printing
         self._factory = watcher_factory or _default_factory
         # ۱.۴۴.۰: تطبیق «بارکد روی برد» با بارکد قطعهٔ نمونه‌های شاهد
         self.witness_bridge = witness_bridge
+        # ۱.۶۶.۳۶ (مورد۱): زیرساخت روش جدید — مسیر صف برای تست‌ها قابل تزریق است
+        self._queue_db_path = queue_db_path
+        self._queue_db = None       # بعد از اولین شروعِ روش جدید پر می‌شود
+        self._queue = None          # فقط در روش جدید برای enqueue ساخته می‌شود
+        self._worker = None
+        self._method = None         # روشِ فعالِ همین اجرا (در start خوانده می‌شود)
         self._watcher = None
         self._watching = False
         self._message = "پایش خودکار هنوز شروع نشده است."
@@ -123,6 +224,13 @@ class WatchBridge:
         self._events_lock = threading.Lock()
         self._events = []
         self._seq = 0
+        # ۱.۶۶.۸۳: زمان‌بندِ واحدِ «فایل ناقص» — یک ترد برای همهٔ انتظارها،
+        # نه یک تایمر/ترد برای هر فایل (روشِ برنامه‌های دائم‌کار).
+        self._retry_lock = threading.Lock()
+        self._retry_event = threading.Event()
+        self._retry_stop = threading.Event()
+        self._retry_items = []          # [(due_monotonic, path, signature)]
+        self._retry_thread = None
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
@@ -146,6 +254,14 @@ class WatchBridge:
             "stats_period": self._stats_period(),
             "seq": self._seq,
             "limit": watch_limit(self._main.history),
+            # ۱.۶۶.۳۶ (مورد۱): روشِ انتخابی + سیاست بازیابی + وضعیت صف (اگر روش جدید)
+            "method": watch_method(self._main.history),
+            "method_label": METHOD_LABELS.get(watch_method(self._main.history),
+                                              watch_method(self._main.history)),
+            "recovery_policy": watch_recovery(self._main.history),
+            "recovery_label": RECOVERY_LABELS.get(watch_recovery(self._main.history),
+                                                  watch_recovery(self._main.history)),
+            "queue": self._queue_status(),
         }
 
     def _stats_period(self):
@@ -185,6 +301,8 @@ class WatchBridge:
             self._message = "پرینتری انتخاب نشده — پایش خودکار منتظر تنظیمات است"
             return self.status()
         recursive = watch_recursive(self._main.history)
+        # ۱.۶۶.۳۶ (مورد۱): روشِ انتخابیِ همین اجرا — تا رویدادها با همان روش بروند
+        self._method = watch_method(self._main.history)
         try:
             self._watcher = self._factory(folder, on_ready=self._on_new_file,
                                           recursive=recursive)
@@ -200,17 +318,108 @@ class WatchBridge:
         self._watching = True
         where = " و زیرپوشه‌های آن" if recursive else ""
         self._message = f"در حال پایش خودکار پوشه: {folder}{where}"
+        # ۱.۶۶.۳۶ (مورد۱): روش جدید ← صف + کارگرِ جدا؛ روش فعلی ← همان مسیر قدیمی
+        self._start_queue()
         return self.status()
 
+    # ------------------------------------------------------------ روش جدید (صف)
+    def _start_queue(self):
+        """بر اساس روشِ انتخابی: صف و کارگر را بساز یا رها کن؛ پیام وضعیت را بگو."""
+        self._worker = None
+        if self._method != METHOD_QUEUE:
+            # روش فعلی: هیچ صفی در کار نیست؛ `_queue_db` برای نمایشِ کارهای
+            # باقی‌مانده از اجرای قبلی حفظ می‌شود.
+            self._queue = None
+            return
+        if self._queue_db is None:
+            self._queue_db = self._resolve_queue_db()
+        try:
+            self._queue = watch_job_queue.WatchJobQueue(self._queue_db)
+        except Exception as exc:
+            self._queue = None
+            self._message += f" — صف پایدار ساخته نشد: {exc}"
+            return
+        try:
+            self._worker = watch_queue_worker.WatchQueueWorker(
+                self._queue_db, process=self._worker_process,
+                policy=watch_recovery(self._main.history))
+            result = self._worker.start()
+        except Exception as exc:
+            self._worker = None
+            self._message += f" — کارگر صف شروع نشد: {exc}"
+            return
+        if not result.get("ok"):
+            self._message += f" — {result.get('message')}"
+        elif result.get("requeued"):
+            count = jalali.fa_digits(result["requeued"])
+            if watch_recovery(self._main.history) == RECOVERY_MANUAL:
+                self._message += (f" — {count} کار ناتمام «نامطمئن» شد؛ "
+                                  "بدون تصمیم شما چاپ نمی‌شود")
+            else:
+                self._message += (f" — {count} کار ناتمام دوباره در صف رفت — "
+                                  "خطر چاپ تکراری")
+
+    def _resolve_queue_db(self):
+        """مسیر دیتابیس صف: کنارِ دیتابیسِ همین نشست (تست‌ها = پوشهٔ موقت،
+        برنامهٔ واقعی = `%APPDATA%\\ICTPrinter`)؛ تزریق صریح مقدم است."""
+        if self._queue_db_path:
+            return self._queue_db_path
+        try:
+            base = os.path.dirname(os.path.abspath(self._main.history.db_path))
+        except (AttributeError, TypeError, ValueError):
+            base = ""
+        if base:
+            return os.path.join(base, "watch_queue.db")
+        return config.WATCH_QUEUE_DB
+
+    def _queue_status(self):
+        """وضعیت صف برای کارت پایش/تست‌ها؛ فقط وقتی روش جدید تا حالا شروع شده."""
+        if self._queue_db is None:
+            return None
+        policy = watch_recovery(self._main.history)
+        if self._worker is not None:
+            return self._worker.status_dict()
+        try:
+            counts = watch_job_queue.WatchJobQueue(self._queue_db).counts()
+        except Exception as exc:
+            return {"error": str(exc), "owner": False,
+                    "owner_error": "صف در دسترس نیست", "policy": policy}
+        return {"pending": counts["pending"], "running": counts["running"],
+                "uncertain": counts["uncertain"], "done": counts["done"],
+                "failed": counts["failed"], "owner": False,
+                "owner_error": "کارگر صف فعال نیست", "policy": policy,
+                "last_recovery": None}
+
     def stop(self):
+        # ۱.۶۶.۸۳: زمان‌بندِ «فایل ناقص» خاموش می‌شود (تردِ daemon؛ بدون معطلی)
+        self._retry_stop.set()
+        self._retry_event.set()
+        with self._retry_lock:
+            self._retry_items = []
+            thread, self._retry_thread = self._retry_thread, None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=0.2)
         current, self._watcher = self._watcher, None
         self._watching = False
         if current is not None:
             try:
                 current.stop()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
+                pass
+        # ۱.۶۶.۳۶ (مورد۱): کارگر صف هم تمیز متوقف می‌شود؛ کارهای pending
+        # در دیتابیس می‌مانند و اجرای بعدی (خودکار/دستی) بهشان می‌رسد.
+        worker, self._worker = self._worker, None
+        self._queue = None
+        if worker is not None:
+            try:
+                worker.stop()
+            except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         self._message = "پایش خودکار متوقف است."
+        if self._queue_db is not None:
+            self._message += " — کارهای باقی‌مانده در صف برای اجرای بعدی می‌مانند"
         return self.status()
 
     def restart(self):
@@ -243,6 +452,61 @@ class WatchBridge:
             return None
 
     def _on_new_file(self, path):
+        """رویداد آماده‌شدن فایل — بر اساس روشِ فعالِ همین اجرا.
+
+        روش فعلی: همان پردازش و چاپِ همان لحظه (بدون تغییر رفتار).
+        روش جدید: فقط ثبت سریع در صف؛ پردازش/چاپ با کارگر جداگانه انجام می‌شود
+        تا ترد پایش هرگز چند ثانیه پشتِ چاپ معطل نماند.
+        """
+        if self._method == METHOD_INLINE or self._method is None:
+            result, parsed = self._process_path(path)
+            self._push(result, parsed, path)
+            if result == app_core.RESULT_INCOMPLETE:
+                self._schedule_incomplete_retry(path)
+            return
+        # ---- روش جدید: enqueue سریع (امضا = تغییر سنج، نه ذخیرهٔ محتوا) ----
+        sig = watch_queue_worker.signature_of(path)
+        if not sig:
+            self._push(app_core.RESULT_ERROR, {
+                "filename": os.path.basename(str(path)),
+                "error": "فایل قبل از ثبت در صف ناپدید شد"}, path)
+            return
+        if self._queue is None:
+            # صف ساخته نشده (خطای دیتابیس) ← پردازش مستقیم تا گزارش گم نشود
+            result, parsed = self._process_path(path)
+            self._push(result, parsed, path)
+            return
+        try:
+            fresh = self._queue.enqueue(self._main.folder or "", path, sig)
+        except Exception:
+            logger.debug("enqueue failed — inline fallback", exc_info=True)
+            result, parsed = self._process_path(path)
+            self._push(result, parsed, path)
+            return
+        if fresh:
+            # کارِ تازه ثبت شد؛ امضای یکسان از قبل در صف/انجام‌شده است ← تکرار رویداد
+            if self._worker is not None:
+                self._worker.wake()
+        return
+
+    def _worker_process(self, path):
+        """کال‌بک کارگر صف: پردازش + رویداد رابط، و برگرداندن حالت برای finish."""
+        result, parsed = self._process_path(path)
+        event = self._push(result, parsed, path) or {}
+        if result == app_core.RESULT_INCOMPLETE:
+            self._schedule_incomplete_retry(path)
+        done = (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS,
+                app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY,
+                app_core.RESULT_INCOMPLETE)
+        state = "done" if result in done else "failed"
+        return state, event.get("message", "")
+
+    def _process_path(self, path, dup_auth=None, allow_incomplete=False):
+        """همان پردازش/چاپِ قبلی — بدون push؛ هم مسیر فعلی و هم کارگر صف از این است.
+
+        ``dup_auth`` فقط از مسیرِ «تأیید چاپ تکراری» (رمز + دلیل) می‌آید و
+        دروازهٔ ضدتکرار را برای همین یک بار باز می‌کند؛ بدون آن رفتار قبلی است.
+        """
         main = self._main
         printer = (main.printer or "").strip()
         templates = main._templates()
@@ -257,6 +521,10 @@ class WatchBridge:
                     offsets["pass"][0], offsets["pass"][1], main._default_font_px(),
                     fonts["pass"], fonts["fail"],
                     pass_style=styles["pass"], fail_style=styles["fail"],
+                    pass_render_mode=main.history.get_kv("pass_render_mode", "text"),
+                    fail_render_mode=main.history.get_kv("fail_render_mode", "text"),
+                    pass_elements=main.history.get_kv("pass_elements", ""),
+                    fail_elements=main.history.get_kv("fail_elements", ""),
                     printer_module=self._printer,
                     pass_offset_x_mm=offsets["pass"][0], pass_offset_y_mm=offsets["pass"][1],
                     fail_offset_x_mm=offsets["fail"][0], fail_offset_y_mm=offsets["fail"][1],
@@ -264,11 +532,104 @@ class WatchBridge:
                     witness_store=self._witness_store(),
                     witness_default_font_px=main._default_font_px(),
                     datetime_mode=main.datetime_mode(),
+                    dup_auth=dup_auth,
+                    allow_incomplete=allow_incomplete,
                     **main._paper_kwargs(printer))
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {
                 "filename": os.path.basename(str(path)), "error": str(exc)}
-        self._push(result, parsed or {}, path)
+        return result, parsed or {}
+
+    # ---- ۱.۶۶.۸۳: گزارش ناقص — یک زمان‌بندِ واحد برای همهٔ انتظارها ----
+    MAX_PENDING_INCOMPLETE = 200   # سقفِ انتظارهای هم‌زمان (حافظه هرگز بی‌پایان رشد نمی‌کند)
+
+    def _schedule_incomplete_retry(self, path, wait=None):
+        """اگر فایل ناقص به نظر رسید و دیگر تغییر نکرد، یک‌بار دیگر (با اجازهٔ چاپ).
+
+        یک فهرستِ کوچک + یک تردِ daemon: همان مسیر دوباره زمان‌بندی شود، فقط یک
+        مورد می‌ماند؛ و فهرست از ``MAX_PENDING_INCOMPLETE`` بیشتر نمی‌شود.
+        """
+        sig = watch_queue_worker.signature_of(path)
+        if not sig:
+            return
+        if wait is None:
+            wait = float(getattr(config, "WATCH_INCOMPLETE_WAIT_SEC", 10.0) or 10.0)
+        due = time.monotonic() + max(0.0, float(wait))
+        with self._retry_lock:
+            items = [item for item in self._retry_items if item[1] != path]
+            items.append((due, path, sig))
+            items.sort(key=lambda item: item[0])
+            if len(items) > self.MAX_PENDING_INCOMPLETE:
+                items = items[-self.MAX_PENDING_INCOMPLETE:]
+            self._retry_items = items
+            start_thread = self._retry_thread is None or not self._retry_thread.is_alive()
+        self._retry_event.set()
+        if start_thread:
+            self._start_retry_thread()
+
+    def _start_retry_thread(self):
+        with self._retry_lock:
+            if self._retry_thread is not None and self._retry_thread.is_alive():
+                return
+            self._retry_stop.clear()
+            self._retry_thread = threading.Thread(target=self._retry_loop,
+                                                  name="ict-incomplete-retry",
+                                                  daemon=True)
+            thread = self._retry_thread
+        thread.start()
+
+    def _retry_loop(self):
+        """تردِ واحد: هر مورد در وقتش پردازش می‌شود؛ با stop() تمام می‌شود."""
+        while not self._retry_stop.is_set():
+            item, wait = None, 1.0
+            now = time.monotonic()
+            with self._retry_lock:
+                if self._retry_items and self._retry_items[0][0] <= now:
+                    item = self._retry_items.pop(0)
+                elif self._retry_items:
+                    wait = min(1.0, max(0.01, self._retry_items[0][0] - now))
+            if item is not None:
+                self._retry_incomplete(item[1], item[2])
+                continue
+            self._retry_event.wait(wait)
+            self._retry_event.clear()
+
+    def pending_retries(self):
+        """تعداد انتظارهای فعلی (برای تست/نمایش وضعیت)."""
+        with self._retry_lock:
+            return len(self._retry_items)
+
+    def _retry_incomplete(self, path, sig):
+        """فایل همان‌جور مانده (کامل نشد) ⇒ برای اینکه بی‌چاپ نماند، همین‌جا چاپ شود.
+
+        اگر فایل تغییر کرده باشد، رویداد تازهٔ پایش خودش می‌آید و این تایمر کاری نمی‌کند.
+        """
+        try:
+            if not os.path.exists(path):
+                return
+            if watch_queue_worker.signature_of(path) != sig:
+                return
+            result, parsed = self._process_path(path, allow_incomplete=True)
+            self._push(result, parsed, path)
+        except Exception:
+            logger.debug("incomplete retry failed", exc_info=True)
+
+    def process_duplicate(self, path, dup_info):
+        """چاپِ تکراریِ «تأییدشده» — همان پردازش با باز بودنِ دروازهٔ ضدتکرار.
+
+        ``dup_info`` خروجیِ موفقِ ``dup_auth.authorize`` است (رمز قبلاً تأیید شده).
+        خروجی: (result, parsed, event) مثل همان رویدادِ عادیِ رابط.
+
+        قفلِ چاپ داخلِ خودِ ``_process_path`` گرفته می‌شود — اینجا دوباره
+        نمی‌گیریم (قفل غیربازگشتی است و گرفتنِ دوم قفلِ مرگ است).
+        """
+        result, parsed = self._process_path(path, dup_auth=dup_info)
+        event = self._push(result, parsed, path) or {}
+        if result == app_core.RESULT_PRINTED and event:
+            # ۱.۶۶.۴۱: رویدادِ زنده هم باید بگوید این چاپ «با تأیید سرپرست» بوده
+            fname = event.get("filename") or os.path.basename(str(path))
+            event["message"] = f"چاپ شد — با تأیید سرپرست: {fname}"
+        return result, parsed, event
 
     def _push(self, result, parsed, path=""):
         filename = parsed.get("filename") or os.path.basename(str(path))
@@ -281,28 +642,70 @@ class WatchBridge:
         elif result == app_core.RESULT_DUPLICATE:
             message, ok = f"تکراری — چاپ نشد: {filename}", None
         elif result == app_core.RESULT_FAILED:
-            message, ok = f"چاپ ناموفق: {filename} — دوباره تلاش کنید", False
+            # ۱.۶۶.۷۸: دلیلِ فارسیِ گویا (پرینتر خاموش/کاغذ تمام/درایور…) — نه متن خام ویندوز
+            detail = parsed.get("print_reason") or ""
+            if not detail:
+                detail = print_reasons.explain(parsed.get("print_error") or
+                                               (parsed.get("detail") if parsed.get("witness_code") else ""))
+            message = f"چاپ ناموفق: {filename} — {detail}"
+            if int(parsed.get("print_completed", 0) or 0) == 0:
+                message += " — با رسیدن فایل بعدی دوباره چاپ می‌شود"
+            ok = False
+        elif result == app_core.RESULT_MISSING_FIELD:
+            # ۱.۶۶.۸۲: شرط تیک‌خورده در گزارش خالی است — لیبل چاپ نشد و دلیلش روشن است
+            reason = parsed.get("print_reason") or ""
+            message = f"چاپ نشد — {reason or 'شرط ضدتکرار در گزارش خالی است'}: {filename}"
+            ok = False
+        elif result == app_core.RESULT_INCOMPLETE:
+            # ۱.۶۶.۸۳: گزارش هنوز کامل نوشته نشده — هیچ لیبلی چاپ نشد
+            reason = parsed.get("print_reason") or ""
+            message = f"چاپ نشد — {reason or 'فایل گزارش ناقص است'}: {filename}"
+            ok = False
         elif result == app_core.RESULT_SKIPPED_EMPTY:
-            message, ok = (f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", None)
+            if str(parsed.get("status") or "").strip().upper() == "FAIL":
+                message = f"FAIL — متن خالی؛ رویداد ثبت شد و چیزی چاپ نشد: {filename}"
+            else:
+                message = f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}"
+            ok = None
         else:
             message, ok = f"فایل خوانا نبود: {filename}", False
         with self._events_lock:
             self._seq += 1
-            info = result_labels.item(result)
+            status = parsed.get("status", "") or ""
+            info = result_labels.history_item(result, status)
+            printed = result in (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS)
             event = {
                 "id": self._seq,
+                "print_status": "printed" if printed else "not_printed",
+                "print_reason": "" if printed else str(
+                    parsed.get("print_reason") or parsed.get("print_error") or ""),
+                # پیام ۱۰ ثانیه‌ای وسط صفحه: چاپ‌نشدن (با دلیل) و لیبل تکراری
+                "show_note": result in (app_core.RESULT_FAILED, app_core.RESULT_DUPLICATE,
+                                        app_core.RESULT_MISSING_FIELD,
+                                        app_core.RESULT_INCOMPLETE),
                 "result": result,
                 "result_label": info["label"] or result,
                 "result_hint": info["hint"],
                 "result_tone": info["tone"],
                 "filename": filename,
-                "status": parsed.get("status", "") or "",
+                "status": status,
+                "serial": parsed.get("serial", "") or "",
                 "unique_id": parsed.get("unique_id", "") or "",
                 "witness_code": parsed.get("witness_code", "") or "",
                 "message": message,
                 "ok": ok,
                 "at_text": jalali.now_text(),
             }
+            if result == app_core.RESULT_DUPLICATE:
+                # درخواست صاحب پروژه: رابط باید پنجرهٔ «تأیید چاپ تکراری»
+                # (رمزِ تأییدکننده + دلیل) را با همین رویداد باز کند.
+                event["needs_auth"] = True
+                event["path"] = str(path or "")
+                # رویدادِ زنده هنوز تصمیمی نگرفته — پیام نباید بگوید «چاپ نشد»؛
+                # برچسبِ ذخیره‌شده در تاریخچه دست‌نخورده می‌ماند («تکراری — چاپ نشد»).
+                event["result_label"] = "تکراری — در انتظار تأیید"
+                event["message"] = f"تکراری — در انتظار تأیید: {filename}"
             self._events.append(event)
             if len(self._events) > MAX_EVENTS:
                 del self._events[:-MAX_EVENTS]
+            return event

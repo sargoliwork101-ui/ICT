@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ICT Printer — چاپ و کاربران</title>
+<link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -97,12 +98,15 @@
       <div class="brand-text">
         <strong>ICT Printer</strong>
         <span>چاپ خودکار نتیجهٔ تست ICT</span>
+        <!-- ۱.۶۶.۹۹ (درخواست صاحب پروژه): شمارهٔ نسخه در گوشهٔ بالا-راست خودِ برنامه،
+             زیر متن‌ها — همیشه دیده می‌شود، نه فقط در صفحهٔ تنظیمات. -->
+        <span class="version-badge" id="app-version"></span>
       </div>
     </div>
 
     <div class="nav-label">منوی برنامه</div>
     <nav class="nav" id="tabs">
-      <button class="tab active" data-view="print" type="button">
+      <button class="tab active" data-view="print" data-perm="print" type="button">
         <svg class="ico"><use href="#i-printer"/></svg><span>چاپ</span>
       </button>
       <button class="tab" data-view="history" data-perm="history" type="button">
@@ -120,8 +124,8 @@
       <button class="tab" data-view="users" data-perm="manage_users" type="button">
         <svg class="ico"><use href="#i-users"/></svg><span>کاربران</span>
       </button>
-      <!-- ۱.۴۵.۰: راهنما برای همهٔ کاربران است، پس مجوز ندارد -->
-      <button class="tab" data-view="guide" type="button">
+      <!-- ۱.۶۶.۵۴: راهنما هم مجوز خودش را دارد (کاربر عادی نمی‌بیند) -->
+      <button class="tab" data-view="guide" data-perm="guide" type="button">
         <svg class="ico"><use href="#i-file-text"/></svg><span>راهنما</span>
       </button>
     </nav>
@@ -225,12 +229,11 @@
             <div class="stat stat--witness" title="تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL).">
               <span class="stat-label">برگهٔ شاهد</span><strong id="stat-witness">۰</strong></div>
             <!-- ۱.۴۵.۰ (مورد ۳): «ناموفق» گنگ بود — یعنی چاپ انجام نشد چون پرینتر خطا داد -->
-            <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
+            <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ دلیلش در ستون «وضعیت چاپ» است و با رسیدن فایل بعدی دوباره چاپ می‌شود.">
               <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="stat-failed">۰</strong></div>
             <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
-              <span class="stat-label">تکراری ردشده</span><strong id="stat-duplicates">۰</strong></div>
+              <span class="stat-label">تکراری</span><strong id="stat-duplicates">۰</strong></div>
           </div>
-          <p class="muted stats-period" id="stats-period">شمارش: از نیمه‌شب امروز — بازه‌اش را در «⚙ تنظیمات ← چاپ و ابعاد» عوض کنید</p>
           <ul class="events" id="watch-events"></ul>
           <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): یادداشت «۱۵ رویداد آخر همین نشست …» حذف شد -->
         </div>
@@ -244,28 +247,16 @@
           <textarea id="tpl-pass" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="foot-left">
-              <label class="field inline box-font"><span>فونت (px)</span>
-                <input id="font-pass" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
-              <!-- ۱.۴۵.۰: سبک متن هر کادر، کنار اندازهٔ فونت -->
-              <div class="style-group" id="style-pass" role="group" aria-label="سبک متن کادر PASS">
-                <button class="style-btn" type="button" data-style="bold" data-target="pass"
-                        title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
-                  <svg class="ico"><use href="#i-bold"/></svg></button>
-                <button class="style-btn" type="button" data-style="italic" data-target="pass"
-                        title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
-                  <svg class="ico"><use href="#i-italic"/></svg></button>
-                <button class="style-btn" type="button" data-style="underline" data-target="pass"
-                        title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
-                  <svg class="ico"><use href="#i-underline"/></svg></button>
-                <button class="style-btn" type="button" data-style="strike" data-target="pass"
-                        title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
-                  <svg class="ico"><use href="#i-strike"/></svg></button>
-              </div>
+              <input id="font-pass" type="hidden">
+              <input id="mode-pass" type="hidden" value="text">
+
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-pass">جایگاه: —</span></div>
+              <span class="offset panel-summary" id="sum-pass">فونت: — · سبک: —</span>
             </div>
             <div class="foot-actions">
-              <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="print" type="button"
-                      title="پیش‌نمایش، فونت و جایگاه کادر PASS" aria-label="پیش‌نمایش و جایگاه کادر PASS">
+              <button class="btn btn-sm btn-ghost" id="btn-default-pass" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض PASS">بازگردانی پیش‌فرض</button>
+              <button class="btn btn-ghost btn-icon" id="btn-pos-pass" data-need="preview" type="button"
+                      title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر PASS" aria-label="پیش‌نمایش و طراحی کادر PASS">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
               <button class="btn btn-primary btn-icon" id="btn-print-pass" data-need="print" type="button"
@@ -274,7 +265,7 @@
               </button>
             </div>
           </div>
-          <p class="panel-summary" id="sum-pass">آفست: — · فونت: —</p>
+
         </section>
 
         <section class="card panel panel--fail">
@@ -284,27 +275,15 @@
           <textarea id="tpl-fail" data-need="templates" spellcheck="false"></textarea>
           <div class="panel-foot">
             <div class="foot-left">
-              <label class="field inline box-font"><span>فونت (px)</span>
-                <input id="font-fail" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
-              <div class="style-group" id="style-fail" role="group" aria-label="سبک متن کادر FAIL">
-                <button class="style-btn" type="button" data-style="bold" data-target="fail"
-                        title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
-                  <svg class="ico"><use href="#i-bold"/></svg></button>
-                <button class="style-btn" type="button" data-style="italic" data-target="fail"
-                        title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
-                  <svg class="ico"><use href="#i-italic"/></svg></button>
-                <button class="style-btn" type="button" data-style="underline" data-target="fail"
-                        title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
-                  <svg class="ico"><use href="#i-underline"/></svg></button>
-                <button class="style-btn" type="button" data-style="strike" data-target="fail"
-                        title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
-                  <svg class="ico"><use href="#i-strike"/></svg></button>
-              </div>
+              <input id="font-fail" type="hidden">
+              <input id="mode-fail" type="hidden" value="text">
               <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-fail">جایگاه: —</span></div>
+              <span class="offset panel-summary" id="sum-fail">فونت: — · سبک: —</span>
             </div>
             <div class="foot-actions">
-              <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="print" type="button"
-                      title="پیش‌نمایش، فونت و جایگاه کادر FAIL" aria-label="پیش‌نمایش و جایگاه کادر FAIL">
+              <button class="btn btn-sm btn-ghost" id="btn-default-fail" data-need="templates" type="button" title="بازگردانی متن پیش‌فرض FAIL">بازگردانی پیش‌فرض</button>
+              <button class="btn btn-ghost btn-icon" id="btn-pos-fail" data-need="preview" type="button"
+                      title="پیش‌نمایش، طراحی المان‌ها و جایگاه کادر FAIL" aria-label="پیش‌نمایش و طراحی کادر FAIL">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
               <button class="btn btn-primary btn-icon" id="btn-print-fail" data-need="print" type="button"
@@ -313,29 +292,36 @@
               </button>
             </div>
           </div>
-          <p class="panel-summary" id="sum-fail">آفست: — · فونت: —</p>
+
         </section>
       </div>
 
       <section class="card vars-card">
-        <div class="vars-head">
-          <span class="muted">متغیرها — هنگام چاپ جایگزین می‌شوند (کلیک = کپی):</span>
-          <div class="chips" id="vars"></div>
-        </div>
-        <p class="muted note" id="print-note">تغییرات قالب را ذخیره کنید تا در چاپ خودکار هم استفاده شود (کلید میانبر: Ctrl+S).</p>
-        <p class="muted note" id="tpl-state"></p>
-        <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
-             فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
-        <div class="dt-mode" id="dt-mode">
-          <span class="dt-mode-label">تاریخ و ساعت روی لیبل:</span>
-          <div class="seg" id="dt-mode-seg" role="group" aria-label="حالت تاریخ و ساعت">
-            <button class="seg-btn" type="button" data-dt="as_is" data-need="templates"
-                    aria-pressed="false">مثل حالا (میلادی)</button>
-            <button class="seg-btn" type="button" data-dt="jalali" data-need="templates"
-                    aria-pressed="false">شمسی و فارسی (Vazirmatn)</button>
+        <details class="vars-disclosure" id="print-variable-details">
+          <summary class="vars-toggle">
+            <span>متغیرها، دستورات و تاریخ و ساعت</span>
+            <svg class="ico" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+          </summary>
+          <div class="vars-content">
+            <div class="vars-head">
+              <span class="muted">متغیرها و دستورات — کلیک = کپی · Ctrl + کلیک = رفتن به راهنما:</span>
+              <div class="chips" id="vars"></div>
+            </div>
+            <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «تاریخ و ساعتِ متن‌ها دو حالت داشته باشد:
+                 فونت وزیرمتن + شمسی، یا مثل الان» — دو دکمه، یک انتخابِ ذخیره‌شده -->
+            <div class="dt-mode" id="dt-mode">
+              <span class="dt-mode-label">تاریخ و ساعت روی لیبل:</span>
+              <div class="seg" id="dt-mode-seg" role="group" aria-label="حالت تاریخ و ساعت">
+                <button class="seg-btn" type="button" data-dt="as_is" data-need="templates"
+                        aria-pressed="false">مثل حالا (میلادی)</button>
+                <button class="seg-btn" type="button" data-dt="jalali" data-need="templates"
+                        aria-pressed="false">شمسی و فارسی (Vazirmatn)</button>
+              </div>
+              <span class="dt-mode-hint" id="dt-mode-hint"></span>
+            </div>
           </div>
-          <span class="dt-mode-hint" id="dt-mode-hint"></span>
-        </div>
+        </details>
+        <p class="muted note" id="tpl-state"></p>
       </section>
     </main>
 
@@ -347,14 +333,17 @@
           <p>نگهداری تا ابد در دیتابیس محلی — تازه‌ترین رویداد اول</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn-ghost" id="btn-hist-export" data-need="export_csv" type="button">
-            <svg class="ico"><use href="#i-download"/></svg><span>خروجی CSV</span>
+          <!-- ۱.۶۶.۹۶: هر سه دکمه فقط آیکون‌اند و متنشان در تولتیپ است (ردیف هم‌تراز می‌ماند) -->
+          <button class="btn btn-ghost btn-icon" id="btn-hist-export" data-need="export_csv" type="button"
+                  title="خروجی CSV از کل تاریخچه" aria-label="خروجی CSV از کل تاریخچه">
+            <svg class="ico"><use href="#i-download"/></svg>
           </button>
-          <button class="btn btn-danger" id="btn-hist-clear" data-need="manage_users" type="button"
-                  title="پاک‌کردن کل تاریخچهٔ چاپ (فقط ادمین)">
-            <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن تاریخچه</span>
+          <button class="btn btn-danger btn-icon" id="btn-hist-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل تاریخچهٔ چاپ (فقط ادمین)" aria-label="پاک‌کردن تاریخچه">
+            <svg class="ico"><use href="#i-trash"/></svg>
           </button>
-          <button class="btn btn-ghost btn-icon" id="btn-hist-refresh" type="button" title="تازه‌سازی">
+          <button class="btn btn-ghost btn-icon" id="btn-hist-refresh" type="button"
+                  title="تازه‌سازی فهرست" aria-label="تازه‌سازی فهرست">
             <svg class="ico"><use href="#i-refresh"/></svg>
           </button>
         </div>
@@ -382,6 +371,16 @@
         </div>
       </div>
 
+      <div class="toolbar">
+        <div class="search">
+          <svg class="ico"><use href="#i-search"/></svg>
+          <input id="hist-barcode" type="search" autocomplete="off" dir="ltr"
+                 placeholder="بارکد را اسکن یا وارد کنید">
+          <button class="btn btn-ghost" id="btn-hist-barcode" type="button">جستجوی دقیق بارکد</button>
+        </div>
+      </div>
+      <p class="muted" id="hist-barcode-summary" hidden></p>
+
       <!-- ۱.۴۷.۰: همان تفکیک PASS/FAIL/شاهد، با همان بازهٔ کارت صفحهٔ چاپ -->
       <div class="stat-row">
         <div class="stat stat--pass" title="تعداد لیبل‌های PASS که در همین بازه چاپ شدند.">
@@ -390,10 +389,10 @@
           <span class="stat-label">چاپ FAIL</span><strong id="hist-fail">۰</strong></div>
         <div class="stat stat--witness" title="تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند.">
           <span class="stat-label">برگهٔ شاهد</span><strong id="hist-witness">۰</strong></div>
-        <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید.">
+        <div class="stat stat--warn" title="یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ دلیلش در ستون «وضعیت چاپ» است و با رسیدن فایل بعدی دوباره چاپ می‌شود.">
           <span class="stat-label">ناموفق (خطای پرینتر)</span><strong id="hist-failed">۰</strong></div>
         <div class="stat stat--muted" title="شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.">
-          <span class="stat-label">تکراری ردشده</span><strong id="hist-duplicates">۰</strong></div>
+          <span class="stat-label">تکراری</span><strong id="hist-duplicates">۰</strong></div>
       </div>
       <p class="muted stats-period" id="hist-period">—</p>
 
@@ -406,7 +405,7 @@
           <table>
             <thead>
               <tr>
-                <th>زمان</th><th>نتیجه</th><th>وضعیت</th><th>شناسه</th><th>فایل</th><th>پرینتر</th>
+                <th>زمان ثبت</th><th>تاریخ تست</th><th>ساعت تست</th><th>نتیجه</th><th>وضعیت چاپ</th><th>وضعیت تست</th><th>سریال</th><th>اپراتور</th><th>تأییدکننده</th><th>دلیل تأیید</th><th>توضیح رویداد</th><th>پرینتر</th>
               </tr>
             </thead>
             <tbody id="hist-rows"></tbody>
@@ -416,35 +415,6 @@
             <p>رویدادی با این جستجو پیدا نشد.</p>
           </div>
         </div>
-        <!-- ۱.۴۵.۰ (مورد ۲): هر نتیجه یعنی چه — «چاپ PASS» با «چاپ برگهٔ شاهد» یکی نیست -->
-        <details class="result-legend" id="hist-legend">
-          <summary><svg class="ico"><use href="#i-info"/></svg>
-            <span>راهنمای نتیجه‌ها — هر برچسب یعنی چه؟</span></summary>
-          <div class="legend-row">
-            <span class="result-tag printed">چاپ PASS</span>
-            <span>گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.</span>
-          </div>
-          <div class="legend-row">
-            <span class="result-tag witness">چاپ برگهٔ شاهد</span>
-            <span>این فایل به یک کد شاهد شناخته‌شده تعلق داشت؛ برگهٔ همان کد چاپ شد، نه کادر PASS.</span>
-          </div>
-          <div class="legend-row">
-            <span class="result-tag duplicate">تکراری — چاپ نشد</span>
-            <span>همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</span>
-          </div>
-          <div class="legend-row">
-            <span class="result-tag failed">چاپ نشد — خطای پرینتر</span>
-            <span>فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.</span>
-          </div>
-          <div class="legend-row">
-            <span class="result-tag error">چاپ نشد — فایل خوانده نشد</span>
-            <span>فایل گزارش خوانده یا پردازش نشد (ناقص، قفل‌شده یا فرمت نامعتبر).</span>
-          </div>
-          <div class="legend-row">
-            <span class="result-tag skipped_empty">چاپ نشد — متن خالی</span>
-            <span>مقادیر لازم در گزارش نبود و متن چاپ خالی می‌شد؛ برای همین هیچ چیز چاپ نشد.</span>
-          </div>
-        </details>
       </section>
     </main>
 
@@ -453,7 +423,6 @@
       <header class="page-head">
         <div class="page-title">
           <h1>نمونه‌های شاهد</h1>
-          <p>هر کد شاهد برگهٔ چاپ مخصوص خودش را دارد — متن، فونت و جایگاه جدا؛ برای ویرایش، روی ردیف کلیک کنید یا آیکون مدادِ همان ردیف را بزنید. «بارکد قطعه» همان بارکد روی برد است: هر بار بردی با این بارکد در گزارش بیاید، برگهٔ همین کد خودکار چاپ می‌شود</p>
         </div>
         <div class="page-actions">
           <span class="muted" id="wit-count">—</span>
@@ -539,6 +508,13 @@
             </p>
           </div>
 
+          <div class="grid2 wit-status-options">
+            <label class="check-row"><input id="wit-print-pass" type="checkbox" checked>
+              <span>چاپ نمونه در نتیجهٔ PASS</span></label>
+            <label class="check-row"><input id="wit-print-fail" type="checkbox" checked>
+              <span>چاپ نمونه در نتیجهٔ FAIL</span></label>
+          </div>
+
           <h3 class="group-title wit-sheet-title">
             <svg class="ico"><use href="#i-file-text"/></svg><span>متن برگهٔ همین کد</span>
             <small>متغیرها هنگام چاپ جایگزین می‌شوند</small>
@@ -547,30 +523,14 @@
           <!-- ۱.۵۵.۵: هم‌شکل با نوار پایین کادرهای PASS/FAIL در تب چاپ -->
           <div class="panel-foot" id="wit-meta">
             <div class="foot-left">
-              <div class="panel-font" title="اندازهٔ فونت این برگه — از پنجرهٔ «پیش‌نمایش و جایگاه» عوض می‌شود">
-                <svg class="ico"><use href="#i-ruler"/></svg>
-                <input id="wit-font" class="num" inputmode="numeric" readonly
-                       placeholder="خودکار" aria-label="اندازهٔ فونت برگهٔ همین کد (فقط نمایش)">
-                <span class="unit">px</span>
-              </div>
-              <div class="style-group style-group--readonly" id="style-witness" role="group"
-                   aria-label="سبک متن برگهٔ همین کد" aria-disabled="true">
-                <button class="style-btn" type="button" data-style="bold" data-target="witness"
-                        title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
-                  <svg class="ico"><use href="#i-bold"/></svg></button>
-                <button class="style-btn" type="button" data-style="italic" data-target="witness"
-                        title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
-                  <svg class="ico"><use href="#i-italic"/></svg></button>
-                <button class="style-btn" type="button" data-style="underline" data-target="witness"
-                        title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
-                  <svg class="ico"><use href="#i-underline"/></svg></button>
-                <button class="style-btn" type="button" data-style="strike" data-target="witness"
-                        title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
-                  <svg class="ico"><use href="#i-strike"/></svg></button>
-              </div>
+              <input id="wit-font" type="hidden">
+              <input id="mode-witness" type="hidden" value="text">
+              <div class="offset"><svg class="ico"><use href="#i-move"/></svg><span id="off-wit">جایگاه (آفست کلی): X=0mm Y=0mm</span></div>
+              <span class="offset panel-summary" id="sum-wit">فونت: خودکار · سبک: ساده</span>
             </div>
             <div class="foot-actions">
-              <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="print" type="button"
+              <button class="btn btn-sm btn-ghost" id="btn-default-witness" data-need="witness" type="button" title="بازگردانی متن پیش‌فرض نمونهٔ شاهد">بازگردانی پیش‌فرض</button>
+              <button class="btn btn-ghost btn-icon" id="btn-wit-preview" data-need="preview" type="button"
                       title="پیش‌نمایش، فونت و جایگاه برگهٔ همین کد" aria-label="پیش‌نمایش و جایگاه برگهٔ همین کد">
                 <svg class="ico"><use href="#i-eye"/></svg>
               </button>
@@ -580,12 +540,13 @@
               </button>
             </div>
           </div>
-          <p class="muted note" id="wit-slice-note">
-            کد دستوری برش بارکد: <code dir="ltr">{barcode,2,10}</code> = از کاراکتر ۲ تا ۱۰ بارکد قطعه
-            (برای بارکد طولانی؛ شمارش از ۱ و دو سر بسته است)
-          </p>
-          <div class="chips" id="wit-vars"></div>
-
+          <details class="wit-commands vars-disclosure" open>
+            <summary class="vars-toggle"><span>متغیرها و دستورهای نمونهٔ شاهد</span><svg class="ico"><use href="#i-chevron-down"/></svg></summary>
+            <div class="vars-content">
+              <p class="muted wit-commands-hint">کلیک: کپی · Ctrl + کلیک: راهنما</p>
+              <div class="chips" id="wit-vars" aria-label="متغیرها و دستورهای نمونهٔ شاهد"></div>
+            </div>
+          </details>
           <div class="form-actions wit-actions">
             <button type="submit" class="btn btn-primary" id="btn-wit-save">
               <svg class="ico"><use href="#i-save"/></svg><span>ذخیره</span>
@@ -611,7 +572,6 @@
           <p>ظاهر برنامه، چاپ و ابعاد، متن چاپ آزمایشی، پشتیبان و بازگردانی</p>
         </div>
         <div class="page-actions">
-          <span class="muted" id="settings-version"></span>
           <button class="btn btn-primary" id="btn-settings-save" type="button">
             <svg class="ico"><use href="#i-save"/></svg><span>ذخیرهٔ تنظیمات</span>
           </button>
@@ -632,8 +592,11 @@
           <svg class="ico"><use href="#i-database"/></svg><span>پشتیبان و بازگردانی</span>
         </button>
         <!-- ۱.۴۵.۰ (درخواست صاحب پروژه): تنظیمات درایور داخل همین تب تنظیمات آمد -->
-        <button class="subtab" data-sub="driver" type="button">
+        <button class="subtab" data-sub="driver" data-perm="driver_settings" type="button">
           <svg class="ico"><use href="#i-sliders"/></svg><span>درایور پرینتر</span>
+        </button>
+        <button class="subtab" data-sub="db" type="button">
+          <svg class="ico"><use href="#i-database"/></svg><span>دیتابیس</span>
         </button>
       </div>
 
@@ -644,50 +607,122 @@
         </div>
         <div class="card-body">
           <div class="theme-list" id="theme-list"></div>
+          <!-- ۱.۶۶.۹۲: همان شبکهٔ دو ستونیِ بقیهٔ صفحات تنظیمات -->
+          <div class="display-zoom-controls field-grid">
+            <label class="field"><span>بزرگ‌نمایی برنامه (٪)</span><input id="set-ui-zoom" type="number" min="75" max="150" step="5" value="100"></label>
+            <label class="field"><span>بزرگ‌نمایی پیش‌نمایش لیبل (٪)</span><input id="set-preview-zoom" type="number" min="50" max="200" step="5" value="100"></label>
+          </div>
+          <p class="muted note">۱۰۰٪ = اندازهٔ عادی؛ تغییر زوم روی اندازهٔ چاپ اثر ندارد.</p>
           <p class="muted note">برای دائمی‌شدن تم، «ذخیرهٔ تنظیمات» را بزنید.</p>
         </div>
       </section>
 
       <section class="card subpanel" id="set-print" hidden>
         <div class="card-head">
-          <h2><svg class="ico"><use href="#i-ruler"/></svg><span>ابعاد لیبل و صفحهٔ سفید</span></h2>
-          <span class="muted">میلی‌متر — روی درایور پرینتر انتخابی هم اعمال می‌شود</span>
+          <h2><svg class="ico"><use href="#i-ruler"/></svg><span>چاپ و ابعاد</span></h2>
+          <span class="muted">همهٔ اندازه‌ها میلی‌متر است و روی درایور پرینتر انتخابی هم اعمال می‌شود</span>
         </div>
-        <div class="card-body">
-          <div class="dims">
-            <div class="dim-row">
-              <span class="dim-title">ابعاد لیبل:</span>
-              <label class="field inline"><span>عرض</span><input id="set-paper-w" inputmode="decimal"></label>
-              <label class="field inline"><span>ارتفاع</span><input id="set-paper-h" inputmode="decimal"></label>
+        <div class="card-body set-print-body">
+
+          <!-- ۱.۶۶.۸۷ (درخواست صاحب پروژه): «این صفحه رو مرتب و دسته‌بندی کن …
+               ابعاد ورودی‌ها نباید یکی کوچیک باشه یکی بزرگ» — هر بخش یک کارتِ
+               جدا با همان چیدمان و همان اندازهٔ کادرها. -->
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-ruler"/></svg><span>ابعاد</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">عرض لیبل</span>
+                <span class="unit-field"><input id="set-paper-w" inputmode="decimal"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">ارتفاع لیبل</span>
+                <span class="unit-field"><input id="set-paper-h" inputmode="decimal"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">عرض صفحهٔ سفید (پیش‌نمایش)</span>
+                <span class="unit-field"><input id="set-canvas-w" inputmode="decimal" placeholder="خودکار"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">ارتفاع صفحهٔ سفید (پیش‌نمایش)</span>
+                <span class="unit-field"><input id="set-canvas-h" inputmode="decimal" placeholder="خودکار"><i>میلی‌متر</i></span>
+              </label>
             </div>
-            <div class="dim-row">
-              <span class="dim-title">صفحهٔ سفید:</span>
-              <label class="field inline"><span>عرض</span><input id="set-canvas-w" inputmode="decimal" placeholder="خودکار"></label>
-              <label class="field inline"><span>ارتفاع</span><input id="set-canvas-h" inputmode="decimal" placeholder="خودکار"></label>
+            <p class="muted note" id="set-canvas-hint"></p>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-move"/></svg><span>جابه‌جایی کلی چاپ</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">افقی (X)</span>
+                <span class="unit-field"><input id="set-shift-x" inputmode="decimal" placeholder="۰"><i>میلی‌متر</i></span>
+              </label>
+              <label class="field">
+                <span class="field-label">عمودی (Y)</span>
+                <span class="unit-field"><input id="set-shift-y" inputmode="decimal" placeholder="۰"><i>میلی‌متر</i></span>
+              </label>
             </div>
-            <p class="muted" id="set-canvas-hint"></p>
-          </div>
-          <div class="font-row" id="watch-limit-row">
-            <span class="dim-title">تعداد رویدادهای کارت «پایش خودکار» (۵ تا ۱۰۰):</span>
-            <input id="set-watch-limit" class="num" inputmode="numeric" placeholder="۱۵">
-          </div>
-          <!-- ۱.۴۷.۰: «این تعداد روزبه‌روز از صفر شروع بشه… دیفالت ۱ روز» -->
-          <div class="font-row" id="stats-period-row">
-            <span class="dim-title">بازهٔ شمارش کارت آمار (PASS/FAIL/شاهد):</span>
-            <div class="select-wrap">
-              <select id="set-stats-period"></select>
-              <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+            <p class="muted note">مثبت = راست/بالا؛ در پیش‌نمایش و چاپ با هم اعمال می‌شود — ۰ یعنی بدون جابه‌جایی.</p>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-file-text"/></svg><span>اندازهٔ فونت چاپ</span></h3>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">اندازهٔ فونت (۶ تا ۱۲۰ پیکسل)</span>
+                <span class="stepper">
+                  <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
+                  <input id="set-font" class="num" inputmode="numeric">
+                  <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
+                </span>
+              </label>
             </div>
-          </div>
-          <p class="muted" id="stats-period-hint">
-            پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.
-          </p>
-          <div class="font-row">
-            <span class="dim-title">اندازهٔ فونت چاپ (پیکسل، ۶ تا ۱۲۰):</span>
-            <button class="btn btn-ghost btn-icon" id="btn-font-minus" type="button" title="کوچک‌تر">−</button>
-            <input id="set-font" class="num" inputmode="numeric">
-            <button class="btn btn-ghost btn-icon" id="btn-font-plus" type="button" title="بزرگ‌تر">+</button>
-          </div>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-activity"/></svg><span>پایش خودکار و کارت آمار</span></h3>
+            <div class="field-grid">
+              <label class="field" id="watch-limit-row">
+                <span class="field-label">تعداد رویدادهای کارت «پایش خودکار» (۵ تا ۱۰۰)</span>
+                <input id="set-watch-limit" class="num" inputmode="numeric" placeholder="۱۵">
+              </label>
+              <label class="field" id="watch-method-row">
+                <span class="field-label">روش پایش خودکار</span>
+                <div class="select-wrap">
+                  <select id="set-watch-method">
+                    <option value="queue">جدید — صف پایدار (پیش‌فرض)</option>
+                    <option value="inline">فعلی — پردازش مستقیم (بازگشت اضطراری)</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+              <label class="field" id="watch-recovery-row">
+                <span class="field-label">بازیابی کارهای ناتمام بعد از بسته‌شدن برنامه</span>
+                <div class="select-wrap">
+                  <select id="set-watch-recovery">
+                    <option value="auto">خودکار (پیش‌فرض — با خطر چاپ تکراری)</option>
+                    <option value="manual">دستی — هر مورد با تصمیم شما</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+              <label class="field" id="stats-period-row">
+                <span class="field-label">بازهٔ شمارش کارت آمار (PASS/FAIL/شاهد)</span>
+                <div class="select-wrap">
+                  <select id="set-stats-period"></select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+            </div>
+            <p class="muted note" id="watch-method-hint">
+              پیش‌فرض «جدید» است: فایل تازه سریع در صف پایدار ثبت می‌شود و پردازش/چاپش
+              جداگانه انجام می‌شود. وضعیت واقعیِ روش فعال و صف در کارت «پایش خودکار»
+              دیده می‌شود؛ هر وقت خواستید می‌توانید به «فعلی» برگردید.
+            </p>
+            <p class="muted note" id="stats-period-hint">
+              پیش‌فرض «۱ روز» است؛ یعنی هر روز از نیمه‌شب شمارنده‌ها صفر می‌شوند.
+            </p>
+          </section>
         </div>
       </section>
 
@@ -698,6 +733,13 @@
         </div>
         <div class="card-body">
           <textarea id="set-test-text" class="test-text" spellcheck="false"></textarea>
+          <h3 class="group-title">متن پیش‌فرض کادرها</h3>
+          <p class="muted note">این متن‌ها فقط با دکمهٔ بازگردانی جایگزین متن فعلی می‌شوند؛ نمونه‌های ذخیره‌شده تغییر نمی‌کنند.</p>
+          <div class="default-templates">
+            <label class="field"><span>پیش‌فرض PASS</span><textarea id="set-default-pass" class="test-text" spellcheck="false"></textarea></label>
+            <label class="field"><span>پیش‌فرض FAIL</span><textarea id="set-default-fail" class="test-text" spellcheck="false"></textarea></label>
+            <label class="field"><span>پیش‌فرض نمونهٔ شاهد</span><textarea id="set-default-witness" class="test-text" spellcheck="false"></textarea></label>
+          </div>
           <div class="panel-foot">
             <button class="btn btn-ghost" id="btn-set-test-print" data-need="print" type="button">
               <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین متن</span>
@@ -732,51 +774,110 @@
             <p class="muted note" id="drv-note"></p>
           </div>
           <div class="panel-foot">
-            <div class="row-inline">
-              <button class="btn btn-primary" id="btn-drv-prefs" type="button">باز کردن Printing Preferences…</button>
-              <button class="btn btn-ghost" id="btn-drv-props" type="button">خصویات پرینتر…</button>
+            <div class="row-inline btn-equal">
+              <button class="btn btn-primary" id="btn-drv-prefs" type="button">باز کردن Printing Preferences</button>
+              <button class="btn btn-ghost" id="btn-drv-props" type="button">خصوصیات پرینتر</button>
               <button class="btn btn-ghost" id="btn-drv-test" type="button">چاپ صفحهٔ تست ویندوز</button>
             </div>
           </div>
         </section>
       </div>
 
+      <section class="card subpanel" id="set-db" hidden>
+        <div class="card-head">
+          <h2><svg class="ico"><use href="#i-database"/></svg><span>دیتابیس</span></h2>
+          <span class="muted">فقط با حساب ادمین</span>
+        </div>
+        <div class="card-body">
+          <p class="muted">محل دیتابیس برنامه: «محلی» (پیش‌فرض — فایل روی همین
+            کامپیوتر) یا «سرور» (MySQL روی شبکهٔ داخلی). «انتقال به سرور» اول
+            جدول‌ها را روی سرور می‌سازد و بعد همهٔ داده‌های محلی را می‌برد آنجا.</p>
+          <!-- ۱.۶۶.۹۲: فیلدها در همان شبکهٔ دو ستونیِ «چاپ و ابعاد» و «پشتیبان»
+               (قبلاً تمام‌عرض و زیر هم بودند و با بقیهٔ صفحات فرق داشتند). -->
+          <div class="field-grid">
+            <label class="field"><span>حالت فعلی</span>
+              <select id="db-mode" disabled>
+                <option value="local">محلی (فایل روی همین کامپیوتر)</option>
+                <option value="server">سرور (MySQL)</option>
+              </select>
+            </label>
+            <label class="field"><span>آدرس سرور (IP یا نام)</span>
+              <input id="db-host" placeholder="192.168.1.10" autocomplete="off"></label>
+            <label class="field"><span>پورت</span>
+              <input id="db-port" inputmode="numeric" placeholder="3306"></label>
+            <label class="field"><span>نام کاربری</span>
+              <input id="db-user" autocomplete="off"></label>
+            <label class="field"><span>رمز عبور</span>
+              <input id="db-pass" type="password" autocomplete="new-password"></label>
+            <label class="field"><span>نام دیتابیس (روی سرور)</span>
+              <input id="db-name" placeholder="ict_printer" autocomplete="off"></label>
+          </div>
+          <p class="muted" id="db-path"></p>
+          <p class="muted" id="db-status" hidden></p>
+          <div class="row-inline btn-equal">
+            <button class="btn btn-primary" id="db-test" type="button">تست اتصال به سرور</button>
+            <button class="btn btn-ghost" id="db-go-server" type="button">انتقال داده‌ها به سرور</button>
+            <button class="btn btn-ghost" id="db-go-local" type="button">برگرداندن به فایل محلی</button>
+          </div>
+        </div>
+      </section>
+
       <section class="card subpanel" id="set-backup" hidden>
         <div class="card-head">
           <h2><svg class="ico"><use href="#i-database"/></svg><span>پشتیبان و بازگردانی</span></h2>
           <span class="muted">فقط با حساب ادمین</span>
         </div>
-        <div class="card-body">
-          <p>تنظیمات، کاربران (با نقش و سطح دسترسی) و کل تاریخچهٔ چاپ همه در یک دیتابیس‌اند؛ پشتیبان یعنی یک کپی کامل از همین فایل.</p>
-          <p class="muted">محل ذخیرهٔ فعلی: <code id="backup-db">—</code></p>
-          <p class="muted" id="backup-info"></p>
-          <div class="row-inline">
-            <button class="btn btn-primary" id="btn-backup-create" data-need="backup" type="button">
-              <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان…</span>
-            </button>
-            <button class="btn btn-ghost" id="btn-backup-restore" data-need="backup" type="button">
-              <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل…</span>
-            </button>
-          </div>
-          <div class="auto-backup-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)">
-            <label class="check" for="set-auto-backup" style="margin-bottom:10px">
-              <input type="checkbox" id="set-auto-backup" checked>
-              <span>پشتیبان‌گیری خودکار فعال باشد</span>
-            </label>
-            <div class="row-inline" style="align-items:center;gap:10px">
-              <label for="set-auto-backup-interval" class="muted">زمان‌بندی پشتیبان خودکار:</label>
-              <select id="set-auto-backup-interval" title="بازهٔ زمانی پشتیبان‌گیری خودکار">
-                <option value="1">هر ۱ ساعت</option>
-                <option value="6">هر ۶ ساعت</option>
-                <option value="12">هر ۱۲ ساعت</option>
-                <option value="24" selected>روزانه (هر ۲۴ ساعت)</option>
-                <option value="168">هفتگی (هر ۷ روز)</option>
-              </select>
+        <div class="card-body settings-body">
+
+          <!-- ۱.۶۶.۸۸ (درخواست صاحب پروژه): «این صفحه‌م مرتب کن» — همان چیدمان
+               دسته‌بندی‌شدهٔ «چاپ و ابعاد»: کارت‌های روشن با ورودی‌های هم‌اندازه. -->
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-save"/></svg><span>نسخهٔ پشتیبان</span></h3>
+            <p class="muted note">تنظیمات، کاربران (با نقش و سطح دسترسی) و کل تاریخچهٔ چاپ همه در یک دیتابیس‌اند؛ پشتیبان یعنی یک کپی کامل از همین فایل.</p>
+            <div class="info-strip">
+              <span class="info-label">محل ذخیرهٔ فعلی</span>
+              <code id="backup-db">—</code>
             </div>
-            <p class="muted" style="margin-top:8px">فایل‌های پشتیبان خودکار در پوشهٔ <code>Backups/</code> کنار برنامه ذخیره می‌شوند (تا ۳۰ نسخهٔ آخر).</p>
-          </div>
+            <p class="muted note" id="backup-info"></p>
+            <div class="form-actions">
+              <button class="btn btn-primary" id="btn-backup-create" data-need="backup" type="button">
+                <svg class="ico"><use href="#i-save"/></svg><span>ساخت نسخهٔ پشتیبان</span>
+              </button>
+              <button class="btn btn-ghost" id="btn-backup-restore" data-need="backup" type="button">
+                <svg class="ico"><use href="#i-restore"/></svg><span>بازگردانی از فایل پشتیبان</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h3 class="group-title"><svg class="ico"><use href="#i-restore"/></svg><span>پشتیبان‌گیری خودکار</span></h3>
+            <div class="field-grid">
+              <div class="field">
+                <span class="field-label">وضعیت</span>
+                <label class="check" for="set-auto-backup">
+                  <input type="checkbox" id="set-auto-backup" checked>
+                  <span>پشتیبان‌گیری خودکار فعال باشد</span>
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">زمان‌بندی پشتیبان خودکار</span>
+                <div class="select-wrap">
+                  <select id="set-auto-backup-interval" title="بازهٔ زمانی پشتیبان‌گیری خودکار">
+                    <option value="1">هر ۱ ساعت</option>
+                    <option value="6">هر ۶ ساعت</option>
+                    <option value="12">هر ۱۲ ساعت</option>
+                    <option value="24" selected>روزانه (هر ۲۴ ساعت)</option>
+                    <option value="168">هفتگی (هر ۷ روز)</option>
+                  </select>
+                  <svg class="ico chevron"><use href="#i-chevron-down"/></svg>
+                </div>
+              </label>
+            </div>
+            <p class="muted note">فایل‌های پشتیبان خودکار در پوشهٔ <code>Backups/</code> کنار برنامه ذخیره می‌شوند (تا ۳۰ نسخهٔ آخر).</p>
+          </section>
         </div>
       </section>
+
     </main>
 
     <!-- ================= نمای لاگ ورود ================= -->
@@ -787,11 +888,12 @@
           <p>ورود موفق، ورود ناموفق، خروج، تغییر رمز و تغییر کاربران — همه با تاریخ شمسی</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn-danger" id="btn-log-clear" data-need="manage_users" type="button"
-                  title="پاک‌کردن کل لاگ رویدادهای حساب (فقط ادمین)">
-            <svg class="ico"><use href="#i-trash"/></svg><span>پاک‌کردن لاگ</span>
+          <button class="btn btn-danger btn-icon" id="btn-log-clear" data-need="manage_users" type="button"
+                  title="پاک‌کردن کل لاگ رویدادهای حساب (فقط ادمین)" aria-label="پاک‌کردن لاگ ورود">
+            <svg class="ico"><use href="#i-trash"/></svg>
           </button>
-          <button class="btn btn-ghost btn-icon" id="btn-log-refresh" type="button" title="تازه‌سازی">
+          <button class="btn btn-ghost btn-icon" id="btn-log-refresh" type="button"
+                  title="تازه‌سازی فهرست" aria-label="تازه‌سازی فهرست">
             <svg class="ico"><use href="#i-refresh"/></svg>
           </button>
         </div>
@@ -872,7 +974,7 @@
           <table>
             <thead>
               <tr>
-                <th>نام کاربری</th><th>نقش</th><th>کد</th><th>ساخته‌شده</th>
+                <th>نام کاربری</th><th>نقش</th><th>کد</th><th>سهمیهٔ تکراری</th><th>ساخته‌شده</th>
                 <th>آخرین ورود</th><th>تشخیص تکرار PASS</th><th>سطح دسترسی</th>
               </tr>
             </thead>
@@ -918,12 +1020,16 @@
               <label for="f-confirm">تکرار رمز</label>
               <input id="f-confirm" type="password" placeholder="همان رمز">
             </div>
+            <div class="field">
+              <label for="f-quota" title="سهمیهٔ روزانهٔ چاپ تکراریِ PASS — هر تأیید ۱ واحد کم می‌کند و نیمه‌شب صفر می‌شود">سهمیهٔ چاپ تکراری در روز <em>(۰ = بدون اجازه)</em></label>
+              <input id="f-quota" type="number" min="0" max="999" step="1" placeholder="مثلاً ۵">
+            </div>
           </div>
 
           <h3 class="group-title"><svg class="ico"><use href="#i-shield"/></svg><span>سطح دسترسی</span></h3>
           <div class="pills" id="perms"></div>
 
-          <h3 class="group-title"><svg class="ico"><use href="#i-info"/></svg><span>تشخیص تکرار PASS</span><small>بدون تیک = خاموش</small></h3>
+          <h3 class="group-title"><svg class="ico"><use href="#i-info"/></svg><span>تشخیص تکرار PASS</span><small>فقط تیک‌های حسابِ جاری اعمال می‌شوند · هر تیک یک شرطِ مستقل است</small></h3>
           <div class="pills" id="dedup"></div>
 
           <div class="form-actions">
@@ -949,7 +1055,7 @@
           <p>هر کاری که این نرم‌افزار می‌کند، بخش‌به‌بخش و به زبان ساده — از اولین چاپ تا نمونه‌های شاهد، بارکد، تاریخچه و پشتیبان‌گیری</p>
         </div>
         <div class="page-actions">
-          <span class="muted">۱۵ بخش</span>
+          <span class="muted">۱۶ بخش</span>
         </div>
       </header>
 
@@ -959,7 +1065,11 @@
         <button class="guide-tab" type="button" data-guide="print" aria-pressed="false">۲. صفحهٔ چاپ — متن کادر PASS و FAIL</button>
         <button class="guide-tab" type="button" data-guide="style" aria-pressed="false">۳. اندازهٔ فونت و سبک متن (ضخیم، مورب، زیرخط، خط‌خورده)</button>
         <button class="guide-tab" type="button" data-guide="position" aria-pressed="false">۴. جایگاه و پیش‌نمایش</button>
-        <button class="guide-tab" type="button" data-guide="barcode" aria-pressed="false">۵. دستور برش بارکد در متن</button>
+        <div class="guide-command-group" role="group" aria-label="دستورهای چاپ">
+          <b>دستورهای چاپ</b>
+          <button class="guide-tab" type="button" data-guide="variables" aria-pressed="false">متغیرها و دستورها</button>
+          <button class="guide-tab" type="button" data-guide="barcode" aria-pressed="false">برش بارکد در متن</button>
+        </div>
         <button class="guide-tab" type="button" data-guide="watch" aria-pressed="false">۶. پایش خودکار پوشه و رویدادها</button>
         <button class="guide-tab" type="button" data-guide="results" aria-pressed="false">۷. معنای نتیجه‌ها (و «ناموفق» یعنی چه)</button>
         <button class="guide-tab" type="button" data-guide="witness" aria-pressed="false">۸. نمونه‌های شاهد و «بارکد قطعه»</button>
@@ -970,6 +1080,7 @@
         <button class="guide-tab" type="button" data-guide="logs" aria-pressed="false">۱۳. لاگ ورود و خروج</button>
         <button class="guide-tab" type="button" data-guide="troubleshooting" aria-pressed="false">۱۴. عیب‌یابی و پرسش‌های رایج</button>
         <button class="guide-tab" type="button" data-guide="shortcuts" aria-pressed="false">۱۵. کلیدها و واژه‌نامه</button>
+        <button class="guide-tab" type="button" data-guide="examples" aria-pressed="false">۱۶. مثال‌های کامل گام‌به‌گام</button>
         </nav>
         <div class="guide-body" id="guide-body">
       <section class="guide-section" id="guide-start" data-guide="start">
@@ -981,6 +1092,7 @@
           <li>همان‌جا «پوشهٔ گزارش‌ها» را انتخاب کنید — پوشه‌ای که نرم‌افزار تحلیل به‌روز می‌کند (مثلاً D:\ICT\ICT Analyzer Pro\test printer).</li>
           <li>با دکمهٔ «چاپ تست PASS» مطمئن شوید کادر، فونت و جایگاه درست است.</li>
           <li>از این به بعد هر گزارش تازه‌ای که در پوشه بیاید، خودکار خوانده و چاپ می‌شود؛ نتیجهٔ هر فایل در «پایش خودکار» و «تاریخچه» دیده می‌شود.</li>
+          <li>مثال: گزارش تازه‌ای در پوشه می‌آید و ردیفش در تاریخچه با «چاپ شد» و نام همان اپراتور ثبت می‌شود؛ اگر پرینتر خاموش باشد همان ردیف «چاپ نشد» با دلیل فارسی می‌شود.</li>
         </ul>
       </section>
 
@@ -990,40 +1102,79 @@
         <ul class="guide-list">
           <li>متن هر کادر آزاد است و می‌توانید از متغیرها استفاده کنید (روی هر تگ متغیر نگه دارید تا توضیحش نمایش داده شود): {serial} (سریال برد)، {barcode} (بارکد قطعه؛ قابل برش مثل {barcode,2,10})، {date} (تاریخ)، {time} (ساعت)، {status} (PASS/FAIL)، {filename} (نام فایل)، {id} (شناسهٔ یکتا)، {USER} (نام کاربری اپراتور؛ معادل {user}) و {USER-CODE} (کد کاربر).</li>
           <li>مقدار {USER} همان «نام کاربری» اپراتور واردشده و مقدار {USER-CODE} همان «کد کاربر» است که در صفحهٔ کاربران تعیین می‌شود.</li>
-          <li>متن و فونت هر کادر خودکار ذخیره می‌شود («✅ خودکار ذخیره شد») و با «ذخیره» هم می‌توانید ثبتش کنید.</li>
+          <li>متن و فونت هر کادر خودکار ذخیره می‌شود و با «ذخیره» هم می‌توانید ثبتش کنید.</li>
           <li>دکمهٔ 🖨 «چاپ تست» همان چیزی را چاپ می‌کند که روی صفحه می‌بینید — بدون نیاز به ذخیرهٔ قبلی (قاعدهٔ «چاپ = آنچه می‌بینی»).</li>
-          <li>زیر هر کادر یک خط خلاصه هست: جایگاه، اندازهٔ فونت و سبکِ همان کادر.</li>
-          <li>زیر کارت متغیرها «تاریخ و ساعت روی لیبل» دو حالت دارد: «مثل حالا (میلادی)» همان چیزی است که در گزارش آمده (01/05/26 · 07:28:43) و «شمسی و فارسی (Vazirmatn)» تاریخ شمسی با ارقام فارسی می‌نویسد (۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳).</li>
+          <li>در ردیف زیر هر کادر، جایگاه و خلاصهٔ فونت و سبک کنار هم دیده می‌شوند.</li>
+          <li>در بخش بازشوندهٔ «متغیرها، دستورات و تاریخ و ساعت»، گزینهٔ «تاریخ و ساعت روی لیبل» دو حالت دارد: «مثل حالا (میلادی)» همان چیزی است که در گزارش آمده (01/05/26 · 07:28:43) و «شمسی و فارسی (Vazirmatn)» تاریخ شمسی با ارقام فارسی می‌نویسد (۱۴۰۴/۱۰/۱۵ · ۰۷:۲۸:۴۳).</li>
           <li>حالت تاریخ و ساعت روی چاپ خودکار هم اثر دارد، ولی شناسهٔ «تکراری» با تاریخ اصلی گزارش ساخته می‌شود — پس عوض‌کردن حالت باعث چاپ دوبارهٔ کارت‌های تکراری نمی‌شود.</li>
           <li>دو کادر مستقل‌اند: عوض‌کردن فونت PASS، فونت FAIL را تغییر نمی‌دهد.</li>
+          <li>در تنظیمات، متن پیش‌فرض PASS و FAIL و نمونهٔ شاهد جداگانه قابل ویرایش است؛ دکمهٔ بازگردانی پس از تأیید متن کادر را جایگزین می‌کند.</li>
+          <li>مثال: متن PASS را دو خط بنویسید — خط اول PASS و خط دوم SN: {serial}؛ با رسیدن گزارشی که سریالش ABC123 است، لیبل همان دو خط «PASS» و «SN: ABC123» را چاپ می‌کند.</li>
         </ul>
       </section>
 
       <section class="guide-section" id="guide-style" data-guide="style" hidden>
         <h2><span class="guide-num">۳</span>اندازهٔ فونت و سبک متن (ضخیم، مورب، زیرخط، خط‌خورده)</h2>
-        <p class="guide-intro">کنار فونت هر کادر چهار آیکون هست؛ هر کدام را بزنید، همان لحظه روی پیش‌نمایش و روی چاپ اعمال می‌شود.</p>
+        <p class="guide-intro">در پیش‌نمایش هر کادر چهار آیکون سبک متن هست؛ هر کدام را بزنید، همان لحظه روی پیش‌نمایش و روی چاپ اعمال می‌شود.</p>
         <ul class="guide-list">
           <li>اندازهٔ فونت بر حسب پیکسل است؛ خالی گذاشتن یعنی «خودکار» (فونت عمومی تنظیمات).</li>
           <li>B یعنی ضخیم، I یعنی مورب، U یعنی زیرخط و S یعنی خط‌خورده. می‌شود چند تا را با هم روشن کرد (مثلاً ضخیم + زیرخط).</li>
           <li>دکمهٔ روشن رنگی می‌شود؛ برای خاموش‌کردن همان دکمه را دوباره بزنید.</li>
           <li>سبکِ هر کادر جداست: سبک PASS با FAIL، و سبک هر کد شاهد با بقیه فرق می‌کند.</li>
-          <li>همین چهار آیکون در پنجرهٔ «پیش‌نمایش و جایگاه» هم هست؛ هر تغییری همان‌جا در پیش‌نمایش دیده می‌شود و با «ثبت جایگاه» ذخیره می‌شود.</li>
-          <li>خط خلاصهٔ زیر کادر سبک را با واژه می‌نویسد: «ساده»، «ضخیم»، «ضخیم، مورب»…</li>
+          <li>در حالت «تکی» متن را انتخاب کنید؛ فونت و آیکون‌های سبک فقط همان المان را تغییر می‌دهند. در حالت «گروه» روی همهٔ متن‌ها اعمال می‌شوند.</li>
+          <li>چهار آیکون در پنجرهٔ «پیش‌نمایش و جایگاه» هستند؛ هر تغییری همان‌جا در پیش‌نمایش دیده می‌شود و با «ثبت جایگاه» ذخیره می‌شود.</li>
+          <li>خلاصهٔ کنار جایگاه، سبک را با واژه می‌نویسد: «ساده»، «ضخیم»، «ضخیم، مورب»…</li>
+          <li>مثال: فونت را ۱۲ بگذارید و ضخیم + زیرخط را روشن کنید تا PASS - ABC123 درشت و زیرخط‌دار چاپ شود؛ پیش‌نمایش همان لحظه همین شکل را نشان می‌دهد.</li>
         </ul>
       </section>
 
       <section class="guide-section" id="guide-position" data-guide="position" hidden>
         <h2><span class="guide-num">۴</span>جایگاه و پیش‌نمایش</h2>
-        <p class="guide-intro">جای متن روی لیبل با آفست X/Y میلی‌متر تنظیم می‌شود؛ پنجرهٔ پیش‌نمایش همان چیزی را نشان می‌دهد که چاپ می‌شود.</p>
+        <p class="guide-intro">جای متن روی لیبل با آفست X/Y میلی‌متر تنظیم می‌شود؛ نتیجهٔ واقعی به درایور و محدودهٔ فیزیکی چاپگر بستگی دارد.</p>
         <ul class="guide-list">
+          <li>تعداد چاپ هر PASS، FAIL و نمونهٔ شاهد در پیش‌نمایش خودش جداگانه از ۱ تا ۱۰۰ تنظیم و با ثبت جایگاه ذخیره می‌شود؛ چاپ همین مقدار موقت را بدون ذخیره به کار می‌برد. پیش‌فرض ۱ است.</li>
+          <li>در تنظیمات ظاهر، بزرگ‌نمایی برنامه و پیش‌نمایش جداگانه است؛ نسبت لیبل حفظ می‌شود و زوم اندازهٔ چاپ را تغییر نمی‌دهد.</li>
           <li>آیکون چشم کنار هر کادر، پنجرهٔ پیش‌نمایش و جایگاهِ همان کادر را باز می‌کند.</li>
+          <li>Ctrl+Z در طراح، تغییرات ثبت‌نشدهٔ جایگاه و تنظیمات را برمی‌گرداند؛ در کادرهای متن از بازگردانی خود ویندوز استفاده می‌شود. پس از ثبت یا بستن پیش‌نمایش تاریخچهٔ طراح پاک می‌شود.</li>
           <li>متن را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید: هر بار ۰٫۵ میلی‌متر، با نگه‌داشتن Ctrl هر بار ۰٫۲۵ میلی‌متر.</li>
-          <li>خط‌چین دور، مرز لیبل است؛ متنی که قرمز می‌شود روی کاغذ بریده می‌شود و باید جابه‌جا شود.</li>
+          <li>خط‌چین مرز راهنمای لیبل است؛ محتوای بیرون آن ارسال می‌شود، ولی ممکن است درایور یا محدودهٔ فیزیکی چاپگر آن را چاپ نکند.</li>
           <li>«ثبت جایگاه» آفست، فونت و سبک را ذخیره می‌کند و پنجره را می‌بندد؛ «چاپ همین» بدون ذخیره چاپ می‌کند.</li>
           <li>دکمهٔ «صفر کردن» آفست را به ۰ و ۰ برمی‌گرداند (وسطِ چیدمان پیش‌فرض).</li>
           <li>محدودهٔ حرکت، «صفحهٔ سفید پیش‌نمایش» است (تنظیمات ← چاپ و ابعاد)؛ پیش‌فرض ۱۰ میلی‌متر بزرگ‌تر از لیبل از هر طرف، پس کادر هیچ‌وقت گم نمی‌شود.</li>
+          <li>عدد X/Y در حالت تکی جایگاه المان انتخاب‌شده و در حالت گروه جایگاه المان مرجع گروه را نشان می‌دهد.</li>
+          <li>برای حذف محتوای مرتبط با کادر، متن یا خط مربوط را از خود کادر چاپ پاک کنید.</li>
           <li>آفستِ هر کادر و هر کد شاهد جداگانه ذخیره می‌شود.</li>
           <li>در پنجرهٔ جایگاه، بالا خطِ X/Y است و پایین‌تر بازهٔ مجاز و راهنمای کلیدها؛ فلش روی صفحه نیست — جابه‌جایی با ماوس یا کلیدهای جهت‌دار انجام می‌شود.</li>
+          <li>مثال: اگر متن ۱ میلی‌متر بالاتر از جای درست چاپ می‌شود، آفست Y را ۱ بگذارید (X مثبت = راست، Y مثبت = بالا) و با «چاپ همین» امتحان کنید؛ برای دائمی‌شدن «ثبت جایگاه» را بزنید.</li>
+        </ul>
+      </section>
+
+      <section class="guide-section" id="guide-variables" data-guide="variables" hidden>
+        <h2>دستورهای چاپ و متغیرها</h2>
+        <p class="guide-intro">راهنمای دستورهای چاپ، متغیرها و مثال‌های هر کدام برای متن لیبل؛ کلیک روی چیپ کپی می‌کند و Ctrl + کلیک راهنمای مربوط را باز می‌کند.</p>
+        <ul class="guide-list">
+          <li data-guide-topic="basic">{serial} — سریال ثبت‌شده در گزارش. مثال: اگر سریال ABCDE باشد، {serial} مقدار ABCDE را می‌نویسد.</li>
+          <li data-guide-topic="basic">{barcode} — همان سریال گزارش در چاپ PASS/FAIL. مثال: {barcode} برای سریال ABCDE مقدار ABCDE می‌دهد؛ در برگهٔ شاهد بارکد قطعه است.</li>
+          <li data-guide-topic="date">{date} — تاریخ گزارش با حالت تاریخ انتخاب‌شده. مثال: {date} می‌تواند 2026/12/13 باشد.</li>
+          <li data-guide-topic="date">{time} — ساعت گزارش. مثال: {time} می‌تواند 15:12:30 باشد.</li>
+          <li data-guide-topic="basic">{status} — وضعیت گزارش. مثال: {status} مقدار PASS یا FAIL است.</li>
+          <li data-guide-topic="basic">{filename} — نام فایل گزارش. مثال: {filename} می‌تواند report.txt باشد.</li>
+          <li data-guide-topic="basic">{id} — شناسهٔ گزارش برای تشخیص تکرار طبق تنظیمات. مثال: ID: {id}.</li>
+          <li data-guide-topic="user">{user} — نام کاربری اپراتور واردشده. مثال: {user} می‌تواند ali باشد.</li>
+          <li data-guide-topic="user">{username} — نام کاربری اپراتور مانند {user}. مثال: {username} می‌تواند ali باشد.</li>
+          <li data-guide-topic="user">{user-code} — کد کاربر تعریف‌شده در کاربران. مثال: {user-code} می‌تواند A12 باشد.</li>
+          <li data-guide-topic="user">{user_code} — شکل دیگر کد کاربر. مثال: {user_code} همان مقدار {user-code} است.</li>
+          <li data-guide-topic="date">{date,short} — سال چهاررقمی را در تاریخ قابل‌شناسایی دو رقمی می‌کند. مثال: 2026/12/13 به 26/12/13 تبدیل می‌شود.</li>
+          <li data-guide-topic="date">{date,compact} — جداکننده‌های تاریخ قابل‌شناسایی را حذف می‌کند. مثال: 2026/12/13 به 20261213 تبدیل می‌شود.</li>
+          <li data-guide-topic="date">{time,short} — ثانیه را از ساعت قابل‌شناسایی حذف می‌کند. مثال: 15:12:30 به 15:12 تبدیل می‌شود.</li>
+          <li data-guide-topic="qr">QR{...} — محتوا را به QR تبدیل می‌کند. مثال: QR{{serial}}؛ آکولاد متغیر و آکولاد دستور هر دو لازم‌اند. QR چندخطی نیز پشتیبانی می‌شود.</li>
+          <li data-guide-topic="barcode">BARCODE{...} یا BC{...} — بارکد Code 128 می‌سازد. مثال: BARCODE{{serial}}؛ محتوا باید قابل نمایش در Code 128 و ASCII باشد.</li>
+          <li data-guide-topic="rotation">R{90} — المان همان خط را می‌چرخاند؛ زاویه‌های ۰، ۹۰، ۱۸۰ و ۲۷۰ پشتیبانی می‌شوند. مثال: R{90} {date} یا R{90} BARCODE{{serial}}.</li>
+          <li data-guide-topic="slice">{barcode,2,4} — برش کاراکتری از جایگاه ۲ تا ۴، با شمارش از ۱ و شامل دو سر. مثال: ABCDE به BCD تبدیل می‌شود؛ {barcode,3} از کاراکتر سوم تا انتهاست.</li>
+          <li data-guide-topic="slice">برش با ویرگول برای متغیرهای مجاز دیگر هم قابل استفاده است. مثال: {serial,1,5} پنج کاراکتر اول سریال را می‌دهد.</li>
+          <li data-guide-topic="slice">صورت‌های {serial:5} و {serial:-4} در قالب‌خوان فعلی پشتیبانی نمی‌شوند و عیناً باقی می‌مانند؛ مثال جایگزین برای پنج کاراکتر اول: {serial,1,5}.</li>
+          <li data-guide-topic="basic">در برگهٔ شاهد، {code} کد شاهد و {title} عنوان آن است. مثال: {code} و {title} فقط در قالب شاهد مقدار می‌گیرند.</li>
+          <li data-guide-topic="qr">مثال ترکیبی سه خط: QR{{serial}} در خط اول، R{90} {date} در خط دوم و PASS - {serial} در خط سوم؛ با دکمهٔ چشم پیش‌نمایش را ببینید.</li>
         </ul>
       </section>
 
@@ -1037,6 +1188,7 @@
           <li>ارقام فارسی هم پذیرفته می‌شود و عدد بیرون از طول بارکد خودکار تا آخر بریده می‌شود.</li>
           <li>اگر شماره‌ها جابه‌جا باشند (پایان کوچک‌تر از شروع) نتیجه خالی است؛ دستور نامعتبر همان‌طور نوشته‌شده چاپ می‌شود.</li>
           <li>بریدن روی «بارکد قطعه» (بارکد روی برد) انجام می‌شود، نه روی کد شاهد یا شناسه.</li>
+          <li>مثال: با بارکد ABCDE12345، دستور {barcode,2,4} روی لیبل BCD می‌نویسد، {barcode,6,14} مقدار 12345 و {barcode,3} مقدار CDE12345.</li>
         </ul>
       </section>
 
@@ -1044,13 +1196,15 @@
         <h2><span class="guide-num">۶</span>پایش خودکار پوشه و رویدادها</h2>
         <p class="guide-intro">نرم‌افزار پوشهٔ گزارش‌ها را می‌پاید؛ هر فایل تازه و کامل که برسد، خوانده و طبق قاعده‌های ضدتکرار چاپ می‌شود.</p>
         <ul class="guide-list">
-          <li>فایلی که هنوز در حال نوشته‌شدن است چند بار بررسی می‌شود تا کامل شود، بعد چاپ.</li>
-          <li>قاعدهٔ ضدتکرار برای کادر PASS است: اگر شناسه قبلاً چاپ شده باشد، نتیجه «تکراری» می‌شود و چاپ نمی‌شود. بخش‌های شناسه (سریال/تاریخ/ساعت/نام فایل) را در صفحهٔ کاربران برای هر کاربر تعیین می‌کنید.</li>
-          <li>کادر FAIL همیشه قابل چاپ دوباره است؛ برگه‌های شاهد هم هیچ‌وقت به‌خاطر تکرار کنار گذاشته نمی‌شوند.</li>
-          <li>دکمهٔ «تلاش دوباره» چاپ‌های ناموفق را دوباره می‌فرستد و گزارش‌های تازه‌نشده را می‌خواند.</li>
+          <li>فایلی که هنوز در حال نوشته‌شدن است چند بار بررسی می‌شود تا کامل شود، بعد چاپ. اگر آخرین خطِ فایل ناتمام باشد یا برنامهٔ دیگر فایل را باز داشته باشد، هیچ لیبلی چاپ نمی‌شود و همان فایل به‌محض کامل‌شدن یک بار چاپ می‌شود.</li>
+          <li>قاعدهٔ ضدتکرار برای کادر PASS است: هر تیک یک شرطِ مستقل است — مقادیرِ بخش‌های تیک‌خورده بعد از هر چاپ در دیتابیس ثبت می‌شوند و اگر گزارشِ تازه‌ای یکی از همین مقادیر را داشته باشد (مثلاً سریالِ تکراری با نامِ فایلِ جدید)، «تکراری» می‌شود و چاپ نمی‌شود. هنگام پردازش گزارش فقط تیک‌های حسابِ جاری اعمال می‌شوند. اگر تیک‌ها خورده باشند، یک شرط همیشه کنارشان هست: «یک‌بار چاپ برچسب» — با هر چاپ موفق «کد» همان برگه ثبت می‌شود و دیگر برای همان کد برچسبی چاپ نمی‌شود. اگر هیچ تیکی نخورده باشد، لیبل هر بار چاپ می‌شود. شرطی که تیک خورده و مقدارش در گزارش خالی است (مثلاً بارکدِ خالی) هیچ لیبلی چاپ نمی‌کند — هم در PASS و هم در FAIL — تا لیبلِ ناقص چاپ نشود؛ فایلِ بعدی که همان مقدار را دارد چاپ می‌شود. تیک‌ها را در صفحهٔ کاربران تنظیم می‌کنید.</li>
+          <li>کادر FAIL تکرار برایش مهم نیست و نبوده: هر بار گزارشش برسد چاپ می‌شود؛ برگه‌های شاهد هم هیچ‌وقت به‌خاطر تکرار کنار گذاشته نمی‌شوند.</li>
+          <li>چاپ فقط با رسیدن فایل گزارش از نرم‌افزار ICT انجام می‌شود؛ هیچ دکمهٔ چاپ یا «تلاش دوباره» وجود ندارد. دلیل فارسیِ چاپ‌نشدن، ۱۰ ثانیه وسط صفحه می‌ماند و در ستون «وضعیت چاپ» تاریخچه هم ثبت است.</li>
           <li>کارت «پایش خودکار» وضعیت (در حال پایش/متوقف)، پیام و رویدادهای همین نشست را نشان می‌دهد؛ تعداد رویدادهای نمایش در تنظیمات (۵ تا ۱۰۰، پیش‌فرض ۱۵) است.</li>
           <li>با تعویض پرینتر یا پوشه، پایش خودکار خودش از نو راه می‌افتد.</li>
           <li>«زیرپوشه‌های این مسیر هم بررسی شوند»: تیکش را زیر کادر پوشه بزنید تا هر گزارش تازه در هر زیرپوشه (هر عمقی) هم پیدا و چاپ شود — «هر جایی این فایل آمد برو بررسی کن و پرینت مربوطش را بگیر». خاموش باشد فقط خودِ پوشه بررسی می‌شود.</li>
+          <li>«روش پایش خودکار» در تنظیمات قابل انتخاب است: «جدید — صف پایدار» (پیش‌فرض؛ فایل تازه سریع در صف ثبت می‌شود و پردازش/چاپش جداگانه انجام می‌شود) یا «فعلی — پردازش مستقیم» (برای بازگشت اضطراری). «سیاست بازیابی» هم خودکار (پیش‌فرض؛ خطر چاپ تکراری صریح نمایش داده می‌شود) یا دستی (هر مورد نامطمئن منتظر تصمیم شما می‌ماند) است؛ وضعیت روش فعال و صف در کارت «پایش خودکار» دیده می‌شود.</li>
+          <li>مثال: فایلی که هنوز در حال نوشته‌شدن است (۱ کیلوبایت و بدون خط آخر) چاپ نمی‌شود؛ ۲ ثانیه بعد که کامل شد، فقط یک لیبل و نه دو لیبل چاپ می‌شود.</li>
         </ul>
       </section>
 
@@ -1060,11 +1214,16 @@
         <ul class="guide-list">
           <li>چاپ PASS — گزارش خوانده شد و متن کادر PASS روی لیبل چاپ شد.</li>
           <li>چاپ برگهٔ شاهد — این فایل به یک کد شاهد شناخته‌شده تعلق داشت؛ برگهٔ همان کد چاپ شد، نه کادر PASS.</li>
-          <li>تکراری — چاپ نشد — همین شناسهٔ PASS قبلاً چاپ شده بود؛ طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
-          <li>چاپ نشد — خطای پرینتر — فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. با دکمهٔ «تلاش دوباره» می‌شود چاپش کرد.</li>
+          <li>تکراری — چاپ نشد — همین کد/شناسهٔ برگه قبلاً چاپ شده است؛ دوباره چاپ نمی‌شود. پنجرهٔ «تأیید چاپ تکراری» با «بله» باز می‌شود و رمز سرپرست به‌همراه دلیل الزامی می‌خواهد.</li>
+          <li>چاپ نشد — خطای پرینتر — فایل سالم بود، ولی پرینتر خطا داد یا آماده نبود؛ چاپ انجام نشد. دلیلش در ستون «وضعیت چاپ» ثبت می‌شود — پرینتر را درست کنید و برد را دوباره بفرستید؛ فایل تازه خودکار چاپ می‌شود.</li>
           <li>چاپ نشد — فایل خوانده نشد — فایل گزارش خوانده یا پردازش نشد (ناقص، قفل‌شده یا فرمت نامعتبر).</li>
           <li>چاپ نشد — متن خالی — مقادیر لازم در گزارش نبود و متن چاپ خالی می‌شد؛ برای همین هیچ چیز چاپ نشد.</li>
-          <li>کارت‌های آماری: چاپ PASS — تعداد لیبل‌های PASS که در همین بازه با موفقیت چاپ شدند. · چاپ FAIL — تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL همیشه قابل چاپ دوباره است). · برگهٔ شاهد — تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL). · ناموفق — خطای پرینتر — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ از «تلاش دوباره» چاپش کنید. · تکراری ردشده — شناسه‌ای که قبلاً چاپ شده بود و طبق قاعدهٔ ضدتکرار دوباره چاپ نشد.</li>
+          <li>چاپ نشد — بارکد خالی — شرط ضدتکرار روی «سریال/بارکد» تیک خورده، ولی مقدارش در گزارش خالی است؛ لیبلِ بدون بارکد چاپ نشد. با رسیدن فایلِ بعدی که بارکد دارد، چاپ انجام می‌شود.</li>
+          <li>چاپ نشد — فایل ناقص — فایل گزارش هنوز کامل نوشته نشده است (آخرین خط ناتمام است یا برنامهٔ دیگر آن را باز دارد)؛ لیبلی چاپ نشد. به‌محض کامل‌شدن همان فایل، خودکار چاپ می‌شود.</li>
+          <li>اگر وضعیت تست FAIL باشد و قالب FAIL خالی بماند، رویدادهای زندهٔ پایش و تاریخچه «FAIL — متن خالی» را قرمز نشان می‌دهند؛ رویداد ثبت می‌شود و چاپ لازم نیست.</li>
+          <li>کارت‌های آماری: چاپ PASS — تعداد لیبل‌های PASS که در همین بازه با موفقیت چاپ شدند. · چاپ FAIL — تعداد لیبل‌های FAIL که در همین بازه چاپ شدند (FAIL تکرار برایش مهم نیست و هر بار چاپ می‌شود). · برگهٔ شاهد — تعداد برگه‌های نمونهٔ شاهد که در همین بازه چاپ شدند (جدا از PASS/FAIL). · ناموفق — خطای پرینتر — یعنی چاپ انجام نشد چون پرینتر خطا داد یا آماده نبود — فایل سالم بود؛ دلیلش در ستون «وضعیت چاپ» ثبت شده و با رسیدن فایل بعدی دوباره چاپ می‌شود. · تکراری — شناسه‌ای که قبلاً چاپ شده بود؛ با پنجرهٔ تأیید (رمز سرپرست + دلیل) تصمیم می‌گیرید چاپ شود یا نه — بدون تأیید چاپ نمی‌شود.</li>
+          <li>چاپ تکراریِ تأییدشده: وقتی گزارش تکراریِ PASS می‌آید، پنجرهٔ «تأیید چاپ تکراری» باز می‌شود — «این لیبل تکراری است، می‌خواهید چاپش کنید؟» با «بله» نام کاربری، رمز سرپرست و دلیل الزامی خواسته می‌شود و هر تأیید ۱ واحد از سهمیهٔ روزانهٔ تأییدکننده کم می‌کند؛ «خیر» یا رمز اشتباه یا سهمیهٔ تمام یعنی چاپ نمی‌شود. سهمیه در صفحهٔ «کاربران» برای هر کاربر جدا تعیین می‌شود (۰ = بدون اجازه).</li>
+          <li>مثال: در یک شیفت ۱۲۰ برد چاپ شود و ۵ تا خطای پرینتر بخورد؛ جدول ۱۱۵ «چاپ شد» و ۵ «ناموفق — خطای پرینتر» نشان می‌دهد و کارت «ناموفق» همان ۵ را می‌شمارد.</li>
         </ul>
       </section>
 
@@ -1073,13 +1232,18 @@
         <p class="guide-intro">هر کد شاهد یک برگهٔ چاپ مستقل دارد: متن، فونت، سبک و جایگاه خودش. مهم‌ترین کارش چاپ خودکار هنگام دیدنِ «بارکد قطعه» در گزارش است.</p>
         <ul class="guide-list">
           <li>در «نمونه‌های شاهد» کد و عنوان را بنویسید و متن برگه را با متغیرهای {code}، {title}، {barcode}، {date}، {time}، {USER} (نام کاربری) و {USER-CODE} (کد کاربر) بسازید.</li>
+          <li>زیر متن شاهد، بخش «متغیرها و دستورهای نمونهٔ شاهد» برای کپی با کلیک و راهنمای مرتبط با Ctrl + کلیک در دسترس است.</li>
           <li>«بارکد قطعه» همان بارکد روی برد است؛ با بارکدخوان در فیلدش بخوانید یا بچسبانید و Enter بزنید.</li>
           <li>هر بار بردی با این بارکد در گزارش بیاید، برگهٔ همین کد خودکار چاپ می‌شود — حتی اگر همان برد چند بار برسد (تکرار برای شاهد بسته نیست).</li>
           <li>بارکد می‌تواند برای چند کد ثبت شود؛ در این حالت کدِ قدیمی‌تر انتخاب می‌شود و همین موضوع در پیام ذخیره گفته می‌شود.</li>
           <li>دکمه‌های هر ردیف آیکونی‌اند: مداد (ویرایش)، کپی (ساخت کد تازه با همین تنظیمات) و پرینتر (چاپ برگهٔ همین کد).</li>
           <li>برای ویرایش، روی خود ردیف کلیک کنید یا آیکون مداد را بزنید؛ جایگاه برگه فقط خواندنی است و از پنجرهٔ «پیش‌نمایش و جایگاه» ثبت می‌شود.</li>
-          <li>پس از ذخیرهٔ برگه، سبک و فونتِ ثبت‌شده همان لحظه در خط خلاصه دیده می‌شود.</li>
+          <li>فونت و سبک متن در پنجرهٔ پیش‌نمایش تغییر می‌کنند؛ نوع هر المان در طراح همان برگه انتخاب می‌شود.</li>
+          <li>با آیکون چشم می‌توان در حالت تکی هر المان را جدا و در حالت گروه همه را با هم جابه‌جا کرد؛ «ثبت جایگاه» چیدمان همان شاهد را ذخیره می‌کند و در چاپ خودکار و دستی استفاده می‌شود.</li>
+          <li>اگر نوع چاپ کل برگه قبلاً روی QR یا بارکد ذخیره شده باشد، همچنان متن برگه به یک کد تبدیل می‌شود و چیدمان المان‌ها نادیده گرفته می‌شود؛ این نوع دیگر در رابط قابل تغییر نیست.</li>
+          <li>زیر متن شاهد، آفست کلی و خلاصهٔ فونت و سبک همان شاهد در کنار دکمه‌ها دیده می‌شود و پس از ثبت پیش‌نمایش به‌روز می‌شود.</li>
           <li>اگر برگه‌ای را تغییر دهید و ذخیره نکنید، هنگام رفتن به صفحهٔ دیگر پنجرهٔ «تغییرات ذخیره نشده» باز می‌شود: ذخیره و ادامه، رفتن بدون ذخیره، یا ماندن.</li>
+          <li>مثال: کد شاهد A12B با عنوان «برد کنترل» و متن {title} · {code} · {date}؛ هر گزارشی که بارکد قطعه‌اش A12B باشد برگهٔ «برد کنترل · A12B · ۱۴۰۴/۱۰/۱۵» را خودکار می‌گیرد.</li>
         </ul>
       </section>
 
@@ -1088,26 +1252,38 @@
         <p class="guide-intro">همهٔ رویدادهای چاپ ذخیره می‌شوند (بدون سقف زمانی) تا بعداً قابل بررسی و خروجی‌گرفتن باشند.</p>
         <ul class="guide-list">
           <li>جستجو در شناسه، نام فایل، وضعیت، نتیجه و توضیح انجام می‌شود.</li>
-          <li>سه کارت آماری بالای جدول: چاپ‌شده، ناموفق (خطای پرینتر) و تکراری ردشده.</li>
+          <li>پنج کارت آماری بالای جدول: چاپ PASS، چاپ FAIL، برگهٔ شاهد، ناموفق (خطای پرینتر) و تکراری.</li>
           <li>زیر جدول یک راهنمای باز‌شدنی هست که معنای هر برچسب نتیجه را می‌گوید.</li>
           <li>«خروجی CSV» فایل را با کدگذاری UTF-8 (سازگار با Excel فارسی) ذخیره می‌کند.</li>
           <li>تاریخ‌ها شمسی و با ارقام فارسی نمایش داده می‌شوند.</li>
+          <li>ستون «توضیح رویداد» فقط چند کلمهٔ اول را نشان می‌دهد؛ متن کامل با نگه‌داشتن نشانگر ماوس (تولتیپ) و با کلیک روی همان متن در یک پنجرهٔ کوچک دیده می‌شود. نام فایل در جدول نمایش داده نمی‌شود، ولی ذخیره می‌شود و جستجو با آن کار می‌کند.</li>
+          <li>هر بار که تست FAIL بگیرید، همان لحظه همهٔ خطاهای همان فایل ذخیره می‌شود؛ ده بار تست با ایرادهای فرق‌دار یعنی ده دور جدا، هر کدام با زمان و خطاهای خودش.</li>
+          <li>برای خطاهای تازه، بارکد، نام پوشهٔ فایل، تاریخ و ساعت دور در دیتابیس فعال (محلی یا سرور) کنار هم ذخیره می‌شوند؛ جستجوی بارکد همان رکوردها را از همان دیتابیس می‌خواند. رکوردهای قدیمی تغییر یا تکمیل نمی‌شوند.</li>
+          <li>لاگ خام همهٔ دورها می‌ماند؛ اگر یک خطا برای همان بارکد و پوشه با مقادیر یکسان دوباره ثبت شود، در پنجرهٔ گزارش فقط یک‌بار می‌آید و زمان آخرین دور نمایش داده می‌شود؛ خطاهای متفاوت جدا می‌مانند.</li>
+          <li>روی سریال هر ردیف FAIL در تاریخچهٔ وب کلیک کنید تا گزارش‌های خطاهای همان سریال در یک پنجرهٔ داخل خود برنامه باز شود؛ تب یا پنجرهٔ جدا باز نمی‌شود. در تاریخچهٔ Tk بارکد را وارد کنید و دکمهٔ «گزارش‌های خطاها» را بزنید. زمان آخرین دور یک‌بار بالای جدول نشان داده می‌شود؛ اطلاعات پوشه/فایل و ستون‌های پنهان در دیتابیس حفظ می‌شوند.</li>
+          <li>فایل‌های تستِ قدیمی دوباره پردازش نمی‌شوند؛ فقط فایل‌های تازه‌ای که موقع روشن‌بودن برنامه می‌آیند در لاگ خطاها ثبت می‌شوند.</li>
+          <li>مثال: برای دیدن چاپ‌های یک شیفت، «از» را 1405/09/21 08:00 و «تا» را 1405/09/21 17:00 بگذارید؛ «خروجی CSV» همیشه همهٔ ردیف‌ها را با UTF-8 (سازگار با Excel فارسی) ذخیره می‌کند، نه فقط فیلترشده‌ها را.</li>
         </ul>
       </section>
 
       <section class="guide-section" id="guide-settings" data-guide="settings" hidden>
         <h2><span class="guide-num">۱۰</span>تنظیمات</h2>
-        <p class="guide-intro">تنظیمات پنج زیرتب دارد؛ همهٔ تغییرها با «ذخیرهٔ تنظیمات» ثبت می‌شوند.</p>
+        <p class="guide-intro">تنظیمات شش زیرتب دارد؛ همهٔ تغییرها با «ذخیرهٔ تنظیمات» ثبت می‌شوند.</p>
         <ul class="guide-list">
           <li>«تم و ظاهر»: انتخاب رنگ‌بندی برنامه (شب نئونی، فیروزه‌ای، بنفش).</li>
-          <li>«چاپ و ابعاد»: پرینتر، پوشهٔ گزارش‌ها، ابعاد لیبل، صفحهٔ سفید پیش‌نمایش، متن چاپ آزمایشی و روشن/خاموش‌کردن نمونه‌های شاهد.</li>
+          <li>«چاپ و ابعاد»: پرینتر، پوشهٔ گزارش‌ها، ابعاد لیبل، صفحهٔ سفید پیش‌نمایش، متن چاپ آزمایشی، جابه‌جایی کلی چاپ و روشن/خاموش‌کردن نمونه‌های شاهد.</li>
           <li>«متن و فونت»: فونت عمومی (پیکسل) برای وقتی که کادر فونت اختصاصی ندارد.</li>
           <li>«پشتیبان‌گیری»: ساخت نسخهٔ پشتیبان، انتخاب فایل و بازگردانی (فقط ادمین).</li>
+          <li>«دیتابیس» (فقط ادمین): انتخاب «محلی» یا «سرور»، دکمهٔ «تست اتصال به سرور»، «انتقال به سرور» و «بازگشت به محلی»؛ حالت پیش‌فرض همیشه محلی است.</li>
           <li>«درایور پرینتر»: خلاصهٔ تنظیمات درایور، فهرست فرم‌های کاغذ و دکمه‌های بازکردن پنجره‌های ویندوز (Preferences / Properties / Test Page).</li>
           <li>ابعاد لیبل (Paper size) از خودِ درایور ویندوز می‌آید؛ برنامه همان را می‌خواند.</li>
           <li>اگر چیزی را عوض کنید و «ذخیرهٔ تنظیمات» را نزنید، موقع ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید و سه راه می‌گذارد: ذخیره، رفتن بدون ذخیره، ماندن.</li>
           <li>«بازهٔ شمارش کارت آمار»: انتخاب ۱ روز (پیش‌فرض، از نیمه‌شب امروز)، ۷ روز، ۳۰ روز یا از ابتدا — عددهای PASS/FAIL/شاهد همان بازه را می‌شمارند.</li>
-        </ul>
+          <li>مثال: برای لیبل ۶۰×۴۰، در «چاپ و ابعاد» عرض را ۶۰ و ارتفاع را ۴۰ بگذارید و «ذخیرهٔ تنظیمات» را بزنید؛ تا ذخیره نشود، با ترک صفحه پیام «تغییرات ذخیره نشده» می‌آید.</li>
+                  <li>«چرا کارت درایور خالی می‌ماند؟» بعضی درایورها (مثل POSTEK) تنظیمات را با روش اول نمی‌دهند؛ برنامه خودکار روش‌های ویندوزی DeviceCapabilities و DocumentProperties را هم امتحان می‌کند و فهرست اندازه‌های لیبل را از همان‌ها می‌خواند — اگر هیچ‌کدام جواب ندهند، کادر خالی می‌ماند (بدون پیام خطا) و دکمه‌های پایین کار می‌کنند.</li>
+          <li>«دیتابیس» (فقط ادمین): انتخاب «محلی» یا «سرور»، دکمهٔ «تست اتصال به سرور»، «انتقال داده‌ها به سرور» و «برگرداندن به فایل محلی»؛ حالت پیش‌فرض همیشه محلی است.</li>
+          <li>«محلی» یعنی همهٔ داده‌ها در یک فایل روی همین کامپیوتر (ict_printer.db در پوشهٔ AppData)؛ «سرور» یعنی همان داده‌ها روی MySQL در شبکه — دکمهٔ «برگرداندن به فایل محلی» برنامه را به همان حالت محلی برمی‌گرداند.</li>
+</ul>
       </section>
 
       <section class="guide-section" id="guide-users" data-guide="users" hidden>
@@ -1116,9 +1292,10 @@
         <ul class="guide-list">
           <li>نام کاربری با {USER} و کد کاربر با {USER-CODE} روی لیبل چاپ می‌شوند.</li>
           <li>نقش‌ها: ادمین، اپراتور، تعمیرات، نت و کیفیت؛ مجوزها (چاپ، تاریخچه، تنظیمات، کاربران، نمونه‌های شاهد، خروجی CSV…) را می‌شود جدا تعیین کرد.</li>
-          <li>«تشخیص تکرار PASS» برای هر کاربر تعیین می‌شود: سریال، تاریخ، ساعت و نام فایل؛ بدون تیک یعنی خاموش.</li>
-          <li>رمزها ذخیرهٔ امن (هش) می‌شوند؛ رمز جدید حداقل ۸ کاراکتر است و با تکرارش باید یکی باشد.</li>
+          <li>«تشخیص تکرار PASS» در صفحهٔ کاربران تنظیم می‌شود: سریال، تاریخ، ساعت و نام فایل. هنگام پردازش گزارش فقط تیک‌های حسابِ جاری اعمال می‌شوند؛ اگر برای آن حساب هیچ گزینه‌ای تیک نخورده باشد، ضدتکرار خاموش است و لیبل هر بار چاپ می‌شود؛ وقتی تیک‌ها خورده باشند، «کد» هر برگهٔ چاپ‌شده هم قفل است.</li>
+          <li>رمزها ذخیرهٔ امن (هش) می‌شوند؛ رمز جدید حداقل ۴ کاراکتر است و با تکرارش باید یکی باشد.</li>
           <li>هر کاربر می‌تواند رمز خودش را از دکمهٔ «تغییر رمز» بنر عوض کند.</li>
+          <li>مثال: کاربر ali با نقش تعمیرات و کد A12 که فقط مجوز چاپ و تاریخچه را دارد؛ روی لیبل {user} مقدار ali و {user-code} مقدار A12 می‌شود.</li>
         </ul>
       </section>
 
@@ -1128,9 +1305,12 @@
         <ul class="guide-list">
           <li>«ساخت پشتیبان» نام فایل را با تاریخ و ساعت پیشنهاد می‌دهد و خلاصهٔ محتوا را نشان می‌دهد (کاربر، رکورد تاریخچه، تنظیم، حجم).</li>
           <li>«بازگردانی» قبل از هر کاری از وضعیت فعلی یک نسخهٔ ایمن می‌سازد.</li>
+          <li>تنظیمات درایور پرینتر (اندازهٔ کاغذ) هم در همین پشتیبان ذخیره می‌شود و هنگام بازگردانی روی همان پرینتر بهترین‌تلاش می‌شود؛ اگر پرینتر در دسترس نباشد یا درایور اجازه ندهد، پیام شفاف می‌دهد و بقیهٔ بازگردانی سالم می‌ماند. کارهای ناتمام صف پایش فقط با وضعیت «نامطمئن» برمی‌گردند تا بدون تصمیم شما چاپ نشوند.</li>
           <li>بعد از بازگردانی، برنامه به صفحهٔ ورود برمی‌گردد؛ دوباره وارد شوید.</li>
           <li>پشتیبان‌گیری و بازگردانی فقط برای ادمین است.</li>
+          <li>جابجایی به سرور جدید سه‌مرحله‌ای و ایمن است: اول از شما می‌پرسد بک‌آپ از سرور فعلی گرفته شود (فایل before-switch)، بعد محتوای سرور جدید را پیدا و نشان می‌دهد (چند جدول و چند ردیف، یا خالی است)، و فقط با تأیید شما بازنویسی می‌شود؛ قبل از بازنویسی هم از خودِ سرور جدید نسخهٔ امن گرفته می‌شود تا چیزی از دست نرود.</li>
           <li>دیتابیس در اولین اجرا خودش ساخته می‌شود؛ اگر از قبل باشد همان استفاده می‌شود و هیچ ردیفی پاک نمی‌شود — فایل: %APPDATA%\ICTPrinter\ict_printer.db</li>
+          <li>مثال: پیش از انتقال به سرور، «ساخت نسخهٔ پشتیبان» را بزنید و فایل همان روز را نگه دارید؛ اگر سرور خراب شد، «بازگردانی از فایل پشتیبان» و انتخاب همان فایل همه‌چیز را برمی‌گرداند و برنامه به صفحهٔ ورود می‌رود.</li>
         </ul>
       </section>
 
@@ -1142,6 +1322,7 @@
           <li>با «فقط خودم» فقط رویدادهای حساب خودتان دیده می‌شود.</li>
           <li>جستجو در نام کاربری، عامل، نوع رویداد، توضیح و تاریخ کار می‌کند.</li>
           <li>روی هر ردیف بزنید تا «پروندهٔ کاربر» باز شود: نقش و کد و مجوزها، آخرین ورود، تست‌ها (PASS+FAIL)، PASS، FAIL، شاهد، ناموفق، تکراری، نرخ موفقیت، نمودار روزهای اخیر و جدول آخرین چاپ‌ها و رویدادهای حساب.</li>
+          <li>مثال: فیلتر «ورود ناموفق» را بزنید تا دو ردیف برای ali ببینید؛ روی هر ردیف کلیک کنید تا پروندهٔ کامل ali با نرخ موفقیت و آخرین چاپ‌ها باز شود.</li>
         </ul>
       </section>
 
@@ -1149,12 +1330,13 @@
         <h2><span class="guide-num">۱۴</span>عیب‌یابی و پرسش‌های رایج</h2>
         <p class="guide-intro">اگر چاپ انجام نشد یا متن روی لیبل جابه‌جا بود، معمولاً یکی از این چند مورد است.</p>
         <ul class="guide-list">
-          <li>«ناموفق — خطای پرینتر» یعنی فایل سالم بوده ولی پرینتر آماده نبود؛ پرینتر را روشن کنید و «تلاش دوباره» را بزنید.</li>
+          <li>«ناموفق — خطای پرینتر» یعنی فایل سالم بوده ولی پرینتر آماده نبود؛ پرینتر را روشن کنید و برد را دوباره بفرستید (چاپ فقط با رسیدن فایل انجام می‌شود).</li>
           <li>اگر هیچ چاپی انجام نمی‌شود، اول پرینتر و پوشهٔ گزارش‌ها را در تنظیمات بررسی کنید؛ پایش خودکار بدون این دو کار نمی‌کند.</li>
           <li>اگر متن بریده می‌شود، فونت را کمتر کنید یا با کلیدهای جهت‌دار در پیش‌نمایش جابه‌جا کنید.</li>
           <li>اگر متن کج یا جابه‌جا چاپ می‌شود، آفست همان کادر را صفر کنید و دوباره تنظیم کنید.</li>
           <li>اگر گزارش‌ها چاپ نمی‌شوند ولی فایل‌ها در پوشه هستند، پسوند و نام فایل را با نمونهٔ سالم مقایسه کنید (فقط فایل کامل و با فرمت درست خوانده می‌شود).</li>
           <li>برای دیدن جزئیات فنی، «بازکردن فایل لاگ چاپ» در تنظیمات، فایل print_debug.log را باز می‌کند.</li>
+          <li>مثال: اگر ستون «وضعیت چاپ» = «چاپ نشد» و دلیلش خطای پرینتر بود، پرینتر را روشن کنید و همان برد را دوباره بفرستید؛ لازم نیست فایل را دستی تکرار کنید.</li>
         </ul>
       </section>
 
@@ -1165,10 +1347,30 @@
           <li>کلیدهای جهت‌دار در پنجرهٔ پیش‌نمایش، متن را جابه‌جا می‌کنند (Ctrl = حرکت ریز).</li>
           <li>Enter در فیلد بارکد یعنی «همین بارکد را پیدا کن»؛ Esc فیلد جستجو را پاک می‌کند.</li>
           <li>Enter در فیلد فونت پیش‌نمایش، فوکوس را به بوم می‌برد تا با کلیدها جابه‌جا کنید.</li>
-          <li>PASS: کادر چاپی سبز، FAIL: متن آزاد روی برچسب؛ هر دو از یک گزارش ساخته می‌شوند.</li>
+          <li>PASS: کادر چاپی مستطیلی، FAIL: متن آزاد روی برچسب؛ هر دو از یک گزارش ساخته می‌شوند.</li>
           <li>آفست: فاصلهٔ متن از جایگاه پیش‌فرض، به میلی‌متر (X افقی، Y عمودی).</li>
           <li>شناسهٔ ضدتکرار: ترکیب بخش‌هایی (سریال/تاریخ/ساعت/نام فایل) که می‌گوید یک PASS تکراری است یا تازه.</li>
           <li>نمونهٔ شاهد: برگهٔ چاپی که با دیدن «بارکد قطعه» در گزارش، خودکار چاپ می‌شود.</li>
+          <li>مثال: در پنجرهٔ پیش‌نمایش ده بار کلید ← را بزنید = ۵ میلی‌متر جابه‌جایی؛ با نگه‌داشتن Ctrl همان ده بار = ۲٫۵ میلی‌متر.</li>
+        </ul>
+      </section>
+      <section class="guide-section" id="guide-examples" data-guide="examples" hidden>
+        <h2><span class="guide-num">۱۶</span>مثال‌های کامل گام‌به‌گام</h2>
+        <p class="guide-intro">چند سناریوی واقعی از اول تا آخر، با عدد و متن مشخص: گزارش می‌رسد، برنامه چه می‌کند و روی لیبل دقیقاً چه دیده می‌شود.</p>
+        <ul class="guide-list">
+          <li>مثال ۱ — اولین چاپ: گزارش report_2512.txt با سریال ABC123 در پوشه می‌آید؛ اگر متن PASS شما PASS و SN: {serial} باشد، لیبل دو خط «PASS» و «SN: ABC123» چاپ می‌کند و در تاریخچه یک ردیف «چاپ شد» ثبت می‌شود.</li>
+          <li>مثال ۲ — آفست: اگر متن ۱ میلی‌متر بالاتر از جای درست چاپ می‌شود، آفست Y را ۱ بگذارید؛ اگر ۲ میلی‌متر به راست افتاده، آفست X را ۲ بگذارید (X مثبت = راست، Y مثبت = بالا).</li>
+          <li>مثال ۳ — برش بارکد: با بارکد ABCDE12345، دستور {barcode,2,4} روی لیبل BCD می‌نویسد، {barcode,6,14} مقدار 12345 و {barcode,3} مقدار CDE12345.</li>
+          <li>مثال ۴ — سه‌خطی با QR: خط اول QR{{serial}}، خط دوم R{90} {date} و خط سوم PASS - {serial}؛ پیش‌نمایش همان سه خط را نشان می‌دهد و «چاپ تست» همان را می‌فرستد.</li>
+          <li>مثال ۵ — تاریخ شمسی: با حالت «شمسی و فارسی»، {date} و {time} روی لیبل ۱۴۰۴/۱۰/۱۵ و ۰۷:۲۸:۴۳ می‌نویسند، ولی شناسهٔ ضدتکرار همان تاریخ میلادی گزارش را نگه می‌دارد.</li>
+          <li>مثال ۶ — شاهد: کد A12B با عنوان «برد کنترل» و متن {title} · {code} · {date}؛ هر گزارشی که بارکد قطعه‌اش A12B باشد برگهٔ «برد کنترل · A12B · ۱۴۰۴/۱۰/۱۵» را خودکار می‌گیرد.</li>
+          <li>مثال ۷ — ضدتکرار روشن: تیک «سریال» خورده است؛ گزارش اول با سریال ABC123 چاپ می‌شود و گزارش دوم با همان سریال «تکراری» می‌شود و لیبل نمی‌گیرد.</li>
+          <li>مثال ۸ — ضدتکرار خاموش: هیچ تیکی نخورده است؛ همان دو گزارش با سریال یکسان هر دو چاپ می‌شوند و دو لیبل می‌گیرند.</li>
+          <li>مثال ۹ — شرط خالی: تیک «بارکد» خورده ولی گزارش بارکد ندارد؛ نه PASS و نه FAIL چاپ نمی‌شود، دلیل فارسی در تاریخچه می‌ماند و فایل بعدی که بارکد دارد چاپ می‌شود.</li>
+          <li>مثال ۱۰ — پشتیبان و بازگردانی: «ساخت نسخهٔ پشتیبان» فایلی با تاریخ و ساعت همان لحظه می‌سازد؛ برای برگشت، «بازگردانی از فایل پشتیبان» و انتخاب همان فایل، و برنامه به صفحهٔ ورود برمی‌گردد.</li>
+          <li>مثال ۱۱ — سرور: در «دیتابیس» آدرس 192.168.1.10 و پورت 3306 و نام کاربری و رمز را بگذارید، «تست اتصال» را بزنید و بعد «انتقال داده‌ها به سرور» را تأیید کنید؛ پیش از بازنویسی از سرور جدید هم نسخهٔ امن گرفته می‌شود.</li>
+          <li>مثال ۱۲ — خروجی و نام فایل: نام پیش‌فرض خروجی print_history_20261219_103000.csv است؛ فایل با UTF-8 ذخیره می‌شود و در Excel فارسی درست باز می‌شود.</li>
+          <li>مثال ۱۳ — عیب‌یابی: اگر در تاریخچه «ناموفق — خطای پرینتر» دیدید، فایل سالم بوده و پرینتر آماده نبوده؛ پرینتر را روشن کنید و همان برد را دوباره بفرستید.</li>
         </ul>
       </section>
         </div>
@@ -1184,31 +1386,21 @@
 
 <div class="modal" id="modal-position" hidden>
   <div class="card modal-card pos-modal" role="dialog" aria-modal="true" aria-labelledby="pos-title">
-    <div class="card-head">
+    <div class="card-head pos-head">
       <h2 id="pos-title"><svg class="ico"><use href="#i-eye"/></svg><span>پیش‌نمایش و جایگاه چاپ</span></h2>
-      <span class="pos-target" id="pos-target">—</span>
-      <label class="field inline pos-font"><span>فونت (px)</span>
-        <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
-      <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
-                <button class="style-btn" type="button" data-style="bold" data-target="pos"
-                        title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
-                  <svg class="ico"><use href="#i-bold"/></svg></button>
-                <button class="style-btn" type="button" data-style="italic" data-target="pos"
-                        title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
-                  <svg class="ico"><use href="#i-italic"/></svg></button>
-                <button class="style-btn" type="button" data-style="underline" data-target="pos"
-                        title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
-                  <svg class="ico"><use href="#i-underline"/></svg></button>
-                <button class="style-btn" type="button" data-style="strike" data-target="pos"
-                        title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
-                  <svg class="ico"><use href="#i-strike"/></svg></button>
-              </div>
-      <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
-        <svg class="ico"><use href="#i-x"/></svg>
-      </button>
+      <!-- ۱.۶۶.۱۰۳ (درخواست صاحب پروژه): «اون کادر پس رو بیار بزار بالای پنجره سمت چپ» -->
+      <div class="pos-head-tools">
+        <span class="pos-target" id="pos-target">—</span>
+        <button class="icon-btn" id="btn-pos-x" type="button" title="بستن" aria-label="بستن">
+          <svg class="ico"><use href="#i-x"/></svg>
+        </button>
+      </div>
     </div>
     <div class="card-body pos-body">
-      <p class="muted">محتوا را با ماوس بکشید یا با کلیدهای جهت‌دار جابه‌جا کنید. خط‌چین = مرز لیبل؛ متن قرمز یعنی روی کاغذ بریده می‌شود.</p>
+      <!-- ۱.۶۶.۱۰۱ (درخواست صاحب پروژه): «این پیش‌نمایش باید بزرگ‌تر باشد، ولی همهٔ
+           آپشن‌ها بیایند سمت چپ — فقط نمایش و دسته‌بندی‌شان درست شود». کادر
+           پیش‌نمایش ستونِ راست (سرِ خواندن در RTL) را تمام‌قد می‌گیرد و همهٔ
+           گزینه‌ها در سه گروهِ روشن سمت چپ چیده شده‌اند. -->
       <div class="pos-canvas" id="pos-canvas">
         <div class="pos-stage" id="pos-stage" tabindex="0">
           <div class="pos-label" id="pos-label"></div>
@@ -1216,27 +1408,90 @@
           <div class="pos-lines" id="pos-lines"></div>
         </div>
       </div>
-      <!-- ۱.۴۸.۰ (درخواست صاحب پروژه): «فلش‌های جابه‌جایی را بردار و متن‌ها را
-           به خط بعد ببر، مرتب» — فقط خواندنِ جایگاه می‌ماند و توضیح‌ها یک خط پایین‌تر -->
-      <div class="pos-foot">
-        <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
-        <div class="pos-meta">
-          <span class="muted" id="pos-room"></span>
-          <span class="muted" id="pos-note">کلیدهای جهت‌دار: ۰٫۵ میلی‌متر · با نگه‌داشتن Ctrl: ۰٫۲۵ میلی‌متر</span>
+      <!-- ۱.۶۶.۱۰۲ (درخواست صاحب پروژه): «نظمش به‌درد نمی‌خوره؛ همه‌چی رو ریختی
+           رو هم. توضیحات هم این صفحه لازم نداره» — سه گروهِ مرتب، هر گزینه با
+           برچسب خودش، همهٔ کادرها هم‌عرض و هم‌ارتفاع، بدون پاراگراف توضیح. -->
+      <aside class="pos-side" aria-label="گزینه‌های پیش‌نمایش">
+        <section class="pos-group">
+          <h3 class="pos-group-title">اندازه و تعداد</h3>
+          <div class="pos-group-grid">
+            <label class="field pos-font"><span>فونت (px)</span>
+              <input id="pos-font" data-need="templates" inputmode="numeric" placeholder="خودکار"></label>
+            <label class="field pos-copies"><span>تعداد چاپ</span>
+              <input id="pos-copies" type="number" min="1" max="100" step="1" value="1" aria-label="تعداد نسخهٔ لیبل"></label>
+          </div>
+          <div class="style-group" id="style-pos" role="group" aria-label="سبک متن همین کادر">
+            <button class="style-btn" type="button" data-style="bold" data-target="pos"
+                    title="ضخیم (Bold)" aria-label="ضخیم" aria-pressed="false">
+              <svg class="ico"><use href="#i-bold"/></svg></button>
+            <button class="style-btn" type="button" data-style="italic" data-target="pos"
+                    title="مورب (Italic)" aria-label="مورب" aria-pressed="false">
+              <svg class="ico"><use href="#i-italic"/></svg></button>
+            <button class="style-btn" type="button" data-style="underline" data-target="pos"
+                    title="زیرخط (Underline)" aria-label="زیرخط" aria-pressed="false">
+              <svg class="ico"><use href="#i-underline"/></svg></button>
+            <button class="style-btn" type="button" data-style="strike" data-target="pos"
+                    title="خط‌خورده (Strike)" aria-label="خط‌خورده" aria-pressed="false">
+              <svg class="ico"><use href="#i-strike"/></svg></button>
+          </div>
+        </section>
+
+        <section class="pos-group">
+          <h3 class="pos-group-title">جایگاه فعلی</h3>
+          <div class="pos-foot">
+            <span class="pos-readout" id="pos-readout">X = 0.00 mm    Y = 0.00 mm</span>
+          </div>
+        </section>
+
+        <!-- ۱.۶۳.۱: انتخاب شفاف بین «یک لوکیشن مشترک» و «لوکیشن جداگانه برای هر متن/المان» -->
+        <section class="pos-group pos-designer" id="pos-designer" hidden>
+          <h3 class="pos-group-title">چیدمان متن‌ها و کدها</h3>
+          <div class="pos-mode-switch" role="group" aria-label="حالت چیدمان">
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-elements" type="button"
+                    title="روی هر متن/QR/بارکد کلیک کنید تا تکی جابه‌جا شود">تکی (هر المان جدا)</button>
+            <button class="btn btn-sm pos-mode-btn" id="btn-mode-group" type="button"
+                    title="همهٔ المان‌ها با حفظ فاصلهٔ داخلی به صورت یک گروه با هم جابه‌جا می‌شوند">گروه (همه با هم)</button>
+          </div>
+          <span class="pos-mode-badge" id="pos-mode-badge">حالت: گروه (همه با هم)</span>
+          <div class="pos-el-list" id="pos-el-list"></div>
+          <div class="pos-el-editor" id="pos-el-editor" hidden>
+            <select id="el-type" class="mode-select" title="نوع المان">
+              <option value="text">متن</option>
+              <option value="qr">QR Code</option>
+              <option value="barcode">بارکد 128</option>
+            </select>
+            <select id="el-rot" class="mode-select" title="چرخش">
+              <option value="0">افقی (۰°)</option>
+              <option value="90">عمودی (۹۰°)</option>
+              <option value="180">وارونه (۱۸۰°)</option>
+              <option value="270">عمودی (۲۷۰°)</option>
+            </select>
+            <input id="el-x" type="number" step="0.25" min="-100" max="100" placeholder="X mm"
+                   title="جایگاه افقی از مرکز لیبل (میلی‌متر)">
+            <input id="el-y" type="number" step="0.25" min="-100" max="100" placeholder="Y mm"
+                   title="جایگاه عمودی از مرکز لیبل (میلی‌متر — مثبت یعنی بالاتر)">
+            <input id="el-text" type="text" placeholder="متن یا الگو: {serial} {date} ..." title="متن یا متغیر">
+            <input id="el-font" type="number" min="8" max="400" step="2" placeholder="فونت px" title="اندازه فونت (px)">
+            <input id="el-w" type="number" min="3" max="100" step="1" placeholder="عرض mm" title="عرض (میلی‌متر)" hidden>
+            <input id="el-h" type="number" min="3" max="100" step="1" placeholder="ارتفاع mm" title="ارتفاع (میلی‌متر)" hidden>
+          </div>
+        </section>
+
+        <!-- ۱.۶۶.۱۰۳ (درخواست صاحب پروژه): «دکمه‌های زیر پنجره را بیار سمت چپ،
+             مثلاً توی ۲ ردیف» — چهار دکمه در دو ردیفِ دو‌تایی، پایینِ ستون گزینه‌ها. -->
+        <div class="pos-actions">
+          <button class="btn btn-primary" id="btn-pos-save" data-need="preview" type="button">
+            <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
+            <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-pos-zero" type="button">صفر کردن</button>
+          <button class="btn btn-ghost" id="btn-pos-close" type="button">
+            <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
+          </button>
         </div>
-      </div>
-    </div>
-    <div class="pos-actions">
-      <button class="btn btn-primary" id="btn-pos-save" data-need="print" type="button">
-        <svg class="ico"><use href="#i-save"/></svg><span>ثبت جایگاه</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-pos-print" data-need="print" type="button">
-        <svg class="ico"><use href="#i-printer"/></svg><span>چاپ همین</span>
-      </button>
-      <button class="btn btn-ghost" id="btn-pos-zero" type="button">صفر کردن</button>
-      <button class="btn btn-ghost" id="btn-pos-close" type="button">
-        <svg class="ico"><use href="#i-x"/></svg><span>بستن</span>
-      </button>
+      </aside>
     </div>
   </div>
 </div>
@@ -1256,7 +1511,7 @@
       <div class="folder-pick">
         <input id="folder-path" readonly placeholder="هنوز پوشه‌ای انتخاب نشده">
         <button class="btn btn-primary" id="btn-folder-browse" data-need="folder" type="button">
-          <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه…</span>
+          <svg class="ico"><use href="#i-folder"/></svg><span>انتخاب پوشه</span>
         </button>
       </div>
       <label class="check check-recursive" id="folder-recursive-row" for="folder-recursive"
@@ -1314,7 +1569,7 @@
       </div>
       <div class="prof-stats" id="prof-stats"></div>
       <p class="muted" id="prof-account">—</p>
-      <h3 class="prof-heading">آخرین چاپ‌های این کاربر</h3>
+      <h3 class="prof-heading"><span>آخرین چاپ‌های این کاربر</span><span class="muted prof-note" id="prof-prints-note"></span></h3>
       <div class="table-wrap prof-table">
         <table>
           <thead><tr><th>تاریخ و ساعت</th><th>نتیجه</th><th>شناسه</th><th>فایل</th><th>پرینتر</th></tr></thead>
@@ -1322,12 +1577,13 @@
         </table>
         <p class="muted" id="prof-prints-empty" hidden>هنوز چاپی برای این کاربر ثبت نشده است.</p>
       </div>
-      <h3 class="prof-heading">آخرین رویدادهای حساب</h3>
+      <h3 class="prof-heading"><span>آخرین رویدادهای حساب</span><span class="muted prof-note" id="prof-account-note"></span></h3>
       <div class="table-wrap prof-table">
         <table>
           <thead><tr><th>تاریخ و ساعت</th><th>رویداد</th><th>توسط</th><th>توضیح</th></tr></thead>
           <tbody id="prof-account-rows"></tbody>
         </table>
+        <p class="muted" id="prof-account-empty" hidden>رویدادی برای این کاربر ثبت نشده است.</p>
       </div>
     </div>
   </div>
@@ -1352,6 +1608,60 @@
     </div>
   </div>
 </div>
+
+<!-- ۱.۶۶.۳۸ (درخواست صاحب پروژه): پنجرهٔ «تأیید چاپ تکراری» — فقط برای
+     لیبل تکراریِ PASS: اول «می‌خواهید چاپش کنید؟» (بله/خیر)؛ با «بله»
+     نام کاربری + رمز سرپرست + دلیل الزامی خواسته می‌شود. بدون تأیید و
+     رمز، چاپی در کار نیست. -->
+<div class="modal" id="modal-duplicate" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="dup-title">
+    <div class="card-head">
+      <h2 id="dup-title"><svg class="ico"><use href="#i-shield"/></svg><span>تأیید چاپ تکراری</span></h2>
+      <button class="icon-btn" id="btn-dup-x" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <!-- ۱.۶۶.۴۱: باقی‌ماندهٔ سهمیهٔ تأیید — کاربر باید بداند چند تأیید دیگر دارد -->
+      <p class="dup-quota" id="dup-quota" hidden></p>
+      <div id="dup-step1">
+        <p class="dup-question" id="dup-question">این لیبل تکراری است — می‌خواهید چاپش کنید؟</p>
+        <ul class="dup-info">
+          <li>سریال برد: <b id="dup-serial">—</b></li>
+          <li>نتیجه: <span class="result-tag duplicate">تکراری — نیاز به تأیید</span></li>
+        </ul>
+        <div class="confirm-actions">
+          <button class="btn btn-primary" id="btn-dup-yes" type="button">بله — می‌خواهم چاپ شود</button>
+          <button class="btn btn-ghost" id="btn-dup-no" type="button">خیر — چاپ نشود</button>
+        </div>
+      </div>
+      <form id="dup-step2" hidden autocomplete="off">
+        <p class="dup-hint">برای چاپِ این لیبل تکراری، رمز سرپرست را وارد کنید — هر لیبل تکراری جداگانه تأیید و ثبت می‌شود:</p>
+        <div class="field">
+          <label for="f-dup-user">نام کاربری تأییدکننده</label>
+          <input id="f-dup-user" placeholder="مثلاً supervisor" required>
+        </div>
+        <div class="field">
+          <label for="f-dup-pass">رمز سرپرست</label>
+          <input id="f-dup-pass" type="password" placeholder="رمز حساب تأییدکننده" required>
+        </div>
+        <div class="field">
+          <label for="f-dup-reason">دلیل چاپ تکراری (الزامی)</label>
+          <input id="f-dup-reason" placeholder="مثلاً: لیبل مشتری خراب شده بود" required>
+        </div>
+        <p class="error-text" id="dup-error" hidden></p>
+        <div class="confirm-actions">
+          <button class="btn btn-primary" id="btn-dup-print" type="submit">تأیید و چاپ</button>
+          <button class="btn btn-ghost" id="btn-dup-back" type="button">بازگشت</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ۱.۶۶.۴۱ (درخواست صاحب پروژه): پیام وسطِ صفحه — باقی‌ماندهٔ سهمیهٔ
+     تأییدِ تکراری، ۱۰ ثانیه بعد از چاپِ تأییدشده -->
+<div class="center-note" id="center-note" hidden></div>
 
 <!-- ۱.۴۶.۰ (درخواست صاحب پروژه): «اگر ذخیره نشده بود، خبر بده»— خروج از
      تنظیمات/نمونه‌های شاهد بدون ذخیره، با هشدار و سه راه -->
@@ -1404,6 +1714,56 @@
         <button class="btn btn-primary" id="btn-own-save" type="submit">ذخیرهٔ رمز</button>
       </div>
     </form>
+  </div>
+</div>
+
+<div class="modal" id="modal-about" hidden>
+  <div class="card modal-card" role="dialog" aria-modal="true" aria-labelledby="about-title" aria-describedby="about-description">
+    <div class="card-head"><h2 id="about-title">دربارهٔ برنامه · About</h2></div>
+    <div class="modal-body" id="about-description">
+      <p>این برنامه توسط حامد سرگلی ساخته شده است.</p>
+      <p lang="en" dir="ltr">This program was created by Hamed Sargoli.</p>
+      <div class="form-actions"><button class="btn btn-primary" id="about-close" type="button">بستن · Close</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد خلاصه و کوچک باشه و بقیه‌اش
+     در تولتیپ یا پنجرهٔ پاپ‌آپ» — این پنجره متنِ کاملِ همان رویداد را نشان می‌دهد -->
+<div class="modal" id="modal-event-detail" hidden>
+  <div class="card modal-card event-detail-card" role="dialog" aria-modal="true"
+       aria-labelledby="event-detail-title" aria-describedby="event-detail-text">
+    <div class="card-head">
+      <h2 id="event-detail-title"><svg class="ico"><use href="#i-file-text"/></svg><span>توضیح رویداد</span></h2>
+      <button class="icon-btn" id="btn-event-detail-close" type="button" title="بستن">
+        <svg class="ico"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="muted" id="event-detail-meta">—</p>
+      <p class="event-detail-text" id="event-detail-text">—</p>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="btn-event-detail-ok" type="button">بستن</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="modal-fail-report" hidden>
+  <div class="card modal-card fail-report-card" role="dialog" aria-modal="true"
+       aria-labelledby="fail-report-title" aria-describedby="fail-report-status">
+    <div class="card-head">
+      <h2 id="fail-report-title">گزارش خطاها</h2>
+      <button class="btn btn-ghost btn-sm" id="fail-report-close" type="button" aria-label="بستن گزارش خطاها">بستن</button>
+    </div>
+    <div class="modal-body fail-report-body">
+      <p class="muted" id="fail-report-status" aria-live="polite">در حال بارگذاری…</p>
+      <div class="table-wrap fail-report-table-wrap" id="fail-report-table-wrap" hidden>
+        <table class="fail-report-table">
+          <thead><tr id="fail-report-head"></tr></thead>
+          <tbody id="fail-report-rows"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 

@@ -16,17 +16,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atexit
 import config
 import auth
+import db
 import login
 import printing
 import fonts
 import app_core
 import backup
+import dup_auth
 import jalali
 import templates_text
 import guide_content
 import result_labels
 import storage
 import watch_bridge
+import watch_job_queue
+import watch_queue_worker
 import text_style
 import datetime_text
 import theme
@@ -39,9 +43,7 @@ from watcher import EventFolderWatcher
 from storage import PrintHistory
 
 # رنگ‌ها از ماژول theme می‌آیند (منبع واحد — قانون ۴). کاربر تم را در «⚙ تنظیمات» عوض می‌کند.
-# بازهٔ احتیاطی حرکت (mm) تا وقتی ابعاد متن اندازه‌گیری نشده؛ بعد از اولین
-# محاسبه با printing.offset_room_for_text جایگزین می‌شود.
-OFFSET_ROOM_FALLBACK = 100.0
+# مورد۲/§۲۰۰: بازهٔ احتیاطی حذف شد — جایگاه بدون محدودساز خودکار ثبت/چاپ می‌شود.
 
 _P = theme.current()
 _BG = _P["BG"]
@@ -61,6 +63,10 @@ _LOCK_NOTE = "  🔒 فقط ادمین"
 ROLE_FA = {"admin": "ادمین", "operator": "اپراتور"}
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class PrinterApp:
     def __init__(self, root, username, role, code=None, permissions=None):
         self.root = root
@@ -78,10 +84,22 @@ class PrinterApp:
         theme.init_window(root, _P)
         theme.apply_app_icon(root)          # ۱.۴۸.۰: آیکون مرتب برنامه (همان .ico)
 
-        self.history = PrintHistory(config.DB_PATH)
+        try:
+            self.history = PrintHistory(config.DB_PATH)
+        except Exception as exc:
+            if not db.is_server_path(config.DB_PATH):
+                raise
+            # ۱.۶۶.۵۵ (حالت سرور): سرور در دسترس نیست — توقف تمیز با پیام فارسی
+            from tkinter import messagebox as _mb
+            _mb.showerror(
+                config.APP_NAME,
+                f"اتصال به دیتابیس سرور ممکن نشد:\n{exc}\n\n"
+                "اتصال شبکه و سرور را بررسی کنید و دوباره برنامه را باز کنید.")
+            raise SystemExit(3)
         try:
             backup.ensure_daily_backup(config.DB_PATH)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         self.users = auth.UserStore(config.DB_PATH)
         # کدِ چاپیِ همین کاربر (برای {user} روی لیبل) — اگر کد نداشته باشد نام کاربری
@@ -92,6 +110,18 @@ class PrinterApp:
         self._previous_login = self.users.last_login(username)         # نمایش در نوار وضعیت
         self.watcher = None
         self.watching = False
+        # ۱.۶۶.۵۰ (مورد۱): روش جدید «صف پایدار» — پردازش/چاپ از پایش جداست؛
+        # روش فعلی (پردازش مستقیم) برای بازگشت اضطراری حفظ شده است.
+        self._queue = None
+        self._queue_worker = None
+        self._queue_db = None
+        self._watch_method = None
+        # پنجرهٔ «تأیید چاپ تکراری» (D2b): یک پنجره هم‌زمان + صفِ رویدادهای بعدی
+        self._dup_dialog = None
+        self._dup_pending = []
+        self._dup_ui = None
+        self._fail_report_frame = None
+        self._center_note = None
         # «خروج» = رفتن به صفحهٔ ورود (نه بستن برنامه)؛ ضربدر پنجره برنامه را می‌بندد (۱.۳۴.۰)
         self.logged_out = False
         self._print_lock = threading.Lock()
@@ -100,8 +130,8 @@ class PrinterApp:
         self._printer_name = ""
         self._folder = ""
         self._offsets = {"pass": (0.0, 0.0), "fail": (0.0, 0.0)}   # پروفایل جدا برای هر کادر
-        # بخش‌های شناسهٔ ضدتکرار **اختصاصی همین کاربر** (۱.۳۳.۰) — [] = خاموش
-        self._dedup_parts = self.users.dedup_parts_for(username)
+        # شروط ضدتکرار فقط از تیک‌های حسابِ واردشده خوانده می‌شوند.
+        self._dedup_parts = self.users.dedup_parts_for(self.username)
         self._font_px = 34
         self._test_text = "ICT Printer\nچاپ آزمایشی موفق بود"
         self._font_pass = ""
@@ -283,6 +313,7 @@ class PrinterApp:
         try:
             self._dedup_parts = self.users.dedup_parts_for(self.username)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         try:
             self.var_user_chip.set(self._user_chip_text())
@@ -406,6 +437,7 @@ class PrinterApp:
         try:
             var_font.trace_add("write", lambda *_a, k=kind: self._refresh_panel_summary(k))
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         return txt
 
@@ -445,6 +477,7 @@ class PrinterApp:
                 try:
                     on_change()
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
 
         for flag, letter, hint in self.STYLE_BUTTONS:
@@ -510,9 +543,13 @@ class PrinterApp:
             self.btn_test.config(state="disabled")
             self.btn_test_pass.config(state="disabled")
             self.btn_test_fail.config(state="disabled")
-            # ۱.۴۳.۰: 🎯 کنار هر کادر (PASS/FAIL) هم مثل خودِ چاپ نیاز به مجوز چاپ دارد
+        if not self.can("preview"):
+            # ۱.۶۶.۵۴: 🎯 کنار هر کادر (PASS/FAIL) مجوز «پیش‌نمایش جایگاه» خودش را دارد
             self.btn_pos_pass.config(state="disabled")
             self.btn_pos_fail.config(state="disabled")
+        # ۱.۶۶.۵۴: راهنما هم مجوز خودش را دارد (کاربر عادی نمی‌بیند)
+        self.btn_guide.config(
+            state="normal" if self.can("guide") else "disabled")
         if not self.can("templates"):
             self.txt_pass.config(state="disabled")
             self.txt_fail.config(state="disabled")
@@ -687,6 +724,7 @@ class PrinterApp:
         try:
             self.users.log_event(self.username, "logout")   # لاگ ورود/خروج (۱.۳۲.۰)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         try:
             self._save_settings()
@@ -813,6 +851,7 @@ class PrinterApp:
                                      detail=("خودش" if user == self.username
                                              else f"توسط {self.username}"))
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             messagebox.showinfo("تغییر رمز",
                             theme.rtl(f"رمز «{user}» با موفقیت عوض شد."), parent=win)
@@ -847,6 +886,7 @@ class PrinterApp:
             printing.print_label(printer, self._test_text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=self._font_px,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  **self._paper_kwargs())
             self._set_status(f"چاپ آزمایشی ارسال شد — جایگاه X={off_x}mm Y={off_y}mm — فونت {self._font_px}px", ok=True)
         except Exception as exc:
@@ -901,6 +941,7 @@ class PrinterApp:
             printing.print_label(printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=eff_font, style=style_now,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  job_name=f"ICT Printer {status} TEST",
                                  **self._paper_kwargs())
             self._set_status(f"چاپ تست {status} ارسال شد — فونت {eff_font}px — "
@@ -938,8 +979,13 @@ class PrinterApp:
         nb.add(tab_print, text=" 🖨 چاپ و ابعاد ")
         nb.add(tab_text, text=" 🖋 متن چاپ آزمایشی ")
         tab_driver = tk.Frame(nb, bg=_CARD)
+        tab_db = tk.Frame(nb, bg=_CARD)
         nb.add(tab_backup, text=" 💾 پشتیبان و بازگردانی ")
-        nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
+        # ۱.۶۶.۵۴: تب درایور فقط با مجوز «تنظیمات درایور پرینتر»
+        if self.can("driver_settings"):
+            nb.add(tab_driver, text=" 🖨 درایور پرینتر ")
+        # ۱.۶۶.۵۵: تب «دیتابیس» (محلی/سرور) — فقط ادمین، مثل پشتیبان
+        nb.add(tab_db, text=" 🗄 دیتابیس ")
 
         # --- ظاهر برنامه: انتخاب تم تاریک با پیش‌نمایش رنگ‌ها ---
         tk.Label(tab_theme, text="تم رنگی برنامه:",
@@ -995,19 +1041,19 @@ class PrinterApp:
         for _col in (0, 2, 4):         # ستون‌های کادر
             dims.grid_columnconfigure(_col, minsize=ENTRY_MIN)
 
-        def _dim_row(row, title, var_w, var_h):
-            """یک ردیف RTL: عنوان + «عرض [کادر]» + «ارتفاع [کادر]»."""
+        def _dim_row(row, title, var_w, var_h, labels=("عرض", "ارتفاع")):
+            """یک ردیف RTL: عنوان + «برچسب‌چپ [کادر]» + "برچسب‌راست [کادر]"."""
             tk.Label(dims, text=title, bg=_CARD, fg=_TEXT,
                      font=("Vazirmatn", 9, "bold"), anchor="e",
                      ).grid(row=row, column=0, sticky="e", padx=(0, 16), pady=2)
-            # ستون ۱: «ارتفاع» + کادرش (سمت راست‌تر در RTL)
-            tk.Label(dims, text="ارتفاع", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+            # ستون ۱: برچسب راست‌تر + کادرش (سمت راست‌تر در RTL)
+            tk.Label(dims, text=labels[1], bg=_CARD, fg=_TEXT, font=LBL_FONT,
                      anchor="e").grid(row=row, column=1, sticky="e", padx=(0, 4), pady=2)
             tk.Entry(dims, textvariable=var_h, width=ENTRY_W, font=ENT_FONT,
                      justify="center", **theme.entry_widget_kwargs(_P)
                      ).grid(row=row, column=2, ipady=3, pady=2)
-            # ستون ۳: «عرض» + کادرش (سمت چپ‌تر، دقیقاً هم‌تراز ستون قبلی)
-            tk.Label(dims, text="عرض", bg=_CARD, fg=_TEXT, font=LBL_FONT,
+            # ستون ۳: برچسب چپ‌تر + کادرش (سمت چپ‌تر، دقیقاً هم‌تراز ستون قبلی)
+            tk.Label(dims, text=labels[0], bg=_CARD, fg=_TEXT, font=LBL_FONT,
                      anchor="e").grid(row=row, column=3, sticky="e", padx=(16, 4), pady=2)
             tk.Entry(dims, textvariable=var_w, width=ENTRY_W, font=ENT_FONT,
                      justify="center", **theme.entry_widget_kwargs(_P)
@@ -1029,6 +1075,9 @@ class PrinterApp:
         _saved_ch = self.history.get_kv("preview_canvas_h_mm", "")
         var_cw = tk.StringVar(value=_saved_cw)
         var_ch = tk.StringVar(value=_saved_ch)
+        # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): خالی/صفر = رفتار قبلی — برگشت با صفر کردن
+        var_sx = tk.StringVar(value=self.history.get_kv("print_shift_x_mm", ""))
+        var_sy = tk.StringVar(value=self.history.get_kv("print_shift_y_mm", ""))
 
         _dim_row(0, "ابعاد لیبل:", var_pw, var_ph)
         _dim_row(1, "صفحهٔ سفید:", var_cw, var_ch)
@@ -1037,6 +1086,13 @@ class PrinterApp:
         canvas_hint = tk.Label(dims, text="", bg=_CARD, fg=_MUTED,
                                font=("Vazirmatn", 8), justify="right", anchor="e")
         canvas_hint.grid(row=2, column=0, columnspan=5, sticky="e", pady=(6, 0))
+
+        # ردیف جابه‌جایی کلی — همان ستون‌های جدول قبلی (قانون ۳: همان زبان طراحی)
+        _dim_row(3, "جابه‌جایی کلی:", var_sy, var_sx, labels=("Y", "X"))
+        shift_hint = tk.Label(dims, text="صفر = بدون جابه‌جایی — در پیش‌نمایش و چاپ اعمال می‌شود",
+                              bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
+                              justify="right", anchor="e")
+        shift_hint.grid(row=4, column=0, columnspan=5, sticky="e", pady=(6, 0))
 
         def _refresh_canvas_hint(*_args):
             """حداقل مجاز را زنده نشان می‌دهد تا کاربر بداند چرا عددش بالا می‌رود."""
@@ -1120,6 +1176,8 @@ class PrinterApp:
             win.destroy()
             text = ("بازگردانی با موفقیت انجام شد.\n"
                     "برنامه بسته می‌شود تا نسخهٔ بازگردانده‌شده بارگذاری شود؛ لطفاً دوباره اجرا کنید.")
+            if result.get("theme_warning"):
+                text += "\n\n" + result["theme_warning"]
             if result.get("safety_path"):
                 text += f"\n\nنسخهٔ ایمن وضعیت قبلی:\n{result['safety_path']}"
             messagebox.showinfo("بازگردانی", theme.rtl(text))
@@ -1223,6 +1281,126 @@ class PrinterApp:
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                  wraplength=430).pack(anchor="e", padx=20, pady=(10, 0))
 
+        # --- دیتابیس (۱.۶۶.۵۵): محلی (پیش‌فرض) یا سرور (MySQL) — فقط ادمین ---
+        db_state = db.state()
+        tk.Label(tab_db, text="محل دیتابیس فعلی:",
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold"),
+                 justify="right").pack(anchor="e", padx=20, pady=(14, 2))
+        var_db_mode = tk.StringVar(
+            value=("سرور (MySQL روی شبکه)" if db_state.get("mode") == "server"
+                   else "محلی (فایل روی همین کامپیوتر)"))
+        tk.Label(tab_db, textvariable=var_db_mode, bg=_CARD, fg=_OK,
+                 font=("Vazirmatn", 10, "bold")).pack(anchor="e", padx=20)
+        tk.Label(tab_db,
+                 text="برای انتخاب سرور، فیلدها را پر کنید، «تست اتصال» بزنید و "
+                      "سپس «انتقال به سرور»؛ داده‌های محلی ساخته می‌شوند و جدول‌ها "
+                      "روی سرور از نو ساخته و پر می‌شوند. پیش‌فرض همیشه «محلی» است.",
+                 bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
+                 wraplength=430).pack(anchor="e", padx=20, pady=(4, 0))
+        db_vars = {}
+        for label_text, db_key, db_show in (
+                ("آدرس سرور (IP یا نام):", "host", ""),
+                ("پورت:", "port", ""),
+                ("نام کاربری:", "user", ""),
+                ("رمز عبور:", "password", "•"),
+                ("نام دیتابیس:", "name", "")):
+            row_dbf = tk.Frame(tab_db, bg=_CARD)
+            row_dbf.pack(anchor="e", padx=20, pady=(6, 0), fill="x")
+            tk.Label(row_dbf, text=label_text, bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9), width=17, justify="right",
+                     ).pack(side="right")
+            var_f = tk.StringVar(value=str(db_state.get(db_key, "")))
+            ent_f = tk.Entry(row_dbf, textvariable=var_f, width=30,
+                             show=db_show, font=("Vazirmatn", 10),
+                             justify="right",
+                             **theme.entry_widget_kwargs(_P))
+            ent_f.pack(side="right", padx=6, ipady=2, fill="x", expand=True)
+            db_vars[db_key] = var_f
+        lbl_db_status = tk.Label(tab_db, text="", bg=_CARD, fg=_MUTED,
+                                 font=("Vazirmatn", 8), justify="right",
+                                 wraplength=430)
+        lbl_db_status.pack(anchor="e", padx=20, pady=(10, 0))
+
+        def _db_cfg():
+            try:
+                port = int(str(db_vars["port"].get()).strip() or 3306)
+            except ValueError:
+                port = 3306
+            return {"mode": "server",
+                    "host": db_vars["host"].get().strip(),
+                    "port": port,
+                    "user": db_vars["user"].get().strip(),
+                    "password": db_vars["password"].get(),
+                    "name": db_vars["name"].get().strip()}
+
+        def _db_show(result):
+            text = str((result or {}).get("message") or "")
+            note = str((result or {}).get("note") or "")
+            if note:
+                text = (text + " — " + note) if text else note
+            lbl_db_status.config(
+                text=text,
+                fg=_OK if (result or {}).get("ok") else _ERR)
+
+        def _db_test():
+            _db_show(db.test_connection(_db_cfg()))
+
+        def _db_to_server():
+            # ۱.۶۶.۵۷: بک‌آپ → پیدا کردن محتوای مقصد → تأیید → بازنویسی
+            backup = True
+            if db.state().get("mode") == "server":
+                backup = messagebox.askyesno(
+                    "دیتابیس",
+                    theme.ui("در حال جابجایی از سرور فعلی هستید. قبل از "
+                             "جابجایی، نسخهٔ امن (بک‌آپ) از سرور فعلی گرفته "
+                             "شود؟"),
+                    parent=win)
+            probe = db.probe(_db_cfg())
+            if not probe.get("ok"):
+                lbl_db_status.config(
+                    text=str(probe.get("message") or
+                             "خواندن سرور جدید ناموفق بود."),
+                    fg=_ERR)
+                return
+            if probe.get("empty"):
+                msg = "سرور جدید خالی است — داده‌ها ساخته شود؟"
+            else:
+                msg = (f"سرور جدید {probe.get('tables', 0)} جدول و "
+                       f"{probe.get('rows', 0)} ردیف دارد — بازنویسی شود؟")
+            if not messagebox.askyesno("دیتابیس", theme.ui(msg), parent=win):
+                lbl_db_status.config(text="انصراف — جابجایی انجام نشد.",
+                                     fg=_MUTED)
+                return
+            _db_show(db.migrate("server", cfg=_db_cfg(), backup=backup))
+
+        def _db_to_local():
+            if not messagebox.askyesno(
+                    "دیتابیس",
+                    theme.ui("برنامه به دیتابیس محلی برگردد؟\n(نسخهٔ امن از "
+                             "دیتابیس فعلی ذخیره می‌شود)"),
+                    parent=win):
+                return
+            _db_show(db.migrate("local"))
+
+        row_db_btns = tk.Frame(tab_db, bg=_CARD)
+        row_db_btns.pack(anchor="e", padx=20, pady=(8, 0))
+        btn_db_test = self._flat_button(row_db_btns, "تست اتصال", _db_test,
+                                        kind="accent")
+        btn_db_test.pack(side="right", padx=4)
+        btn_db_to_server = self._flat_button(row_db_btns, "انتقال به سرور…",
+                                             _db_to_server)
+        btn_db_to_server.pack(side="right", padx=4)
+        btn_db_to_local = self._flat_button(row_db_btns, "بازگشت به محلی…",
+                                            _db_to_local)
+        btn_db_to_local.pack(side="right", padx=4)
+        db_admin = self.is_admin
+        if not db_admin:
+            for widget in (btn_db_test, btn_db_to_server, btn_db_to_local):
+                widget.config(state="disabled")
+            lbl_db_status.config(
+                text="مدیریت دیتابیس فقط با حساب ادمین ممکن است.",
+                fg=_ERR)
+
         # --- متن چاپ آزمایشی ---
         tk.Label(tab_text, text="متن چاپ آزمایشی (متغیرها {date} و {time} جایگزین نمی‌شوند):",
                  bg=_CARD, fg=_TEXT, font=("Vazirmatn", 9, "bold")).pack(anchor="e", padx=20, pady=(14, 4))
@@ -1279,6 +1457,14 @@ class PrinterApp:
             else:
                 self.history.set_kv("preview_canvas_w_mm", "")
                 self.history.set_kv("preview_canvas_h_mm", "")
+            try:
+                sx = printing.parse_offset(var_sx.get())
+                sy = printing.parse_offset(var_sy.get())
+            except ValueError as exc:
+                messagebox.showwarning("تنظیمات", str(exc), parent=win)
+                return
+            self.history.set_kv("print_shift_x_mm", f"{sx:g}")
+            self.history.set_kv("print_shift_y_mm", f"{sy:g}")
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             witness_bridge.set_enabled(self.history, var_witness.get())
@@ -1352,7 +1538,7 @@ class PrinterApp:
         لوکیشن داد که آفست‌هاش ذخیره بشه برای همون کادر.» پس این پنجره برای
         PASS، FAIL یا برگهٔ یک «کد شاهد» (با متن/فونت/جایگاه خودش) باز می‌شود.
         """
-        if not self.can("print"):
+        if not self.can("preview"):
             return self._admin_only("پیش‌نمایش جایگاه")
         is_witness = sample is not None
         witness = dict(sample or {})
@@ -1531,6 +1717,7 @@ class PrinterApp:
                                        text="خط‌چین خاکستری = لبهٔ فیزیکی لیبل (از درایور)",
                                        anchor="w", fill=_P["MUTED"], font=("Vazirmatn", 8), tags="page")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         # اندازه **ثابت** می‌ماند: canvas_w/h هیچ‌جا در redraw عوض نمی‌شود.
 
@@ -1558,8 +1745,8 @@ class PrinterApp:
                 win.geometry(f"{size[0]}x{size[1]}")
 
         def switch_kind(kind):
-            refresh_room(kind)          # متن PASS و FAIL اندازهٔ متفاوتی دارد
-            state["x"], state["y"] = limit_offset(*self._offsets[kind])
+            # مورد۲/§۲۰۰: جایگاه ذخیره‌شده عیناً نمایش داده می‌شود (بدون جابه‌جایی خودکار)
+            state["x"], state["y"] = self._offsets[kind]
             redraw()
 
         def sample_text(kind):
@@ -1591,43 +1778,9 @@ class PrinterApp:
         def is_boxed(kind):
             return True if is_witness else (kind == "pass")
 
-        # مقادیر: (min_x, max_x, min_y, max_y) — تا اولین اندازه‌گیری احتیاطی
-        room = {"box": (-OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK,
-                        -OFFSET_ROOM_FALLBACK, OFFSET_ROOM_FALLBACK)}
-
-        def compute_room(kind):
-            """بازهٔ مجاز آفست را برای متنِ همین کادر حساب می‌کند."""
-            text = sample_text(kind)
-            eff = printing.resolve_font_px(panel_font(kind), self._font_px)
-            dev_per_mm = dev_w / page_w_mm
-            meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
-                                           font_height=eff, clamp=False)
-            lines = meas.get("lines") or []
-            if lines:
-                x0 = min(l[0] for l in lines)
-                y0 = min(l[1] for l in lines)
-                box_w = max(l[0] + l[3] for l in lines) - x0
-            else:
-                x0 = y0 = 0.0
-                box_w = 0.0
-            box_h = float(meas.get("text_block_height") or meas.get("font_height") or 0)
-            min_x, max_x, min_y, max_y = printing.offset_room_for_text(
-                paper_w, paper_h, canvas_w_mm, canvas_h_mm,
-                text_w_mm=box_w / dev_per_mm, text_h_mm=box_h / dev_per_mm,
-                text_x_mm=x0 / dev_per_mm, text_y_mm=y0 / dev_per_mm)
-            return (min_x, max_x, min_y, max_y)
-
-        def refresh_room(kind):
-            """بازه را برای کادر جاری تازه می‌کند (PASS و FAIL متن متفاوتی دارند)."""
-            room["box"] = compute_room(kind)
-
-        def limit_offset(x_mm, y_mm):
-            """آفست را طوری محدود می‌کند که **متن** در صفحهٔ سفید بماند."""
-            return printing.clamp_offset_to_room(x_mm, y_mm, room["box"])
-
-        off_x, off_y = limit_offset(off_x, off_y)
-
-        refresh_room(real_kind)
+        # مورد۲/§۲۰۰: بدون محدودساز خودکارِ جایی — کادر خط‌چین فقط راهنماست؛
+        # جای واقعی همانی است که کاربر می‌کشد/ثبت می‌کند و چاپ همان را می‌فرستد.
+        # هشدار بیرون‌زدگی با مقایسهٔ چیدمان خام/امن (redraw پایین‌تر) داده می‌شود.
         def redraw():
             canvas.delete("content")
             # هندسه را هر بار تثبیت می‌کنیم؛ اگر Tk در اثر محتوا اندازه را عوض کند،
@@ -1639,8 +1792,11 @@ class PrinterApp:
             text = sample_text(kind)
             eff = printing.resolve_font_px(panel_font(kind), self._font_px)
             dev_per_mm = dev_w / page_w_mm
-            off_x_px = int(round(state["x"] * dev_per_mm))
-            off_y_px = -int(round(state["y"] * dev_per_mm))   # +Y = بالا
+            # جابه‌جایی کلی چاپ (۱.۶۶.۵۳): مقدار مؤثر = ذخیره‌شده + جابه‌جایی؛
+            # رسم و هشدار بیرون‌زدگی هر دو روی همین مقدار سنجیده می‌شوند (قانون ۱۳).
+            shift_x, shift_y = printing.print_shift(self.history.get_kv)
+            off_x_px = int(round((state["x"] + shift_x) * dev_per_mm))
+            off_y_px = -int(round((state["y"] + shift_y) * dev_per_mm))   # +Y = بالا
             k = disp_per_dev
             # اندازهٔ فونت روی محور نمایش: device_px × k؛ و چون tk اندازه را به «نقطه» می‌گیرد ÷(96/72)
             tk_size = max(8, int(round(eff * k * 72.0 / 96.0)))
@@ -1663,7 +1819,7 @@ class PrinterApp:
             # clamp=False → حرکت **آزاد** در کل صفحهٔ سفید (v1.31.9)
             # «الان متن باید بتونه توی تصویر همه جای سفیده حرکت کنه.» قبلاً clamp
             # داخلی متن را داخل لیبل حبس می‌کرد و از ~۵mm به بالا متوقف می‌شد.
-            # محدودیت واقعی همان است که در limit_offset اعمال می‌شود (صفحهٔ سفید).
+            # بدون محدودیت جایی (مورد۲)؛ تشخیص بیرون‌زدگی با مقایسهٔ خام/امن انجام می‌شود.
             raw_meas = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                                font_height=eff,
                                                offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1672,7 +1828,7 @@ class PrinterApp:
             meas = raw_meas
             state["meas"] = meas
 
-            # آیا متن از کادر/صفحه بیرون زده؟ (همان معیاری که چاپ را محدود می‌کند)
+            # آیا متن از کادر/صفحه بیرون زده؟ فقط هشدار است — چاپ چیزی را محدود نمی‌کند (مورد۲)
             printed = printing.measure_layout(text, is_boxed(kind), dev_w, dev_h,
                                               font_height=eff,
                                               offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1708,7 +1864,7 @@ class PrinterApp:
                                    font=fnt, tags="content")
             # فقط X و Y (v1.31.8): هشدارهای متنی بلند حذف شدند — «این نوشته‌های
             # پایین رو به غیر از X و Y بردار، نیازی نیست باشن.»
-            readout.config(text=f"X = {state['x']:+.2f} mm    Y = {state['y']:+.2f} mm",
+            readout.config(text=f"X = {state['x'] + shift_x:+.2f} mm    Y = {state['y'] + shift_y:+.2f} mm",
                            fg=_P["DANGER_BTN"] if off_page else _P["OK"])
             btn_print.config(text=f"🖨 چاپ همین ({witness.get('code', '') if is_witness else kind.upper()})")
 
@@ -1724,12 +1880,12 @@ class PrinterApp:
                 return
             dx_mm = (event.x - drag["start_xy"][0]) / scale
             dy_mm = (event.y - drag["start_xy"][1]) / scale
-            # محدودیت واقعی (v1.31.8): فضای صفحهٔ سفید، نه ±۱۰۰ بی‌نهایت
-            new_x, new_y = limit_offset(drag["start_off"][0] + dx_mm,
-                                        drag["start_off"][1] - dy_mm)
-            new_x = round(new_x * 2) / 2   # اسنپ نیم‌میلی‌متری
-            new_y = round(new_y * 2) / 2
-            new_x, new_y = limit_offset(new_x, new_y)
+            # مورد۲/§۲۰۰: بدون محدودساز جایی — جای واقعی همانی است که کشیده می‌شود.
+            # فقط سقف سلامت ±۱۰۰mm (مثل printing.nudge_offset) تا مقدار افسانه‌ای ذخیره نشود.
+            new_x = round((drag["start_off"][0] + dx_mm) * 2) / 2   # اسنپ نیم‌میلی‌متری
+            new_y = round((drag["start_off"][1] - dy_mm) * 2) / 2
+            new_x = max(-100.0, min(100.0, new_x))
+            new_y = max(-100.0, min(100.0, new_y))
             if (new_x, new_y) != (state["x"], state["y"]):
                 state["x"], state["y"] = new_x, new_y
                 redraw()
@@ -1763,6 +1919,7 @@ class PrinterApp:
                     try:
                         on_saved(state["x"], state["y"], font_value, style_now)
                     except Exception:
+                        logger.debug("exception swallowed (A14)", exc_info=True)
                         pass
                 return
             kind = var_kind.get()
@@ -1793,9 +1950,11 @@ class PrinterApp:
         # دراگ اند دراپ واقعی: فشار/حرکت/رها روی خودِ بوم — نه روی آیتم‌ها؛
         # چون با هر redraw آیتم‌ها پاک و دوباره ساخته می‌شوند و tag_bind بین حرکت‌ها قطع می‌شود.
         def font_changed(_event=None):
-            """فونت عوض شد ← بازهٔ مجاز و چیدمان همان لحظه به‌روز شود."""
-            refresh_room(var_kind.get())
-            state["x"], state["y"] = limit_offset(state["x"], state["y"])
+            """فونت عوض شد ← چیدمان همان لحظه به‌روز شود.
+
+            مورد۲/§۲۰۰: جایگاه دست‌نخورده می‌ماند (بدون جابه‌جایی خودکار)؛
+            اگر فونت تازه متن را بیرون ببرد، هشدار بیرون‌زدگی در redraw دیده می‌شود.
+            """
             redraw()
 
         ent_font_box.bind("<KeyRelease>", font_changed)
@@ -1834,6 +1993,8 @@ class PrinterApp:
         # هیچیو ذخیره نکنه» — چاپ با جایگاهِ روی صفحه، بدون commit و بدون بستن پنجره.
         def print_current():
             """«چاپ همین»: همان چیزی که روی صفحه است چاپ می‌شود و هیچ چیز ذخیره نمی‌شود."""
+            if not self.can("print"):
+                return self._admin_only("چاپ از پیش‌نمایش")
             if not is_witness:
                 return self.test_template_print(var_kind.get(), (state["x"], state["y"]),
                                                 font_px=var_font_box.get().strip(),
@@ -1849,7 +2010,8 @@ class PrinterApp:
                     witness_bridge.sheet_context(
                         sheet.get("code", ""), sheet.get("title", ""),
                         user_code=self.user_code, username=self.username),
-                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+                    paper=self._paper_kwargs(), default_font_px=self._font_px,
+                    shift_mm=printing.print_shift(self.history.get_kv))
             except Exception as exc:
                 self._set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
                 return
@@ -1860,6 +2022,8 @@ class PrinterApp:
         btn_print = self._flat_button(bar, "🖨 چاپ همین",
                                       print_current,
                                       kind="accent", font=("Vazirmatn", 9, "bold"))
+        if not self.can("print"):
+            btn_print.config(state="disabled")
         btn_print.pack(side="left", padx=6)
         self._flat_button(bar, "صفر کردن", zero).pack(side="left", padx=6)
         def close():
@@ -1879,7 +2043,7 @@ class PrinterApp:
         def nudge(direction, fine=False):
             nx, ny = printing.nudge_offset((state["x"], state["y"]), direction,
                                            NUDGE_FINE_MM if fine else NUDGE_MM)
-            nx, ny = limit_offset(nx, ny)      # سقف = فضای صفحهٔ سفید
+            # مورد۲/§۲۰۰: بدون محدودساز جایی — nudge_offset خودش سقف سلامت ±۱۰۰mm را دارد
             if (nx, ny) != (state["x"], state["y"]):
                 state["x"], state["y"] = nx, ny
                 redraw()
@@ -1961,6 +2125,8 @@ class PrinterApp:
         form.pack(fill="x", pady=(8, 0))
         var_code, var_title = tk.StringVar(), tk.StringVar()
         var_barcode = tk.StringVar()          # ۱.۴۴.۰: «بارکد قطعه» — جدا از کد شاهد
+        var_print_pass = tk.IntVar(value=1)
+        var_print_fail = tk.IntVar(value=1)
         var_font = tk.StringVar()
         # ۱.۴۵.۰: سبک متن همین برگه (ضخیم/مورب/زیرخط/خط‌خورده)
         var_style = tk.StringVar(value="")
@@ -1993,6 +2159,14 @@ class PrinterApp:
         tk.Label(form, text="{barcode,2,10} = از کاراکتر ۲ تا ۱۰ بارکد قطعه (شمارش از ۱، دو سر بسته)",
                  bg=_CARD, fg=_MUTED, font=("Vazirmatn", 8),
                  justify="right").pack(anchor="e", pady=(2, 0))
+        status_row = tk.Frame(form, bg=_CARD)
+        status_row.pack(fill="x", pady=(6, 0))
+        tk.Label(status_row, text="چاپ خودکار این نمونه:", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="right", padx=(0, 8))
+        ttk.Checkbutton(status_row, text="در نتیجهٔ PASS", variable=var_print_pass,
+                        style="Dark.TCheckbutton").pack(side="right", padx=6)
+        ttk.Checkbutton(status_row, text="در نتیجهٔ FAIL", variable=var_print_fail,
+                        style="Dark.TCheckbutton").pack(side="right", padx=6)
 
         sheet_head = tk.Frame(form, bg=_CARD)
         sheet_head.pack(fill="x", pady=(8, 4))
@@ -2052,6 +2226,7 @@ class PrinterApp:
             try:
                 _var.trace_add("write", refresh_sheet_summary)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         refresh_sheet_summary()
 
@@ -2075,6 +2250,8 @@ class PrinterApp:
             var_code.set(row_data["code"])
             var_title.set(row_data["title"] or "")
             var_barcode.set(row_data.get("part_barcode") or "")
+            var_print_pass.set(int(row_data.get("print_on_pass", 1)))
+            var_print_fail.set(int(row_data.get("print_on_fail", 1)))
             var_font.set(row_data["font_px"] or "")
             var_style.set(text_style.to_string(row_data.get("style")))
             var_x.set(row_data["offset_x_mm"] or "0")
@@ -2112,6 +2289,7 @@ class PrinterApp:
                 entry_code.focus_set()
                 entry_code.icursor("end")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             set_status(f"کد «{var_code.get()}» برای ویرایش باز شد — "
                        "تغییرها را با «💾 ذخیره» ثبت کنید.", ok=True)
@@ -2121,6 +2299,8 @@ class PrinterApp:
             var_code.set("")
             var_title.set("")
             var_barcode.set("")
+            var_print_pass.set(1)
+            var_print_fail.set(1)
             var_font.set("")
             var_style.set("")
             var_x.set("0")
@@ -2155,6 +2335,8 @@ class PrinterApp:
                                  "style": var_style.get(),
                                  "offset_x_mm": var_x.get(), "offset_y_mm": var_y.get(),
                                  "part_barcode": var_barcode.get(),
+                                 "print_on_pass": var_print_pass.get(),
+                                 "print_on_fail": var_print_fail.get(),
                                  "template": txt.get("1.0", "end-1c")})
             set_status(result.get("message", ""), ok=result.get("ok"))
             if not result.get("ok"):
@@ -2193,7 +2375,8 @@ class PrinterApp:
                     witness_bridge.sheet_context(row_data["code"], row_data["title"],
                                                  user_code=self.user_code,
                                                  username=self.username),
-                    paper=self._paper_kwargs(), default_font_px=self._font_px)
+                    paper=self._paper_kwargs(), default_font_px=self._font_px,
+                    shift_mm=printing.print_shift(self.history.get_kv))
             except Exception as exc:
                 set_status(f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}", ok=False)
                 messagebox.showerror("چاپ برگهٔ شاهد",
@@ -2209,6 +2392,7 @@ class PrinterApp:
                     result=witness_bridge.RESULT, printer=printer_name, detail=detail,
                     user=self.username)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
             message = (f"برگهٔ شاهد «{row_data['code']}» به پرینتر «{printer_name}» "
                        f"ارسال شد — فونت {data['font_px']}px")
@@ -2260,6 +2444,8 @@ class PrinterApp:
             var_code.set(clone.get("code", ""))
             var_title.set(clone.get("title", ""))
             var_barcode.set(clone.get("part_barcode", ""))
+            var_print_pass.set(int(clone.get("print_on_pass", 1)))
+            var_print_fail.set(int(clone.get("print_on_fail", 1)))
             var_font.set(clone.get("font_px", ""))
             var_style.set(text_style.to_string(clone.get("style")))
             var_x.set(clone.get("offset_x_mm", "0"))
@@ -2274,7 +2460,8 @@ class PrinterApp:
             return [var_code.get().strip(), var_title.get().strip(),
                     var_barcode.get().strip(), var_font.get().strip(),
                     text_style.to_string(var_style.get()),
-                    txt.get("1.0", "end-1c"), var_x.get(), var_y.get()]
+                    txt.get("1.0", "end-1c"), var_x.get(), var_y.get(),
+                    var_print_pass.get(), var_print_fail.get()]
 
         guard = {"saved": form_signature()}
 
@@ -2319,7 +2506,7 @@ class PrinterApp:
 
     # ------------------------------------------------ تنظیمات درایور -------
     def show_driver_settings(self):
-        if not self.can("settings"):
+        if not self.can("driver_settings"):
             return self._admin_only("تنظیمات درایور")
         name = self.var_printer.get().strip()
         if not name:
@@ -2558,13 +2745,86 @@ class PrinterApp:
         self.watcher.start()
         self.watching = True
         where = " و زیرپوشه‌های آن" if recursive else ""
-        self._set_status(f"در حال پایش خودکار پوشه: {folder}{where}", ok=True)
+        # ۱.۶۶.۵۰ (مورد۱): روش فعال + وضعیت صف همان لحظه در نوار وضعیت دیده می‌شود
+        queue_note = self._start_queue()
+        self._set_status(f"در حال پایش خودکار پوشه: {folder}{where}{queue_note}", ok=True)
+
+    # ------------------------------------------- روش جدید: صف پایدار (۱.۶۶.۵۰)
+    def _start_queue(self):
+        """بر اساس روشِ انتخابی در تنظیمات: صف + کارگرِ جدا می‌سازد یا رها می‌کند.
+
+        روش «جدید» (پیش‌فرض): رویداد پوشه فقط **سریع ثبت** می‌شود و پردازش/چاپ در
+        کارگرِ جدا انجام — پایشگر هرگز چند ثانیه پشتِ چاپ معطل نمی‌ماند.
+        روش «فعلی»: همان پردازش مستقیمِ قبلی (بازگشت اضطراری، رفتارش عوض نشده).
+        رشتهٔ برگشتی برای نوار وضعیت است؛ خطا هرگز پایش را نمی‌کُشد.
+        """
+        self._queue = None
+        self._queue_worker = None
+        self._watch_method = watch_bridge.watch_method(self.history)
+        if self._watch_method != watch_bridge.METHOD_QUEUE:
+            return ""       # روش فعلی: پردازش در لحظهٔ رویداد (بدون تغییر رفتار)
+        if self._queue_db is None:
+            base = os.path.dirname(os.path.abspath(self.history.db_path)) or "."
+            self._queue_db = os.path.join(base, "watch_queue.db")
+        try:
+            self._queue = watch_job_queue.WatchJobQueue(self._queue_db)
+            self._queue_worker = watch_queue_worker.WatchQueueWorker(
+                self._queue_db, process=self._worker_process,
+                policy=watch_bridge.watch_recovery(self.history))
+            result = self._queue_worker.start()
+        except Exception as exc:
+            # صف ساخته/شروع نشد ← همان پردازش مستقیم تا گزارشی گم نشود
+            logger.debug("queue start failed — inline fallback", exc_info=True)
+            self._queue = None
+            self._queue_worker = None
+            return f" — صف پایدار شروع نشد ({exc})؛ پردازش مستقیم انجام می‌شود"
+        note = ""
+        if not result.get("ok"):
+            note += f" — {result.get('message')}"
+        elif result.get("requeued"):
+            count = jalali.fa_digits(result["requeued"])
+            if watch_bridge.watch_recovery(self.history) == watch_bridge.RECOVERY_MANUAL:
+                note += (f" — {count} کار ناتمام «نامطمئن» شد؛ "
+                        "بدون تصمیم شما چاپ نمی‌شود")
+            else:
+                note += f" — {count} کار ناتمام دوباره در صف رفت — خطر چاپ تکراری"
+        return note
+
+    def _worker_process(self, path):
+        """کال‌بک کارگر صف: پردازش + چاپ در تردِ کارگر؛ نتیجه در ترد اصلی نمایش داده می‌شود."""
+        result, parsed = self._process_file(path)
+        if not isinstance(parsed, dict):
+            parsed = {}
+        try:
+            self.root.after(0, self._after_process, result, parsed, path)
+        except Exception:
+            logger.debug("display of worker result failed", exc_info=True)
+        done = (app_core.RESULT_PRINTED, app_core.RESULT_WITNESS,
+                app_core.RESULT_DUPLICATE, app_core.RESULT_SKIPPED_EMPTY)
+        state = "done" if result in done else "failed"
+        filename = parsed.get("filename", "")
+        if state == "failed":
+            # ۱.۶۶.۵۱: جزئیات کارِ ناموفقِ صف باید دلیل را بگوید، نه فقط نام فایل
+            reason = parsed.get("print_error") or (
+                parsed.get("detail") if parsed.get("witness_code") else "")
+            if reason:
+                return state, f"{filename} — {reason}" if filename else reason
+        return state, filename
 
     def stop_watch(self):
         if self.watcher:
             self.watcher.stop()
             self.watcher = None
         self.watching = False
+        # ۱.۶۶.۵۰: کارگر صف هم تمیز متوقف می‌شود؛ کارهای pending در دیتابیس
+        # می‌مانند و اجرای بعدی (خودکار/دستی) بهشان می‌رسد — چیزی گم نمی‌شود.
+        worker, self._queue_worker = self._queue_worker, None
+        self._queue = None
+        if worker is not None:
+            try:
+                worker.stop()
+            except Exception:
+                logger.debug("queue worker stop failed", exc_info=True)
 
     def _restart_watch(self):
         if getattr(self, "_closing", False):
@@ -2572,6 +2832,40 @@ class PrinterApp:
         self.start_watch(mark_existing=True)
 
     def _on_new_file(self, path):
+        """رویداد آماده‌شدن فایل — بر اساس روشِ انتخابیِ تنظیمات.
+
+        روش جدید: فقط ثبت سریع در صف (پردازش/چاپ جداگانه انجام می‌شود).
+        روش فعلی: همان پردازش و چاپِ همان لحظه — رفتار قبلی دست‌نخورده.
+        هر خطا/نبودِ صف به پردازش مستقیم برمی‌گردد تا گزارشی گم نشود.
+        """
+        method = getattr(self, "_watch_method", None) or watch_bridge.watch_method(self.history)
+        if method != watch_bridge.METHOD_QUEUE or self._queue is None:
+            self._process_inline(path)
+            return
+        sig = watch_queue_worker.signature_of(path)
+        if not sig:
+            # فایل قبل از ثبت در صف ناپدید/ناخوانا شد ← پردازش مستقیم تا خطا دیده شود
+            self._process_inline(path)
+            return
+        try:
+            fresh = self._queue.enqueue(self.var_folder.get().strip(), path, sig)
+        except Exception:
+            logger.debug("enqueue failed — inline fallback", exc_info=True)
+            self._process_inline(path)
+            return
+        if fresh and self._queue_worker is not None:
+            # امضای یکسان از قبل در صف/انجام‌شده است ← تکرار رویداد، چاپ تکراری نمی‌شود
+            self._queue_worker.wake()
+
+    def _process_inline(self, path):
+        """پردازش مستقیمِ همان لحظه (روش فعلی و مسیرهای بازگشت) — رفتار قبلی."""
+        result, parsed = self._process_file(path)
+        self.root.after(0, self._after_process, result, parsed, path)
+
+    def _process_file(self, path, dup_auth_info=None):
+        """پردازش/چاپِ یک فایل زیر قفل چاپ — هم پایش خودکار و هم چاپِ
+        تأییدشدهٔ تکراری (D2b) از همین می‌گذرند؛ تفاوت فقط `dup_auth_info`
+        است که دروازهٔ ضدتکرار را برای همین یک بار باز می‌کند."""
         printer = self._printer_name
         pass_tmpl = self._tmpl_pass
         fail_tmpl = self._tmpl_fail
@@ -2586,29 +2880,327 @@ class PrinterApp:
                 path, self.history, printer, pass_tmpl, fail_tmpl,
                 pox, poy, self._font_px,
                 self._font_pass, self._font_fail,
-                self._style_pass, self._style_fail, **self._paper_kwargs(),
+                self._style_pass, self._style_fail,
+                pass_render_mode=self.history.get_kv("pass_render_mode", "text"),
+                fail_render_mode=self.history.get_kv("fail_render_mode", "text"),
+                pass_elements=self.history.get_kv("pass_elements", ""),
+                fail_elements=self.history.get_kv("fail_elements", ""),
+                **self._paper_kwargs(),
                 fail_offset_x_mm=fox, fail_offset_y_mm=foy, user=self.user_code,
                 username=self.username, dedup_parts=self._dedup_parts,
                 witness_store=w_store, witness_default_font_px=self._font_px,
-                datetime_mode=datetime_text.normalize(self.var_datetime_mode.get()))
-        self.root.after(0, self._after_process, result, parsed)
+                datetime_mode=datetime_text.normalize(self.var_datetime_mode.get()),
+                dup_auth=dup_auth_info)
+        return result, parsed
 
-    def _after_process(self, result, parsed):
-        filename = (parsed or {}).get("filename", "")
+    def _after_process(self, result, parsed, path=None):
+        # ۱.۶۶.۵۱: هیچ نتیجه‌ای نباید نوار وضعیت را کرش بدهد (payload متنی/ناکامل)
+        if not isinstance(parsed, dict):
+            parsed = {}
+        filename = parsed.get("filename", "")
         if result == app_core.RESULT_WITNESS:
-            code = (parsed or {}).get("witness_code", "")
+            code = parsed.get("witness_code", "")
             self._set_status(f"برگهٔ شاهد «{code}» چاپ شد: {filename}", ok=True)
         elif result == "printed":
             self._set_status(f"چاپ شد: {filename}", ok=True)
         elif result == "duplicate":
-            self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
+            if path:
+                # درخواست صاحب پروژه (D2b): باید بپرسد — «می‌خواهید چاپش کنید؟»
+                self._set_status(f"تکراری — در انتظار تأیید: {filename}", ok=None)
+                self._open_duplicate_dialog(path, parsed)
+            else:
+                self._set_status(f"تکراری — چاپ نشد: {filename}", ok=None)
         elif result == "failed":
-            self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
+            # ۱.۶۶.۵۱ (بازخورد صاحب پروژه): کاربر باید بداند «چشه» — دلیلِ
+            # درایور (خاموش/آفلاین/کاغذ/…) به‌جای پیام کلی نمایش داده می‌شود.
+            detail = parsed.get("print_error") or (
+                parsed.get("detail") if parsed.get("witness_code") else "")
+            if detail:
+                self._set_status(f"چاپ ناموفق: {filename} — {detail}", ok=False)
+            else:
+                self._set_status(f"چاپ ناموفق: {filename} — دوباره تلاش کنید", ok=False)
         elif result == "skipped_empty":
             self._set_status(f"متن چاپ این وضعیت خالی است — چیزی چاپ نشد: {filename}", ok=None)
         else:
             self._set_status(f"فایل خوانا نبود: {filename}", ok=False)
         self._refresh_stats()
+
+    # ------------------------------------------- پنجرهٔ «تأیید چاپ تکراری»
+    def _open_duplicate_dialog(self, path, parsed):
+        """پنجرهٔ تأیید چاپ تکراری — فقط PASS تکراری (درخواست صاحب پروژه).
+
+        مرحلهٔ ۱: «این لیبل تکراری است — می‌خواهید چاپش کنید؟» + سهمیهٔ باقی‌مانده؛
+        «خیر» ← «رد شده» + لاگ؛ «بله» ← مرحلهٔ ۲: رمزِ سرپرست + دلیل الزامی.
+        رویدادِ هم‌زمانِ دیگر پشت سر هم صف می‌شود.
+        """
+        if self._dup_dialog is not None:
+            self._dup_pending.append((path, parsed))
+            return
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        win = tk.Toplevel(self.root)
+        win.title(theme.rtl("تأیید چاپ تکراری"))
+        win.geometry("560x380")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.protocol("WM_DELETE_WINDOW", lambda: self._dup_close(win))
+
+        body = tk.Frame(win, bg=_CARD)
+        body.pack(fill="both", expand=True, padx=16, pady=14)
+
+        # ---------------- مرحلهٔ ۱: سؤالِ بله/خیر
+        frame1 = tk.Frame(body, bg=_CARD)
+        frame1.pack(fill="both", expand=True)
+        tk.Label(frame1,
+                 text=theme.ui("این لیبل تکراری است — می‌خواهید چاپش کنید؟"),
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 11, "bold"),
+                 justify="right").pack(fill="x", pady=(0, 8))
+        tk.Label(frame1, text=theme.ui(
+            f"فایل: {filename}\n"
+            f"شناسهٔ یکتا: {(parsed or {}).get('unique_id') or '—'}\n"
+            "نتیجه: PASS — چاپ فقط با تأیید سرپرست"),
+            bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9),
+            justify="right").pack(fill="x", pady=(0, 8))
+        var_quota = tk.StringVar(value="")
+        tk.Label(frame1, textvariable=var_quota, bg=_CARD, fg=_P["ACCENT"],
+                 font=("Vazirmatn", 9, "bold"), justify="right").pack(
+            fill="x", pady=(0, 8))
+        row1 = tk.Frame(frame1, bg=_CARD)
+        row1.pack(fill="x")
+        btn_yes = self._flat_button(row1, "بله — می‌خواهم چاپ شود",
+                                    lambda: self._dup_to_step2(), kind="accent")
+        btn_yes.pack(side="right", padx=(0, 8))
+        btn_no = self._flat_button(
+            row1, "خیر — چاپ نشود",
+            lambda: self._dup_decline(win, path, parsed))
+        btn_no.pack(side="right", padx=(0, 8))
+
+        # ---------------- مرحلهٔ ۲: رمز سرپرست + دلیل الزامی
+        frame2 = tk.Frame(body, bg=_CARD)
+        tk.Label(frame2, text=theme.ui(
+            "برای چاپِ این لیبل تکراری، رمز سرپرست را وارد کنید — هر لیبل "
+            "تکراری جداگانه تأیید و ثبت می‌شود:"),
+            bg=_CARD, fg=_MUTED, font=("Vazirmatn", 9), justify="right",
+            wraplength=500).pack(fill="x", pady=(0, 8))
+        var_user = tk.StringVar(value=self.username)
+        var_pass = tk.StringVar()
+        var_reason = tk.StringVar()
+        var_err = tk.StringVar(value="")
+
+        def _field(label, var, show=""):
+            row = tk.Frame(frame2, bg=_CARD)
+            row.pack(fill="x", pady=3)
+            tk.Label(row, text=theme.ui(label), bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9), width=20, anchor="e").pack(
+                side="right", padx=(0, 6))
+            entry = tk.Entry(row, textvariable=var, show=show, width=30, justify="right",
+                             font=("Vazirmatn", 10),
+                             **theme.entry_widget_kwargs(_P))
+            entry.pack(side="right", ipady=2)
+            return entry
+
+        entry_user = _field("نام کاربری تأییدکننده", var_user)
+        entry_pass = _field("رمز سرپرست", var_pass, show="●")
+        entry_reason = _field("دلیل چاپ تکراری (الزامی)", var_reason)
+        tk.Label(frame2, textvariable=var_err, bg=_CARD, fg=_ERR,
+                 font=("Vazirmatn", 9, "bold"), justify="right",
+                 wraplength=500).pack(fill="x", pady=(6, 0))
+        row2 = tk.Frame(frame2, bg=_CARD)
+        row2.pack(fill="x", pady=(12, 0))
+        btn_submit = self._flat_button(
+            row2, "تأیید و چاپ",
+            lambda: self._dup_submit(win, path, parsed), kind="accent")
+        btn_submit.pack(side="right", padx=(0, 8))
+        btn_back = self._flat_button(row2, "بازگشت", lambda: self._dup_back())
+        btn_back.pack(side="right", padx=(0, 8))
+
+        self._dup_ui = {
+            "win": win, "frame1": frame1, "frame2": frame2, "step2": False,
+            "quota": var_quota, "err": var_err,
+            "var_user": var_user, "var_pass": var_pass, "var_reason": var_reason,
+            "entry_user": entry_user, "entry_pass": entry_pass,
+            "entry_reason": entry_reason,
+            "btn_yes": btn_yes, "btn_no": btn_no,
+            "btn_submit": btn_submit, "btn_back": btn_back,
+            # همان‌هایی که دکمه‌ها صدا می‌زنند — برای تست و دسترسی بعدی
+            "to_step2": lambda: self._dup_to_step2(),
+            "back": lambda: self._dup_back(),
+            "decline": lambda: self._dup_decline(win, path, parsed),
+            "submit": lambda: self._dup_submit(win, path, parsed),
+            "close": lambda: self._dup_close(win),
+        }
+        self._dup_dialog = win
+
+        def _key_accept(_event=None):
+            """Enter: ورود به مرحلهٔ رمز، یا تأیید و چاپ از فرم رمز."""
+            ui = self._dup_ui
+            if not ui:
+                return "break"
+            (ui["submit"] if ui["step2"] else ui["to_step2"])()
+            return "break"
+
+        def _key_cancel(_event=None):
+            """Escape: ردکردن لیبل تکراری و ثبت تصمیم، بدون چاپ."""
+            ui = self._dup_ui
+            if ui:
+                ui["decline"]()
+            return "break"
+
+        self._dup_ui["key_accept"] = _key_accept
+        self._dup_ui["key_cancel"] = _key_cancel
+        win.bind("<Return>", _key_accept)
+        win.bind("<Escape>", _key_cancel)
+        try:
+            # پنجره باید حتی اگر تمرکز روی پنجرهٔ دیگری باشد جلوی چشم بیاید.
+            win.attributes("-topmost", True)
+            win.lift()
+            win.focus_force()
+        except Exception:
+            logger.debug("could not raise duplicate dialog", exc_info=True)
+
+        # سهمیهٔ باقی‌ماندهٔ امروزِ همین کاربر — کاربر باید قبل از تصمیم بداند
+        try:
+            status = dup_auth.status(self.users, self.history, self.username)
+        except Exception:
+            status = {"limit": 0, "remaining": 0}
+        if status.get("limit", 0) > 0:
+            var_quota.set(
+                "باقی‌ماندهٔ تأییدهای امروز: "
+                f"{jalali.fa_digits(status['remaining'])} از "
+                f"{jalali.fa_digits(status['limit'])}")
+        else:
+            var_quota.set("سهمیهٔ تأیید چاپ تکراری برای حساب شما فعال نیست "
+                          "(سهمیهٔ روزانه: ۰)")
+        try:
+            win.grab_set()
+        except Exception:
+            logger.debug("dup dialog grab failed", exc_info=True)
+
+    def _dup_to_step2(self):
+        """بله ← نمایش فرمِ رمز + دلیل."""
+        if not self._dup_ui:
+            return
+        self._dup_ui["frame1"].pack_forget()
+        self._dup_ui["frame2"].pack(fill="both", expand=True)
+        self._dup_ui["step2"] = True
+        try:
+            self._dup_ui["entry_user"].focus_set()
+        except Exception:
+            logger.debug("could not focus duplicate approver field", exc_info=True)
+
+    def _dup_back(self):
+        """بازگشت از مرحلهٔ ۲ به سؤالِ بله/خیر."""
+        if not self._dup_ui:
+            return
+        self._dup_ui["frame2"].pack_forget()
+        self._dup_ui["frame1"].pack(fill="both", expand=True)
+        self._dup_ui["step2"] = False
+        self._dup_ui["err"].set("")
+
+    def _dup_decline(self, win, path, parsed):
+        """«خیر» ← «رد شده» در نوار وضعیت + ثبتِ تصمیم در لاگ (بدون چاپ)."""
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        try:
+            self.users.log_event(
+                self.username, "dup_declined", actor=self.username,
+                detail=f"{filename} — بدون تأیید رد شد؛ چاپی انجام نشد")
+        except Exception:
+            logger.debug("dup_declined log failed", exc_info=True)
+        self._set_status(f"تکراری — رد شده: {filename}", ok=None)
+        self._dup_close(win)
+
+    def _dup_submit(self, win, path, parsed):
+        """مرحلهٔ ۲: رمز + دلیل ← authorize ← چاپ با دروازهٔ باز ← لاگ/سهمیه."""
+        if not self._dup_ui:
+            return
+        var_user = self._dup_ui["var_user"]
+        var_pass = self._dup_ui["var_pass"]
+        var_reason = self._dup_ui["var_reason"]
+        var_err = self._dup_ui["err"]
+        user = str(var_user.get() or "").strip()
+        password = str(var_pass.get() or "")
+        reason = str(var_reason.get() or "").strip()
+        if not user or not password:
+            var_err.set("نام کاربری و رمز سرپرست را کامل وارد کنید.")
+            return
+        if not reason:
+            var_err.set("دلیل چاپ تکراری الزامی است.")
+            return
+        info = dup_auth.authorize(self.users, self.history, user, password,
+                                  reason, actor=self.username)
+        if not info.get("ok"):
+            var_err.set(info.get("message") or "تأیید انجام نشد.")
+            return
+        var_err.set("")
+        self._dup_close(win)          # صف: پنجرهٔ بعدیِ رویدادها همین‌جا باز می‌شود
+        result, parsed2 = self._process_file(path, dup_auth_info=info)
+        self._after_duplicate_approved(path, parsed2 or parsed, info, result)
+
+    def _after_duplicate_approved(self, path, parsed, info, result):
+        """نتیجهٔ چاپِ تأییدشده: مصرف سهمیه فقط با چاپِ موفق + نمایش باقی‌مانده."""
+        filename = (parsed or {}).get("filename") or os.path.basename(str(path))
+        if result == app_core.RESULT_PRINTED:
+            used = dup_auth.consume(self.users, self.history, info,
+                                    detail=f"{filename} · {path}")
+            remaining = max(0, int(info["limit"]) - used)
+            self._set_status(
+                f"چاپ شد — با تأیید سرپرست: {filename} "
+                f"({jalali.fa_digits(used)} از {jalali.fa_digits(info['limit'])} "
+                f"سهمیهٔ امروزِ «{info['confirmer']}»)", ok=True)
+            self._flash_center(
+                "تأیید و چاپ انجام شد — باقی‌ماندهٔ تأییدهای امروز: "
+                f"{jalali.fa_digits(remaining)}")
+        else:
+            dup_auth.log_print_failed(self.users, info,
+                                      detail=f"{filename} · {result}")
+            detail = (parsed or {}).get("print_error") or ""
+            text = f"چاپ تکراری انجام نشد: {filename}"
+            if detail:
+                text += f" — {detail}"
+            self._set_status(text, ok=False)
+        self._refresh_stats()
+
+    def _dup_close(self, win):
+        """بستن پنجرهٔ تأیید (هر دلیلی) — رویدادِ بعدیِ صف همین‌جا باز می‌شود."""
+        if self._dup_dialog is win:
+            self._dup_dialog = None
+            self._dup_ui = None
+        try:
+            win.destroy()
+        except Exception:
+            logger.debug("dup dialog destroy failed", exc_info=True)
+        if self._dup_dialog is None and self._dup_pending:
+            next_path, next_parsed = self._dup_pending.pop(0)
+            self._open_duplicate_dialog(next_path, next_parsed)
+
+    def _flash_center(self, text, ms=10000):
+        """پیام وسطِ صفحه به مدت ۱۰ ثانیه (درخواست صاحب پروژه)."""
+        self._close_center_note()
+        note = tk.Toplevel(self.root)
+        try:
+            note.overrideredirect(True)
+            note.attributes("-topmost", True)
+        except Exception:
+            logger.debug("center note flags failed", exc_info=True)
+        try:
+            x = self.root.winfo_x() + max(0, (self.root.winfo_width() - 560) // 2)
+            y = self.root.winfo_y() + max(0, self.root.winfo_height() // 3)
+            note.geometry(f"+{x}+{y}")
+        except Exception:
+            logger.debug("center note position failed", exc_info=True)
+        tk.Label(note, text=theme.ui(text), bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 10, "bold"), padx=18, pady=12,
+                 relief="flat", bd=1, justify="right").pack()
+        self._center_note = note
+        note.after(ms, self._close_center_note)
+
+    def _close_center_note(self):
+        note = self._center_note
+        self._center_note = None
+        if note is not None:
+            try:
+                note.destroy()
+            except Exception:
+                logger.debug("center note destroy failed", exc_info=True)
 
     # ------------------------------------------------ آمار و تاریخچه -----
     def _refresh_stats(self):
@@ -2620,7 +3212,7 @@ class PrinterApp:
         self.var_stats.set(f"PASS: {s.get('pass_printed', 0)}   •   "
                            f"FAIL: {s.get('fail_printed', 0)}   •   "
                            f"شاهد: {s.get('witness', 0)}   •   "
-                           f"ناموفق (خطای پرینتر، قابل تلاش دوباره): {s.get('failed', 0)}   •   "
+                           f"ناموفق (خطای پرینتر): {s.get('failed', 0)}   •   "
                            f"تکراری ردشده: {s.get('duplicates', 0)}   •   "
                            f"({storage.period_label(days)})")
 
@@ -2633,6 +3225,8 @@ class PrinterApp:
     # ------------------------------------------------ راهنمای کامل ------
     def open_guide(self, section_id=None):
         """پنجرهٔ «راهنمای کامل برنامه» — همان بخش‌های رابط وب، از `guide_content`."""
+        if not self.can("guide"):
+            return self._admin_only("راهنما")
         win = tk.Toplevel(self.root)
         win.title(theme.rtl(f"راهنمای کامل برنامه — نسخهٔ {guide_content.VERSION}"))
         win.configure(bg=_BG)
@@ -2716,16 +3310,21 @@ class PrinterApp:
             tree.heading(c, text=headers[c], anchor="e")
             tree.column(c, width=150 if c in ("filename", "unique_id") else 110, anchor="e")
         tree.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+        tree.tag_configure("err", foreground="#d32f4f")
 
         search_var = tk.StringVar()
 
         def reload_tree():
             tree.delete(*tree.get_children())
             for r in self.history.history(search=search_var.get().strip()):
+                display = result_labels.history_item(
+                    r["result"], r.get("test_status") or r.get("status"))
+                tags = ("err",) if display["tone"] == "err" and r["result"] == "skipped_empty" else ()
                 tree.insert("", "end", values=(jalali.format_datetime(r["created_at"]),
-                                               result_labels.label(r["result"]),
+                                               display["label"],
                                                r["status"],
-                                               r["unique_id"], r["filename"], r["printer"]))
+                                               r["unique_id"], r["filename"], r["printer"]),
+                            tags=tags)
 
         bar = tk.Frame(win, bg=_BG)
         bar.pack(fill="x", padx=10, pady=(0, 10))
@@ -2734,6 +3333,27 @@ class PrinterApp:
                  **theme.entry_widget_kwargs(_P)).pack(
             side="right", fill="x", expand=True, padx=6, ipady=3)
         self._flat_button(bar, "نمایش", reload_tree).pack(side="right", ipady=2, ipadx=10)
+
+        # کلیک روی بارکد → نمایش گزارش در همان پنجرهٔ تاریخچه؛ نه پنجرهٔ جدا.
+        bc_row = tk.Frame(win, bg=_BG)
+        bc_row.pack(fill="x", padx=10, pady=(0, 6))
+        tk.Label(bc_row, text=theme.rtl("بارکد/سریال:"), bg=_BG, fg=_MUTED,
+                 font=("Vazirmatn", 9)).pack(side="right")
+        bc_var = tk.StringVar()
+        tk.Entry(bc_row, textvariable=bc_var, justify="right",
+                 **theme.entry_widget_kwargs(_P)).pack(
+            side="right", fill="x", expand=True, padx=6, ipady=3)
+
+        def open_fail_report():
+            barcode = bc_var.get().strip()
+            if not barcode:
+                return
+            search_var.set(barcode)
+            reload_tree()
+            self._show_fail_report(barcode, parent=win)
+
+        self._flat_button(bc_row, "گزارش‌های خطاها", open_fail_report).pack(
+            side="left", ipady=2, ipadx=8)
 
         # ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول — «چاپ PASS» با «چاپ برگهٔ شاهد» چه تفاوتی دارد
         legend = tk.Frame(win, bg=_BG)
@@ -2745,6 +3365,73 @@ class PrinterApp:
                      bg=_BG, fg=_MUTED, font=("Vazirmatn", 8), justify="right",
                      anchor="e", wraplength=900).pack(fill="x")
         reload_tree()
+
+    def _close_fail_report(self):
+        """پنهان‌کردن گزارش تعبیه‌شده در همان پنجرهٔ تاریخچه."""
+        frame, self._fail_report_frame = self._fail_report_frame, None
+        if frame is not None:
+            try:
+                frame.destroy()
+            except Exception:
+                logger.debug("fail report frame destroy failed", exc_info=True)
+
+    def _show_fail_report(self, barcode, parent=None):
+        """گزارش سریال را داخل همان پنجرهٔ تاریخچه نشان می‌دهد؛ Toplevel تازه نمی‌سازد."""
+        parent = parent or self.root
+        self._close_fail_report()
+        frame = tk.Frame(parent, bg=_BG, bd=0)
+        frame.place(relx=0, rely=0, relwidth=1, relheight=1)
+        frame.lift()
+        self._fail_report_frame = frame
+
+        head = tk.Frame(frame, bg=_CARD)
+        head.pack(fill="x", padx=10, pady=(10, 4))
+        tk.Label(head, text=theme.rtl(f"گزارش خطاها — {barcode}"),
+                 bg=_CARD, fg=_TEXT, font=("Vazirmatn", 11, "bold"),
+                 anchor="e").pack(side="right", fill="x", expand=True, padx=8)
+        close = self._flat_button(head, "بازگشت به تاریخچه",
+                                  self._close_fail_report, kind="neutral")
+        close.pack(side="left", padx=6, pady=4)
+
+        cols = ("step", "type", "device", "ideal", "ch_p",
+                "ch_n", "std", "t_p", "t_n", "meas", "error")
+        headers = {"step": "مرحله", "type": "نوع", "device": "قطعه",
+                   "ideal": "ایده‌آل", "ch_p": "CH+", "ch_n": "CH-",
+                   "std": "STD", "t_p": "T+", "t_n": "T-",
+                   "meas": "اندازه", "error": "خطا%"}
+        lines = self.history.unique_fail_lines_for_serial(barcode)
+        latest = max(lines, key=lambda row: int(row.get("id") or 0), default=None)
+        latest_text = storage.fail_run_text(latest) if latest else "—"
+        tk.Label(frame,
+                 text=theme.rtl(f"{len(lines)} خطای یکتا — آخرین دور: {latest_text}"),
+                 bg=_BG, fg=_MUTED, font=("Vazirmatn", 9), anchor="e").pack(
+            fill="x", padx=12, pady=(4, 8))
+        table = tk.Frame(frame, bg=_BG)
+        table.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        tree = ttk.Treeview(table, columns=cols, show="headings")
+        for c in cols:
+            tree.heading(c, text=headers[c], anchor="e")
+            tree.column(c, width=78, anchor="e")
+        vsb = ttk.Scrollbar(table, orient="vertical", command=tree.yview)
+        tree.configure(yscrollcommand=vsb.set)
+        tree.pack(side="left", fill="both", expand=True)
+        vsb.pack(side="left", fill="y")
+        if not lines:
+            tree.insert("", "end",
+                        values=("خطایی برای این بارکد ثبت نشده است",)
+                        + ("",) * (len(cols) - 1))
+        for row in lines:
+            tree.insert("", "end", values=(
+                row.get("step") or "", row.get("type") or "",
+                row.get("device") or "", row.get("ideal") or "",
+                row.get("ch_p") or "", row.get("ch_n") or "",
+                row.get("std") or "", row.get("t_p") or "",
+                row.get("t_n") or "", row.get("meas") or "",
+                row.get("error_pct") or ""))
+        frame.bind("<Escape>", lambda _event: self._close_fail_report())
+        tree.bind("<Escape>", lambda _event: self._close_fail_report())
+        close.bind("<Escape>", lambda _event: self._close_fail_report())
+        close.focus_set()
 
     def export_csv(self):
         if not self.can("export_csv"):
@@ -2766,6 +3453,7 @@ def main():
         fonts.register_fonts()
         atexit.register(fonts.unregister_fonts)
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass  # فونت باندل نبود/ثبت نشد ← برنامه با فونت پیش‌فرض اجرا می‌شود
     # حلقهٔ نشست: «خروج» صفحهٔ ورود را دوباره باز می‌کند؛ ضربدر پنجره پایان برنامه است.
     # (۱.۳۴.۰) در حالت بدون ورود (LOGIN_REQUIRED = False) حلقه یک‌بار اجرا و تمام می‌شود.
@@ -2779,6 +3467,7 @@ def main():
             permissions = creds.get("permissions")
         else:
             username, role, code, permissions = "admin", "admin", "", None
+        theme.set_app_user_model_id()       # آیکون مستقل در نوار وظیفهٔ ویندوز
         root = tk.Tk()
         app = PrinterApp(root, username=username, role=role, code=code,
                          permissions=permissions)
@@ -2788,4 +3477,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import applog
+    applog.setup()   # لاگ فایلی (A13) — قبل از شروع برنامه
     main()

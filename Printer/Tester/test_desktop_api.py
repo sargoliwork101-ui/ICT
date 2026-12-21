@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -64,7 +65,7 @@ class FakePrinter:
 
     def print_label(self, printer_name, text, box=False, job_name="ICT Printer",
                     offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                    paper_width_mm=None, paper_height_mm=None, style=None):
+                    paper_width_mm=None, paper_height_mm=None, style=None, **kwargs):
         self.calls.append({"printer": printer_name, "text": text, "box": bool(box),
                            "offset": (offset_x_mm, offset_y_mm),
                            "font": font_height_px, "job": job_name})
@@ -209,11 +210,23 @@ class TestSession(ApiBase):
         self.assertFalse(result["ok"])
         self.assertTrue(result.get("auth_required"))
 
-    def test_recover_access_is_available_before_login(self):
+    def test_recover_access_requires_token(self):
+        # امنیت (بازبینی ۲۰۲۶-۱۲-۱۳): بازنشانی رمز ادمین بدون توکن ممنوع است
         auth.UserStore(self.db).set_password("admin", "forgotten")
         result = self.api.recover_access()
+        self.assertFalse(result["ok"])
+        self.assertIn("توکن", result.get("message", ""))
+        self.assertTrue(self.api.login("admin", "forgotten")["ok"])  # رمز دست‌نخورده ماند
+
+    def test_recover_access_with_valid_token_resets(self):
+        import recovery_token
+        auth.UserStore(self.db).set_password("admin", "forgotten")
+        token_path = os.path.join(self.tmp.name, "admin_recovery.token")
+        token = recovery_token.ensure_token(token_path)
+        api = self.make_api(recovery_token_path=token_path)
+        result = api.recover_access({"token": token})
         self.assertTrue(result["ok"], result.get("message"))
-        self.assertTrue(self.api.login("admin", "admin")["ok"])
+        self.assertTrue(api.login("admin", "admin")["ok"])
 
     def test_shutdown_stops_watcher_and_logs_out(self):
         self.login()
@@ -232,7 +245,8 @@ class TestPermissions(ApiBase):
     def setUp(self):
         super().setUp()
         self.store = auth.UserStore(self.db)
-        self.store.create_user("nina", "pass1234", "operator", permissions=["print", "history"])
+        self.store.create_user("nina", "pass1234", "operator",
+                               permissions=["print", "preview", "history"])
 
     def test_operator_cannot_open_settings_or_users(self):
         self.login("nina", "pass1234")
@@ -249,6 +263,14 @@ class TestPermissions(ApiBase):
         self.assertTrue(self.api.history_list()["ok"])
         self.assertTrue(self.api.position_preview("pass")["ok"])
         self.assertFalse(self.api.export_csv()["ok"])
+
+    def test_position_preview_needs_the_preview_permission(self):
+        # ۱.۶۶.۵۴: چاپ و پیش‌نمایش از هم جدا شدند
+        self.store.update_user("nina", permissions=["print", "history"])
+        self.login("nina", "pass1234")
+        result = self.api.position_preview("pass")
+        self.assertFalse(result["ok"])
+        self.assertTrue(result.get("denied"))
 
     def test_granted_permission_opens_the_feature(self):
         self.store.update_user("nina", permissions=["print", "history", "export_csv", "settings"])
@@ -302,8 +324,13 @@ class TestWatch(ApiBase):
         self.login()
         self.api.set_folder(self.folder)
         path = os.path.join(self.folder, "board.txt")
-        shutil.copyfile(helpers.sample_path("pass_sample.txt"), path)
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
         FakeWatcher.instances[-1].deliver(path)
+        # ۱.۶۶.۳۶ (مورد۱): پیش‌فرض «روش جدید» است — پردازش با کارگر صف انجام
+        # می‌شود؛ تا رویداد برسد صبر می‌کنیم (همان قرارداد، فقط غیرهم‌زمان).
+        deadline = time.time() + 6.0
+        while time.time() < deadline and not self.api.watch_events(0)["events"]:
+            time.sleep(0.05)
         self.assertEqual(len(self.printer.calls), 1)
         events = self.api.watch_events(0)["events"]
         self.assertEqual(events[0]["result"], "printed")
@@ -390,6 +417,15 @@ class TestTemplatesThroughApi(ApiBase):
 
 
 class TestHistory(ApiBase):
+    def test_barcode_requires_history_permission_and_returns_exact_rows(self):
+        self.assertFalse(self.api.history_barcode('ABC')['ok'])
+        self.login()
+        self.api._history.record_printed('ABC | file', 'f.txt', 'PASS', 'P', user='ali', serial='ABC')
+        self.api._history.record_printed('ABCD', 'f2.txt', 'PASS', 'P', serial='ABCD')
+        rows = self.api.history_barcode('ABC')['rows']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['serial'], rows[0]['user']), ('ABC', 'ali'))
+
     def test_history_list_and_export(self):
         self.login()
         self.api._history.record_printed("U-1", "b.txt", "PASS", "POSTEK")
@@ -440,6 +476,19 @@ class TestSettingsAndBackup(ApiBase):
         self.assertFalse(restored["state"]["authenticated"], "بعد از بازگردانی باید دوباره وارد شد")
         self.assertEqual(self.api._history.get_kv("folder"), "D:/reports")
         self.assertTrue(self.api.login("admin", "admin")["ok"])
+
+    def test_restore_older_history_upgrades_before_next_print(self):
+        import sqlite3
+        self.login()
+        created = self.api.backup_create()
+        self.assertTrue(created['ok'])
+        with sqlite3.connect(created['path']) as conn:
+            for col in ('test_date', 'test_time', 'test_status', 'confirmer', 'approval_reason'):
+                conn.execute('ALTER TABLE events DROP COLUMN ' + col)
+        result = self.api.backup_restore(created['path'])
+        self.assertTrue(result['ok'], result.get('message'))
+        self.api._history.record_event('uid', 'file', 'PASS', 'printed', serial='SN', test_date='01/05/26')
+        self.assertEqual(self.api._history.history_for_serial('SN')[0]['test_date'], '01/05/26')
 
     def test_restore_of_foreign_file_keeps_session(self):
         self.login()
@@ -499,12 +548,23 @@ class TestPositionAndDriver(ApiBase):
     def test_font_without_templates_permission_is_not_saved(self):
         """۱.۴۳.۱: جایگاه ثبت می‌شود، ولی فونت فقط با مجوز «متن و فونت»."""
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
-                                            permissions=["print"])
+                                            permissions=["print", "preview"])
         self.login("nina", "pass1234")
         result = self.api.position_commit("pass", 1, 0, None, "", "46")
         self.assertTrue(result["ok"], result.get("message"))
         self.assertEqual(str(self.api.print_state()["fonts"]["pass"]), "")
         self.assertIn("مجوز", result["message"])
+
+    def test_render_mode_requires_edit_permission_to_persist(self):
+        auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
+                                            permissions=["print", "preview"])
+        self.login("nina", "pass1234")
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, "bold", "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "text")
+        self.assertEqual(self.api._history.get_kv("pass_style", ""), "")
+        self.login()
+        self.assertTrue(self.api.position_commit("pass", 0, 0, None, "", None, None, "qr")["ok"])
+        self.assertEqual(self.api._history.get_kv("pass_render_mode", "text"), "qr")
 
     def test_position_print_needs_the_print_permission(self):
         auth.UserStore(self.db).create_user("nina", "pass1234", "operator",
@@ -617,6 +677,20 @@ class TestWitness(ApiBase):
             self.assertFalse(result["ok"])
             self.assertTrue(result.get("denied"))
 
+    def test_witness_designer_permissions_and_save_without_templates_permission(self):
+        self.store.create_user("sara", "pass1234", "operator", permissions=["print", "witness"])
+        self.login("sara", "pass1234")
+        sample = self.api.witness_save(self.sheet())['sample']
+        items = [{'id':'line_1', 'text':'{code}', 'x_mm':3}]
+        result = self.api.position_save_elements('witness', items, None, sample['id'], sample['code'])
+        self.assertTrue(result['ok'], result.get('message'))
+        self.assertTrue(self.api.position_preview_elements('witness', items, sample['id'], sample['code'])['ok'])
+        self.store.update_user("sara", permissions=["print"])
+        self.login("sara", "pass1234")
+        for kind in ('witness', 'WITNESS'):
+            self.assertTrue(self.api.position_save_elements(kind, items, None, sample['id'], sample['code']).get('denied'))
+            self.assertTrue(self.api.position_preview_elements(kind, items, sample['id'], sample['code']).get('denied'))
+
     def test_app_state_reports_the_switch(self):
         self.login()
         self.assertTrue(self.api.app_state()["witness_enabled"])
@@ -647,7 +721,8 @@ class TestWitness(ApiBase):
 
 class TestStaticContract(unittest.TestCase):
     def test_no_gui_or_server_imports(self):
-        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8") as fh:
+            src = fh.read()
         for banned in ("import tkinter", "import webview", "http.server", "import webbrowser",
                        "serve_forever"):
             self.assertNotIn(banned, src, f"{banned} نباید در لایهٔ API باشد")
@@ -657,7 +732,8 @@ class TestStaticContract(unittest.TestCase):
         self.assertIs(ui_launcher.DesktopApi, desktop_api.DesktopApi)
 
     def test_passwords_are_never_logged(self):
-        src = open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8").read()
+        with open(os.path.join(CODE_DIR, "desktop_api.py"), encoding="utf-8") as fh:
+            src = fh.read()
         self.assertNotIn("log_login_failure(self.db_path, username, password)", src)
 
 
@@ -706,6 +782,186 @@ class TestDatabaseAndProfile147(ApiBase):
         result = self.api.log_user_profile("")
         self.assertFalse(result["ok"])
         self.assertTrue(result["message"])
+
+
+class TestDuplicateConfirmation(ApiBase):
+    """درخواست مستقیم صاحب پروژه: چاپ تکراری فقط با سهمیه + رمزِ تأییدکننده + دلیل."""
+
+    def _wait_for(self, predicate, timeout=6.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if predicate():
+                return True
+            time.sleep(0.05)
+        return predicate()
+
+    def _deliver_duplicate(self):
+        """فایلِ همان گزارش را با امضای تازه تحویل می‌دهیم (روش صف: فایلِ
+        بی‌تغییر دوباره پردازش نمی‌شود) — محتوا یکسان، شناسه یکسان ← تکراری."""
+        path = os.path.join(self.folder, "board.txt")
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n")
+        FakeWatcher.instances[-1].deliver(path)
+        return path
+
+    def test_printer_failure_allows_exactly_one_retry_for_same_event(self):
+        self.login()
+        self.api._store.update_user("admin", dup_quota_daily=3)
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "retry.txt")
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
+
+        self.printer.print_label = mock.Mock(side_effect=RuntimeError("printer offline"))
+        first = self.api.duplicate_print(path, "admin", "admin", "آزمون چاپ", "retry-event-1")
+        self.assertFalse(first["ok"])
+        self.assertTrue(first["retry_allowed"])
+        self.assertEqual(first["attempts_used"], 1)
+        second = self.api.duplicate_print(path, "admin", "admin", "آزمون دوباره", "retry-event-1")
+        self.assertFalse(second["ok"])
+        self.assertFalse(second["retry_allowed"])
+        self.assertEqual(second["attempts_used"], 2)
+        self.assertEqual(self.printer.print_label.call_count, 2)
+        third = self.api.duplicate_print(path, "admin", "admin", "نباید چاپ کند", "retry-event-1")
+        self.assertEqual(third.get("code"), "retry_limit")
+        self.assertEqual(self.printer.print_label.call_count, 2)
+
+    def test_partial_printer_failure_does_not_allow_duplicate_retry(self):
+        self.login()
+        self.api._store.update_user("admin", dup_quota_daily=3)
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "partial-retry.txt")
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed" for e in self.api.watch_events(0)["events"])))
+
+        self.api._history.set_kv("pass_copies", "2")
+        self.printer.print_label = mock.Mock(side_effect=[None, RuntimeError("paper jam")])
+        result = self.api.duplicate_print(path, "admin", "admin", "نقص نسخه", "partial-event")
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["retry_allowed"])
+        self.assertEqual(result["attempts_used"], 2)
+        again = self.api.duplicate_print(path, "admin", "admin", "تلاش اضافی", "partial-event")
+        self.assertEqual(again.get("code"), "retry_limit")
+        self.assertEqual(self.printer.print_label.call_count, 2)
+
+    def test_duplicate_window_topmost_callback_is_exposed(self):
+        self.login()
+        callback = mock.Mock(return_value=True)
+        self.api._duplicate_window_topmost = callback
+        self.assertTrue(self.api.set_duplicate_dialog_topmost(True)["ok"])
+        self.assertTrue(self.api.set_duplicate_dialog_topmost(False)["ok"])
+        self.assertEqual(callback.call_args_list, [mock.call(True), mock.call(False)])
+
+    def test_quota_password_reason_gate_end_to_end(self):
+        self.login()
+        self.api.set_folder(self.folder)
+        # سهمیهٔ ادمین در تنظیمات کاربران: ۲ لیبل در روز
+        ok, message = self.api._store.update_user("admin", dup_quota_daily=2)
+        self.assertTrue(ok, message)
+
+        path = os.path.join(self.folder, "board.txt")
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-4455")
+        FakeWatcher.instances[-1].deliver(path)
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "printed"
+                        for e in self.api.watch_events(0)["events"])),
+            "چاپِ بار اول باید انجام شود")
+
+        # بار دوم ← رویدادِ تکراری با پرچمِ نیاز به تأیید و مسیر فایل
+        dup_path = self._deliver_duplicate()
+        self.assertTrue(self._wait_for(
+            lambda: any(e["result"] == "duplicate"
+                        for e in self.api.watch_events(0)["events"])))
+        dup = [e for e in self.api.watch_events(0)["events"]
+               if e["result"] == "duplicate"][0]
+        self.assertTrue(dup.get("needs_auth"),
+                        "رویداد تکراری باید پنجرهٔ تأیید را خبر کند")
+        self.assertEqual(dup.get("path"), dup_path)
+        self.assertEqual(dup.get("serial"), "SN-4455")
+
+        # دلیل خالی ← رد
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "   ")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "reason")
+        # رمز غلط ← رد + ثبت در لاگ
+        res = self.api.duplicate_print(dup_path, "admin", "wrong-pass", "دلیل")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "credentials")
+        # تأیید درست ← چاپ و ۱ از ۲
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "لیبل جایگزین مشتری")
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["used"], 1)
+        self.assertEqual(res["limit"], 2)
+        self.assertIn("۱ از ۲", res["message"])
+        # بار دوم ← ۲ از ۲
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "دوباره لازم بود")
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["used"], 2)
+        # سومی ← سهمیهٔ روز تمام
+        res = self.api.duplicate_print(dup_path, "admin", "admin", "باز هم لازم بود")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "exhausted")
+        # کاربر بدون سهمیه (پیش‌فرض operator صفر است)
+        res = self.api.duplicate_print(dup_path, "operator", "operator", "دلیل")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res.get("code"), "no_quota")
+
+        # لاگ رویدادهای حساب: دو چاپِ موفق با دلیل + شکست‌ها
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            conn.row_factory = __import__("sqlite3").Row
+            rows = conn.execute(
+                "SELECT action, detail FROM account_events ORDER BY id").fetchall()
+        actions = [r["action"] for r in rows]
+        self.assertEqual(actions.count("dup_printed"), 2)
+        self.assertIn("لیبل جایگزین مشتری",
+                      [r["detail"] for r in rows if r["action"] == "dup_printed"][0])
+        self.assertGreaterEqual(actions.count("dup_denied"), 2)
+
+    def test_duplicate_quota_reports_remaining(self):
+        """۱.۶۶.۴۱ (درخواست صاحب پروژه): کاربر باید بداند چند تأیید دیگر دارد."""
+        self.login()
+        ok, message = self.api._store.update_user("admin", dup_quota_daily=3)
+        self.assertTrue(ok, message)
+        res = self.api.duplicate_quota()
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertEqual(res["limit"], 3)
+        self.assertEqual(res["used"], 0)
+        self.assertEqual(res["remaining"], 3)
+        self.assertTrue(res["allowed"])
+
+    def test_decline_is_logged_without_printing(self):
+        """«خیر» باید فقط در لاگ ثبت شود (درخواست صاحب پروژه: «فقط لاگشو
+        باید درست ثبت کنه») — نه چاپ، نه مصرف سهمیه."""
+        self.login()
+        self.api.set_folder(self.folder)
+        path = os.path.join(self.folder, "board.txt")
+        helpers.copy_sample("pass_sample.txt", path, serial="SN-DESK-1")
+
+        res = self.api.duplicate_declined(path)
+        self.assertTrue(res["ok"], res.get("message"))
+        self.assertIn("رد شد", res["message"])
+
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            conn.row_factory = __import__("sqlite3").Row
+            rows = conn.execute(
+                "SELECT actor, detail FROM account_events "
+                "WHERE action='dup_declined'").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["actor"], "admin")
+        self.assertIn("board.txt", rows[0]["detail"])
+        # بدون چاپ و بدون سهمیه
+        with __import__("sqlite3").connect(self.api.db_path) as conn:
+            printed = conn.execute(
+                "SELECT COUNT(*) FROM printed_ids").fetchone()[0]
+        self.assertEqual(printed, 0)
+        # مسیرِ خارج از پوشهٔ گزارش‌ها رد می‌شود
+        outside = os.path.join(self.folder, "..", "outside.txt")
+        res2 = self.api.duplicate_declined(outside)
+        self.assertFalse(res2["ok"])
 
 
 if __name__ == "__main__":

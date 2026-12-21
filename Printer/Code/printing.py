@@ -26,6 +26,10 @@ except Exception:
     PRINT_FONT = "Vazirmatn"
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 def debug_log_path():
     """مسیر فایل لاگ دیباگ چاپ (%APPDATA%\\ICTPrinter\\print_debug.log)."""
     try:
@@ -188,6 +192,132 @@ def normalize_digits(text):
     return raw.translate(_DIGITS).replace("٫", ".")
 
 
+class PartialPrintError(RuntimeError):
+    def __init__(self, completed, total, cause):
+        self.completed = completed
+        self.total = total
+        super().__init__(f"{completed} از {total} نسخه به چاپگر ارسال شد؛ ادامه ناموفق بود: {cause}")
+
+
+class PrinterNotReadyError(RuntimeError):
+    """پرینتر آماده نیست و کار چاپ نشد (خاموش/آفلاین/خطای درایور).
+
+    ``code`` یکی از: ``offline`` · ``unavailable`` · ``error`` · ``out_of_paper`` ·
+    ``paper_jam`` · ``door_open`` · … پیام همیشه فارسی و شامل دلیلِ برگشتیِ
+    درایور است تا کاربر بداند چه شده (بازخورد صاحب پروژه — ۱.۶۶.۵۱).
+    """
+
+    def __init__(self, message, code="not_ready"):
+        super().__init__(message)
+        self.code = code
+
+
+# نام ثابت‌های win32print (winspool) + کد + آیا جلوی چاپ را می‌گیرد + پیام فارسی.
+# فقط با getattr خوانده می‌شوند؛ ثابتِ ناموجودِ نسخهٔ نصب‌شده رد می‌شود
+# (حدس زدن مقدار هگزادسیمال ممنوع — دلیلِ تست‌پذیری با ماژول جعلی).
+_PRINTER_STATUS_FLAGS = (
+    ("PRINTER_STATUS_OFFLINE", "offline", True,
+     "پرینتر آفلاین است (خاموش یا کابل/شبکه قطع)"),
+    ("PRINTER_STATUS_ERROR", "error", True,
+     "پرینتر خطای سخت‌افزاری گزارش می‌دهد"),
+    ("PRINTER_STATUS_PAPER_JAM", "paper_jam", True,
+     "کاغذ/لیبل در پرینتر گیر کرده است"),
+    ("PRINTER_STATUS_PAGE_PAPER_JAM", "paper_jam", True,
+     "کاغذ/لیبل در پرینتر گیر کرده است"),
+    ("PRINTER_STATUS_OUT_OF_PAPER", "out_of_paper", True,
+     "کاغذ/لیبل تمام شده است"),
+    ("PRINTER_STATUS_PAPER_OUT", "out_of_paper", True,
+     "کاغذ/لیبل تمام شده است"),
+    ("PRINTER_STATUS_DOOR_OPEN", "door_open", True,
+     "درِ پرینتر باز است"),
+    ("PRINTER_STATUS_NO_TONER", "no_toner", True,
+     "تونر/ریبون تمام است"),
+    ("PRINTER_STATUS_OUT_OF_MEMORY", "out_of_memory", True,
+     "حافظهٔ پرینتر پر شده است"),
+    ("PRINTER_STATUS_OUTPUT_BIN_FULL", "output_bin_full", True,
+     "سینی خروجی پرینتر پر شده است"),
+    ("PRINTER_STATUS_PENDING_DELETION", "pending_deletion", True,
+     "پرینتر در حال حذف یا تغییر است"),
+    ("PRINTER_STATUS_SERVER_UNKNOWN", "server_unknown", True,
+     "وضعیت پرینتر از سرور چاپ خوانده نمی‌شود"),
+    # این‌ها جلوی چاپ را نمی‌گیرند (اسپولر خودش نوبت می‌دهد / در حال کار است):
+    ("PRINTER_STATUS_BUSY", "busy", False, "پرینتر مشغول است"),
+    ("PRINTER_STATUS_INITIALIZING", "initializing", False,
+     "پرینتر در حال راه‌اندازی است"),
+    ("PRINTER_STATUS_IO_ACTIVE", "io_active", False,
+     "پرینتر در حال تبادل اطلاعات است"),
+)
+
+
+def check_printer_ready(printer_name):
+    """برگشتی‌های درایور پرینتر را می‌خواند — قبل/بعد از ارسال کار.
+
+    خروجی: ``(ok, code, message)`` — وقتی ``ok`` False است، ``message`` به
+    فارسی دقیقاً می‌گوید چه چیزی جلوی چاپ را گرفته (خاموش/آفلاین/کاغذ/خطا/…).
+
+    خواندنِ وضعیت شکست بخورد (بدون pywin32 یا دادهٔ غیرمنتظره) ⇒ ``ok=True``
+    با کد ``unknown`` — نباید به خاطر ناتوانی در قضاوت، چاپِ سالم متوقف شود.
+    """
+    try:
+        win32print, _, _ = _load_win32()
+    except Exception:
+        return True, "unknown", ""
+    handle = None
+    try:
+        try:
+            handle = win32print.OpenPrinter(printer_name)
+            info = win32print.GetPrinter(handle, 2)
+        except Exception as exc:
+            return False, "unavailable", (
+                f"پرینتر در دسترس نیست (خاموش، قطع یا حذف شده): {exc}")
+        try:
+            status = int(info.get("Status") or 0)
+            attributes = int(info.get("Attributes") or 0)
+        except (AttributeError, TypeError, ValueError):
+            return True, "unknown", ""
+        work_offline = getattr(win32print, "PRINTER_ATTRIBUTE_WORK_OFFLINE", None)
+        # isinstance: روی ماژولِ جعلی (Mock) getattr برای هر نامی Mock می‌سازد
+        if isinstance(work_offline, int) and work_offline and (attributes & work_offline):
+            return False, "offline", ("در ویندوز «کار بدون اتصال (Work offline)» "
+                                      "برای این پرینتر فعال است.")
+        reasons = []
+        blocked_code = ""
+        for name, code, blocks, fa in _PRINTER_STATUS_FLAGS:
+            flag = getattr(win32print, name, None)
+            if not isinstance(flag, int) or not flag or not (status & flag):
+                continue
+            if not blocks:
+                debug_log(f"وضعیت پرینتر (بدون توقف چاپ): {name}")
+                continue
+            reasons.append(fa)
+            blocked_code = blocked_code or code
+        if reasons:
+            return False, blocked_code or "not_ready", "؛ ".join(reasons)
+        return True, "ok", ""
+    finally:
+        if handle is not None:
+            try:
+                win32print.ClosePrinter(handle)
+            except Exception:
+                logger.debug("close printer failed", exc_info=True)
+
+
+def parse_copies(value):
+    raw = normalize_digits(str(value if value is not None else '').strip())
+    if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= 100:
+        raise ValueError("تعداد چاپ باید عدد صحیح بین ۱ تا ۱۰۰ باشد")
+    return int(raw)
+
+
+def print_copies(printer_module, copies, *args, **kwargs):
+    count = parse_copies(copies)
+    for index in range(count):
+        try:
+            printer_module.print_label(*args, **kwargs)
+        except Exception as exc:
+            raise PartialPrintError(index, count, exc) from exc
+
+
 def parse_font_px(text):
     """متن کاربر را به اندازهٔ فونت چاپ (پیکسل) تبدیل می‌کند؛ بازه ۶ تا ۱۲۰. در خطا ValueError با پیام فارسی."""
     raw = str(text or "").strip()
@@ -226,6 +356,33 @@ def parse_offset(text):
     if abs(value) > 100:
         raise ValueError("حداکثر انحراف مجاز ۱۰۰ میلی‌متر است")
     return value
+
+
+PRINT_SHIFT_X_KEY = "print_shift_x_mm"
+PRINT_SHIFT_Y_KEY = "print_shift_y_mm"
+
+
+def print_shift(get_kv):
+    """جابه‌جایی کلی چاپ (mm) از kv — مثبت X = راست، مثبت Y = بالا (مثل آفست).
+
+    خالی/نامعتبر/بیرون از ±۱۰۰ = صفر تا kv دست‌کاری‌شده هرگز چاپ را نشکند.
+    """
+    values = []
+    for key in (PRINT_SHIFT_X_KEY, PRINT_SHIFT_Y_KEY):
+        try:
+            values.append(parse_offset(get_kv(key, "")))
+        except (ValueError, TypeError):
+            values.append(0.0)
+    return (values[0], values[1])
+
+
+def apply_print_shift(offset_x_mm, offset_y_mm, shift_mm=None):
+    """افزودن جابه‌جایی کلی به آفست — تنها نقطهٔ اعمال در مسیر چاپ (قانون ۱۳).
+
+    آفست ذخیره‌شدهٔ هر کادر خالص می‌ماند؛ این لایه لحظهٔ چاپ جمع می‌شود.
+    """
+    sx, sy = shift_mm if shift_mm else (0.0, 0.0)
+    return float(offset_x_mm) + float(sx), float(offset_y_mm) + float(sy)
 
 
 PREVIEW_MARGIN_MM = 10.0        # حداقل فاصلهٔ صفحهٔ سفید از لیبل، از هر طرف
@@ -396,12 +553,15 @@ def nudge_offset(offset, direction, step):
 
 def _layout_core(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0, clamp=True):
+                 offset_x_px=0, offset_y_px=0, clamp=False):
     """محاسبهٔ مشترک جای خطوط/کادر — هم layout_lines و هم measure_layout از این استفاده می‌کنند.
 
-    clamp=True (مسیر چاپ واقعی): آفست محدود می‌شود تا محتوا هیچ‌وقت از صفحه بیرون نزند —
-    درایور لیبل‌پرینتر محتوای بیرون صفحه را «صفحهٔ بعد» می‌گیرد و کاغذ جلو می‌رود.
-    clamp=False (پیش‌نمایش/سنجش): مقدار واقعی حفظ می‌شود تا هشدار بیرون‌زدگی کار کند.
+    مورد۲ (۱.۶۶.۵۲): پیش‌فرض **آزاد** است — هیچ برش یا جابه‌جایی خودکاری در کار نیست؛
+    جای واقعی همانی است که کاربر تنظیم کرده و چاپ همان را می‌فرستد.
+
+    clamp=True فقط ابزار **تشخیص** است (سنجش «اگر محدود می‌شد کجا می‌ایستاد» برای
+    هشدار بیرون‌زدگی)؛ درایور لیبل‌پرینتر خودش تصمیم می‌گیرد محتوای بیرون صفحه را
+    چاپ کند یا «صفحهٔ بعد» بگیرد — برنامه جلوی آن را نمی‌گیرد و فقط هشدار می‌دهد.
     """
     lines_text = str(text).splitlines() or [""]
     n = len(lines_text)
@@ -475,8 +635,8 @@ def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
                            text=None, font_px=FONT_HEIGHT_PX):
     """اگر آفست محتوا را به لبه/بیرون صفحه ببرد، پیام فارسی برمی‌گرداند؛ وگرنه ``""``.
 
-    چرا؟ درایور لیبل‌پرینتر محتوایی که از صفحه بیرون بزند را «صفحهٔ بعد» می‌گیرد؛
-    نتیجه: کاغذ جلو می‌رود و متن جابه‌جا می‌شود. کاربر باید بداند چه چیزی خطرناک است.
+    چرا؟ مورد۲: برنامه دیگر چیزی را متوقف یا جابه‌جا نمی‌کند — هشدار فقط می‌گوید
+    درایور لیبل‌پرینتر ممکن است محتوای بیرون صفحه را «صفحهٔ بعد» بگیرد یا نچاپد.
 
     text (اختیاری): متن واقعی؛ اگر داده شود، عرض واقعی هم سنجیده می‌شود (دقیق‌تر).
     dpi: تفکیک‌پذیری دستگاه (همان که از درایور خوانده می‌شود).
@@ -504,7 +664,8 @@ def describe_offset_problem(offset_x_mm, offset_y_mm, page_mm, dpi,
     if not problems:
         return ""
     return ("⚠ آفست بزرگ: " + " و ".join(problems) +
-            " — محتوا به لبه می‌چسبد؛ آفست را کمتر کنید")
+            " — محتوا به لبه می‌چسبد؛ در چاپ همان‌طور ارسال می‌شود "
+            "(درایور ممکن است نچاپد). آفست را کمتر کنید")
 
 
 def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_px):
@@ -551,21 +712,21 @@ def _offset_problem_by_text(offset_x_mm, offset_y_mm, page_mm, dpi, text, font_p
     if cut_x:
         side = "چپ" if cut_x > 0 else "راست"
         parts.append(f"افقی {abs(ox_mm):g}mm از لبهٔ {side} بیرون می‌زد "
-                     f"({abs(cut_x)}px کمتر اعمال شد)")
+                     f"({abs(cut_x)}px خارج از صفحه)")
     if cut_y:
         side = "بالا" if cut_y > 0 else "پایین"
         parts.append(f"عمودی {abs(oy_mm):g}mm از لبهٔ {side} بیرون می‌زد "
-                     f"({abs(cut_y)}px کمتر اعمال شد)")
+                     f"({abs(cut_y)}px خارج از صفحه)")
     if not parts:
         return ""
     return ("⚠ آفست " + " و ".join(parts) +
-            " — برای اینکه درایور آن را «صفحهٔ بعد» نگیرد، همان‌جا متوقف شد. "
-            "آفست را کمتر کنید یا 0 بگذارید.")
+            " — در چاپ همان‌طور ارسال می‌شود؛ درایور ممکن است نچاپد یا "
+            "«صفحهٔ بعد» بگیرد. آفست را کمتر کنید یا 0 بگذارید.")
 
 
 def layout_lines(text, box, page_width_px, page_height_px,
                  margin=PAGE_MARGIN_PX, font_height=FONT_HEIGHT_PX, spacing=LINE_SPACING_PX,
-                 offset_x_px=0, offset_y_px=0, clamp=True):
+                 offset_x_px=0, offset_y_px=0, clamp=False):
     """چیدن خطوط روی صفحه و مستطیل کادر (ریاضی خالص — جدا از GDI برای تست‌پذیری).
 
     offset_x_px / offset_y_px: شیفت جایگاه چاپ به پیکسل (مثبت = راست/پایین).
@@ -750,6 +911,31 @@ def build_custom_devmode(info, width_mm, height_mm):
     return dm
 
 
+def _patch_printer_devmode(info, width_mm, height_mm):
+    """آماده‌سازی DEVMODE واقعی pywin32 یا دیکشنری سازگار برای SetPrinter."""
+    if not isinstance(info, dict):
+        raise ValueError("اطلاعات پرینتر قابل خواندن نیست")
+    result = dict(info)
+    current = info.get("pDevMode")
+    if isinstance(current, dict) and current:
+        patched = build_custom_devmode(current, width_mm, height_mm)
+        result["pDevMode"] = patched
+    elif current is not None and all(hasattr(current, field) for field in
+                                     ("PaperSize", "PaperWidth", "PaperLength", "Fields")):
+        values = build_custom_devmode({"Fields": current.Fields}, width_mm, height_mm)
+        for field in ("PaperSize", "PaperWidth", "Fields"):
+            setattr(current, field, values[field])
+        current.PaperLength = values["PaperHeight"]
+        patched = current
+        result["pDevMode"] = current
+    elif any(k in info for k, _, _ in _DM_FIELDS):
+        patched = build_custom_devmode(info, width_mm, height_mm)
+        result.update(patched)
+    else:
+        raise ValueError("درایور اطلاعات DEVMODE قابل استفاده ارائه نکرد")
+    return result, patched
+
+
 def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
     """DEVMODE کاربر را می‌گیرد، ابعاد لیبل را در آن می‌نشاند و آن را **روی خود درایور**
     ذخیره می‌کند؛ سپس هیچ بافری لازم نیست و DC عادی ساخته می‌شود.
@@ -763,8 +949,7 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
     DEVMODE خوانده، اصلاح و با `SetPrinter` روی سطح ۸/۹/۲ نوشته می‌شود — دقیقاً
     همان کاری که `set_custom_paper_size` می‌کند و ثابت شده کار می‌کند.
 
-    خروجی: (devmode_dict, 0) — فراخواننده نیازی به نگه‌داشتن بافر ندارد.
-    روی خطا RuntimeError — فراخواننده به CreatePrinterDC برمی‌گردد.
+    خروجی: (devmode, level). در خطا RuntimeError برمی‌گردد تا اندازهٔ اشتباه چاپ نشود.
     """
     if sys.platform != "win32":
         raise RuntimeError("DEVMODE صریح فقط روی ویندوز در دسترس است")
@@ -787,19 +972,11 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
             except Exception as exc:
                 last_error = exc
                 continue
-            if not isinstance(info, dict):
+            try:
+                info, patched = _patch_printer_devmode(info, w, h)
+            except (ValueError, TypeError, AttributeError) as exc:
+                last_error = exc
                 continue
-            current = info.get("pDevMode")
-            source = current if isinstance(current, dict) and current else info
-            if not (isinstance(current, dict) and current) and \
-                    not any(k in info for k, _, _ in _DM_FIELDS):
-                continue
-            patched = build_custom_devmode(source, w, h)
-            info = dict(info)
-            if isinstance(current, dict) and current:
-                info["pDevMode"] = patched
-            else:
-                info.update(patched)
             try:
                 win32print.SetPrinter(handle, level, info, 0)
                 debug_log(f"DEVMODE اعمال شد (pywin32، سطح {level}) — لیبل {w:g}×{h:g}mm")
@@ -807,7 +984,7 @@ def _build_custom_devmode_buffer(printer_name, width_mm, height_mm):
             except Exception as exc:
                 last_error = exc
                 continue
-        raise RuntimeError(f"ذخیرهٔ DEVMODE روی درایور ناموفق بود: {last_error}")
+        raise RuntimeError(f"ذخیرهٔ DEVMODE روی درایور ناموفق بود: {last_error or 'درایور اطلاعات کافی نداد'}")
     finally:
         win32print.ClosePrinter(handle)
 
@@ -835,6 +1012,7 @@ def _create_dc_with_devmode(printer_name, width_mm, height_mm):
             if mismatch:
                 debug_log(mismatch)
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass
     return cdc, (devmode, level)
 
@@ -895,6 +1073,7 @@ def detect_paper_mm(printer_name):
                 try:
                     info = win32print.GetPrinter(handle, level)
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     continue
                 if not isinstance(info, dict):
                     continue
@@ -979,7 +1158,7 @@ def format_physical_caps(caps):
             f"آفست فیزیکی ({ox},{oy})px | {dpi_x}dpi")
 
 
-def create_label_font(win32ui_module, name, height_px, style=None):
+def create_label_font(win32ui_module, name, height_px, style=None, escapement=0):
     """ساخت فونتِ لیبل با تلاش‌های سازگار (۱.۴۸.۰) — خروجی: (font, خطاها).
 
     هر نسخهٔ `text_style.font_specs` جدا امتحان می‌شود تا یک نامِ ناسازگارِ کلید
@@ -989,7 +1168,12 @@ def create_label_font(win32ui_module, name, height_px, style=None):
     errors = []
     if win32ui_module is None:
         return None, ["win32ui در دسترس نیست"]
-    for index, spec in enumerate(text_style.font_specs(name, height_px, style)):
+    esc = int(escapement or 0)
+    for index, base_spec in enumerate(text_style.font_specs(name, height_px, style)):
+        spec = dict(base_spec)
+        if esc:
+            spec["escapement"] = esc
+            spec["orientation"] = esc
         try:
             font = win32ui_module.CreateFont(spec)
         except Exception as exc:      # noqa: BLE001 — هر خطای pywin32 یکسان رفتار می‌کند
@@ -1005,7 +1189,8 @@ def create_label_font(win32ui_module, name, height_px, style=None):
 
 def print_label(printer_name, text, box=False, job_name="ICT Printer",
                 offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                paper_width_mm=None, paper_height_mm=None, style=None):
+                paper_width_mm=None, paper_height_mm=None, style=None,
+                render_mode="text", elements=None, context=None, shift_mm=None):
     """چاپ خاموش روی پرینتر انتخابی. در صورت خطا استثنا بالا می‌آید (گیرنده در app_core ثبت می‌کند).
 
     offset_x_mm / offset_y_mm: انحراف جایگاه چاپ برحسب میلی‌متر (مثبت = راست/پایین).
@@ -1013,12 +1198,16 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
     style: سبک متن (ضخیم/مورب/زیرخط/خط‌خورده) — `text_style.normalize` آن را می‌فهمد:
            ``"bold,italic"`` یا دیکشنری ``{"bold": True, …}``. خالی = متن ساده.
     paper_width_mm / paper_height_mm: اگر داده شود، job با DEVMODE صریح (روش Word/Chromium) ارسال می‌شود.
+    render_mode: ``"text"`` (پیش‌فرض) · ``"qr"`` (کد QR) · ``"barcode"`` (بارکد Code 128).
+    elements: لیست المان‌های مستقل (طراح چندالمانی ۱.۶۰.۰)؛ در صورت وجود جایگزین بلوک واحد می‌شود.
     هر قدم به‌طور غیرمسدودکننده در print_debug.log ثبت می‌شود.
     """
     try:
         return _print_label_impl(printer_name, text, box, job_name,
                                  offset_x_mm, offset_y_mm, font_height_px,
-                                 paper_width_mm, paper_height_mm, style)
+                                 paper_width_mm, paper_height_mm, style,
+                                 render_mode=render_mode, elements=elements,
+                                 context=context, shift_mm=shift_mm)
     except Exception:
         debug_log("JOB شکست خورد:\n" + traceback.format_exc())
         raise
@@ -1026,9 +1215,13 @@ def print_label(printer_name, text, box=False, job_name="ICT Printer",
 
 def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                       offset_x_mm=0.0, offset_y_mm=0.0, font_height_px=None,
-                      paper_width_mm=None, paper_height_mm=None, style=None):
+                      paper_width_mm=None, paper_height_mm=None, style=None,
+                      render_mode="text", elements=None, context=None, shift_mm=None):
     if not printer_name:
         raise RuntimeError("پرینتری انتخاب نشده است")
+    # جابه‌جایی کلی چاپ (تنظیمات ← چاپ و ابعاد) — لحظهٔ چاپ به آفست اضافه می‌شود؛
+    # متن، المان‌ها و QR/بارکد همه از همین آفست مؤثر استفاده می‌کنند (قانون ۱۳).
+    offset_x_mm, offset_y_mm = apply_print_shift(offset_x_mm, offset_y_mm, shift_mm)
     if font_height_px is None:
         font_height_px = FONT_HEIGHT_PX
     else:
@@ -1045,15 +1238,26 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         if default and default != printer_name:
             debug_log(f"هشدار: پرینتر پیش‌فرض ویندوز «{default}» است ولی به «{printer_name}» ارسال شد")
 
+        # ۱.۶۶.۵۱ (بازخورد صاحب پروژه): برگشتی درایور پیش از ارسال — پرینتر
+        # خاموش/آفلاین معمولاً StartDoc را هم قبول می‌کند (اسپولر ویندوز) و کار
+        # بی‌صدا در صف می‌ماند؛ بدون این بررسی «چاپ شد» گزارش می‌شد در حالی که
+        # چیزی چاپ نشده. حالا کار اصلاً ارسال نمی‌شود و دلیل به فارسی گزارش
+        # می‌شود تا کاربر بداند چرا برچسب بیرون نیامده.
+        ready, ready_code, ready_reason = check_printer_ready(printer_name)
+        if not ready:
+            debug_log(f"پرینتر آماده نیست ({ready_code}): {ready_reason}")
+            raise PrinterNotReadyError(f"چاپ انجام نشد — {ready_reason}",
+                                       code=ready_code)
+
         hDC = None
         devmode_keepalive = None
         if paper_width_mm is not None and paper_height_mm is not None:
             try:
                 hDC, devmode_keepalive = _create_dc_with_devmode(printer_name, paper_width_mm, paper_height_mm)
                 debug_log(f"CreateDC با DEVMODE صریح موفق — صفحه {paper_width_mm}×{paper_height_mm}mm (روش Word/Chromium)")
-            except Exception:
-                debug_log("DEVMODE صریح ناموفق بود — برگشت به CreatePrinterDC:\n" + traceback.format_exc())
-                hDC = None
+            except Exception as exc:
+                debug_log("تنظیم ابعاد کاغذ ناموفق بود:\n" + traceback.format_exc())
+                raise RuntimeError(f"تنظیم ابعاد لیبل در درایور ناموفق بود: {exc}") from exc
         if hDC is None:
             hDC = win32ui.CreateDC()
             hDC.CreatePrinterDC(printer_name)
@@ -1092,6 +1296,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
             if warn:
                 debug_log(warn)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         # مقایسهٔ ابعاد درایور با تنظیمات (آستانهٔ قدیمی ۴۰۰×۲۰۰ برای لیبل ۱۶×۱۰ مثبت کاذب بود)
         if paper_width_mm is not None and paper_height_mm is not None:
@@ -1105,6 +1310,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                     debug_log(f"ابعاد هم‌خوان — تنظیمات {paper_width_mm:g}×{paper_height_mm:g}mm، "
                               f"درایور {got_mm[0]:.2f}×{got_mm[1]:.2f}mm")
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         # ۱.۴۸.۰ (باگ «اندازهٔ فونت کار نمی‌کند»): pywin32 فیلدِ خط‌خورده را با
         # نامِ «strikeOut» می‌شناسد، نه «strikeout»؛ استثنا یعنی font=None و چاپ با
@@ -1122,8 +1328,7 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         # قبلاً clamp=True در layout_lines وقتی عرض متن نزدیک به عرض لیبل بود
         # (max_dx ≈ 0)، آفست کاربر (مثلاً X=+8mm) را می‌برید و متن را همیشه در
         # یک جایگاه ثابت چاپ می‌کرد! حالا مختصات دقیقاً عین پیش‌نمایش (clamp=False)
-        # محاسبه می‌شود و برای جلوگیری از شیفت کاغذ در درایور، خروجی روی DC با
-        # IntersectClipRect(0, 0, page_w, page_h) در مرز لیبل بریده می‌شود.
+        # محاسبه می‌شود؛ مرز لیبل فقط راهنماست و برش اضافی روی DC اعمال نمی‌شود.
         lay = layout_lines(text, box, page_w, page_h,
                            font_height=font_height_px,
                            offset_x_px=off_x_px, offset_y_px=off_y_px,
@@ -1151,25 +1356,56 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         debug_log("StartPage موفق")
         pen = None
         try:
-            # ۱.۵۳.۱: بریدن خروجی در مرز فیزیکی صفحهٔ لیبل تا انتهای متنِ بیرون‌زده
-            # باعث شیفت کاغذ («صفحهٔ بعد») در درایور لیبل‌پرینتر نشود.
-            try:
-                hDC.IntersectClipRect((0, 0, page_w, page_h))
-            except Exception:
-                pass
-            if font is not None:
-                hDC.SelectObject(font)
-            if lay["box"]:
-                # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
+            import label_elements as _le
+            import codes as _codes
+            mode = _codes.normalize_mode(render_mode)
+            parsed_els = _le.parse_elements(elements) if mode == _codes.MODE_TEXT else []
+            if mode == _codes.MODE_TEXT and not parsed_els and _le.has_directives(text):
+                parsed_els = _le.parse_template_lines(
+                    text, page_h_mm=page_h_mm or 20.0, font_px=font_height_px, style=style)
+            if parsed_els:
+                dpi_x = 0
+                dpi_y = 0
                 try:
-                    x1, y1, x2, y2 = lay["box"]
-                    pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
-                    hDC.SelectObject(pen)
-                    hDC.Rectangle(x1, y1, x2, y2)
+                    dpi_x = int(hDC.GetDeviceCaps(LOGPIXELSX) or 0)
+                    dpi_y = int(hDC.GetDeviceCaps(LOGPIXELSY) or 0)
                 except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
                     pass
-            for x, y, line in lay["lines"]:
-                hDC.TextOut(x, y, line)
+                actual_w_mm = (page_w * 25.4 / dpi_x) if dpi_x > 0 else (page_w_mm or 40.0)
+                actual_h_mm = (page_h * 25.4 / dpi_y) if dpi_y > 0 else (page_h_mm or 20.0)
+                _le.draw_elements_on_dc(
+                    hDC, parsed_els, context, page_w, page_h,
+                    actual_w_mm, actual_h_mm,
+                    make_font_fn=lambda px, style=None, escapement=0: create_label_font(
+                        win32ui, PRINT_FONT, px, style=style, escapement=escapement),
+                    offset_x_mm=offset_x_mm, offset_y_mm=offset_y_mm,
+                )
+            else:
+                import codes as _codes
+                mode = _codes.normalize_mode(render_mode)
+                if mode in (_codes.MODE_QR, _codes.MODE_BARCODE):
+                    _codes.draw_code_on_dc(hDC, mode, text, page_w, page_h,
+                                           off_x_px=off_x_px, off_y_px=off_y_px)
+                else:
+                    if font is not None:
+                        hDC.SelectObject(font)
+                    if lay["box"]:
+                        # کادر صرفاً تزئینی است؛ اگر کشیده نشد، خودِ چاپ متن باید انجام شود
+                        try:
+                            x1, y1, x2, y2 = lay["box"]
+                            pen = win32ui.CreatePen(0, 6, 0)  # PS_SOLID, ضخامت ۶
+                            prev_pen = hDC.SelectObject(pen)
+                            try:
+                                hDC.Rectangle(x1, y1, x2, y2)
+                            finally:
+                                if prev_pen is not None:
+                                    hDC.SelectObject(prev_pen)
+                        except Exception:
+                            logger.debug("exception swallowed (A14)", exc_info=True)
+                            pass
+                    for x, y, line in lay["lines"]:
+                        hDC.TextOut(x, y, line)
         finally:
             try:
                 hDC.EndPage()
@@ -1181,10 +1417,78 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
                 if obj is not None:
                     obj.DeleteObject()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         hDC.DeleteDC()
+    # ۱.۶۶.۵۱: برگشتی درایور بعد از ارسال — اگر پرینتر همین‌جا آفلاین/ناموجود
+    # شده باشد، کار در صف ویندوز مانده و ممکن است بعداً چاپ شود؛ صریح گزارش
+    # می‌شود تا کاربر قبل از تلاش مجدد صف چاپ ویندوز را ببیند (خطر چاپ تکراری).
+    ready, ready_code, ready_reason = check_printer_ready(printer_name)
+    if not ready and ready_code in ("offline", "unavailable", "error", "paper_out"):
+        debug_log(f"برگشتی درایور بعد از ارسال ناموفق ({ready_code}): {ready_reason}")
+        raise PrinterNotReadyError(
+            f"کار در صف چاپ ویندوز قرار گرفت اما پرینتر چاپ نکرد — {ready_reason}؛ "
+            "ممکن است پس از روشن شدن پرینتر چاپ شود — قبل از تلاش مجدد "
+            "صف چاپ ویندوز را بررسی کنید", code=ready_code)
     debug_log("JOB پایان یافت (موفق)")
 
+
+
+# ۱.۶۶.۹۵: وقتی درایور DEVMODE یا فرم‌ها را از مسیر اولیه نمی‌دهد (مثل POSTEK
+# C168/300s)، همان دو API استانداردی که نرم‌افزار خودِ سازنده استفاده می‌کند:
+#   * DeviceCapabilities → فهرست کاغذ/لیبل‌های درایور با نام و ابعاد (۰٫۱ میلی‌متر)
+#   * DocumentProperties(DM_OUT_BUFFER) → DEVMODE واقعی چاپگر
+DC_PAPERS, DC_PAPERSIZE, DC_PAPERNAMES = 2, 3, 16
+DM_OUT_BUFFER = 0x00000008
+
+
+def forms_from_capabilities(names, sizes):
+    """(نام‌های کاغذ، اندازه‌ها) از DeviceCapabilities → همان قالب ``format_forms``.
+
+    اندازه‌ها به ۰٫۱ میلی‌متر هستند (همان واحد DEVMODE) و ممکن است کوتاه‌تر از
+    فهرست نام‌ها باشند؛ در آن حالت فقط نام نمایش داده می‌شود.
+    """
+    rows = []
+    for index, name in enumerate(names or []):
+        size = None
+        if sizes and index < len(sizes):
+            # DeviceCapabilities اندازه را ۰٫۱ میلی‌متر می‌دهد، ولی Size در
+            # EnumForms هزارم میلی‌متر است؛ همان واحد رایج format_forms.
+            pair = sizes[index]
+            try:
+                size = (int(pair[0]) * 100, int(pair[1]) * 100)
+            except (TypeError, ValueError, IndexError):
+                size = None
+        rows.append({"pName": str(name), "Size": size})
+    return rows
+
+
+def devmode_to_dict(devmode):
+    """PyDEVMODE (خروجی DocumentProperties) را به دیکشنری قابل خلاصه‌سازی تبدیل می‌کند."""
+    if devmode is None:
+        return {}
+    if isinstance(devmode, dict):
+        return dict(devmode)
+    out = {}
+    for key, _label, _kind in _DM_FIELDS:
+        try:
+            value = getattr(devmode, key)
+        except AttributeError:
+            continue
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def _forms_from_device_capabilities(win32print, printer_name, handle):
+    """فهرست کاغذ/لیبل‌ها از DeviceCapabilities (مسیر دوم خواندن فرم‌ها)."""
+    info = win32print.GetPrinter(handle, 2)
+    port = ""
+    if isinstance(info, dict):
+        port = info.get("pPortName") or ""
+    names = win32print.DeviceCapabilities(printer_name, port, DC_PAPERNAMES)
+    sizes = win32print.DeviceCapabilities(printer_name, port, DC_PAPERSIZE)
+    return forms_from_capabilities(names, sizes)
 
 
 def get_devmode_summary(printer_name):
@@ -1203,6 +1507,7 @@ def get_devmode_summary(printer_name):
             try:
                 info = win32print.GetPrinter(handle, level)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
             if not isinstance(info, dict):
                 continue
@@ -1211,6 +1516,15 @@ def get_devmode_summary(printer_name):
                 return summarize_devmode(dm)
             if any(k in info for k, _, _ in _DM_FIELDS):
                 return summarize_devmode(info)
+        # مسیر دوم: DEVMODE واقعی چاپگر از DocumentProperties
+        try:
+            devmode = win32print.DocumentProperties(0, handle, printer_name, None,
+                                                    DM_OUT_BUFFER)
+            rows = summarize_devmode(devmode_to_dict(devmode))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
         return []
     finally:
         win32print.ClosePrinter(handle)
@@ -1224,17 +1538,32 @@ def list_forms(printer_name):
     except Exception as exc:
         raise RuntimeError(f"باز کردن پرینتر ناموفق بود: {exc}")
     try:
+        # مسیر اول: EnumForms (pywin32 فقط هندل پرینتر را می‌گیرد).
         try:
-            forms = win32print.EnumForms(handle, 2)
-        except Exception as exc:
-            raise RuntimeError(f"خواندن فرم‌ها/اندازه‌ها ناموفق بود: {exc}")
-        return format_forms(forms)
+            rows = format_forms(win32print.EnumForms(handle))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
+        # مسیر دوم: فهرست کاغذ/لیبل‌های درایور از DeviceCapabilities — این همان
+        # لیستی است که نرم‌افزار خودِ سازنده نشان می‌دهد (درایورهای POSTEK
+        # معمولاً EnumForms را پشتیبانی نمی‌کنند).
+        try:
+            rows = format_forms(_forms_from_device_capabilities(win32print, printer_name,
+                                                                handle))
+            if rows:
+                return rows
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
+        # هیچ‌کدام جواب نداد: فهرست خالی (کادر «منبع فرمی گزارش نشد» می‌ماند،
+        # نه پیام قرمز و گنگِ «ناموفق بود: 0»).
+        return []
     finally:
         win32print.ClosePrinter(handle)
 
 
 def _print_ui_entry(switch, printer_name):
-    """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصویات، /k صفحهٔ تست."""
+    """اجرای rundll32 printui.dll (ویندوز) — /e ترجیحات چاپ، /p خصوصیات، /k صفحهٔ تست."""
     try:
         subprocess.Popen(["rundll32.exe", "printui.dll,PrintUIEntry", switch, "/n", printer_name])
     except Exception as exc:
@@ -1320,23 +1649,17 @@ def set_custom_paper_size(printer_name, width_mm, height_mm):
             try:
                 info = win32print.GetPrinter(handle, level)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
-            if not isinstance(info, dict):
-                continue
-            dm = info.get("pDevMode")
-            if isinstance(dm, dict) and dm:
-                patched = build_user_devmode(dm, width_mm, height_mm)
-                info = dict(info)
-                info["pDevMode"] = patched
-            elif any(k in info for k, _, _ in _DM_FIELDS):
-                patched = build_user_devmode(info, width_mm, height_mm)
-                info = patched
-            else:
+            try:
+                info, _patched = _patch_printer_devmode(info, width_mm, height_mm)
+            except (ValueError, TypeError, AttributeError):
                 continue
             try:
                 win32print.SetPrinter(handle, level, info, 0)
                 return level
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 continue
         raise RuntimeError(
             "درایور این پرینتر اجازهٔ تنظیم اندازهٔ سفارشی را نداد "

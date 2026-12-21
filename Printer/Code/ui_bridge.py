@@ -24,6 +24,10 @@ import users_search
 import users_view
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class UsersBridge:
     """API پنجرهٔ «مدیریت کاربران» برای رابط HTML."""
 
@@ -39,6 +43,7 @@ class UsersBridge:
         try:
             self.store.log_event(username, action, actor=self.current_user or "ui", detail=detail)
         except Exception:          # لاگ نباید عملیات اصلی را بشکند
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
 
     @staticmethod
@@ -65,50 +70,123 @@ class UsersBridge:
         return {"ok": True, "role": role, "permissions": list(perms.defaults_for(role))}
 
     # ------------------------------------------------------------ نوشتن
+    def _actor(self):
+        return users_view.actor_context(self.store, self.current_user)
+
+    def _target_user(self, username):
+        if not username or not hasattr(self.store, "get_user"):
+            return None
+        return self.store.get_user(username)
+
     def create_user(self, data=None):
         data = self._clean(data)
+        is_admin, actor_perms, can_dedup = self._actor()
+        role = (data.get("role") or "operator").strip()
+        req_perms = data.get("permissions")
+        dedup_parts = data.get("dedup_parts")
+        if not is_admin:
+            if role == "admin":
+                return self._payload("فقط ادمین می‌تواند حساب ادمین بسازد.", False)
+            eff_req = perms.effective(role, req_perms)
+            if not eff_req.issubset(actor_perms):
+                return self._payload("فقط می‌توانید در حد دسترسی‌های خودتان مجوز تعریف کنید.", False)
+            if not can_dedup:
+                dedup_parts = list(dedup.DEFAULT)
         ok, message = self.store.create_user(
-            data.get("username", ""), data.get("password", ""), data.get("role", "operator"),
-            code=data.get("code", ""), permissions=data.get("permissions"),
-            dedup_parts=data.get("dedup_parts"))
+            data.get("username", ""), data.get("password", ""), role,
+            code=data.get("code", ""), permissions=req_perms,
+            dedup_parts=dedup_parts,
+            dup_quota_daily=data.get("dup_quota_daily"))
         if ok:
             self._log(data.get("username", ""), "user_create",
-                      detail="نقش: %s · شناسهٔ تکرار: %s" % (
-                          auth.role_label(data.get("role", "")),
-                          dedup.summary(data.get("dedup_parts"))))
+                      detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ چاپ تکراری: %s" % (
+                          auth.role_label(role),
+                          dedup.summary(dedup_parts),
+                          data.get("dup_quota_daily") or "۰"))
         return self._payload(message, ok)
 
     def update_user(self, data=None):
         data = self._clean(data)
-        old_name = data.get("username", "")
+        old_name = (data.get("username") or "").strip()
         new_name = data.get("new_username")
+        is_admin, actor_perms, can_dedup = self._actor()
+        role = data.get("role")
+        req_perms = data.get("permissions")
+        dedup_parts = data.get("dedup_parts")
+        if not is_admin:
+            if old_name.lower() == (self.current_user or "").strip().lower():
+                return self._payload("نمی‌توانید تنظیمات حساب خودتان را تغییر دهید.", False)
+            target = self._target_user(old_name)
+            if target and target.get("role") == "admin":
+                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
+            if (role or "").strip() == "admin":
+                return self._payload("فقط ادمین می‌تواند نقش ادمین تعیین کند.", False)
+            if target:
+                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
+                if not target_perms.issubset(actor_perms):
+                    return self._payload("نمی‌توانید کاربری با دسترسی بالاتر از خودتان را ویرایش کنید.", False)
+            next_role = (role or (target.get("role") if target else "operator")).strip()
+            eff_req = perms.effective(next_role, req_perms if req_perms is not None
+                                      else (target.get("permissions") if target else None))
+            if not eff_req.issubset(actor_perms):
+                return self._payload("فقط می‌توانید در حد دسترسی‌های خودتان مجوز تعریف کنید.", False)
+            if not can_dedup and target is not None:
+                dedup_parts = target.get("dedup_parts")
         ok, message = self.store.update_user(
-            old_name, role=data.get("role"), code=data.get("code"),
-            permissions=data.get("permissions"), dedup_parts=data.get("dedup_parts"),
-            current_user=self.current_user, new_username=new_name)
+            old_name, role=role, code=data.get("code"),
+            permissions=req_perms, dedup_parts=dedup_parts,
+            current_user=self.current_user, new_username=new_name,
+            dup_quota_daily=data.get("dup_quota_daily"))
         if ok:
             shown_name = str(new_name).strip() if new_name and str(new_name).strip() else old_name
             rename_note = f" · تغییر نام از «{old_name}»" if shown_name != old_name else ""
+            # مقدار واقعِ ذخیره‌شده (نه مقدارِ خامِ ورودی — «دست نخوردن» هم دیده شود)
+            target_now = self._target_user(shown_name) or {}
+            quota_now = target_now.get("dup_quota_daily")
+            quota_note = str(quota_now) if quota_now is not None else "—"
+            role_now = target_now.get("role") if target_now.get("role") else (role or "")
+            dedup_now = (target_now.get("dedup_parts")
+                         if "dedup_parts" in target_now else dedup_parts)
             self._log(shown_name, "user_update",
-                      detail="نقش: %s · شناسهٔ تکرار: %s%s" % (
-                          auth.role_label(data.get("role", "")),
-                          dedup.summary(data.get("dedup_parts")),
+                      detail="نقش: %s · شناسهٔ تکرار: %s · سهمیهٔ تکراری: %s%s" % (
+                          auth.role_label(role_now),
+                          dedup.summary(dedup_now),
+                          quota_note,
                           rename_note))
         return self._payload(message, ok)
 
     def change_password(self, data=None):
         data = self._clean(data)
+        target_name = (data.get("username") or "").strip()
+        is_admin, actor_perms, _can_dedup = self._actor()
+        if not is_admin:
+            target = self._target_user(target_name)
+            if target and target.get("role") == "admin":
+                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
+            if target and target_name.lower() != (self.current_user or "").strip().lower():
+                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
+                if not target_perms.issubset(actor_perms):
+                    return self._payload("نمی‌توانید رمز کاربری با دسترسی بالاتر از خودتان را تغییر دهید.", False)
         password = data.get("password", "")
         confirm = data.get("confirm", password)
         problem = auth.validate_password(password, confirm)
-        ok = False if problem else bool(self.store.set_password(data.get("username", ""), password))
+        ok = False if problem else bool(self.store.set_password(target_name, password))
         if ok:
-            self._log(data.get("username", ""), "password_change")
+            self._log(target_name, "password_change")
         return self._payload(problem or ("رمز عوض شد." if ok else "تغییر رمز انجام نشد."), ok)
 
     def delete_user(self, data=None):
         data = self._clean(data)
-        username = data.get("username", "")
+        username = (data.get("username") or "").strip()
+        is_admin, actor_perms, _can_dedup = self._actor()
+        if not is_admin:
+            target = self._target_user(username)
+            if target and target.get("role") == "admin":
+                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
+            if target:
+                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
+                if not target_perms.issubset(actor_perms):
+                    return self._payload("نمی‌توانید کاربری با دسترسی بالاتر از خودتان را حذف کنید.", False)
         ok, message = self.store.delete_user(username, current_user=self.current_user or None)
         if ok:
             self._log(username, "user_delete")

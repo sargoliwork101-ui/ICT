@@ -17,6 +17,37 @@ def sample_path(name):
     return os.path.join(SAMPLES, name)
 
 
+def fill_serial(text, value):
+    """همان متن گزارش، ولی با «Serial Number» پر — نمونهٔ واقعی سریال ندارد.
+
+    ۱.۶۶.۸۲: هر شرطِ تیک‌خوردهٔ خالی مانع چاپ است؛ تست‌هایی که موضوعشان چیزِ
+    دیگری است، گزارش را با سریال می‌سازند تا به آن شرط نخورند.
+    """
+    import re as _re
+    return _re.sub(r"(?im)^serial[ \t]*number[ \t]*:[^\r\n]*$",
+                   "Serial Number: " + str(value), text, count=1)
+
+
+def _serial_of(text):
+    import re as _re
+    found = _re.search(r"(?im)^serial[ \t]*number[ \t]*:[ \t]*([^\r\n]*)$", text)
+    return (found.group(1).strip() if found else "")
+
+
+def copy_sample(src, dest, serial=None):
+    """کپی نمونهٔ گزارش در مسیر مقصد.
+
+    اگر ``serial`` داده شود و نمونه خودش سریال نداشته باشد، همان مقدار گذاشته
+    می‌شود؛ نمونه‌ای که سریال دارد (مثل نمونهٔ شاهد) دست‌نخورده می‌ماند.
+    """
+    text = open(sample_path(src), encoding="utf-8-sig").read()
+    if serial is not None and not _serial_of(text):
+        text = fill_serial(text, serial)
+    with open(dest, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return dest
+
+
 def temp_db_path():
     fd, path = tempfile.mkstemp(prefix="ict_printer_test_", suffix=".db")
     os.close(fd)
@@ -31,7 +62,7 @@ class FakePrinter:
         self.calls = []          # [(printer, text, box)]
         self.fail_with = fail_with  # خطا برای شبیه‌سازی خرابی پرینتر
 
-    def print_label(self, printer_name, text, box=False, job_name="ICT Printer"):
+    def print_label(self, printer_name, text, box=False, job_name="ICT Printer", **kwargs):
         if self.fail_with is not None:
             raise RuntimeError(str(self.fail_with))
         self.calls.append((printer_name, text, bool(box)))

@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import auth
+import db
 import theme
 try:
     import fonts
@@ -34,6 +35,7 @@ def run_login(db_path):
     """
     result = {}
 
+    theme.set_app_user_model_id()           # آیکون مستقل در نوار وظیفهٔ ویندوز
     theme.install_rtl_texts(tk, ttk)   # قاعدهٔ مرکزی RTL (قبل از ساخت ویجت‌ها)
     win = tk.Tk()
     win.title(theme.rtl("ICT Printer — ورود"))
@@ -95,7 +97,17 @@ def run_login(db_path):
     lbl_error = tk.Label(inner, text="", bg=_CARD, fg=_ERROR, font=("Vazirmatn", 9))
     lbl_error.pack(pady=(6, 0))
 
-    users = auth.UserStore(db_path)
+    try:
+        users = auth.UserStore(db_path)
+    except Exception as exc:
+        if not db.is_server_path(db_path):
+            raise
+        # ۱.۶۶.۵۵ (حالت سرور): بدون سرور نمی‌توان ورود را باز کرد — پیام فارسی
+        from tkinter import messagebox as _mb
+        _mb.showerror("ورود",
+                      f"اتصال به دیتابیس سرور ممکن نشد:\n{exc}\n\n"
+                      "اتصال شبکه و سرور را بررسی کنید و دوباره تلاش کنید.")
+        raise SystemExit(3)
     auth.log_login_startup(db_path)
 
     def submit(event=None):
@@ -109,11 +121,13 @@ def run_login(db_path):
             ent_pass.delete(0, "end")
             ent_pass.focus_set()
             return
-        users.log_event(username, "login_ok")
-        auth.remember_username(db_path, username)      # برای پیش‌پر کردن ورود بعدی
-        result.update({"username": username, "role": role,
-                       "code": users.code_for(username),
-                       "permissions": sorted(users.permissions_for(username))})
+        user_row = users.get_user(username) or {}
+        canonical = user_row.get("username") or username
+        users.log_event(canonical, "login_ok")
+        auth.remember_username(db_path, canonical)     # برای پیش‌پر کردن ورود بعدی
+        result.update({"username": canonical, "role": role,
+                       "code": users.code_for(canonical),
+                       "permissions": sorted(users.permissions_for(canonical))})
         win.destroy()
 
     bg, fg, hover = theme.flat_button("accent", _P)

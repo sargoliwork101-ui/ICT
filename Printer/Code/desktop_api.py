@@ -24,7 +24,9 @@ import threading
 import auth
 import backup
 import config
+import db
 import db_setup
+import default_templates
 import driver_bridge
 import history_bridge
 import logs_bridge
@@ -32,6 +34,9 @@ import main_bridge
 import permissions as perms
 import position_bridge
 import printing
+import app_core
+import dup_auth
+import jalali
 import session_bridge
 import settings_bridge
 import storage
@@ -44,6 +49,10 @@ import witness_store
 _LOGIN_FIRST = "برای این کار باید وارد حساب خود شوید."
 _ADMIN_ONLY = "پشتیبان‌گیری و بازگردانی فقط با حساب ادمین ممکن است."
 
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 def _denied(key):
     return (f"دسترسی «{perms.label(key)}» برای حساب شما فعال نیست. "
@@ -90,10 +99,14 @@ class DesktopApi:
     """درگاه واحد رابط تازه به منطق برنامه."""
 
     def __init__(self, db_path, folder_picker=None, save_picker=None, open_picker=None,
-                 printer_module=None, watcher_factory=None, login_required=None):
+                 printer_module=None, watcher_factory=None, login_required=None,
+                 recovery_token_path=None):
         self.db_path = str(db_path)
+        self._recovery_token_path = recovery_token_path
         # ۱.۴۷.۰: اولین اجرا ← دیتابیس خودش ساخته می‌شود؛ اجرای بعدی ← همان استفاده می‌شود
         self.database = db_setup.ensure_database(self.db_path)
+        if not self.database.get("ok"):
+            raise RuntimeError(f"دیتابیس باز نشد ({self.db_path}): {self.database.get('message', 'خطای نامشخص')}")
         self._history = storage.PrintHistory(self.db_path)
         try:
             import backup as _backup_mod
@@ -101,18 +114,23 @@ class DesktopApi:
             _ab_hrs = int(self._history.get_kv("auto_backup_interval_hours", "24") or 24)
             _backup_mod.ensure_daily_backup(self.db_path, enabled=_ab_on, interval_hours=_ab_hrs)
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         self._store = auth.UserStore(self.db_path)
         self._login_required = bool(config.LOGIN_REQUIRED if login_required is None
                                     else login_required)
         self._session = session_bridge.SessionBridge(self.db_path, self._store,
-                                                     self._login_required)
+                                                     self._login_required,
+                                                     recovery_token_path=recovery_token_path)
         self._folder_picker = folder_picker
         self._save_picker = save_picker
         self._open_picker = open_picker
         self._printer_module = printer_module or printing
         self._watcher_factory = watcher_factory
         self._lock = threading.RLock()
+        self._duplicate_attempt_lock = threading.Lock()
+        self._duplicate_attempts = {}
+        self._duplicate_window_topmost = None
         self._user = None
         self._main = None
         self._users = None
@@ -196,6 +214,8 @@ class DesktopApi:
             "user": dict(user) if user else None,
             # فقط مجوزهای واقعیِ کاربر (کلیدِ نبوده = False) — همان منطق `can()` در Tk
             "can": {key: True for key in perms.KEYS if key in self._permissions()} if user else {},
+            "ui_zoom": settings_bridge.display_zoom(self._history, "ui_zoom", 75, 150),
+            "preview_zoom": settings_bridge.display_zoom(self._history, "preview_zoom", 50, 200),
             "theme": theme.current_name(),
             "theme_css": settings_bridge.theme_css(theme.current_name()),
             # کلید کلی «نمونه‌های شاهد» — تب فقط وقتی روشن باشد دیده می‌شود (۱.۴۲.۰)
@@ -223,11 +243,15 @@ class DesktopApi:
             self._user["username"], data.get("old", ""), data.get("new", ""),
             data.get("confirm", ""), can_manage_users="manage_users" in self._permissions())
 
-    def recover_access(self):
-        """«رمز ادمین فراموش شده» — قبل از ورود هم در دسترس است (صفحهٔ ورود)."""
+    def recover_access(self, data=None):
+        """«رمز ادمین فراموش شده» — قبل از ورود هم در دسترس است (صفحهٔ ورود).
+
+        ورودی: {"token": "..."} از فایل admin_recovery.token؛ بدون توکن معتبر رد می‌شود.
+        """
+        data = data if isinstance(data, dict) else {}
         if self._user is not None:
             self._close_session(logout=True)
-        return self._session.recover()
+        return self._session.recover(data.get("token"))
 
     def shutdown(self):
         """بستن برنامه: توقف پایش و ثبت خروج (مثل بستن پنجرهٔ Tk)."""
@@ -267,6 +291,7 @@ class DesktopApi:
             try:
                 self._watch.restart()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         message = ("از حالا هر گزارش تازه در زیرپوشه‌های این مسیر هم بررسی و چاپ می‌شود."
                    if value else "از حالا فقط خودِ همین پوشه بررسی می‌شود.")
@@ -299,6 +324,7 @@ class DesktopApi:
         """۱.۴۸.۰: «تاریخ و ساعت: مثل حالا / شمسی و فارسی» از صفحهٔ چاپ."""
         return self._main.set_datetime_mode(mode)
 
+    @_requires("templates")
     def save_templates(self, data=None):
         return self._main.save_templates(data)
 
@@ -311,6 +337,129 @@ class DesktopApi:
     @_requires("print")
     def print_test_text(self, text=None, font=None):
         return self._main.print_test_text(text=text, font=font)
+
+    @_requires_auth
+    def _report_path(self, path):
+        """اعتبارسنجی مسیرِ فایل داخل پوشهٔ گزارش‌ها → ``(real, خطا یا None)``."""
+        path = str(path or "").strip()
+        folder = (self._main.folder or "").strip()
+        if not folder:
+            return "", "پوشهٔ گزارش‌ها تنظیم نشده است."
+        real = os.path.realpath(path)
+        root = os.path.realpath(folder)
+        if not (real == root or real.startswith(root + os.sep)):
+            return "", "مسیرِ فایل خارج از پوشهٔ گزارش‌هاست."
+        if not os.path.isfile(real) or not real.lower().endswith(".txt"):
+            return "", "فایلِ گزارش پیدا نشد یا معتبر نیست."
+        return real, None
+
+    def set_duplicate_dialog_topmost(self, visible=True):
+        """فراخوانی پنجرهٔ اصلی برنامه به لایهٔ بالایی ویندوز برای مودال تکراری."""
+        if self._user is None:
+            return {"ok": False, "auth_required": True, "message": _LOGIN_FIRST}
+        handler = self._duplicate_window_topmost
+        if not callable(handler):
+            return {"ok": False, "message": "کنترل پنجرهٔ بومی در این محیط در دسترس نیست."}
+        try:
+            return {"ok": bool(handler(bool(visible)))}
+        except Exception as exc:
+            logger.debug("duplicate modal topmost failed", exc_info=True)
+            return {"ok": False, "message": str(exc)}
+
+    def duplicate_print(self, path, username="", password="", reason="", attempt_id=None):
+        """چاپِ تکراریِ «تأییدشده» (درخواست مستقیم صاحب پروژه).
+
+        شرط‌ها (هر سه با هم): رمزِ کاربرِ دارای سهمیهٔ روزانهٔ بیشتر از صفر،
+        سهمیهٔ باقی‌ماندهٔ امروز، و دلیلِ الزامی. هر لیبل ۱ واحد سهمیه مصرف
+        می‌کند و فقط با چاپِ موفق؛ همه در لاگِ رویدادهای حساب ثبت می‌شود.
+        """
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        real, error = self._report_path(path)
+        if error:
+            return {"ok": False, "message": error}
+        actor = (self._user.get("username") or "")
+        info = dup_auth.authorize(self._store, self._history, username, password,
+                                  reason, actor=actor)
+        if not info.get("ok"):
+            return {"ok": False, "message": info.get("message", "تأیید انجام نشد."),
+                    "code": info.get("code", "")}
+        if self._watch is None:
+            return {"ok": False, "message": "پل پایش در دسترس نیست."}
+        attempt_key = str(attempt_id or "").strip()
+        prior_attempts = None
+        if attempt_key:
+            with self._duplicate_attempt_lock:
+                prior_attempts = int(self._duplicate_attempts.get(attempt_key, 0))
+                if prior_attempts >= 2:
+                    return {"ok": False, "code": "retry_limit", "attempts_used": prior_attempts,
+                            "retry_allowed": False,
+                            "message": "برای این گزارش، چاپ اولیه و یک تلاش دوباره انجام شده است؛ تلاش دیگری مجاز نیست."}
+                self._duplicate_attempts[attempt_key] = prior_attempts + 1
+                if len(self._duplicate_attempts) > 1000:
+                    oldest = next(iter(self._duplicate_attempts))
+                    self._duplicate_attempts.pop(oldest, None)
+        result, parsed, event = self._watch.process_duplicate(real, info)
+        filename = (parsed or {}).get("filename") or os.path.basename(real)
+        printer_failed = (result == app_core.RESULT_FAILED
+                          and bool((parsed or {}).get("print_error"))
+                          and int((parsed or {}).get("print_completed", 0) or 0) == 0)
+        if attempt_key and result != app_core.RESULT_PRINTED and not printer_failed:
+            # شکستِ جزئی یعنی یک یا چند لیبل واقعاً به پرینتر ارسال شده؛ آن را
+            # دوباره نمی‌فرستیم تا چاپ تکراری/اضافی ساخته نشود.
+            with self._duplicate_attempt_lock:
+                self._duplicate_attempts[attempt_key] = 2
+        attempts_used = (self._duplicate_attempts.get(attempt_key, 0) if attempt_key else None)
+        if result == app_core.RESULT_PRINTED:
+            used = dup_auth.consume(self._store, self._history, info,
+                                    detail=f"{filename} · {real}")
+            remaining = max(0, int(info["limit"]) - used)
+            message = (f"تکراری چاپ شد — {jalali.fa_digits(used)} از "
+                       f"{jalali.fa_digits(info['limit'])} سهمیهٔ امروزِ "
+                       f"«{info['confirmer']}»")
+            return {"ok": True, "result": result, "used": used,
+                    "limit": info["limit"], "remaining": remaining,
+                    "confirmer": info["confirmer"], "attempts_used": attempts_used,
+                    "retry_allowed": bool(attempt_key and attempts_used < 2),
+                    "message": message, "event": event}
+        dup_auth.log_print_failed(self._store, info, detail=f"{filename} · {result}")
+        return {"ok": False, "result": result, "attempts_used": attempts_used,
+                "retry_allowed": bool(printer_failed and attempt_key and attempts_used < 2),
+                "message": (event or {}).get("message") or "چاپِ تکراری انجام نشد.",
+                "event": event}
+
+    @_requires_auth
+    def duplicate_declined(self, path):
+        """کاربر در پنجرهٔ «تأیید چاپ تکراری» زد «خیر» — بدون چاپ، فقط لاگ.
+
+        (درخواست صاحب پروژه، ۱.۶۶.۴۰: «اگر خیر زد ... رد شده» + «فقط لاگشو
+        باید درست ثبت کنه».) رویداد در `account_events` با کلید
+        ``dup_declined`` ثبت می‌شود؛ چاپی در کار نیست و سهمیه‌ای مصرف نمی‌شود.
+        """
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        real, error = self._report_path(path)
+        if error:
+            return {"ok": False, "message": error}
+        filename = os.path.basename(real)
+        actor = (self._user.get("username") or "")
+        try:
+            self._store.log_event(
+                actor, "dup_declined", actor=actor,
+                detail=f"{filename} — بدون تأیید رد شد؛ چاپی انجام نشد")
+        except Exception:
+            return {"ok": False, "message": "ثبت در لاگ ناموفق بود."}
+        return {"ok": True, "message": "رد شد — چاپی انجام نشد."}
+
+    @_requires_auth
+    def duplicate_quota(self):
+        """سهمیهٔ تأییدِ تکراریِ امروزِ کاربرِ واردشده (درخواست صاحب پروژه:
+        کاربر باید بداند چند تأیید دیگر می‌تواند تکرار کند)."""
+        if self._main is None or self._user is None:
+            return {"ok": False, "message": _LOGIN_FIRST}
+        username = (self._user.get("username") or "")
+        return {"ok": True, "username": username,
+                **dup_auth.status(self._store, self._history, username)}
 
     # ============================================================ پایش خودکار
     @_requires_auth
@@ -325,6 +474,15 @@ class DesktopApi:
     @_requires("history")
     def history_list(self, search="", days=None):
         return self._history_bridge.list(search, days=days)
+
+    @_requires("history")
+    def history_barcode(self, barcode=""):
+        return self._history_bridge.barcode(barcode)
+
+    @_requires("history")
+    def history_fail_lines(self, barcode=""):
+        """گزارش درون‌برنامه‌ای خطاهای هر بارکد (هر خطای یکتا یک ردیف)."""
+        return self._history_bridge.fail_lines(barcode)
 
     @_requires("history")
     def history_stats(self):
@@ -350,6 +508,10 @@ class DesktopApi:
         return self._history_bridge.export_csv(path)
 
     # ============================================================ تنظیمات
+    @_requires_auth
+    def default_templates_state(self):
+        return {"ok": True, "templates": default_templates.read(self._history)}
+
     @_requires("settings")
     def settings_state(self):
         return self._settings.state()
@@ -362,6 +524,7 @@ class DesktopApi:
             try:
                 self._watch.restart()
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         return result
 
@@ -409,30 +572,56 @@ class DesktopApi:
         result["state"] = self.app_state()
         return result
 
-    # ============================================================ جایگاه چاپ
-    @_requires("print")
-    def position_preview(self, kind="pass", x=None, y=None, template=None,
-                         sample_id=None, code="", font_px=None, style=None):
-        return self._position.preview(kind, x, y, template, sample_id, code, font_px, style)
+    # ============================================================ دیتابیس (فقط ادمین)
+    @_admin_only
+    def db_state(self):
+        """وضعیت تب «دیتابیس» (حالت فعلی + فیلدها)."""
+        return db.state()
 
-    @_requires("print")
+    @_admin_only
+    def db_test(self, cfg=None):
+        """«تست اتصال» — بدون ذخیرهٔ هیچ چیزی."""
+        return db.test_connection(cfg)
+
+    @_admin_only
+    def db_probe(self, target="server", cfg=None):
+        """شمارش جدول‌ها/ردیف‌های سرور مقصد — قبل از تأیید بازنویسی."""
+        return db.probe(cfg)
+
+    @_admin_only
+    def db_migrate(self, target="server", cfg=None, backup=True):
+        """انتقال به سرور یا بازگشت به محلی — با بک‌آپ و ادغام (۱.۶۶.۵۶)."""
+        return db.migrate(target, cfg=cfg, backup=backup)
+
+    # ============================================================ جایگاه چاپ
+    @_requires("preview")
+    def position_preview(self, kind="pass", x=None, y=None, template=None,
+                         sample_id=None, code="", font_px=None, style=None, render_mode=None):
+        return self._position.preview(kind, x, y, template, sample_id, code, font_px, style, render_mode)
+
+    @_requires("preview")
     def position_commit(self, kind="pass", x=None, y=None, sample_id=None, code="",
-                        font_px=None, style=None):
+                        font_px=None, style=None, render_mode=None, copies=None):
         """جایگاه (و در صورت ارسال، فونتِ) همان کادر را ذخیره می‌کند.
 
         ۱.۴۳.۱: فونت فقط با مجوز «متن و فونت» ذخیره می‌شود؛ کاربری که این مجوز را
         ندارد همچنان می‌تواند جایگاه را ثبت کند (فونتش دست‌نخورده می‌ماند).
         """
         note = ""
-        if font_px is not None and "templates" not in self._permissions():
+        font_permission = "witness" if kind == "witness" else "templates"
+        if font_px is not None and font_permission not in self._permissions():
             font_px = None
             note = " (فونت فقط با مجوز «متن و فونت» ذخیره می‌شود)"
-        result = self._position.commit(kind, x, y, sample_id, code, font_px, style)
+        if font_permission not in self._permissions():
+            render_mode = None
+            style = None
+            copies = None
+        result = self._position.commit(kind, x, y, sample_id, code, font_px, style, render_mode, copies)
         if note and isinstance(result, dict) and result.get("ok"):
             result["message"] = str(result.get("message", "")) + note
         return result
 
-    @_requires("print")
+    @_requires("preview")
     def position_nudge(self, kind="pass", direction="", fine=False, x=None, y=None,
                        sample_id=None, code="", font_px=None, style=None):
         return self._position.nudge(kind, direction, fine, x, y, sample_id, code, font_px,
@@ -440,10 +629,35 @@ class DesktopApi:
 
     @_requires("print")
     def position_print(self, kind="pass", x=None, y=None, template=None,
-                       sample_id=None, code="", font_px=None, style=None):
-        """چاپ با جایگاه/فونت/سبکِ فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰)."""
+                       sample_id=None, code="", font_px=None, style=None, elements=None, render_mode=None, copies=None):
+        """چاپ با جایگاه/فونت/سبک/المان‌های فعلیِ روی صفحه — بدون هیچ ذخیره‌ای (۱.۴۲.۰ / ۱.۶۲.۲)."""
         return self._position.print_current(kind, x, y, template, sample_id, code, font_px,
-                                            style)
+                                            style, elements=elements, render_mode=render_mode, copies=copies)
+
+    @_requires_auth
+    def position_preview_elements(self, kind="pass", elements=None, sample_id=None, code=""):
+        """پیش‌نمایش زندهٔ طراح چندالمانی (۱.۶۰.۰).
+
+        ۱.۶۶.۵۴: نوع «شاهد» با مجوز `witness` باز می‌شود؛ بقیهٔ انواع مجوز
+        «پیش‌نمایش جایگاه» می‌خواهند.
+        """
+        if str(kind or "").strip().lower() == "witness":
+            if "witness" not in self._permissions():
+                return {"ok": False, "denied": True, "message": _denied("witness")}
+        elif "preview" not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied("preview")}
+        return self._position.preview_elements(kind, elements, sample_id, code)
+
+    @_requires_auth
+    def position_save_elements(self, kind="pass", elements=None, reference_id=None, sample_id=None, code=""):
+        """ذخیرهٔ المان‌های مستقل روی لیبل (۱.۶۰.۰)."""
+        is_witness = str(kind or "").strip().lower() == "witness"
+        needed = "witness" if is_witness else "templates"
+        if needed not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied(needed)}
+        if is_witness and "print" not in self._permissions():
+            return {"ok": False, "denied": True, "message": _denied("print")}
+        return self._position.save_elements(kind, elements, reference_id, sample_id, code)
 
     # ============================================================ نمونه‌های شاهد
     @_requires("witness")
@@ -463,9 +677,9 @@ class DesktopApi:
         return self._witness.delete(sample_id, code)
 
     @_requires("witness")
-    def witness_print(self, sample_id=None, code="", template=None, font_px=None, style=None):
+    def witness_print(self, sample_id=None, code="", template=None, font_px=None, style=None, render_mode=None):
         return self._witness.print_sheet(sample_id, code, template=template, font_px=font_px,
-                                         style=style)
+                                         style=style, render_mode=render_mode)
 
     @_requires("witness")
     def witness_by_barcode(self, barcode=""):
@@ -488,11 +702,11 @@ class DesktopApi:
         return self._witness.set_style(sample_id, code, style)
 
     # ============================================================ تنظیمات درایور
-    @_requires("settings")
+    @_requires("driver_settings")
     def driver_summary(self):
         return self._driver.summary()
 
-    @_requires("settings")
+    @_requires("driver_settings")
     def driver_action(self, name):
         return self._driver.action(name)
 
@@ -504,6 +718,10 @@ class DesktopApi:
     @_requires("manage_users")
     def log_user_profile(self, username="", days=None):
         """۱.۴۷.۰ و ۱.۵۳.۰: پروندهٔ کامل یک کاربر با پشتیبانی فیلتر زمانی (days)."""
+        if self._user and self._user.get("role") != "admin":
+            target = self._store.get_user(username) if username else None
+            if target and target.get("role") == "admin":
+                return {"ok": False, "message": "دسترسی به حساب ادمین مجاز نیست."}
         return self._logs.user_profile(username, days=days)
 
     @_requires("manage_users")

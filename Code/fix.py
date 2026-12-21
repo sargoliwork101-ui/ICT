@@ -10,9 +10,6 @@ import re
 import shutil
 from pathlib import Path
 import requests
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 BASE_DIR = Path(__file__).parent
 TEMPLATES_DIR = BASE_DIR / "templates"
@@ -37,7 +34,7 @@ def download_ag_grid():
         dest = OFFLINE_ASSETS / filename
         if not dest.exists():
             print(f"  دانلود {filename} ...")
-            r = requests.get(url, verify=False)
+            r = requests.get(url, timeout=30)
             r.raise_for_status()
             dest.write_bytes(r.content)
         else:
@@ -110,7 +107,7 @@ def fix_html(filepath: Path):
 # ۳. بررسی و اصلاح فایل‌های JS (افزودن theme: "legacy")
 # ------------------------------------------------------------
 def fix_js_files():
-    js_files = list((STATIC_DIR / "js").glob("*.js"))
+    js_files = list((STATIC_DIR / "JS").glob("*.js"))
     for js_file in js_files:
         if js_file.name not in ["main.js", "optimizer.js"]:
             continue

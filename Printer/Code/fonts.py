@@ -13,9 +13,14 @@ import sys
 UI_FONT = "Vazirmatn"
 _FONT_FILES = ("Vazirmatn-Regular.ttf", "Vazirmatn-Bold.ttf", "Vazirmatn-Medium.ttf")
 FR_PRIVATE = 0x10
-FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "Assets", "fonts")
+_BUNDLE_ROOT = getattr(sys, "_MEIPASS", os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir)))
+FONT_DIR = os.path.join(_BUNDLE_ROOT, "Assets", "fonts")
 _LOADED = []
 
+
+import logging
+
+logger = logging.getLogger(__name__)
 
 def register_fonts():
     """فونت‌های باندل‌شده را برای همین پروسس ثبت می‌کند؛ تعداد ثبت‌شده را برمی‌گرداند."""
@@ -36,6 +41,7 @@ def register_fonts():
                 _LOADED.append(path)
                 added += 1
         except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
     return added
 
@@ -51,7 +57,9 @@ def unregister_fonts():
             try:
                 gdi32.RemoveFontResourceExW(path, FR_PRIVATE, 0)
             except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
                 pass
         _LOADED.clear()
     except Exception:
+        logger.debug("exception swallowed (A14)", exc_info=True)
         pass

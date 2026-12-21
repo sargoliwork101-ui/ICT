@@ -222,14 +222,35 @@ input,select,textarea{outline:0}
   transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
 .panel textarea:focus{border-color:var(--primary);
   box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12),0 0 12px rgba(var(--accent-rgb),.16)}
-.panel-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px 16px}
+.panel-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 16px 14px;flex-wrap:wrap}
+.print-mode{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
+.panel-foot .foot-left{flex:1 1 260px}
+.panel-foot .foot-actions{flex:none;margin-inline-start:auto}
 .offset{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;
   background:rgba(var(--bg-deep-rgb),.45);border:1px solid var(--line);color:var(--muted);
   font:11.5px/1.5 Consolas,Vazirmatn,monospace}
 .offset .ico{width:14px;height:14px;color:var(--primary)}
 
+/* کنترل‌ها کنار هم و بدون کشیده‌شدن پس‌زمینه؛ در عرض کم به خط بعد می‌روند. */
+.panel .panel-foot .foot-left{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#wit-meta .foot-left{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.panel .panel-foot .foot-left > .style-group{flex:0 0 auto}
+.panel .panel-foot .foot-left > .offset{flex:0 0 auto;max-width:100%;overflow-wrap:anywhere}
+.guide-command-group{display:flex;flex-direction:column;gap:3px}
+.guide-command-group > b{color:var(--muted);font-size:11px;padding:8px 10px 2px}
+@media(max-width:900px){.guide-command-group{flex-direction:row;flex-wrap:wrap;align-items:center}}
+
 /* ---------- نوار متغیرها ---------- */
-.vars-card{padding:16px 18px}
+.vars-card{padding:12px 18px}
+.vars-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  cursor:pointer;list-style:none;font-size:12.5px;font-weight:700;color:var(--text)}
+.vars-toggle::-webkit-details-marker{display:none}
+.vars-toggle .ico{width:16px;height:16px;color:var(--primary);transition:transform .18s var(--ease)}
+.vars-disclosure[open] .vars-toggle .ico{transform:rotate(180deg)}
+.vars-toggle:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
+.vars-content{padding-top:14px}
+#tpl-state:empty{display:none}
 .vars-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip-var{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:8px;
@@ -238,15 +259,22 @@ input,select,textarea{outline:0}
   transition:background .16s var(--ease),transform .16s var(--ease),box-shadow .16s var(--ease)}
 .chip-var:hover{background:rgba(var(--accent-rgb),.18);transform:translateY(-1px);
   box-shadow:0 0 12px rgba(var(--accent-rgb),.25)}
+.wit-commands{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:var(--radius-md);background:rgba(var(--bg-deep-rgb),.25)}
+.wit-commands .vars-content{padding-top:8px}
+.wit-commands-hint{margin:0 0 8px;font-size:11px}
+.wit-commands .chip-var:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .note{margin:12px 0 0}
 
 /* ---------- نمای کاربران ---------- */
-#view-users{display:grid;grid-template-columns:minmax(0,1fr) 396px;
+#view-users{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
   grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
+/* دکمه‌های فرم کاربران هم‌اندازه و در یک ردیف. */
+#form .form-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#form .form-actions .btn{width:100%;min-width:0;height:44px;justify-content:center;padding:0 4px}
 /* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
-#view-witness{display:grid;grid-template-columns:minmax(0,1fr) 396px;
+#view-witness{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
   grid-template-rows:auto auto minmax(0,1fr);gap:14px;padding-bottom:18px}
 #view-witness>.page-head,#view-witness>.toolbar{grid-column:1/-1}
 #view-witness>.page-head{padding-bottom:4px}
@@ -301,6 +329,10 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .code-tag{display:inline-block;padding:1px 8px;border-radius:7px;
   font:11.5px/1.6 Consolas,"Courier New",monospace;
   background:rgba(var(--bg-deep-rgb),.55);border:1px solid var(--line-strong);color:#e2e8f0}
+.history-fail-link{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;
+  text-underline-offset:3px}
+.history-fail-link:hover,.history-fail-link:focus-visible{color:#ff8fb0;border-color:rgba(255,0,85,.55);
+  outline:2px solid rgba(255,0,85,.25);outline-offset:2px}
 .empty{display:flex;flex-direction:column;align-items:center;gap:10px;
   padding:44px 20px;color:var(--muted);text-align:center}
 .empty-icon{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;
@@ -312,6 +344,9 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .form-card{min-height:0;overflow:auto}
 #form{display:flex;flex-direction:column;gap:12px;padding:16px 18px 18px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wit-status-options{margin:8px 0 14px}
+.wit-status-options .check-row{display:flex;align-items:center;gap:8px;color:var(--text);font-size:13px;cursor:pointer}
+.wit-status-options input{accent-color:var(--primary);width:16px;height:16px}
 .group-title{display:flex;align-items:center;gap:8px;margin:6px 0 0;font-size:12px;font-weight:700}
 .group-title .ico{width:16px;height:16px;color:var(--primary)}
 .group-title small{margin-inline-start:4px;color:var(--faint);font-weight:400;font-size:10.5px}
@@ -369,7 +404,6 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 @media (max-width:1180px){
   .app{grid-template-columns:228px minmax(0,1fr)}
   .content{padding:0 18px}
-  #view-users,#view-witness{grid-template-columns:minmax(0,1fr) 352px}
 }
 @media (max-width:1020px){
   .row-2,.panels{grid-template-columns:1fr}
@@ -438,7 +472,6 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .stat--fail strong{color:var(--danger)}
 .stat--witness strong{color:var(--primary)}
 /* خط بازهٔ شمارش زیر کارت آمار («از نیمه‌شب امروز…») */
-.stats-period{margin:8px 2px 0;font-size:11.5px;line-height:1.7}
 .events{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;padding:0;list-style:none}
 .events li{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:var(--radius-sm);
   background:rgba(var(--bg-deep-rgb),.45);border:1px solid var(--line);font-size:12.5px}
@@ -449,32 +482,53 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 /* ---------- برچسب نتیجهٔ چاپ ---------- */
 .result-tag{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:999px;
   font-size:11px;font-weight:700;white-space:nowrap}
-.result-tag.printed{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
+.result-tag.printed,.result-tag.ok{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
 .result-tag.duplicate{color:var(--primary-soft);background:rgba(var(--accent-rgb),.1);
   border:1px solid rgba(var(--accent-rgb),.3)}
-.result-tag.failed,.result-tag.error{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
-.result-tag.skipped_empty{color:var(--warning);background:rgba(255,204,0,.1);border:1px solid rgba(255,204,0,.35)}
+.result-tag.failed,.result-tag.error,.result-tag.err{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
+.result-tag.warn,.result-tag.skipped_empty{color:var(--warning);background:rgba(255,204,0,.1);border:1px solid rgba(255,204,0,.35)}
 .result-tag.witness{color:var(--primary-soft);background:rgba(var(--accent-rgb),.12);
   border:1px solid rgba(var(--accent-rgb),.35)}
 
-/* ---------- ۱.۴۵.۰: راهنمای نتیجه‌ها زیر جدول تاریخچه ---------- */
-.result-legend{margin:0 18px 16px;padding:10px 14px;border-radius:var(--radius-md);
-  background:rgba(var(--bg-deep-rgb),.4);border:1px solid var(--line)}
-.result-legend summary{display:flex;align-items:center;gap:8px;cursor:pointer;
-  font-size:12.5px;font-weight:700;color:var(--text);list-style:none}
-.result-legend summary::-webkit-details-marker{display:none}
-.result-legend summary .ico{width:15px;height:15px;color:var(--primary)}
-.result-legend summary::after{content:'▾';margin-inline-start:auto;color:var(--muted);
-  font-size:11px;transition:transform .16s var(--ease)}
-.result-legend[open] summary::after{transform:rotate(180deg)}
-.legend-row{display:flex;align-items:flex-start;gap:10px;margin-top:8px;
-  font-size:12px;line-height:1.7;color:var(--muted)}
-.legend-row .result-tag{flex:none;height:24px}
-.legend-row>span:last-child{flex:1;min-width:0}
+/* ۱.۶۶.۷۸ — ستون «وضعیت چاپ» در تاریخچه (هم‌زبان با نشان‌های نتیجه) */
+.print-status{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;
+  font-size:11px;font-weight:700;white-space:nowrap}
+.print-status.ok{color:var(--success);background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.35)}
+.print-status.bad{color:#ff8fb0;background:rgba(255,0,85,.12);border:1px solid rgba(255,0,85,.4)}
+.print-reason{display:block;margin-top:3px;color:var(--muted);font-size:11px;white-space:normal}
+
+/* ۱.۶۶.۸۵ (درخواست صاحب پروژه): «توضیح رویداد» فقط ۵ کلمه در جدول؛ کامل در
+   تولتیپ و با کلیک در پنجرهٔ پاپ‌آپ — جدول دیگر شلوغ نمی‌شود. */
+.detail-short{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;
+  text-align:right;text-decoration:underline;text-decoration-style:dotted;
+  text-underline-offset:3px;white-space:nowrap;max-width:22ch;overflow:hidden;
+  text-overflow:ellipsis;vertical-align:bottom}
+.detail-short:hover,.detail-short:focus-visible{color:#8fd0ff}
+.event-detail-card{max-width:min(640px,92vw)}
+.event-detail-text{margin:0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.08);line-height:1.9;white-space:pre-wrap;word-break:break-word}
+
 
 /* ---------- تیک ساده و بخش‌بندی ---------- */
 /* ۱.۴۶.۰ — هشدار «تغییرات ذخیره نشده» پیش از ترکِ تنظیمات/نمونه‌های شاهد */
 #modal-unsaved .modal-card{max-width:520px}
+#modal-fail-report .modal-card{width:min(1200px,96vw);max-width:96vw;max-height:88vh;overflow:hidden;display:flex;flex-direction:column}
+.fail-report-body{min-height:0;overflow:hidden}
+.fail-report-table-wrap{max-height:65vh;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.fail-report-table{width:100%;min-width:0;table-layout:fixed;font-size:12px}
+.fail-report-table th,.fail-report-table td{white-space:normal;overflow-wrap:anywhere;word-break:break-word;padding:7px 5px;text-align:center}
+.fail-report-table th:nth-child(1),.fail-report-table td:nth-child(1){width:8%}
+.fail-report-table th:nth-child(2),.fail-report-table td:nth-child(2){width:8%}
+.fail-report-table th:nth-child(3),.fail-report-table td:nth-child(3),
+.fail-report-table th:nth-child(4),.fail-report-table td:nth-child(4){width:11%}
+.fail-report-table th:nth-child(5),.fail-report-table td:nth-child(5),
+.fail-report-table th:nth-child(6),.fail-report-table td:nth-child(6),
+.fail-report-table th:nth-child(8),.fail-report-table td:nth-child(8),
+.fail-report-table th:nth-child(9),.fail-report-table td:nth-child(9){width:8%}
+.fail-report-table th:nth-child(7),.fail-report-table td:nth-child(7){width:11%}
+.fail-report-table th:nth-child(10),.fail-report-table td:nth-child(10){width:10%}
+.fail-report-table th:nth-child(11),.fail-report-table td:nth-child(11){width:9%}
+.fail-report-empty{text-align:center;color:var(--muted);padding:24px !important}
 #unsaved-hint{margin:0 0 14px;font-size:12px;line-height:1.8}
 #modal-unsaved .confirm-actions{flex-wrap:wrap;gap:8px}
 #modal-unsaved #btn-unsaved-stay{order:3}
@@ -496,13 +550,15 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 
 /* ---------- پیش‌نمایش جایگاه ---------- */
 .pos-body{display:flex;flex-direction:column;gap:12px}
-.pos-canvas{display:grid;place-items:center;min-height:340px;padding:18px;overflow:auto;
+/* ۱.۶۶.۱۰۰: کادر پیش‌نمایش کشسان است تا ارتفاع پنجرهٔ ۹۲vh را پر کند
+   (قبلاً min-height ثابت ۳۴۰px داشت و صفحه ریز می‌ماند). */
+.pos-canvas{display:grid;place-items:safe center;flex:1 1 auto;min-height:240px;padding:18px;overflow:auto;
   border-radius:var(--radius-md);background:rgba(var(--bg-deep-rgb),.55);border:1px solid var(--line)}
 .pos-stage{position:relative;flex:none;overflow:hidden;direction:ltr;background:#fff;border-radius:4px;
   box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:move;touch-action:none;user-select:none}
 .pos-stage:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-.pos-label{position:absolute;border:2px dashed #4a5564;pointer-events:none}
-.pos-physical{position:absolute;border:1px dashed #94a3b8;pointer-events:none}
+.pos-label{position:absolute;box-sizing:border-box;border:2px dashed #4a5564;pointer-events:none}
+.pos-physical{position:absolute;box-sizing:border-box;border:1px dashed #94a3b8;pointer-events:none}
 .pos-lines{position:absolute;inset:0;pointer-events:none}
 .pos-line{position:absolute;white-space:pre;direction:ltr;text-align:left;line-height:1;
   color:#000;font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;font-weight:700}
@@ -512,7 +568,10 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .pos-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:11.5px;
   line-height:1.7;color:var(--muted)}
 .pos-meta #pos-note{opacity:.85}
-.pos-readout{font:700 14px/1.4 Consolas,"Courier New",monospace;direction:ltr;color:var(--success)}
+/* ۱.۶۶.۱۰۵: خواندن جایگاه راست‌به‌چپ است؛ برچسب فارسی («مرجع گروه»/«المان»)
+   اول و بخش عددی با ایزولهٔ LTR داخلش، تا ترتیب «X … Y …» به‌هم نریزد. */
+.pos-readout{font:700 14px/1.4 Consolas,"Courier New",monospace;direction:rtl;
+  unicode-bidi:plaintext;text-align:right;color:var(--success)}
 .pos-readout.off{color:#ff8fb0}
 
 /* ---------- تنظیمات درایور ---------- */
@@ -552,17 +611,55 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .theme-name strong{font-size:12.5px}
 .theme-name small{font:10.5px/1.4 Consolas,"Courier New",monospace;color:var(--faint);
   direction:ltr;text-align:left}
-.dims{display:flex;flex-direction:column;gap:10px}
-.dim-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
-.dim-title{min-width:110px;font-size:12.5px;font-weight:700}
-.font-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:18px;padding-top:16px;
-  border-top:1px solid var(--line)}
-.num{width:78px;height:40px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);
+/* ---------- ۱.۶۶.۸۷ (درخواست صاحب پروژه): «تنظیمات ← چاپ و ابعاد» مرتب و دسته‌بندی‌شده
+   هر بخش یک کارتِ روشن، هر ورودی همان اندازه و همان چیدمان (برچسب بالا، واحد کنار عدد) ---------- */
+.set-print-body,.settings-body{display:flex;flex-direction:column;gap:18px}
+.settings-group{padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--line);
+  background:rgba(var(--bg-deep-rgb),.28)}
+.settings-group>.group-title{margin-bottom:12px}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap:14px 18px;align-items:start}
+.field-grid .field{gap:6px}
+.field-label{font-size:12px;font-weight:700;color:var(--text)}
+.unit-field{display:flex;align-items:center;height:40px;border-radius:var(--radius-sm);
+  border:1px solid var(--line-strong);background:var(--field);overflow:hidden}
+.unit-field:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14)}
+.unit-field input{flex:1 1 auto;min-width:0;width:100%;height:100%;border:0;background:none;
+  color:var(--text);font-size:14px;font-weight:700;text-align:center;direction:ltr;padding:0 8px}
+.unit-field input:focus{outline:none}
+.unit-field i{flex:0 0 auto;padding:0 10px;height:100%;display:flex;align-items:center;
+  font-style:normal;font-size:11px;color:var(--muted);border-inline-start:1px solid var(--line);
+  background:rgba(var(--bg-deep-rgb),.5);white-space:nowrap}
+.field-grid .select-wrap{height:40px}
+.field-grid .select-wrap select{width:100%;height:40px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper .num{width:104px}
+.num{width:104px;height:40px;border-radius:var(--radius-sm);border:1px solid var(--line-strong);
   background:var(--field);font-size:14px;font-weight:700;text-align:center;direction:ltr}
 .num:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.14)}
+.field-grid .num{width:100%;max-width:140px}
+.settings-group .note{margin:10px 0 0;font-size:11.5px;line-height:1.85}
+.settings-group .form-actions{margin-top:14px}
+
+/* ۱.۶۶.۹۱ (درخواست صاحب پروژه: «این دوتا کلید رو ۵۰ درصد کن عرضشونو چرا انقدر
+   بردیشون تو هم»): دو دکمهٔ «ساخت نسخهٔ پشتیبان…» و «بازگردانی از فایل…» در
+   صفحهٔ پشتیبان دقیقاً نصفِ عرضِ ردیف (۵۰/۵۰)، هم‌اندازه، با فاصلهٔ روشن — هیچ‌کدام
+   پهن‌تر از دیگری نیست و به هم نمی‌چسبند. */
+#set-backup .form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;align-items:stretch}
+#set-backup .form-actions .btn{width:100%;min-width:0;justify-content:center;
+  padding:0 clamp(8px,.8vw,16px)}
+.info-strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;
+  border-radius:var(--radius-sm);border:1px solid var(--line);background:rgba(var(--bg-deep-rgb),.35)}
+.info-strip .info-label{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.info-strip code{font-size:11.5px;color:var(--text)}
+.settings-group .check{align-self:flex-start;margin:0}
+.settings-group .field-grid .field>.check{height:40px;align-items:center}
 .test-text{width:100%;min-height:120px;padding:12px 14px;resize:vertical;border-radius:var(--radius-md);
   border:1px solid var(--line-strong);background:rgba(var(--bg-deep-rgb),.45);color:var(--text);
   font-size:13.5px;line-height:1.9}
+.default-templates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:14px}
+.default-templates .test-text{direction:ltr;text-align:left}
 .test-text:focus{border-color:var(--primary);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12)}
 #backup-db{display:inline-block;direction:ltr;overflow-wrap:anywhere}
 
@@ -589,14 +686,15 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
   border-radius:var(--radius-sm);background:rgba(255,255,255,.025);border:1px solid var(--line)}
 /* ۱.۵۴.۱: نوار ابزار پروندهٔ کاربر هم‌تم با برنامه + فیلتر تاریخ و ساعت + ۸ کارت یک‌ردیفه */
 .prof-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px}
-.prof-toolbar input,.prof-toolbar select,#hist-from,#hist-to,#set-auto-backup-interval{
+.prof-toolbar input,.prof-toolbar select,#hist-from,#hist-to,#set-auto-backup-interval,.mode-select{
   height:36px;padding:0 10px;border-radius:var(--radius-sm);
   background:rgba(255,255,255,.04);border:1px solid var(--line);
   color:var(--text);font-family:inherit;font-size:12.5px;outline:none;
   transition:border-color .15s,box-shadow .15s}
-.prof-toolbar input:focus,.prof-toolbar select:focus,#hist-from:focus,#hist-to:focus,#set-auto-backup-interval:focus{
+.mode-select{height:30px;padding:0 8px;font-size:11.5px}
+.prof-toolbar input:focus,.prof-toolbar select:focus,#hist-from:focus,#hist-to:focus,#set-auto-backup-interval:focus,.mode-select:focus{
   border-color:var(--primary);box-shadow:0 0 0 2px rgba(45,212,191,.18)}
-.prof-toolbar select option,#set-auto-backup-interval option{background:#151c24;color:var(--text)}
+.prof-toolbar select option,#set-auto-backup-interval option,.mode-select option{background:#151c24;color:var(--text)}
 .prof-toolbar .prof-search{flex:1 1 200px;min-width:170px}
 .prof-toolbar select{min-width:120px}
 .prof-dt-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
@@ -613,7 +711,9 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .prof-stat.stat--witness strong{color:var(--primary)}
 .prof-stat.stat--warn strong{color:#ff8fb0}
 .prof-heading{font-size:13px;font-weight:700;color:var(--text);margin:18px 0 8px;
-  padding-bottom:6px;border-bottom:1px solid var(--line)}
+  padding-bottom:6px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prof-note{font-size:11px;font-weight:400;color:var(--muted)}
 .prof-days{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0 4px}
 .prof-day{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
   min-width:64px;padding:7px 10px;border-radius:9px;background:rgba(var(--accent-rgb),.07);
@@ -634,9 +734,65 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .confirm-actions .btn{flex:1}
 
 /* ---------- پیش‌نمایش و جایگاه به‌صورت مودال + کادر/کد (۱.۴۳.۰) ---------- */
-#modal-position .pos-modal{width:min(680px,100%);max-height:calc(100vh - 48px);
-  display:flex;flex-direction:column;overflow:hidden}
-#modal-position .pos-body{overflow:auto}
+/* ۱.۶۶.۱۰۰ (درخواست صاحب پروژه): قاب پنجرهٔ پیش‌نمایش = ۷۰٪ عرض پنجرهٔ برنامه.
+   قبلاً قاعدهٔ عمومیِ `.modal-card{max-width:560px}` عرض را به ۵۶۰ پیکسل می‌بُرید
+   و پیش‌نمایش کوچک می‌ماند؛ max-width صریح اینجا آن سقف را برمی‌دارد. */
+#modal-position .pos-modal{width:70vw;max-width:70vw;max-height:calc(100vh - 16px);
+  height:92vh;display:flex;flex-direction:column;overflow:hidden}
+@media (max-width:900px){
+  #modal-position .pos-modal{width:calc(100vw - 16px);max-width:calc(100vw - 16px);
+    height:calc(100vh - 16px)}
+}
+#modal-position .pos-body{overflow:hidden;flex:1 1 auto;min-height:0;
+  display:grid;gap:14px;padding:14px 16px;grid-template-columns:minmax(0,1fr) minmax(300px,380px);
+  grid-template-areas:"canvas side"}
+/* ۱.۶۶.۱۰۱: همهٔ گزینه‌ها در ستون چپ (در RTL ستون دوم)، کادر پیش‌نمایش تمام‌قد در راست */
+/* ۱.۶۶.۱۰۳: نشانِ کادر (PASS/FAIL/شاهد) و دکمهٔ بستن، گوشهٔ بالا-چپِ پنجره */
+.pos-head-tools{display:flex;align-items:center;gap:10px;flex:none}
+#modal-position .pos-canvas{grid-area:canvas;min-height:0}
+#modal-position .pos-side{grid-area:side;display:flex;flex-direction:column;gap:10px;
+  overflow:auto;min-height:0;padding-inline-end:2px}
+/* ۱.۶۶.۱۰۲: هر گروه یک کارتِ مرتب با عنوانِ خط‌دار؛ همهٔ کادرها هم‌عرض و
+   هم‌ارتفاع؛ هیچ توضیحِ اضافه‌ای در صفحه نیست. */
+.pos-group{display:flex;flex-direction:column;gap:10px;padding:12px 14px;
+  border-radius:var(--radius-md);background:rgba(var(--bg-deep-rgb),.45);border:1px solid var(--line)}
+.pos-group-title{margin:0;padding-bottom:7px;border-bottom:1px solid var(--line);
+  font-size:11.5px;font-weight:700;color:var(--primary-soft);letter-spacing:.2px}
+.pos-group-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pos-group .pos-font,.pos-group .pos-copies{margin:0}
+.pos-group .field{gap:5px;min-width:0}
+.pos-group .field>span{font-size:10.5px;color:var(--muted)}
+.pos-group .field input{width:100%;height:var(--ctrl-h);padding:0 10px;text-align:center}
+/* چهار کلید سبک متن: دقیقاً یک‌چهارمِ عرضِ ردیف، هم‌اندازه با کادرهای بالا */
+.pos-group .style-group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px;width:100%;padding:0;background:transparent;border:0}
+.pos-group .style-btn{width:100%;height:var(--ctrl-h);border-radius:var(--radius-sm);
+  background:rgba(255,255,255,.05);border:1px solid var(--line-strong)}
+/* دو کلیدِ حالت چیدمان: نیم‌عرض و هم‌اندازه */
+.pos-group .pos-mode-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;width:100%;padding:0;background:transparent}
+.pos-group .pos-mode-btn{width:100%;justify-content:center}
+.pos-group .pos-mode-badge{align-self:flex-start;font-size:10.5px;padding:2px 9px}
+.pos-group .pos-el-list{gap:6px}
+.pos-group .pos-el-editor{display:flex;flex-wrap:wrap;gap:8px}
+.pos-group .pos-el-editor>*{flex:1 1 110px;min-width:0;height:var(--ctrl-h)}
+.pos-group .pos-el-editor #el-x,.pos-group .pos-el-editor #el-y{flex:0 1 84px;text-align:center}
+.pos-group .pos-el-editor #el-text{flex:1 1 100%}
+.pos-group .pos-designer{margin:0;padding:0;border:0;background:transparent}
+.pos-group .pos-foot{width:100%;align-items:stretch;gap:6px}
+.pos-group .pos-meta{display:block;font-size:11px;line-height:1.65}
+/* ۱.۶۶.۱۰۳ (درخواست صاحب پروژه): «دکمه‌های زیر پنجره را بیار سمت چپ، توی ۲ ردیف» —
+   چهار دکمه در دو ردیفِ دوتایی، چسبیده به پایینِ ستون گزینه‌ها. */
+.pos-side .pos-actions{margin-top:auto;padding:10px 0 0;border-top:1px solid var(--line);
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pos-side .pos-actions .btn{height:var(--ctrl-h);justify-content:center;padding:0 8px;min-width:0}
+@media (max-width:1000px){
+  #modal-position .pos-body{grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"canvas" "side";overflow:auto}
+  #modal-position .pos-canvas{min-height:280px}
+  #modal-position .pos-side{overflow:visible}
+}
+#modal-position .card-head{flex-wrap:wrap;gap:8px}
 .pos-target{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:999px;
   font-size:11.5px;font-weight:600;white-space:nowrap;color:var(--primary-soft);
   background:rgba(var(--accent-rgb),.1);border:1px solid rgba(var(--accent-rgb),.25)}
@@ -645,20 +801,20 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-actions .btn{height:40px;justify-content:center;padding:0 6px}
 
 /* دکمه‌های فرم شاهد: همه هم‌اندازه (درخواست صاحب پروژه ۱.۴۳.۰) */
-.wit-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.wit-actions .btn{height:44px;justify-content:center;padding:0 6px}
+.wit-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wit-actions .btn{height:44px;width:100%;min-width:0;justify-content:center;padding:0 6px}
 .wit-sheet-title{flex-wrap:wrap}
 .wit-sheet-title .btn-icon{width:34px;height:30px;margin-inline-start:auto}
 
 /* ---------- فونت هر کادر کنار خودش + فونت/گامِ مودال (۱.۴۳.۱) ---------- */
 .foot-left{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .foot-actions{display:flex;align-items:center;gap:8px}
+/* فرم شاهد خودش حاشیه دارد؛ کنترل‌های زیر متن از فضای کامل آن استفاده کنند. */
+#wit-meta{padding:0;gap:10px}
+#wit-meta .foot-left{flex:1 1 175px}
 
-/* ۱.۴۴.۰: خطِ زیر هر کادر — «آفست و سایز فونت» همان کادر، همیشه دیده شود */
-.panel-summary{margin:8px 0 0;padding:5px 10px;border-radius:8px;
-  background:rgba(var(--bg-deep-rgb),.45);border:1px dashed var(--line-strong);
-  color:var(--muted);font-size:11.5px;line-height:1.9;direction:ltr;text-align:left;
-  font-variant-numeric:tabular-nums;unicode-bidi:plaintext}
+/* خلاصهٔ فونت و سبک، هم‌رنگ جایگاه و در همان ردیف. */
+.panel-summary{font-variant-numeric:tabular-nums;unicode-bidi:plaintext}
 /* ---------- ۱.۴۸.۰: دسته‌بندی پاورقی برگهٔ شاهد ----------
    سه چیزِ خواندنی (فونت / سبک / جایگاه) در یک ردیفِ مرتب، دکمه‌ها در ردیفِ خودشان،
    و جایگاه فقط یک‌بار نوشته می‌شود («دوجا X و Y را می‌نویسی، یکی‌اش کن»). */
@@ -731,6 +887,8 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .wit-sheet-title .box-font input{width:58px;height:28px}
 .pos-font{margin:0 10px 0 auto}
 .pos-font input{width:70px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
+.pos-copies{margin:0;gap:6px;white-space:nowrap}
+.pos-copies input{width:62px;height:30px;padding:0 8px;text-align:center;font-size:12.5px}
 
 /* ---------- ۱.۴۵.۰ (مورد ۴): راهنمای کامل داخل برنامه ---------- */
 .guide{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;align-items:start;
@@ -784,3 +942,238 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 
 /* دکمه‌های آیکونی صفحهٔ اول: آیکون وسط‌چین و کمی بزرگ‌تر */
 .print-view .page-actions .btn-icon,.print-view .btn-icon{width:42px;height:38px}
+
+/* ۱.۶۰.۰: طراح لیبل چندالمانی در پنجرهٔ پیش‌نمایش */
+.pos-designer{margin-top:10px;padding:10px 12px;border-radius:var(--radius-sm);
+  background:rgba(255,255,255,.03);border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.pos-designer-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pos-designer-btns{display:flex;gap:6px;align-items:center}
+.pos-el-list{display:flex;gap:6px;flex-wrap:wrap}
+.pos-el-pill{padding:4px 10px;border-radius:999px;font-size:11.5px;cursor:pointer;
+  background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text)}
+.pos-el-pill.active{background:rgba(var(--accent-rgb),.22);border-color:rgba(var(--accent-rgb),.55);color:var(--primary-soft)}
+.pos-el-editor{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pos-el-editor input{height:30px;padding:0 8px;border-radius:var(--radius-sm);
+  background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);font-family:inherit;font-size:12px}
+.pos-el-editor #el-text{flex:1;min-width:140px}
+.pos-el-editor #el-font,.pos-el-editor #el-w,.pos-el-editor #el-h,
+.pos-el-editor #el-x,.pos-el-editor #el-y{width:76px}
+.pos-el-item{position:absolute;transform-origin:center center;cursor:grab;user-select:none;pointer-events:auto;
+  padding:1px 3px;border:1px dashed transparent;border-radius:2px;color:#000;white-space:pre}
+.pos-el-item.active{border-color:#0d9488;background:rgba(45,212,191,.14)}
+.pos-el-item.in-group{border-color:#38bdf8;background:rgba(56,189,248,.10)}
+.pos-mode-switch{display:inline-flex;gap:4px;background:rgba(0,0,0,.22);padding:3px;border-radius:8px}
+.pos-mode-btn.is-active{background:var(--primary-soft,#22d3ee);color:#0b1120;font-weight:700}
+.pos-mode-badge{font-size:11px;padding:3px 9px;border-radius:999px;
+  background:rgba(34,211,238,.12);color:#67e8f9;border:1px solid rgba(34,211,238,.3)}
+.pos-mode-badge.is-elements{background:rgba(250,204,21,.14);color:#fde047;border-color:rgba(250,204,21,.35)}
+
+.display-zoom-controls{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}
+.display-zoom-controls .field{max-width:250px}
+
+/* ۱.۶۶.۳۸ (درخواست صاحب پروژه): پنجرهٔ «تأیید چاپ تکراری» — سؤالِ بله/خیر،
+   بعد فرمِ نام کاربری + رمز سرپرست + دلیل الزامی */
+#modal-duplicate .modal-card{width:min(460px,100%)}
+.dup-question{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--text);line-height:1.9}
+.dup-info{list-style:none;margin:0 0 4px;padding:0;display:grid;gap:6px;font-size:12.5px;color:var(--muted)}
+.dup-info b{color:var(--text);font-weight:600;word-break:break-all}
+.dup-hint{margin:0 0 10px;font-size:12.5px;line-height:1.9;color:var(--muted)}
+#dup-step2 .field{margin-bottom:10px}
+/* ۱.۶۶.۴۱ (درخواست صاحب پروژه): باقی‌ماندهٔ سهمیهٔ تأیید — هم داخلِ پنجرهٔ
+   تأیید، هم پیامِ وسطِ صفحه به مدت ۱۰ ثانیه بعد از چاپ */
+.dup-quota{margin:0 0 8px;padding:7px 10px;border:1px dashed rgba(148,163,184,.45);
+  border-radius:8px;font-size:12.5px;font-weight:600;color:var(--text);
+  background:rgba(148,163,184,.08);line-height:1.9}
+.dup-quota--off{color:#ff6b93;border-color:rgba(255,0,85,.5);background:rgba(255,0,85,.08)}
+.center-note{position:fixed;top:14%;inset-inline-start:0;inset-inline-end:0;margin-inline:auto;
+  width:max-content;max-width:90vw;z-index:80;padding:12px 18px;
+  border:1px solid rgba(148,163,184,.45);border-radius:10px;
+  background:#1b2431;color:#eef3f9;font-size:13.5px;font-weight:700;
+  box-shadow:0 10px 30px rgba(0,0,0,.45);text-align:center;line-height:1.9}
+
+/* =========================================================================
+   ۱.۶۶.۸۹ (درخواست صاحب پروژه): «ابعاد و اندازه و فونت‌ها همه پویا و داینامیک
+   باشن؛ وقتی صفحه رو کوچیک می‌کنیم بهم نریزه و توی هم فرو نره — در تمام بخش‌ها»
+   اندازه‌ها با clamp() از عرض پنجره پیروی می‌کنند و هر بخش در تنگنا می‌شکند/
+   اسکرول می‌شود، نه اینکه روی هم بیفتد.
+   ========================================================================= */
+:root{
+  --fs-base:clamp(12.5px,.40vw + 8.7px,14px);
+  --fs-muted:clamp(10.8px,.30vw + 8.1px,12px);
+  --fs-h1:clamp(17px,.85vw + 10.5px,22px);
+  --fs-h2:clamp(13px,.45vw + 9.4px,15px);
+  --fs-btn:clamp(11.5px,.32vw + 8.2px,12.5px);
+  --gap-fluid:clamp(8px,.85vw,16px);
+  --pad-fluid:clamp(10px,1.1vw,24px);
+  --ctrl-h:clamp(34px,2.2vw + 22px,40px);
+}
+body{font-size:var(--fs-base)}
+.content{padding:0 var(--pad-fluid)}
+.muted{font-size:var(--fs-muted)}
+.page-title h1{font-size:var(--fs-h1)}
+.page-title p{font-size:var(--fs-muted)}
+.card-head h2{font-size:var(--fs-h2)}
+.btn{height:var(--ctrl-h);font-size:var(--fs-btn);padding:0 clamp(10px,.9vw,16px)}
+.num,.unit-field,.field-grid .select-wrap,.field-grid .select-wrap select{height:var(--ctrl-h)}
+.select-wrap select,.search{height:var(--ctrl-h)}
+.page-head{flex-wrap:wrap;align-items:center;padding:clamp(14px,1.6vw,26px) 0 clamp(10px,1.1vw,18px);gap:var(--gap-fluid)}
+.page-actions,.form-actions,.row-inline,.card-head,.toolbar-actions{flex-wrap:wrap}
+.page-actions{flex:none;min-width:0}
+
+/* هیچ فرزندی از کادرش بیرون نزند */
+.app,.main,.content,.card,.card-body,.card-head,.settings-group,.field,.field-grid,
+.table-wrap,.form-actions,.row-inline,.page-head,.page-actions,.toolbar,.subtabs,
+.search,.select-wrap,.unit-field,.stepper,.prof-stats,.stats-grid{min-width:0}
+.card-body{padding:clamp(10px,1.1vw,16px) clamp(10px,1.2vw,18px)}
+.table-wrap{overflow:auto;overscroll-behavior:contain}
+
+/* جدول‌ها: جای به‌هم‌ریختن، افقی اسکرول می‌شوند */
+.table-wrap table{min-width:min(100%,640px)}
+thead th{font-size:clamp(10px,.2vw + 9px,11px);padding:clamp(7px,.6vw,11px) clamp(8px,.8vw,14px)}
+tbody td{padding:clamp(6px,.6vw,10px) clamp(8px,.8vw,14px)}
+
+/* شبکه‌های آماری و کارت‌ها: هرچه تنگ‌تر، ستونِ کمتر */
+.stats,.stats-grid,.stat-row{display:grid;gap:var(--gap-fluid);
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,clamp(120px,14vw,180px)),1fr))}
+.stat{padding:clamp(7px,.7vw,10px) clamp(9px,.9vw,14px)}
+.stat-label{font-size:clamp(10px,.25vw + 8.6px,11px)}
+.prof-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+
+/* پنجره‌های بازشو: در ارتفاع/عرض کم، خودشان اسکرول می‌شوند */
+.modal{padding:clamp(8px,2vw,24px)}
+.modal-card{max-width:min(var(--modal-w,560px),100%);
+  max-height:calc(100vh - 2 * clamp(8px,2vw,24px));overflow:auto}
+.modal-card .confirm-actions,.modal-card .form-actions{flex-wrap:wrap}
+
+/* راهنما، ظهور کدها و متن‌های بلند */
+.guide-list li,.guide-intro{font-size:clamp(11.5px,.35vw + 8.6px,12.5px)}
+code,#backup-db,.search-hint{overflow-wrap:anywhere}
+
+/* نوار کناری: باریک‌تر، بعد ریلِ آیکونی، بعد نوارِ بالایی */
+@media (max-width:1180px){
+  .app{grid-template-columns:clamp(200px,18vw,228px) minmax(0,1fr)}
+}
+@media (max-width:980px){
+  .app{grid-template-columns:76px minmax(0,1fr)}
+  .sidebar{padding:16px 8px 12px;align-items:stretch}
+  .brand{justify-content:center;padding:0 0 12px}
+  .brand-text,.nav-label,#me,.me-card .ico:last-child{display:none}
+  .tab{justify-content:center;padding:11px 0;font-size:0}
+  .tab .ico{width:20px;height:20px}
+  .me-card{justify-content:center;padding:8px}
+  .sidebar-foot .btn span{display:none}
+}
+@media (max-width:700px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .sidebar{flex-direction:row;align-items:center;gap:6px;padding:8px;overflow-x:auto;
+    border-left:0;border-bottom:1px solid var(--line)}
+  .sidebar .brand,.sidebar-foot{display:none}
+  .nav{flex-direction:row;gap:6px;overflow-x:auto;padding-bottom:2px}
+  .tab{font-size:var(--fs-btn);padding:8px 10px;white-space:nowrap}
+  .tab span{display:inline}
+  .content{padding:0 12px}
+  .page-title p{display:none}
+  .print-view .page-actions .btn-icon,.print-view .btn-icon{width:var(--ctrl-h);height:var(--ctrl-h)}
+}
+@media (max-width:520px){
+  .btn{padding:0 10px}
+  /* ۱.۶۶.۹۱: در پنجرهٔ خیلی باریک، دو دکمهٔ پشتیبان تمام‌عرض و زیر هم می‌شوند
+     (هم‌اندازه می‌مانند و متنشان بریده نمی‌شود). */
+  #set-backup .form-actions{grid-template-columns:minmax(0,1fr);gap:8px}
+  .btn span{white-space:nowrap}
+  .card-head{flex-direction:column;align-items:flex-start;gap:4px}
+  .form-actions .btn,.page-actions .btn{flex:1 1 auto}
+}
+/* ارتفاع کم: بخش‌ها فشرده می‌شوند، ولی روی هم نمی‌افتند */
+@media (max-height:700px){
+  .page-head{padding:10px 0 8px}
+  .card-head{padding:9px 14px 8px}
+  .card-body{padding:10px 14px}
+  .print-view{gap:10px}
+}
+
+/* ===================================================================
+   ۱.۶۶.۹۲ — یکسان‌سازی اندازهٔ کنترل‌ها و مرتب‌کردن ردیف دکمه‌ها
+   درخواست صاحب پروژه: «این صفحه‌ها هم اندازه‌هاشو درست کن و باتم‌هاشو مرتب
+   کن و هم‌اندازه — دونه دونه نباید تمام صفحات رو بگم».
+   ------------------------------------------------------------------ */
+
+/* (۱) یک ارتفاع برای همهٔ کنترل‌ها: دکمه، دکمهٔ کوچک، آیکون‌دکمه، تب، کادر و منو */
+.btn,.btn-sm{height:var(--ctrl-h);font-size:var(--fs-btn)}
+.btn-sm{padding:0 clamp(8px,.7vw,12px);gap:6px}
+.btn-sm .ico{width:clamp(14px,1.15vw,15px);height:clamp(14px,1.15vw,15px)}
+.btn-icon,.print-view .btn-icon,.print-view .page-actions .btn-icon,
+.wit-sheet-title .btn-icon{width:var(--ctrl-h);height:var(--ctrl-h);
+  min-width:var(--ctrl-h);padding:0}
+.subtab{height:var(--ctrl-h)}
+/* ارتفاع‌های استثناییِ قبلی (۴۴ و ۳۶ پیکسل) هم به همان ارتفاع مشترک می‌رسند؛
+   صفحهٔ ورود (`.btn-block`/`.login-body`) طراحی جدای خودش را دارد و دست نمی‌خورد. */
+.wit-actions .btn,.folder-pick .btn{height:var(--ctrl-h)}
+#form .form-actions .btn{height:var(--ctrl-h)}
+/* فیلترهای تاریخ/ساعت و منوهای کوچک (۳۶ و ۳۰ پیکسل) هم همان ارتفاع مشترک */
+.prof-toolbar input,.prof-toolbar select,#hist-from,#hist-to,
+#set-auto-backup-interval,.mode-select{height:var(--ctrl-h)}
+.field input,.field select,.field.inline input,.num,.unit-field,
+.select-wrap,.select-wrap select,.search{height:var(--ctrl-h)}
+.field.inline input{width:clamp(64px,6vw,88px)}
+
+/* (۲) ردیف دکمه‌های هم‌اندازه: دکمه‌ها فضای ردیف را مساوی تقسیم می‌کنند
+   (۲ دکمه = ۵۰/۵۰، ۳ دکمه = ۳۳/۳۳/۳۳) و هیچ دکمه‌ای کش‌آمده یا لاغر نمی‌ماند. */
+.form-actions,.btn-equal{display:grid;grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);gap:8px;align-items:stretch}
+.form-actions>.btn,.btn-equal>.btn{width:100%;min-width:0;justify-content:center}
+.form-actions>.btn-icon,.btn-equal>.btn-icon{width:var(--ctrl-h);min-width:var(--ctrl-h);
+  justify-self:center}
+#modal-folder .form-actions{display:grid;grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr)}
+
+/* (۳) پاورقی یکسان: ردیف عملیات هر کارتِ تنظیمات با خط جداکننده و فاصلهٔ یکسان */
+#set-db .card-body>.row-inline,#set-db .card-body>.btn-equal{margin-top:14px;
+  padding-top:14px;border-top:1px solid var(--line)}
+
+/* (۴) همهٔ فیلدهای تنظیمات در یک شبکهٔ یکسان (دو ستونِ هم‌عرض) */
+.display-zoom-controls.field-grid{display:grid;margin-top:16px}
+.display-zoom-controls .field{max-width:none}
+
+/* (۵) در پنجرهٔ باریک، دکمه‌ها تمام‌عرض و زیر هم می‌شوند تا متنشان بریده نشود */
+@media (max-width:520px){
+  .form-actions,.btn-equal{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+}
+
+/* ===================================================================
+   ۱.۶۶.۹۴ — ردیف دکمه‌های «درایور پرینتر»: سه دکمهٔ هم‌اندازه، هر کدام
+   دقیقاً یک‌سومِ عرضِ ردیف.
+   علت ایراد قبلی: ردیف داخل `.panel-foot` بود که خودش flex است؛ پس ردیف
+   «به اندازهٔ محتوا» جمع می‌شد و ستون‌های 1fr در عرضِ نامشخص به اندازهٔ متن
+   هر دکمه درمی‌آمدند (یکی پهن، یکی باریک). حالا ردیف تمام‌عرض است و سه ستون
+   صریحِ برابر دارد.
+   ------------------------------------------------------------------ */
+#set-driver .panel-foot{display:block;padding:12px 16px 14px}
+#set-driver .panel-foot .row-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;width:100%;margin:0;align-items:stretch}
+#set-driver .panel-foot .row-inline .btn{width:100%;min-width:0;height:auto;
+  min-height:var(--ctrl-h);white-space:normal;line-height:1.35;padding:6px 10px;
+  justify-content:center;text-align:center}
+
+/* همان قاعده برای ردیف سه‌دکمه‌ای «دیتابیس» (تست اتصال / انتقال / بازگشت) */
+#set-db .card-body > .row-inline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;width:100%;align-items:stretch}
+#set-db .card-body > .row-inline .btn{width:100%;min-width:0}
+
+/* ردیف‌های هم‌اندازه هیچ‌وقت از عرضِ ظرف بیرون نمی‌زنند */
+.btn-equal{width:100%;box-sizing:border-box}
+
+/* پنجرهٔ باریک: هر سه دکمه تمام‌عرض و زیر هم، بدون بریدگی متن */
+@media (max-width:700px){
+  #set-driver .panel-foot .row-inline,
+  #set-db .card-body > .row-inline{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ۱.۶۶.۹۸: شمارهٔ نسخه — گوشهٔ بالا-راست، زیر متن‌های سرصفحه (نه کنار دکمه‌ها) */
+.page-title .version-badge,.brand-text .version-badge{display:inline-block;margin-top:8px;padding:2px 9px;
+  border-radius:999px;font-size:11px;font-weight:600;color:var(--muted);
+  background:rgba(var(--bg-deep-rgb),.5);border:1px solid var(--line);
+  unicode-bidi:plaintext;white-space:nowrap}
+
+/* ۱.۶۶.۹۹: بَج نسخه در سرصفحهٔ نوار کناری — کوچک، هم‌تراز با متن‌ها */
+.brand-text .version-badge{margin-top:6px;padding:1px 8px;font-size:10.5px}

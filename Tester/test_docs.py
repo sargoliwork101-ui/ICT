@@ -59,6 +59,11 @@ class TestReadmes(unittest.TestCase):
                        "run_all_tests"]:
             self.assertIn(module, content)
 
+    def test_requirements_txt_exists(self):
+        # A12 (27.23): وابستگی‌های برنامه باید اعلام شده باشند
+        content = read_repo_file("requirements.txt")
+        self.assertIn("flask", content.lower())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

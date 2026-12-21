@@ -117,6 +117,21 @@ class MainBridge:
             out[kind] = [x, y]
         return out
 
+    def _position_references(self, templates):
+        """مختصات مرکز آخرین المان انتخاب‌شده، بدون تغییر هندسهٔ چاپ."""
+        import label_elements
+        result = {}
+        for kind in ("pass", "fail"):
+            items = label_elements.link_template_elements(
+                self.history.get_kv(f"{kind}_elements", ""), templates[kind])
+            selected = self.history.get_kv(f"{kind}_position_reference", "")
+            item = next((e for e in items if e["id"] == selected), items[0] if items else None)
+            result[kind] = ({"id": item["id"],
+                             "x": item["x_mm"],
+                             "y": item["y_mm"]}
+                            if item else None)
+        return result
+
     def _paper_kwargs(self, printer):
         """همان قاعدهٔ printer_app._paper_kwargs: اول تنظیم ذخیره‌شده، بعد خودِ درایور."""
         try:
@@ -156,6 +171,11 @@ class MainBridge:
             "templates": self._templates(),
             "fonts": self._fonts(),
             "styles": self._styles(),
+            "copies": {kind: self.history.get_kv(f"{kind}_copies", "1") for kind in ("pass", "fail")},
+            "render_modes": {
+                "pass": self.history.get_kv("pass_render_mode", "text") or "text",
+                "fail": self.history.get_kv("fail_render_mode", "text") or "text",
+            },
             "style_labels": {kind: text_style.label(style)
                              for kind, style in self._styles().items()},
             "default_font_px": self._default_font_px(),
@@ -165,8 +185,13 @@ class MainBridge:
             "datetime_labels": dict(datetime_text.LABELS),
             "datetime_hints": dict(datetime_text.HINTS),
             "offsets": self._offsets(),
-            # همان شکلِ {serial} که در متن قالب‌ها استفاده می‌شود
-            "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES],
+            "position_references": self._position_references(self._templates()),
+            # همان شکلِ {serial} + دستورات QR/بارکد/چرخش/برش (۱.۶۳.۰)
+            "variables": ["{%s}" % name for name in templates_text.ALLOWED_VARIABLES
+                          if name not in ("username", "user_code")] + [
+                "QR{{serial}}", "BARCODE{{serial}}", "R{90}", "{serial,1,5}",
+                "{date,short}", "{date,compact}", "{time,short}",
+            ],
             "user": {"username": self.username, "role": self.role, "code": self.code},
             "can": {key: self.can(key) for key in perms.KEYS},
         }
@@ -211,6 +236,9 @@ class MainBridge:
         فونت با `printing.parse_font_px` نرمال می‌شود تا «۴۸» فارسی هم ذخیره شود و
         مقدار نامعتبر **بی‌صدا** به پیش‌فرض برنگردد (شکایت «فونت ذخیره نمی‌شود و چاپ نمی‌شود»).
         """
+        if not self.can("templates"):
+            return dict(self.state(), ok=False,
+                        message="ذخیرهٔ قالب‌ها مجوز «قالب‌ها» می‌خواهد.")
         data = data if isinstance(data, dict) else {}
         text_keys = {"pass_template": PASS_TEMPLATE_KEY, "fail_template": FAIL_TEMPLATE_KEY}
         font_keys = {"pass_font_px": "pass_font_px", "fail_font_px": "fail_font_px"}
@@ -240,6 +268,11 @@ class MainBridge:
                                 message=f"فونت کادر {kind}: {exc}")
             self.history.set_kv(kv_key, raw)
             saved += 1
+        for mode_key in ("pass_render_mode", "fail_render_mode"):
+            if mode_key in data:
+                import codes as _codes
+                self.history.set_kv(mode_key, _codes.normalize_mode(data.get(mode_key)))
+                saved += 1
         if not saved:
             return dict(self.state(), ok=False, message="چیزی برای ذخیره نبود.")
         return dict(self.state(), message="متن و فونت کادرها ذخیره شد.")
@@ -285,15 +318,25 @@ class MainBridge:
         if style is None:
             style = self._styles()[kind]
         try:
-            self.printer_module.print_label(self.printer, text, box=(kind == "pass"),
+            rmode = self.history.get_kv(f"{kind}_render_mode", "text") or "text"
+            extra_kw = {"render_mode": rmode} if rmode != "text" else {}
+            raw_els = self.history.get_kv(f"{kind}_elements", "") or ""
+            if raw_els.strip():
+                import label_elements
+                extra_kw["elements"] = label_elements.apply_label_style(
+                    label_elements.link_template_elements(raw_els, template), style)
+                extra_kw["context"] = ctx
+            printing.print_copies(self.printer_module, self.history.get_kv(f"{kind}_copies", "1"), self.printer, text, box=(kind == "pass"),
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=style,
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  job_name=f"ICT Printer {status} TEST",
-                                 **self._paper_kwargs(self.printer))
+                                 **self._paper_kwargs(self.printer),
+                                 **extra_kw)
         except Exception as exc:
             return dict(self.state(), ok=False,
                         message=f"چاپ با خطا مواجه شد: {exc}")
-        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — فونت {font}px · "
+        return dict(self.state(), message=f"چاپ تست {status} ارسال شد — تعداد {self.history.get_kv(f'{kind}_copies', '1')} · فونت {font}px · "
                                           f"سبک {text_style.label(style)}")
 
     def print_test_text(self, text=None, font=None):
@@ -317,6 +360,7 @@ class MainBridge:
             self.printer_module.print_label(self.printer, text, box=True,
                                  offset_x_mm=off_x, offset_y_mm=off_y,
                                  font_height_px=font, style=self._styles()["pass"],
+                                 shift_mm=printing.print_shift(self.history.get_kv),
                                  **self._paper_kwargs(self.printer))
         except Exception as exc:
             return dict(self.state(), ok=False,

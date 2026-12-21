@@ -50,10 +50,16 @@ class TestCatalog(unittest.TestCase):
         self.assertEqual(result_labels.RESULT_ERROR, app_core.RESULT_ERROR)
         self.assertEqual(result_labels.RESULT_SKIPPED_EMPTY,
                          app_core.RESULT_SKIPPED_EMPTY)
+        # ۱.۶۶.۸۲: نتیجهٔ تازهٔ «شرط تیک‌خورده در گزارش خالی است»
+        self.assertEqual(result_labels.RESULT_MISSING_FIELD,
+                         app_core.RESULT_MISSING_FIELD)
+        # ۱.۶۶.۸۳: نتیجهٔ تازهٔ «گزارش هنوز کامل نوشته نشده است»
+        self.assertEqual(result_labels.RESULT_INCOMPLETE, app_core.RESULT_INCOMPLETE)
         self.assertEqual(set(result_labels.KEYS),
                          {result_labels.RESULT_PRINTED, result_labels.RESULT_WITNESS,
                           result_labels.RESULT_DUPLICATE, result_labels.RESULT_FAILED,
-                          result_labels.RESULT_ERROR, result_labels.RESULT_SKIPPED_EMPTY})
+                          result_labels.RESULT_ERROR, result_labels.RESULT_SKIPPED_EMPTY,
+                          result_labels.RESULT_MISSING_FIELD, result_labels.RESULT_INCOMPLETE})
 
     def test_every_key_has_a_label_a_hint_and_a_tone(self):
         for key in result_labels.KEYS:
@@ -116,7 +122,7 @@ class TestStats(unittest.TestCase):
         card = [c for c in result_labels.stats_info({}) if c["key"] == "failed"][0]
         self.assertIn("ناموفق", card["label"])
         self.assertIn("پرینتر", card["hint"])
-        self.assertIn("تلاش دوباره", card["hint"])
+        self.assertIn("وضعیت چاپ", card["hint"])
 
     def test_missing_or_broken_stats_are_zero(self):
         info = result_labels.stats_info(None)
@@ -137,9 +143,9 @@ class TestBridgesUseTheSameWords(unittest.TestCase):
         with open(os.path.join(CODE_DIR, "printer_app.py"), encoding="utf-8") as fh:
             source = fh.read()
         self.assertIn("import result_labels", source)
-        self.assertIn("result_labels.label(r[\"result\"])", source)
+        self.assertIn("result_labels.history_item(", source)
         self.assertIn("راهنمای نتیجه‌ها", source)
-        self.assertIn("ناموفق (خطای پرینتر، قابل تلاش دوباره)", source)
+        self.assertIn("ناموفق (خطای پرینتر)", source)
 
 
 class TestPageExplainsTheLabels(unittest.TestCase):
@@ -148,15 +154,15 @@ class TestPageExplainsTheLabels(unittest.TestCase):
     def setUp(self):
         self.html = squeeze(read_ui("index.html"))
 
-    def test_legend_block_exists_under_the_history_table(self):
-        self.assertIn('id="hist-legend"', self.html)
-        self.assertIn("راهنمای نتیجه‌ها", self.html)
-        self.assertEqual(self.html.count('class="legend-row"'), 6)
+    def test_legend_block_is_removed_but_history_remains(self):
+        self.assertNotIn('id="hist-legend"', self.html)
+        self.assertNotIn('class="legend-row"', self.html)
+        self.assertIn('id="hist-rows"', self.html)
+        self.assertIn('id="hist-barcode"', self.html)
 
-    def test_every_label_and_hint_is_on_the_page(self):
-        for item in result_labels.legend():
-            self.assertIn(item["label"], self.html, item["key"])
-            self.assertIn(squeeze(item["hint"]), self.html, item["key"])
+    def test_history_result_tooltip_is_preserved(self):
+        js = read_ui("app.js")
+        self.assertIn("if (row.result_hint) tag.title = row.result_hint", js)
 
     def test_failed_stat_card_is_explained_on_the_page(self):
         failed = [c for c in result_labels.stats_info({}) if c["key"] == "failed"][0]
@@ -179,10 +185,10 @@ class TestPageExplainsTheLabels(unittest.TestCase):
 
 
 class TestCss(unittest.TestCase):
-    def test_legend_is_styled(self):
+    def test_removed_legend_has_no_obsolete_styles(self):
         css = read_ui("style.css")
-        for rule in (".result-legend{", ".result-legend summary{", ".legend-row{"):
-            self.assertIn(rule, css)
+        self.assertNotIn(".result-legend{", css)
+        self.assertNotIn(".legend-row{", css)
 
 
 if __name__ == "__main__":

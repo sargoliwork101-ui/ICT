@@ -18,12 +18,12 @@
 from datetime import datetime
 
 import datetime_text
+import default_templates
 import jalali
 import printing
 import templates_text
 import text_style
 import witness_match
-import witness_store
 
 ENABLED_KEY = "witness_enabled"
 RESULT = "witness"          # نتیجهٔ رویداد در تاریخچه («چاپ شاهد»)
@@ -33,12 +33,34 @@ STATUS = "WITNESS"
 SHEET_KEYS = ("code", "title", "barcode", "serial")
 SHEET_VARIABLES = ("{code}", "{title}", "{serial}", "{barcode}", "{date}", "{time}", "{USER}", "{USER-CODE}")
 
+# هر نمونه کاربرد واقعی در متن شاهد دارد؛ نام‌های هم‌معنی دوباره نمایش داده نمی‌شوند.
+SHEET_COMMANDS = (
+    ("{code}", "کد همین نمونهٔ شاهد"),
+    ("{title}", "عنوان همین نمونهٔ شاهد"),
+    ("{barcode}", "بارکد قطعهٔ ثبت‌شده برای همین شاهد"),
+    ("{date}", "تاریخ چاپ"),
+    ("{time}", "ساعت چاپ"),
+    ("{USER}", "نام کاربری اپراتور"),
+    ("{USER-CODE}", "کد کاربر اپراتور"),
+    ("{barcode,2,10}", "برش بارکد از نویسهٔ دوم تا دهم، شامل هر دو"),
+    ("{date,short}", "تاریخ کوتاه"),
+    ("{date,compact}", "تاریخ بدون جداکننده"),
+    ("{time,short}", "ساعت و دقیقه بدون ثانیه"),
+    ("QR{{barcode}}", "تولید QR از بارکد قطعه"),
+    ("BARCODE{{barcode}}", "بارکد خطی Code 128؛ فقط نویسه‌های ASCII"),
+    ("R{90}", "چرخش متن یا کد همان خط به اندازهٔ ۹۰ درجه"),
+)
+
 OFF_MESSAGE = ("«نمونه‌های شاهد» در «تنظیمات ← چاپ و ابعاد» خاموش شده است؛ "
                "برای استفاده دوباره روشنش کنید.")
 DISABLED_VALUES = ("0", "off", "false", "no", "خاموش")
 
 
 # ---------------------------------------------------------------- کلید کلی
+import logging
+
+logger = logging.getLogger(__name__)
+
 def is_enabled(history):
     """آیا صفحهٔ نمونه‌های شاهد روشن است؟ (پیش‌فرض: روشن)"""
     raw = str(history.get_kv(ENABLED_KEY, "1") or "").strip().lower()
@@ -69,7 +91,7 @@ def sheet_context(code, title="", user_code="", username="", now=None, barcode="
     if datetime_text.uses_jalali(datetime_mode):
         shown = datetime_text.convert(raw_dt, datetime_mode)
     else:
-        shown = {"date": now.strftime("%d/%m/%y"), "time": now.strftime("%H:%M:%S")}
+        shown = {"date": now.strftime("%Y/%m/%d"), "time": now.strftime("%H:%M:%S")}
     bc = str(barcode or "")
     return {
         "code": str(code or ""), "title": str(title or ""),
@@ -88,8 +110,35 @@ def render_sheet(sample, context):
     return templates_text.render_template(template, context, variables=SHEET_KEYS)
 
 
+def layout_elements(sample, context, template=None, elements=None, style=None):
+    """Resolve linked witness elements without altering their persisted templates."""
+    import label_elements
+    source = sample.get("template", "") if template is None else template
+    raw = sample.get("elements", "") if elements is None else elements
+    linked = label_elements.link_template_elements(raw, source)
+    linked = label_elements.apply_label_style(linked, style)
+    result = []
+    for item in linked:
+        item = dict(item)
+        item["text"] = templates_text.render_template(item["text"], context, variables=SHEET_KEYS)
+        result.append(item)
+    return result
+
+
+def preview_layout(sample, context, template=None, elements=None, style=None):
+    import label_elements
+    source = sample.get("template", "") if template is None else template
+    raw = sample.get("elements", "") if elements is None else elements
+    linked = label_elements.apply_label_style(label_elements.link_template_elements(raw, source), style)
+    resolved = layout_elements(sample, context, template, elements, style)
+    rendered = label_elements.preview_elements(resolved)
+    for item, original in zip(rendered, linked):
+        item["text"] = original["text"]
+    return rendered
+
+
 def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
-                printer_module=None):
+                printer_module=None, shift_mm=None):
     """ارسال برگهٔ همین کد به پرینتر؛ خروجی: متن و فونتِ استفاده‌شده.
 
     خطاها استثنا می‌شوند تا لایهٔ بالاتر پیام فارسی بسازد (همان قاعدهٔ `printing`).
@@ -106,12 +155,20 @@ def print_sheet(printer_name, sample, context, paper=None, default_font_px=None,
     module = printer_module or printing
     # ۱.۴۵.۰: سبک متن همان برگه (ضخیم/مورب/زیرخط/خط‌خورده) — خالی = ساده
     style = text_style.to_string((sample or {}).get("style"))
-    module.print_label(printer_name, text, box=False,
+    mode = str((sample or {}).get("render_mode") or "text")
+    elements = layout_elements(sample, context, style=style)
+    extra = {}
+    if elements:
+        extra["elements"] = elements
+    if mode != "text":
+        extra["render_mode"] = mode
+    printing.print_copies(module, (sample or {}).get("copies", 1), printer_name, text, box=False,
                        offset_x_mm=offset_x, offset_y_mm=offset_y,
-                       font_height_px=font, style=style,
+                       font_height_px=font, style=style, shift_mm=shift_mm,
                        job_name=f"ICT Printer {STATUS} {(sample or {}).get('code', '')}",
-                       **(paper or {}))
-    return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style}
+                       **extra, **(paper or {}))
+    return {"text": text, "font_px": font, "offset": (offset_x, offset_y), "style": style,
+            "copies": printing.parse_copies((sample or {}).get("copies", 1))}
 
 
 class WitnessBridge:
@@ -174,7 +231,8 @@ class WitnessBridge:
             "printer": (self.main.printer or "").strip(),
             "rows": rows, "count": len(rows), "total": self.store.count(), "query": query,
             "variables": list(SHEET_VARIABLES),
-            "default_template": witness_store.default_template(),
+            "commands": [{"token": token, "description": description} for token, description in SHEET_COMMANDS],
+            "default_template": default_templates.read(self.main.history)["witness"],
             "font_px": self.main._default_font_px(),
         }
 
@@ -195,7 +253,7 @@ class WitnessBridge:
     def sheet_text(self, sample, template=None):
         """متن نهایی برگهٔ همان کد؛ اگر متنی از فرم آمده باشد، همان (چاپ = آنچه می‌بینی)."""
         source = dict(sample or {})
-        if template is not None and str(template).strip():
+        if template is not None:
             source["template"] = template
         return render_sheet(source, self._context(source))
 
@@ -241,7 +299,7 @@ class WitnessBridge:
         sample = self.store.by_barcode(wanted)
         if sample is None:
             return {"ok": False, "sample": None,
-                    "message": f"هیچ نمونهٔ شاهی با بارکد «{wanted}» پیدا نشد."}
+                    "message": f"هیچ نمونهٔ شاهدی با بارکد «{wanted}» پیدا نشد."}
         row = self._decorate(sample)
         return {"ok": True, "sample": row, "how": witness_match.HOW_LABELS.get("serial", ""),
                 "message": f"کد شاهد «{row['code']}» با بارکد «{row['barcode']}» پیدا شد."}
@@ -305,7 +363,7 @@ class WitnessBridge:
 
     # ------------------------------------------------------------ چاپ
     def print_sheet(self, sample_id=None, code="", template=None, offset=None, font_px=None,
-                    style=None):
+                    style=None, elements=None, render_mode=None, copies=None):
         """چاپ برگهٔ همان کد.
 
         `template` / `offset` / `font_px` اختیاری‌اند و «چاپ همین» در پنجرهٔ پیش‌نمایش از
@@ -318,7 +376,12 @@ class WitnessBridge:
         if sample is None:
             return {"ok": False, "message": "این کد شاهد پیدا نشد."}
         sheet = dict(sample)
-        if template is not None and str(template).strip():
+        if copies is not None:
+            try:
+                sheet["copies"] = printing.parse_copies(copies)
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
+        if template is not None:
             sheet["template"] = template
         if offset is not None:
             try:
@@ -330,12 +393,20 @@ class WitnessBridge:
             sheet["font_px"] = font_px
         if style is not None:            # ۱.۴۵.۰: سبکِ روی صفحه (بدون ذخیره)
             sheet["style"] = text_style.to_string(style)
+        if elements is not None:
+            import label_elements
+            sheet["elements"] = label_elements.serialize_elements(elements)
+        if render_mode is not None:
+            if render_mode not in ("text", "qr", "barcode"):
+                return {"ok": False, "message": "نوع چاپ نامعتبر است."}
+            sheet["render_mode"] = render_mode
         printer = (self.main.printer or "").strip()
         try:
             data = print_sheet(printer, sheet, self._context(sheet),
                                paper=self.main._paper_kwargs(printer),
                                default_font_px=self.main._default_font_px(),
-                               printer_module=self.printer_module)
+                               printer_module=self.printer_module,
+                               shift_mm=printing.print_shift(self.main.history.get_kv))
         except Exception as exc:
             return {"ok": False, "message": f"چاپ برگهٔ شاهد با خطا مواجه شد: {exc}"}
         detail = f"برگهٔ شاهد «{sample['code']}»"
@@ -348,8 +419,9 @@ class WitnessBridge:
                                            printer=printer, detail=detail,
                                            user=getattr(self.main, "username", ""))
         except Exception:      # ثبت تاریخچه نباید چاپ موفق را «ناموفق» نشان دهد
+            logger.debug("exception swallowed (A14)", exc_info=True)
             pass
         return {"ok": True, "font_px": data["font_px"], "style": data.get("style", ""),
                 "message": (f"برگهٔ شاهد «{sample['code']}» به پرینتر «{printer}» "
-                            f"ارسال شد — فونت {data['font_px']}px · "
+                            f"ارسال شد — تعداد {data['copies']} · فونت {data['font_px']}px · "
                             f"سبک {text_style.label(data.get('style'))}")}
