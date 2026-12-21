@@ -404,6 +404,27 @@ async function main() {
         plainReadout.indexOf("\u2066X = +1.50 mm") === 0 && plainReadout.endsWith("Y = -2.00 mm\u2069"),
         plainReadout);
 
+  // ---- ۱.۶۶.۱۱۶) پنجرهٔ «پروندهٔ کاربر» ۷۰٪ عرض کل تصویر ----
+  // خواستهٔ صاحب پروژه: «عرض این صفحه پروندهٔ هر کاربر رو بزرگ‌تر کن، باید ۷۰
+  // درصد عرض کل تصویر بشه». این‌جا آبشار واقعیِ CSS سنجیده می‌شود (نه متن):
+  // قاعدهٔ برندهٔ `width`/`max-width` همین کارت باید ۷۰vw باشد و قاعدهٔ عمومیِ
+  // پایین‌ترِ فایل (که عرضِ مودال‌ها را به ۵۶۰ پیکسل می‌بُرد) نباید ببرد.
+  const profileCard = document.querySelector("#modal-profile .profile-card");
+  const profileStyle = profileCard ? window.getComputedStyle(profileCard) : null;
+  // jsdom مقدار vw را به پیکسل تبدیل می‌کند؛ پس با ۷۰٪ عرضِ پنجره مقایسه می‌شود.
+  const wanted70 = Math.round(window.innerWidth * 0.7 * 10) / 10;
+  const near = (value) => Math.abs(parseFloat(value) - wanted70) <= 1.5;
+  check("پنجرهٔ پروندهٔ کاربر ۷۰٪ عرض تصویر است",
+        !!profileStyle && near(profileStyle.width) && near(profileStyle.maxWidth),
+        profileStyle
+          ? "width=" + profileStyle.width + " max-width=" + profileStyle.maxWidth
+            + " (باید ≈" + wanted70 + "px باشد)"
+          : "کارتِ پرونده پیدا نشد");
+  const uiCss = fs.readFileSync(path.join(UI_DIR, "style.css"), "utf8");
+  check("پنجرهٔ پرونده در صفحهٔ باریک از پنجره بیرون نمی‌زند",
+        /#modal-profile \.profile-card\{width:calc\(100vw - 16px\)/.test(uiCss),
+        "قاعدهٔ صفحهٔ باریک پیدا نشد");
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();
