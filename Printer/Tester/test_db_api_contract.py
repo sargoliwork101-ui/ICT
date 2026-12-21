@@ -67,6 +67,9 @@ SCHEMA = {
                         "print_on_pass", "print_on_fail", "elements", "render_mode", "copies"],
     "watch_jobs": ["id", "watch_root", "path", "signature", "state", "claim_token",
                    "detail", "created_at", "updated_at"],
+    # ۱.۶۶.۱۱۴ — «جمع روزانه» (کشِ مشتق برای سرعتِ آمار؛ منبعِ داده همان تاریخچه است)
+    "stats_daily": ["day", "username", "result", "status", "printer", "total", "user_id"],
+    "stats_meta": ["key", "value"],
 }
 
 # ---------------------------------------------------------------------------

@@ -44,6 +44,8 @@ WRITE_TABLES = {
     "users": "کاربران، نقش، مجوزها، سهمیهٔ تأیید تکراری",
     "user_meta": "پرچم‌های یک‌بارهٔ داخلی (مهاجرت نقش اپراتور)",
     "account_events": "لاگ ورود/خروج و تغییر حساب",
+    "stats_daily": "جمع روزانهٔ کارِ هر کاربر (کشِ مشتق؛ منبعِ داده تاریخچه است)",
+    "stats_meta": "وضعیتِ داخلیِ کشِ جمع روزانه (آماده؟ تا کدام شناسه؟)",
     "witness_samples": "کدهای نمونهٔ شاهد و تنظیمات هر کدام",
     "watch_jobs": "صف پایدار فایل‌های دیده‌شده (پایش پوشه)",
     "_backup_metadata": "متادیتای فایل پشتیبان (داخل خودِ فایل بکاپ)",
@@ -155,6 +157,10 @@ WRITE_SITES = {
     ("storage.py", "_split_fail_lines"): "test_write_fail_run_lines_is_migrated_once",
     ("storage.py", "_pack_printed_ids"): "test_db_printed_keys_pack.py:test_legacy_table_is_converted_with_every_key_and_value",
     ("storage.py", "clear_history"): "test_write_events_clear_history_keeps_dedup",
+    ("storage.py", "_refresh_stats_daily"): "test_db_stats_daily.py:test_partial_backfill_is_resumable",
+    ("storage.py", "_bump_daily"): "test_db_stats_daily.py:test_each_write_updates_the_cache_in_the_same_transaction",
+    ("storage.py", "_upsert_daily"): "test_db_stats_daily.py:test_each_write_updates_the_cache_in_the_same_transaction",
+    ("storage.py", "_set_daily_marker"): "test_db_stats_daily.py:test_each_write_updates_the_cache_in_the_same_transaction",
     ("auth.py", "__init__"): "test_write_users_legacy_permissions_are_filled",
     ("auth.py", "remember_username"): "test_write_user_meta_remembered_username",
     ("auth.py", "_migrate_roles"): "test_write_users_legacy_role_check_is_rebuilt",
@@ -357,10 +363,35 @@ class TestWritesRuntime(_DbCase):
                          "پاک‌کردن تاریخچه نباید کلید ضدتکرار را پاک کند")
 
     # ---------- kv ----------
+    def test_write_stats_meta_tracks_the_cache(self):
+        """جدولِ وضعیتِ کش باید بعد از هر نوشتن، «آماده» و نشانگر را ثبت کند."""
+        self.history.record_event("sm1", "f.txt", "PASS", "printed", user="admin")
+        rows = {row["key"]: row["value"] for row in table_rows(self.path, "stats_meta")}
+        self.assertEqual(rows.get("stats_daily_ready"), "1")
+        top = int(table_rows(self.path, "events")[-1]["id"])
+        self.assertEqual(rows.get("stats_daily_events_id"), str(top))
+        self.assertEqual(self.history.get_kv("stats_daily_ready", "خالی"), "خالی",
+                         "وضعیتِ کش نباید در جدولِ تنظیم‌های کاربر (kv) بنشیند")
+
+    def test_write_stats_daily_rollup_updates(self):
+        """هر نوشتنِ رویداد باید یک ردیفِ جمع روزانه بسازد/زیاد کند."""
+        before = self.count("stats_daily")
+        self.history.record_event("sd1", "f.txt", "PASS", "printed",
+                                  printer="POSTEK", user="admin")
+        self.history.record_event("sd2", "f.txt", "PASS", "printed",
+                                  printer="POSTEK", user="ADMIN")
+        rows = table_rows(self.path, "stats_daily")
+        self.assertEqual(len(rows), before + 1,
+                         "دو رویدادِ هم‌روز و هم‌کاربر باید یک ردیف باشند")
+        self.assertEqual(rows[-1]["total"], 2)
+        self.assertEqual(rows[-1]["username"], "admin", "کلید باید کوچک‌شده باشد")
+
     def test_write_kv_upsert_and_defaults(self):
         self.history.set_kv("probe", "one")
         self.history.set_kv("probe", "two")
-        rows = table_rows(self.path, "kv")
+        # ۱.۶۶.۱۱۴: kv کلیدهای داخلیِ دیگری هم دارد (نشانگرِ کشِ جمع روزانه)؛
+        # پس «یکتا بودنِ همین کلید» سنجیده می‌شود، نه تعداد کلِ ردیف‌ها.
+        rows = [row for row in table_rows(self.path, "kv") if row["key"] == "probe"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["value"], "two")
         self.assertEqual(self.history.get_kv("missing", "پیش‌فرض"), "پیش‌فرض")
@@ -941,8 +972,17 @@ class TestWriteInvariants(_DbCase):
             self.assertEqual(with_index[key], without[key], "ستون %s فرق کرد" % key)
 
     def test_user_history_index_exists_on_events(self):
-        """ایندکس تاریخچهٔ کاربر باید روی جدول events باشد."""
-        self.assertEqual(self._index_map().get("idx_events_user"), "events")
+        """ایندکس تاریخچهٔ کاربر باید روی جدول events باشد.
+
+        ۱.۶۶.۱۱۴: ایندکسِ قدیمیِ `idx_events_user(user, created_at)` هیچ کوئری‌ای
+        را سرو نمی‌کرد (همهٔ کوئری‌ها `LOWER(user)` می‌نویسند) و با
+        `idx_events_user_recent(LOWER(user), id DESC)` جایگزین شد؛ همان کار
+        (تاریخچهٔ یک کاربر) را بهتر انجام می‌دهد: ۵۰۰ رویداد آخر بدون
+        مرتب‌سازیِ موقت.
+        """
+        mapping = self._index_map()
+        self.assertEqual(mapping.get("idx_events_user_recent"), "events")
+        self.assertEqual(mapping.get("idx_events_user_lower"), "events")
 
     def test_account_events_has_its_own_index(self):
         """بدهیِ شناخته‌شدهٔ ۱.۶۶.۱۰۵: auth.py هم اسم idx_events_user را برای

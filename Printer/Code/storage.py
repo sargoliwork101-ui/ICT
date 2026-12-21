@@ -70,6 +70,17 @@ EVENT_COLUMNS = ("id", "unique_id", "filename", "status", "result", "printer", "
 EVENT_SELECT = ", ".join(EVENT_COLUMNS)
 
 
+def _at_day_boundary(moment):
+    """آیا این زمان دقیقاً آغاز یک روز است؟ (شرطِ استفاده از «جمع روزانه»)"""
+    text = str(moment or "").strip()
+    if not text:
+        return True
+    # قالب‌های ISO: «YYYY-MM-DDTHH:MM:SS» یا «YYYY-MM-DD HH:MM:SS»
+    if len(text) < 19:
+        return False
+    return text[11:19] == "00:00:00"
+
+
 def _clean_user(user):
     """نام کاربری برای ستون `user` (خالی هم مجاز است: رویدادهای سیستم/بی‌کاربر)."""
     return str(user or "").strip()
@@ -150,6 +161,29 @@ class PrintHistory:
             conn.execute("""CREATE TABLE IF NOT EXISTS kv(
                 key TEXT PRIMARY KEY,
                 value TEXT)""")
+            # ۱.۶۶.۱۱۴: «جمع روزانه» — جدولِ مشتق (نه منبعِ داده). هدفش فقط سرعتِ
+            # کادر آمار و پروندهٔ کاربر است: امروز برای شمردنِ کارِ یک کاربر، SQLite
+            # باید همهٔ رویدادهای او را بخواند (اندازه‌گیری: ۸۴۲ میلی‌ثانیه روی ۲۰۰
+            # هزار رویداد). با این جدول، جواب از چند ده ردیف خوانده می‌شود.
+            # کلید (روز، نامِ کوچک‌شده، نتیجه، وضعیت) و «total» تعداد.
+            packed_daily = " WITHOUT ROWID" if isinstance(conn, sqlite3.Connection) else ""
+            conn.execute("""CREATE TABLE IF NOT EXISTS stats_daily(
+                day TEXT NOT NULL,
+                username TEXT NOT NULL DEFAULT '',
+                result TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT '',
+                printer TEXT NOT NULL DEFAULT '',
+                total INTEGER NOT NULL DEFAULT 0,
+                user_id INTEGER,
+                PRIMARY KEY(day, username, result, status, printer))%s""" % packed_daily)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_stats_daily_user "
+                         "ON stats_daily(username, day)")
+            # وضعیتِ داخلیِ همین کش (آماده؟ تا کدام شناسه؟) در جدولِ جدا نگه داشته
+            # می‌شود، نه در `kv`؛ چون `kv` «تنظیم‌های کاربر» است و شمارشش در
+            # پشتیبان و رابط کاربری دیده می‌شود و نباید عوض شود.
+            conn.execute("""CREATE TABLE IF NOT EXISTS stats_meta(
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL)%s""" % packed_daily)
             # ۱.۴۷.۰: «هر کاربر چند تست گرفته؟» — نام کاربریِ همان نشست روی هر
             # رویداد ثبت می‌شود تا پروندهٔ کاربر از تاریخچه ساخته شود.
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(events)")}
@@ -172,8 +206,17 @@ class PrintHistory:
                 # رکوردهای قدیمی به‌صورت محافظه‌کارانه: فقط چاپ‌های موفقِ ثبت‌شده علامت می‌خورند
                 conn.execute("UPDATE events SET printed=1 WHERE result IN ('printed','witness')")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_serial ON events(serial, id DESC)")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user "
-                         "ON events(user, created_at)")
+            # ۱.۶۶.۱۱۴: ایندکسِ قدیمیِ (user, created_at) هیچ کوئری‌ای را سرو
+            # نمی‌کرد (همهٔ کوئری‌ها `LOWER(user)` می‌نویسند) و فقط هزینهٔ نوشتن
+            # داشت؛ جایش ایندکسِ «تازه‌ترین رویدادهای یک کاربر» آمد که همان
+            # ۵۰۰ ردیفِ آخرِ پرونده را بدون مرتب‌سازیِ موقت می‌دهد
+            # (اندازه‌گیری: ۱۰۰ → چند میلی‌ثانیه).
+            try:
+                conn.execute("DROP INDEX IF EXISTS idx_events_user")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user_recent "
+                             "ON events(LOWER(user), id DESC)")
+            except Exception:
+                pass      # حالت سرور — بی‌ایندکس هم درست کار می‌کند
             # ۱.۶۶.۱۱۰ (بهینه‌سازی بی‌تغییر): کوئری‌ها با LOWER(user)=LOWER(?) نوشته
             # شده‌اند و SQLite برای مقایسهٔ تابعی از ایندکسِ سادهٔ بالا استفاده نمی‌کند.
             # ایندکسِ «عبارتی» روی همان LOWER(user) بدون عوض‌کردن یک خط کوئری،
@@ -186,6 +229,15 @@ class PrintHistory:
                 pass      # حالت سرور (MySQL) ایندکسِ عبارتی ندارد؛ بی‌ایندکس هم کار می‌کند
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
+            # ۱.۶۶.۱۱۴: «چند لیبلِ یکتا» در پروندهٔ کاربر. بدون ایندکس، SQLite برای
+            # COUNT(DISTINCT unique_id) یک درختِ موقت می‌سازد (اندازه‌گیری: ۲۶۷
+            # میلی‌ثانیه روی ۲۰۰ هزار ردیف)؛ با این ایندکس همان کار ۳۸ میلی‌ثانیه
+            # می‌شود (۲۱ بایت برای هر ردیف).
+            try:
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user_uid "
+                             "ON events(LOWER(user), unique_id)")
+            except Exception:
+                pass      # حالت سرور — بی‌ایندکس هم درست کار می‌کند
             # ایندکسِ ستونِ فرزند (قاعدهٔ کلیدِ خارجی): پیوندِ کاربر و حذفِ کاربر
             # نباید اسکنِ کامل شود.
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user_id "
@@ -258,6 +310,13 @@ class PrintHistory:
             self.split_report = self._split_fail_lines()
         except Exception as exc:            # pragma: no cover - محافظ
             self.split_report = {"status": "error", "message": str(exc)}
+        # ۱.۶۶.۱۱۴: هم‌گام‌سازیِ «جمع روزانه» با تاریخچه (دسته‌ای، قابل‌ادامه،
+        # با نشانگرِ شناسه). اگر کامل نشود، خواندن‌ها **به تاریخچهٔ خام** برمی‌گردند
+        # تا هیچ‌وقت عددِ نادرست نشان داده نشود.
+        try:
+            self.daily_report = self._refresh_stats_daily()
+        except Exception as exc:            # pragma: no cover - محافظ
+            self.daily_report = {"status": "error", "message": str(exc)}
         # ۱.۶۶.۱۱۲: پیوندِ عددیِ کاربر روی تاریخچه/لاگ (دسته‌ای و قابل‌ادامه؛ فقط
         # ردیف‌های تازه بررسی می‌شوند). هر خطایی فقط گزارش می‌شود.
         try:
@@ -345,6 +404,10 @@ class PrintHistory:
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
                           str(approval_reason or ""), db.user_id_for(conn, user)))
+            # ۱.۶۶.۱۱۴: همان لحظه، جمع روزانه هم به‌روز می‌شود (یک ردیف کوچک) تا
+            # کادر آمار/پروندهٔ کاربر مجبور نباشد کل تاریخچه را بخواند.
+            self._bump_daily(conn, now, _clean_user(user), "printed", status,
+                             printer=printer)
 
     def is_duplicate(self, unique_id, keys=()):
         """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
@@ -374,6 +437,8 @@ class PrintHistory:
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
                           str(approval_reason or ""), 1 if printed else 0, str(print_error or ""),
                           db.user_id_for(conn, user)))
+            self._bump_daily(conn, now, _clean_user(user), result, status,
+                             printer=printer)
 
     # ---- لاگ خطاها (۱.۶۶.۵۷) ----
     FAIL_COLUMNS = ("step", "board", "type", "device", "ideal", "ch_p",
@@ -384,6 +449,128 @@ class PrintHistory:
     # ۱.۶۶.۱۱۱ — مهاجرتِ جدولِ خطاها به دو جدولِ مرتبط (فقط اگر جدول قدیمی باشد)
     # ------------------------------------------------------------------
     SPLIT_FLAG = "fail_split_done"
+
+    # ------------------------------------------------------------------
+    # ۱.۶۶.۱۱۴ — جمع روزانه (stats_daily): کشِ مشتق برای سرعتِ آمار
+    # ------------------------------------------------------------------
+    DAILY_FLAG = "stats_daily_ready"
+    DAILY_MARKER = "stats_daily_events_id"
+
+    @staticmethod
+    def _upsert_daily(conn, day, username, result, status, total, user_id=None, printer=""):
+        """یک ردیفِ جمع روزانه را «اضافه» می‌کند (کلید یکتاست).
+
+        ``printer`` هم بخشی از کلید است تا «پرتکرارترین پرینترهای یک کاربر» هم از
+        همین جدولِ کوچک خوانده شود، نه با اسکنِ تاریخچه.
+        """
+        conn.execute(
+            "INSERT INTO stats_daily(day, username, result, status, printer, total, user_id) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(day, username, result, status, printer) DO UPDATE SET "
+            "total = total + excluded.total, "
+            "user_id = COALESCE(excluded.user_id, stats_daily.user_id)",
+            (day, username, result, status, str(printer or ""), int(total), user_id))
+
+    def _daily_marker(self, conn):
+        row = conn.execute("SELECT value FROM stats_meta WHERE key=?",
+                           (self.DAILY_MARKER,)).fetchone()
+        try:
+            return int(str(row["value"]).strip() or 0) if row else 0
+        except (TypeError, ValueError):
+            return 0
+
+    def _set_daily_marker(self, conn, value, ready):
+        for key, text in ((self.DAILY_MARKER, str(int(value))),
+                          (self.DAILY_FLAG, "1" if ready else "0")):
+            conn.execute("INSERT INTO stats_meta(key, value) VALUES(?, ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, text))
+
+    def _refresh_stats_daily(self, batch=20000, limit=400000):
+        """هم‌گام‌کردنِ جمع روزانه با تاریخچه — دسته‌ای و قابل‌ادامه.
+
+        قاعده‌ها:
+        - هر دسته با **شناسهٔ رویداد** محدود می‌شود (`id > نشانگر AND id <= پایان`)
+          و نشانگر در همان تراکنش جلو می‌رود؛ پس اجرای دوباره چیزی را دو بار
+          نمی‌شمارد و بستنِ برنامه وسطِ کار چیزی را نصفه نمی‌گذارد.
+        - تا وقتی به انتهای تاریخچه نرسیده، «آماده» علامت نمی‌خورد؛ خواندن‌ها هم
+          در این حالت از تاریخچهٔ خام جواب می‌گیرند (عدد همیشه درست است).
+        - سقفِ `limit` مانع می‌شود بالا آمدنِ برنامه روی دیتابیسِ خیلی بزرگ کند شود؛
+          دفعهٔ بعد از همان‌جا ادامه می‌دهد.
+        """
+        report = {"status": "current", "rows": 0, "events": 0, "pending": 0}
+        with _connect(self.db_path) as conn:
+            top = int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0] or 0)
+            marker = self._daily_marker(conn)
+            if marker > top:                  # مثلاً تاریخچه پاک شده است
+                conn.execute("DELETE FROM stats_daily")
+                marker = 0
+            if marker == top:
+                ready = conn.execute("SELECT value FROM stats_meta WHERE key=?",
+                                     (self.DAILY_FLAG,)).fetchone()
+                if not ready or str(ready["value"]).strip() != "1":
+                    self._set_daily_marker(conn, top, True)
+                report["status"] = "current"
+                return report
+            processed = 0
+            start = marker
+            while start < top and processed < limit:
+                end = min(start + batch, top)
+                rows = conn.execute(
+                    "INSERT INTO stats_daily(day, username, result, status, printer, "
+                    "total, user_id) "
+                    "SELECT substr(created_at, 1, 10), LOWER(COALESCE(user, '')), "
+                    "COALESCE(result, ''), COALESCE(status, ''), COALESCE(printer, ''), "
+                    "COUNT(*), MAX(user_id) "
+                    "FROM events WHERE id > ? AND id <= ? "
+                    "GROUP BY 1, 2, 3, 4, 5 "
+                    "ON CONFLICT(day, username, result, status, printer) DO UPDATE SET "
+                    "total = total + excluded.total, "
+                    "user_id = COALESCE(excluded.user_id, stats_daily.user_id)",
+                    (start, end))
+                report["rows"] += int(rows.rowcount or 0)
+                report["events"] += end - start
+                processed += end - start
+                start = end
+                self._set_daily_marker(conn, end, end >= top)
+            report["status"] = "current" if start >= top else "partial"
+            report["pending"] = max(0, top - start)
+            if report["status"] == "current":
+                self._set_daily_marker(conn, top, True)
+        return report
+
+    def _daily_is_ready(self):
+        """آیا جمع روزانه دقیقاً به‌روز است؟ (اگر نه، خواندن از تاریخچهٔ خام)"""
+        try:
+            with _connect(self.db_path) as conn:
+                row = conn.execute("SELECT value FROM stats_meta WHERE key=?",
+                                   (self.DAILY_FLAG,)).fetchone()
+                if not row or str(row["value"]).strip() != "1":
+                    return False
+                top = int(conn.execute(
+                    "SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0] or 0)
+                return self._daily_marker(conn) == top
+        except Exception:
+            return False
+
+    def _bump_daily(self, conn, created_at, user, result, status, user_id=None, printer=""):
+        """به‌روزرسانیِ جمع روزانه در همان تراکنشِ نوشتنِ رویداد."""
+        try:
+            self._upsert_daily(conn, str(created_at)[:10], str(user or "").strip().lower(),
+                               str(result or ""), str(status or ""), 1, user_id, printer)
+            # فقط نشانگر جلو می‌رود (پرچمِ «آماده» قبلاً ست شده و همان می‌ماند)؛
+            # یک نوشتنِ کوچک کمتر روی مسیرِ داغِ چاپ.
+            top = int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM events").fetchone()[0] or 0)
+            conn.execute("INSERT INTO stats_meta(key, value) VALUES(?, ?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (self.DAILY_MARKER, str(top)))
+        except Exception:
+            # اگر چیزی خطا داد، «آماده» را برمی‌داریم تا خواندن‌ها به تاریخچهٔ خام
+            # برگردند (عددِ نادرست هرگز نمایش داده نمی‌شود) — نوشتنِ رویداد مهم‌تر است.
+            try:
+                conn.execute("INSERT INTO stats_meta(key, value) VALUES(?, '0') "
+                             "ON CONFLICT(key) DO UPDATE SET value='0'", (self.DAILY_FLAG,))
+            except Exception:
+                pass
 
     PACK_COLUMNS = ("unique_id", "printed_at", "printer", "status", "filename")
 
@@ -717,6 +904,8 @@ class PrintHistory:
             since = period_since(days)
         where, params = (" WHERE created_at >= ?", [since]) if since else ("", [])
         with _connect(self.db_path) as conn:
+            # کادر آمار کلِ سیستم را می‌شمارد (نه یک کاربر) و با ایندکسِ پوشای
+            # `idx_events_result_all` انجام می‌شود (اندازه‌گیری: ۲۹۴.۷ → ۱۷.۷ ms).
             rows = conn.execute(
                 "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
                 + where + " GROUP BY result, status", params).fetchall()
@@ -765,20 +954,59 @@ class PrintHistory:
         if since:
             where += " AND created_at >= ?"
             params.append(since)
+        # ۱.۶۶.۱۱۴: «جمع روزانه» فقط وقتی استفاده می‌شود که کش به‌روز باشد **و**
+        # بازهٔ زمانی از نیمه‌شب شروع شود (چون کش روزانه است و نمی‌تواند برشِ
+        # وسطِ روز را دقیق بدهد). در غیر این صورت از تاریخچهٔ خام خوانده می‌شود —
+        # عدد همیشه درست است، فقط کندتر.
+        daily = self._daily_is_ready() and _at_day_boundary(since)
+        daily_params = [name.lower()]
+        daily_where = " WHERE username = ?"
+        if since:
+            daily_where += " AND day >= substr(?, 1, 10)"
+            daily_params.append(since)
         with _connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
-                + where + " GROUP BY result, status", params).fetchall()
-            totals = conn.execute(
-                "SELECT COUNT(*) c, COUNT(DISTINCT CASE WHEN COALESCE(unique_id, '') <> '' "
-                "THEN unique_id END) u FROM events" + where, params).fetchone()
+            if daily:
+                # ۱.۶۶.۱۱۴: شمارشِ نتیجه‌ها از «جمع روزانه» (چند ده ردیف) به‌جای
+                # اسکنِ همهٔ رویدادهای کاربر. عدد دقیقاً همان است (تستِ برابری دارد).
+                rows = conn.execute(
+                    "SELECT result, status, SUM(total) c FROM stats_daily"
+                    + daily_where + " GROUP BY result, status", daily_params).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT result, COALESCE(status, '') status, COUNT(*) c FROM events"
+                    + where + " GROUP BY result, status", params).fetchall()
+            if daily:
+                # تعداد کل رویدادها از جمعِ روزانه؛ «لیبل‌های یکتا» از ایندکسِ
+                # اختصاصی (هر دو عدد دقیقاً همان قبلی‌اند).
+                total_now = conn.execute(
+                    "SELECT COALESCE(SUM(total), 0) c FROM stats_daily" + daily_where,
+                    daily_params).fetchone()
+                uniques = conn.execute(
+                    "SELECT COUNT(DISTINCT CASE WHEN COALESCE(unique_id, '') <> '' "
+                    "THEN unique_id END) u FROM events" + where, params).fetchone()
+                totals = {"c": total_now["c"] if total_now else 0,
+                          "u": uniques["u"] if uniques else 0}
+            else:
+                totals = conn.execute(
+                    "SELECT COUNT(*) c, COUNT(DISTINCT CASE WHEN COALESCE(unique_id, '') <> '' "
+                    "THEN unique_id END) u FROM events" + where, params).fetchone()
             first_last = conn.execute(
                 "SELECT MIN(created_at) a, MAX(created_at) b FROM events" + where,
                 params).fetchone()
-            printers = conn.execute(
-                "SELECT printer, COUNT(*) c FROM events" + where +
-                " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
-                params).fetchall()
+            if daily:
+                print_params = [name.lower()]
+                print_where = " WHERE username = ? AND printer <> ''"
+                if since:
+                    print_where += " AND day >= substr(?, 1, 10)"
+                    print_params.append(since)
+                printers = [dict(r) for r in conn.execute(
+                    "SELECT printer, SUM(total) c FROM stats_daily" + print_where +
+                    " GROUP BY printer ORDER BY c DESC LIMIT 5", print_params).fetchall()]
+            else:
+                printers = conn.execute(
+                    "SELECT printer, COUNT(*) c FROM events" + where +
+                    " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
+                    params).fetchall()
             recent = conn.execute(
                 "SELECT " + EVENT_SELECT + " FROM events" + where +
                 " ORDER BY id DESC LIMIT ?",
@@ -822,11 +1050,20 @@ class PrintHistory:
         today = date.today()
         start = today - timedelta(days=days - 1)
         since = datetime.combine(start, datetime.min.time()).isoformat(timespec="seconds")
+        daily = self._daily_is_ready() and _at_day_boundary(since)
         with _connect(self.db_path) as conn:
-            rows = conn.execute(
-                "SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM events"
-                " WHERE LOWER(user) = LOWER(?) AND created_at >= ? AND result IN ('printed', 'witness')"
-                " GROUP BY d", (username, since)).fetchall()
+            if daily:
+                rows = conn.execute(
+                    "SELECT day d, SUM(total) c FROM stats_daily"
+                    " WHERE username = ? AND day >= substr(?, 1, 10)"
+                    " AND result IN ('printed', 'witness') GROUP BY day",
+                    (str(username or "").strip().lower(), since)).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM events"
+                    " WHERE LOWER(user) = LOWER(?) AND created_at >= ?"
+                    " AND result IN ('printed', 'witness')"
+                    " GROUP BY d", (username, since)).fetchall()
         found = {str(r["d"]): int(r["c"]) for r in rows}
         out = []
         for index in range(days):
@@ -839,6 +1076,10 @@ class PrintHistory:
         """۱.۵۱.۰: پاک‌کردن کامل تاریخچهٔ چاپ (فقط برای ادمین)."""
         with _connect(self.db_path) as conn:
             cur = conn.execute("DELETE FROM events")
+            # ۱.۶۶.۱۱۴: «جمع روزانه» یک کش است؛ با پاک‌شدنِ تاریخچه باید صفر شود،
+            # وگرنه بعد از «پاک‌کردن تاریخچه» عددهای قبلی نشان داده می‌شد.
+            conn.execute("DELETE FROM stats_daily")
+            self._set_daily_marker(conn, 0, False)
             return cur.rowcount
 
     def export_csv(self, path):
