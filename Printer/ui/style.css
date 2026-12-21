@@ -568,7 +568,10 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .pos-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;font-size:11.5px;
   line-height:1.7;color:var(--muted)}
 .pos-meta #pos-note{opacity:.85}
-.pos-readout{font:700 14px/1.4 Consolas,"Courier New",monospace;direction:ltr;color:var(--success)}
+/* ۱.۶۶.۱۰۵: خواندن جایگاه راست‌به‌چپ است؛ برچسب فارسی («مرجع گروه»/«المان»)
+   اول و بخش عددی با ایزولهٔ LTR داخلش، تا ترتیب «X … Y …» به‌هم نریزد. */
+.pos-readout{font:700 14px/1.4 Consolas,"Courier New",monospace;direction:rtl;
+  unicode-bidi:plaintext;text-align:right;color:var(--success)}
 .pos-readout.off{color:#ff8fb0}
 
 /* ---------- تنظیمات درایور ---------- */

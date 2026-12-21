@@ -1457,13 +1457,18 @@ function updateReadout() {
   const readout = $('pos-readout');
   const isBox = POS.data && (POS.data.kind === 'pass' || POS.data.kind === 'fail' || POS.data.kind === 'witness');
   const element = isBox && (POS.data.render_mode || 'text') === 'text' ? (selectedElement() || (POS.groupMode && POS.elements && POS.elements[0])) : null;
+  /* ۱.۶۶.۱۰۵ (درخواست صاحب پروژه: «این متن مرجع گروه رو راست به چپ بنویس»):
+     برچسب فارسی اول می‌آید و هر بخش عددی با ایزولهٔ LTR (U+2066…U+2069) بسته
+     می‌شود تا «X = … mm  Y = … mm» هرگز با «مرجع گروه» قاطی نشود. کلاس
+     `.pos-readout` هم `direction:rtl` + `unicode-bidi:plaintext` دارد. */
+  const iso = (px, py) => '\u2066X = ' + signed(px) + ' mm    Y = ' + signed(py) + ' mm\u2069';
   if (element) {
     const label = POS.groupMode ? 'مرجع گروه' : 'المان';
-    readout.textContent = `${label}: X = ${signed(element.x_mm)} mm    Y = ${signed(element.y_mm)} mm`;
+    readout.textContent = label + ': ' + iso(element.x_mm, element.y_mm);
   } else {
     const sh = (POS.data && POS.data.print_shift) || [0, 0];
-    readout.textContent = `X = ${signed((POS.x || 0) + (Number(sh[0]) || 0))} mm`
-      + `    Y = ${signed((POS.y || 0) + (Number(sh[1]) || 0))} mm`;
+    readout.textContent = iso((POS.x || 0) + (Number(sh[0]) || 0),
+                              (POS.y || 0) + (Number(sh[1]) || 0));
   }
   readout.classList.toggle('off', Boolean(POS.data && POS.data.off_page));
 }

@@ -377,6 +377,33 @@ async function main() {
         !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
         && !document.getElementById("pos-canvas").closest(".pos-side"));
 
+  // ---- ۱۷) ۱.۶۶.۱۰۵: خواندن جایگاه «راست‌به‌چپ» و بدون قاطی‌شدن عدد و برچسب ----
+  dom.window.eval(`
+    POS.data = { ok: true, kind: 'pass', render_mode: 'text', offset: [0, 0], print_shift: [0, 0],
+      elements: [{ id: 'probe', type: 'text', x_mm: -5.49, y_mm: 0.13, text: 'a', rotation: 0 }] };
+    POS.elements = POS.data.elements; POS.selectedEl = 'probe'; POS.groupMode = true;
+    updateReadout();
+  `);
+  const readoutText = document.getElementById("pos-readout").textContent;
+  check("برچسب «مرجع گروه» اولِ خط می‌آید (راست‌به‌چپ)",
+        readoutText.startsWith("مرجع گروه:"), readoutText);
+  check("بخش عددی X/Y داخل ایزولهٔ LTR بسته شده است",
+        readoutText.indexOf("\u2066X = ") > 0 && readoutText.endsWith("mm\u2069"),
+        readoutText);
+  const readoutRule = pick(".pos-readout");
+  check("خواندن جایگاه راست‌به‌چپ نمایش داده می‌شود",
+        !!readoutRule && readoutRule.style.direction === "rtl"
+        && readoutRule.style.unicodeBidi === "plaintext",
+        readoutRule ? "direction=" + readoutRule.style.direction + " bidi=" + readoutRule.style.unicodeBidi : "قاعده پیدا نشد");
+  dom.window.eval(`
+    POS.data.elements = []; POS.elements = []; POS.selectedEl = ''; POS.x = 1.5; POS.y = -2;
+    updateReadout();
+  `);
+  const plainReadout = document.getElementById("pos-readout").textContent;
+  check("بدون المان هم ترتیب «X بعد Y» به‌هم نمی‌ریزد",
+        plainReadout.indexOf("\u2066X = +1.50 mm") === 0 && plainReadout.endsWith("Y = -2.00 mm\u2069"),
+        plainReadout);
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();
