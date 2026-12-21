@@ -305,8 +305,16 @@ class UserStore:
                 actor TEXT NOT NULL DEFAULT '',
                 detail TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL)""")
-            conn.execute("""CREATE INDEX IF NOT EXISTS idx_events_user
-                            ON account_events(username, created_at)""")
+            # ۱.۶۶.۱۱۰ (اصلاح باگ اسم تکراری): قبلاً همین نامِ idx_events_user
+            # برای account_events درخواست می‌شد؛ چون storage.py آن را روی events
+            # ساخته بود، IF NOT EXISTS بی‌صدا رد می‌کرد و این جدول **هیچ ایندکسی
+            # نداشت** (لاگ ورود اسکن کامل می‌شد). حالا ایندکس با نام درست و روی
+            # همان عبارتِ کوئری‌ها (LOWER(username)) ساخته می‌شود — بدون تغییر منطق.
+            try:
+                conn.execute("""CREATE INDEX IF NOT EXISTS idx_account_events_user_lower
+                                ON account_events(LOWER(username), id DESC)""")
+            except Exception:
+                pass      # حالت سرور (MySQL) ایندکسِ عبارتی ندارد
         self.ensure_default_users()
 
     # -- نقش‌ها و لاگ ورود ------------------------------------------------

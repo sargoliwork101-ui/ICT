@@ -772,6 +772,8 @@ class TestWriteInvariants(_DbCase):
         for name, table in (("idx_events_serial", "events"),
                             ("idx_events_created_at", "events"),
                             ("idx_events_result_created", "events"),
+                            ("idx_events_user_lower", "events"),
+                            ("idx_account_events_user_lower", "account_events"),
                             ("idx_fail_run_lines_serial", "fail_run_lines")):
             self.assertIn(name, mapping, "ایندکس گم شده: " + name)
             self.assertEqual(mapping[name], table,
@@ -781,12 +783,11 @@ class TestWriteInvariants(_DbCase):
         """ایندکس تاریخچهٔ کاربر باید روی جدول events باشد."""
         self.assertEqual(self._index_map().get("idx_events_user"), "events")
 
-    @unittest.expectedFailure
     def test_account_events_has_its_own_index(self):
         """بدهیِ شناخته‌شدهٔ ۱.۶۶.۱۰۵: auth.py هم اسم idx_events_user را برای
         account_events درخواست می‌کند؛ چون IF NOT EXISTS است، SQLite بی‌صدا رد
         می‌کند و account_events هیچ ایندکسی ندارد → لاگ ورودها اسکن کامل.
-        بعد از بستهٔ ۱ این تست باید از expectedFailure در بیاید."""
+        در ۱.۶۶.۱۱۰ با ایندکسِ درست رفع شد."""
         conn = sqlite3.connect(self.path)
         try:
             rows = conn.execute(
@@ -796,10 +797,8 @@ class TestWriteInvariants(_DbCase):
             conn.close()
         self.assertNotEqual(rows, [], "account_events هیچ ایندکسی ندارد")
 
-    @unittest.expectedFailure
     def test_account_events_query_uses_an_index(self):
-        """بدهیِ شناخته‌شدهٔ ۱.۶۶.۱۰۵: کوئری واقعی لاگ ورودها SCAN account_events
-        می‌زند (و به‌خاطر ORDER BY id DESC یک B-tree موقت هم می‌سازد)."""
+        """کوئری واقعی لاگ ورودها باید از ایندکس استفاده کند، نه اسکن کامل."""
         conn = sqlite3.connect(self.path)
         try:
             rows = conn.execute(
@@ -811,10 +810,12 @@ class TestWriteInvariants(_DbCase):
         plan = " ".join(str(row[-1]) for row in rows)
         self.assertNotIn("SCAN account_events", plan, plan)
 
-    @unittest.expectedFailure
     def test_user_history_query_uses_an_index(self):
-        """بدهیِ شناخته‌شدهٔ ۱.۶۶.۱۰۵: LOWER(user)=LOWER(?) باعث SCAN می‌شود
-        (۳۳ms در برابر ۴ms روی ۲۰۰هزار ردیف) — اصلاح: COLLATE NOCASE."""
+        """کوئری «تاریخچهٔ هر کاربر» باید ایندکس داشته باشد.
+
+        در ۱.۶۶.۱۱۰ با ایندکسِ عبارتیِ `LOWER(user)` حل شد — بدون یک خط تغییر در
+        کوئری‌ها، پس نتایج عیناً همان است (نگهبانِ نمایش: test_db_read_api_unchanged).
+        """
         conn = sqlite3.connect(self.path)
         try:
             rows = conn.execute(
