@@ -50,13 +50,16 @@ WRITE_TABLES = {
     # جدول‌های موقتِ مهاجرت: ساخته می‌شوند، داده منتقل می‌شود و همان‌جا DROP می‌شوند.
     "users_old_roles": "موقت — مهاجرت نقش‌ها در users",
     "users_id_tmp": "موقت — ساخت جدول کاربران با شناسهٔ عددی (قبل از جابه‌جایی)",
+    "printed_ids_new": "موقت — ساخت نسخهٔ WITHOUT ROWID از جدول کلیدهای ضدتکرار",
+    "printed_ids_old": "موقت — کپیِ بررسی‌شدهٔ جدول کلیدها قبل از تبدیل به بدون‌ردیف",
     "users_old_ids": "موقت — کپیِ بررسی‌شدهٔ جدول کاربران پیش از افزودن شناسهٔ عددی",
     "witness_samples_old": "موقت — مهاجرت شناسه در witness_samples",
 }
 
 # جدول‌های موقتِ مهاجرت: بعد از ساخت باید وجود نداشته باشند (تست جدا دارد)
 TRANSIENT_TABLES = {"users_old_roles", "witness_samples_old", "users_id_tmp",
-                    "users_old_ids", "fail_run_lines", "fail_run_lines_old"}
+                    "users_old_ids", "fail_run_lines", "fail_run_lines_old",
+                    "printed_ids_new", "printed_ids_old"}
 
 SQL_WRITE = re.compile(
     r"(?<!DO )\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM|"
@@ -150,6 +153,7 @@ WRITE_SITES = {
     ("storage.py", "record_event"): "test_write_events_failed_row_keeps_reason",
     ("storage.py", "record_fail_lines"): "test_write_fail_report_lines_and_runs",
     ("storage.py", "_split_fail_lines"): "test_write_fail_run_lines_is_migrated_once",
+    ("storage.py", "_pack_printed_ids"): "test_db_printed_keys_pack.py:test_legacy_table_is_converted_with_every_key_and_value",
     ("storage.py", "clear_history"): "test_write_events_clear_history_keeps_dedup",
     ("auth.py", "__init__"): "test_write_users_legacy_permissions_are_filled",
     ("auth.py", "remember_username"): "test_write_user_meta_remembered_username",

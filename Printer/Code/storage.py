@@ -124,12 +124,19 @@ class PrintHistory:
         self.db_path = db_path
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         with _connect(db_path) as conn:
+            # ۱.۶۶.۱۱۳: جدولِ کلیدهای ضدتکرار «بدون ردیف» ساخته می‌شود
+            # (WITHOUT ROWID). کلیدِ این جدول متن است، پس در حالتِ عادی داده دو
+            # بار ذخیره می‌شد: یک‌بار در جدول و یک‌بار در ایندکسِ خودکارِ کلید.
+            # در جدولِ بدون‌ردیف، خودِ کلید ساختارِ داده است → همان ردیف‌ها،
+            # همان ستون‌ها، **هیچ داده‌ای حذف نمی‌شود**، فقط جای کمتری می‌گیرد.
+            # (در حالت سرور MySQL، «WITHOUT ROWID» معنا ندارد → فقط محلی ساخته می‌شود)
+            packed = " WITHOUT ROWID" if isinstance(conn, sqlite3.Connection) else ""
             conn.execute("""CREATE TABLE IF NOT EXISTS printed_ids(
                 unique_id TEXT PRIMARY KEY,
                 printed_at TEXT NOT NULL,
                 printer TEXT,
                 status TEXT,
-                filename TEXT)""")
+                filename TEXT)%s""" % packed)
             conn.execute("""CREATE TABLE IF NOT EXISTS events(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 unique_id TEXT,
@@ -238,6 +245,12 @@ class PrintHistory:
                              "ON events(result, status, created_at)")
             except Exception:
                 pass      # حالت سرور یا دیتابیسِ فقط‌خواندنی — بی‌ایندکس هم درست کار می‌کند
+        # ۱.۶۶.۱۱۳: تبدیلِ امنِ جدولِ کلیدها به «بدون ردیف» (نصف فضا، همان داده).
+        # هر خطایی فقط گزارش می‌شود؛ بالا آمدنِ برنامه نباید بشکند.
+        try:
+            self.packed_keys = self._pack_printed_ids()
+        except Exception as exc:            # pragma: no cover - محافظ
+            self.packed_keys = {"status": "error", "message": str(exc)}
         self._migrate_condition_keys()
         # ۱.۶۶.۱۱۱: مهاجرتِ بررسی‌شدهٔ جدول سنگین خطاها (سربرگ + خط).
         # هر خطایی این‌جا فقط ثبت می‌شود؛ بالا آمدنِ برنامه نباید بشکند.
@@ -371,6 +384,102 @@ class PrintHistory:
     # ۱.۶۶.۱۱۱ — مهاجرتِ جدولِ خطاها به دو جدولِ مرتبط (فقط اگر جدول قدیمی باشد)
     # ------------------------------------------------------------------
     SPLIT_FLAG = "fail_split_done"
+
+    PACK_COLUMNS = ("unique_id", "printed_at", "printer", "status", "filename")
+
+    @staticmethod
+    def _same_printed_keys(conn, old_table):
+        """آیا **همهٔ** کلیدهای نسخهٔ قدیمی، با همان مقدارها، در جدول فعلی هستند؟
+
+        نکتهٔ ریز (۱.۶۶.۱۱۳): بعد از تبدیل، مهاجرتِ کلیدهای شرط (`g:`…) کلیدهای
+        **تازه‌ای** به همین جدول اضافه می‌کند؛ پس تعدادِ کل فعلی می‌تواند بیشتر از
+        نسخهٔ قدیمی باشد. چیزی که باید تضمین شود این است که هیچ کلیدِ قدیمی گم
+        نشده و مقدارش عوض نشده — نه اینکه تعداد برابر بماند.
+        """
+        try:
+            bad = conn.execute(
+                "SELECT COUNT(*) FROM %s o LEFT JOIN printed_ids n "
+                "ON n.unique_id = o.unique_id WHERE n.unique_id IS NULL "
+                "OR COALESCE(n.printed_at, '') <> COALESCE(o.printed_at, '') "
+                "OR COALESCE(n.printer, '') <> COALESCE(o.printer, '') "
+                "OR COALESCE(n.status, '') <> COALESCE(o.status, '') "
+                "OR COALESCE(n.filename, '') <> COALESCE(o.filename, '')"
+                % old_table).fetchone()[0]
+            return int(bad or 0) == 0
+        except Exception:
+            return False
+
+    def _pack_printed_ids(self):
+        """printed_ids → همان جدول با ``WITHOUT ROWID`` (نصف فضا، صفر حذف).
+
+        چرا: کلید اصلیِ این جدول متن است. در جدولِ معمولی، SQLite داده را در
+        ساختارِ ردیف نگه می‌دارد و کلید را هم در یک ایندکسِ خودکار تکرار می‌کند —
+        یعنی هر کلید **دو بار** روی دیسک است. در جدولِ «بدون ردیف» خودِ کلید
+        ساختارِ داده است. حجم کمتر، جست‌وجوی کلید سریع‌تر، و رفتار برنامه
+        (ضدچاپِ تکراری) کاملاً همان.
+
+        مسیرِ امن (همان الگوی آزمودهٔ ۱.۶۶.۱۱۱):
+        ۱) ساختِ ``printed_ids_new`` → کپی → بررسیِ تعداد و **همهٔ مقدارهای هر کلید**
+        ۲) تغییر نام printed_ids → ``printed_ids_old`` و new → printed_ids
+        ۳) در اجرای بعدی، دوباره مقایسه و فقط در صورت برابری آزادسازیِ فضا
+        ۴) هر خطایی → برگشتِ کامل با SAVEPOINT (هیچ‌وقت جدول نیمه‌کاره)
+        """
+        report = {"status": "present", "keys": 0}
+        with _connect(self.db_path) as conn:
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if "printed_ids_old" in tables:
+                if self._same_printed_keys(conn, "printed_ids_old"):
+                    conn.execute("DROP TABLE printed_ids_old")
+                    report["old"] = "dropped"
+                else:
+                    report["old"] = "kept"      # ناهمخوان → دست نمی‌زنیم
+            row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' "
+                               "AND name='printed_ids'").fetchone()
+            sql_now = (row["sql"] or "") if row else ""
+            if not sql_now:
+                return report
+            if "WITHOUT ROWID" in sql_now.upper():
+                report["status"] = "packed"
+                return report                    # از قبل تبدیل شده
+            keys = int(conn.execute("SELECT COUNT(*) FROM printed_ids").fetchone()[0] or 0)
+            conn.execute("SAVEPOINT pack_keys")
+            try:
+                if "printed_ids_new" in tables:
+                    conn.execute("DROP TABLE printed_ids_new")     # باقی‌ماندهٔ اجرای نیمه‌کاره
+                conn.execute("""CREATE TABLE printed_ids_new(
+                    unique_id TEXT PRIMARY KEY,
+                    printed_at TEXT NOT NULL,
+                    printer TEXT,
+                    status TEXT,
+                    filename TEXT) WITHOUT ROWID""")
+                conn.execute("INSERT OR IGNORE INTO printed_ids_new"
+                             "(unique_id, printed_at, printer, status, filename) "
+                             "SELECT unique_id, printed_at, printer, status, filename "
+                             "FROM printed_ids")
+                after = int(conn.execute(
+                    "SELECT COUNT(*) FROM printed_ids_new").fetchone()[0] or 0)
+                if after != keys:
+                    raise RuntimeError("تعداد کلیدها یکی نشد: %s != %s" % (keys, after))
+                bad = conn.execute(
+                    "SELECT COUNT(*) FROM printed_ids o LEFT JOIN printed_ids_new n "
+                    "ON n.unique_id = o.unique_id WHERE n.unique_id IS NULL "
+                    "OR COALESCE(n.printed_at, '') <> COALESCE(o.printed_at, '') "
+                    "OR COALESCE(n.printer, '') <> COALESCE(o.printer, '') "
+                    "OR COALESCE(n.status, '') <> COALESCE(o.status, '') "
+                    "OR COALESCE(n.filename, '') <> COALESCE(o.filename, '')"
+                ).fetchone()[0]
+                if int(bad or 0):
+                    raise RuntimeError("%s کلید در کپی برابر نبود" % bad)
+                conn.execute("ALTER TABLE printed_ids RENAME TO printed_ids_old")
+                conn.execute("ALTER TABLE printed_ids_new RENAME TO printed_ids")
+                conn.execute("RELEASE pack_keys")
+                report.update(status="packed", keys=keys)
+            except Exception as exc:            # pragma: no cover - محافظ
+                conn.execute("ROLLBACK TO pack_keys")
+                conn.execute("RELEASE pack_keys")
+                report.update(status="error", message=str(exc))
+        return report
 
     def _split_fail_lines(self, batch_runs=50):
         """fail_run_lines → fail_runs + fail_report_lines، با بررسیِ برابری قبل از هر حذف.
