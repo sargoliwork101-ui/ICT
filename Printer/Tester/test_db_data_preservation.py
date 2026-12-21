@@ -242,6 +242,29 @@ class TestLegacyDataSurvives(_Base):
         self.open_everything()
         self.assertEqual(integrity(self.path), "ok")
 
+    def test_moved_columns_really_carry_their_values(self):
+        """اگر ساختار مرتب شود و ستونی جابه‌جا شود، **همهٔ مقدارهای قبلی** باید در مقصد باشند.
+
+        الان هیچ جابه‌جایی ثبت نشده (MOVED_COLUMNS خالی)؛ این تست همیشه اجرا می‌شود و
+        روزی که جدول‌ها را مرتب کردیم، واقعاً داده را دنبال می‌کند.
+        """
+        from test_db_api_contract import MOVED_COLUMNS
+        before = take_snapshot(self.path)
+        self.open_everything()
+        after = take_snapshot(self.path)
+        for (table, column), (new_table, new_column) in MOVED_COLUMNS.items():
+            self.assertIn(table, before)
+            self.assertIn(new_table, after)
+            old_values = {row[before[table]["columns"].index(column)]
+                          for row in before[table]["rows"]}
+            old_values = {value for value in old_values if value not in (None, "")}
+            new_values = {row[after[new_table]["columns"].index(new_column)]
+                          for row in after[new_table]["rows"]}
+            missing = old_values - new_values
+            self.assertEqual(missing, set(),
+                             "%d مقدار از «%s.%s» به مقصد نرسید؛ نمونه: %s"
+                             % (len(missing), table, column, list(missing)[:3]))
+
 
 class TestBackupKeepsEverything(_Base):
     """پشتیبان و بازگردانی هم نباید چیزی کم کنند."""

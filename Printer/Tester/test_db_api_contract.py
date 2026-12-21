@@ -62,6 +62,19 @@ SCHEMA = {
                    "detail", "created_at", "updated_at"],
 }
 
+# ---------------------------------------------------------------------------
+# جابه‌جاییِ مجازِ ساختار — «جدول‌ها می‌توانند مرتب شوند، داده نه».
+# صاحب پروژه (۱.۶۶.۱۰۸): «من نگفتم جدول‌ها همینی که هست بمونه، داده‌ها برام مهمه».
+# هر ستونی که از جدولی برداشته می‌شود باید این‌جا ثبت شود و بگوید داده‌اش کجا رفت؛
+# تستِ نگهبانی وجودِ مقصد را بررسی می‌کند و تستِ «حفظ داده» می‌سنجد که
+# **همهٔ مقدارهای قبلی** در مقصد تازه هستند (نه اینکه فقط جدول ساخته شده).
+# قالب: (جدول، ستون) → (جدول تازه، ستون تازه)
+# ---------------------------------------------------------------------------
+MOVED_COLUMNS = {}
+
+# جدول‌هایی که ممکن است جایشان عوض شود؛ قالب: جدول قدیمی → جدول تازه
+MOVED_TABLES = {}
+
 MODULE_FEATURES = {
     "storage": ['PrintHistory', 'fail_run_text', 'normalize_period', 'period_label', 'period_since'],
     "auth": ['UserStore', 'action_label', 'log_login_failure', 'log_login_startup', 'normalize_code', 'normalize_username', 'parse_quota', 'remember_username', 'remembered_username', 'role_label', 'validate_code', 'validate_password', 'validate_username'],
@@ -229,12 +242,40 @@ class TestSchemaNeverShrinks(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_every_table_and_column_still_exists(self):
+    def _tables(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            return {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+
+    def test_every_table_and_column_is_kept_or_explicitly_moved(self):
+        """ستون یا هست، یا باید در MOVED_COLUMNS ثبت شده باشد (با مقصدِ واقعی)."""
+        present = self._tables()
         for table, columns in SCHEMA.items():
+            if table not in present:
+                self.assertIn(table, MOVED_TABLES,
+                              "جدول «%s» حذف شده و مقصدش ثبت نشده" % table)
+                continue
             current = self._columns(table)
-            self.assertTrue(current, "جدول حذف شده: " + table)
-            missing = [column for column in columns if column not in current]
-            self.assertEqual(missing, [], "ستون‌های حذف‌شدهٔ %s: %s" % (table, missing))
+            for column in columns:
+                if column in current:
+                    continue
+                self.assertIn((table, column), MOVED_COLUMNS,
+                              "ستون «%s.%s» حذف شده و مقصدش ثبت نشده" % (table, column))
+
+    def test_moved_columns_and_tables_have_real_destinations(self):
+        present = self._tables()
+        for (table, column), (new_table, new_column) in MOVED_COLUMNS.items():
+            self.assertIn(new_table, present, "مقصدِ «%s.%s» وجود ندارد: %s"
+                          % (table, column, new_table))
+            self.assertIn(new_column, self._columns(new_table),
+                          "ستونِ مقصدِ «%s.%s» وجود ندارد: %s.%s"
+                          % (table, column, new_table, new_column))
+        for old_table, new_table in MOVED_TABLES.items():
+            self.assertIn(new_table, present,
+                          "مقصدِ جدول «%s» وجود ندارد: %s" % (old_table, new_table))
 
     def test_write_tables_are_all_created(self):
         """همهٔ جدول‌هایی که برنامه روی آن‌ها می‌نویسد باید واقعاً ساخته شوند."""
@@ -249,6 +290,40 @@ class TestSchemaNeverShrinks(unittest.TestCase):
             if table in TRANSIENT_TABLES or table == "_backup_metadata":
                 continue
             self.assertIn(table, tables, "جدول نوشتنی ساخته نشد: " + table)
+
+
+class TestTheGuardItself(unittest.TestCase):
+    """تسترِ خودِ نگهبان: مطمئن شویم واقعاً «گم‌شدن» را می‌گیرد، نه اینکه همیشه سبز باشد."""
+
+    def setUp(self):
+        self.case = TestSchemaNeverShrinks("test_every_table_and_column_is_kept_or_explicitly_moved")
+        self.case.setUp()
+        self.saved_columns = dict(MOVED_COLUMNS)
+        self.saved_tables = dict(MOVED_TABLES)
+
+    def tearDown(self):
+        MOVED_COLUMNS.clear()
+        MOVED_COLUMNS.update(self.saved_columns)
+        MOVED_TABLES.clear()
+        MOVED_TABLES.update(self.saved_tables)
+        self.case.tearDown()
+
+    def test_missing_column_without_registration_is_caught(self):
+        SCHEMA["_probe_table"] = ["_probe_column"]
+        try:
+            with self.assertRaises(AssertionError):
+                self.case.test_every_table_and_column_is_kept_or_explicitly_moved()
+        finally:
+            SCHEMA.pop("_probe_table", None)
+
+    def test_fake_destination_is_caught(self):
+        MOVED_COLUMNS[("events", "detail")] = ("_nowhere", "_nothing")
+        with self.assertRaises(AssertionError):
+            self.case.test_moved_columns_and_tables_have_real_destinations()
+
+    def test_real_destination_passes(self):
+        MOVED_COLUMNS[("events", "detail")] = ("events", "detail")
+        self.case.test_moved_columns_and_tables_have_real_destinations()
 
 
 if __name__ == "__main__":
