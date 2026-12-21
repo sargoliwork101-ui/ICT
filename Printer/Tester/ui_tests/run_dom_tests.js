@@ -367,6 +367,12 @@ async function main() {
   check("ردیف دکمه‌ها دو ستونِ مساوی است",
         !!sideActionsRule && /repeat\(2,\s*minmax\(0(px)?,\s*1fr\)\)/.test(sideActionsRule.style.gridTemplateColumns || ""),
         sideActionsRule ? sideActionsRule.style.gridTemplateColumns : "قاعده پیدا نشد");
+  check("ویرایشگر المان کادرهای X و Y دارد",
+        !!document.getElementById("el-x") && !!document.getElementById("el-y")
+        && document.getElementById("el-x").type === "number"
+        && document.getElementById("el-y").type === "number");
+  check("کادرهای X/Y داخل ویرایشگر المان در ستون چپ‌اند",
+        !!posSide && !!posSide.querySelector("#el-x") && !!posSide.querySelector("#el-y"));
   check("کادر پیش‌نمایش هنوز مرحلهٔ خودش را دارد",
         !!document.getElementById("pos-canvas") && !!document.getElementById("pos-stage")
         && !document.getElementById("pos-canvas").closest(".pos-side"));

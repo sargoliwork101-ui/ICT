@@ -1766,6 +1766,21 @@ function renderDesignerPanel() {
     $('el-h').hidden = !isCode;
     if (selectionChanged || $('el-h') !== document.activeElement) $('el-h').value = cur.h_mm || (cur.type === 'qr' ? 12 : 8);
   }
+  /* ۱.۶۶.۱۰۴: جایگاه X/Y همان المان انتخاب‌شده، عددی و دقیق (درخواست صاحب
+     پروژه: «دارم X Y لوکیشن نوشته‌ها رو عوض می‌کنم»). در حالت گروهی پنهان است
+     چون آن‌جا جایگاه کل لیبل با کلیدها/درگ جابه‌جا می‌شود. */
+  if ($('el-x')) {
+    $('el-x').hidden = Boolean(POS.groupMode);
+    if (selectionChanged || $('el-x') !== document.activeElement) {
+      $('el-x').value = Math.round((Number(cur.x_mm) || 0) * 100) / 100;
+    }
+  }
+  if ($('el-y')) {
+    $('el-y').hidden = Boolean(POS.groupMode);
+    if (selectionChanged || $('el-y') !== document.activeElement) {
+      $('el-y').value = Math.round((Number(cur.y_mm) || 0) * 100) / 100;
+    }
+  }
 }
 
 async function refreshElementsPreview() {
@@ -1903,7 +1918,7 @@ if ($('btn-mode-elements')) {
     toast('حالت تکی: روی هر المان کلیک کنید تا جداگانه جابه‌جا شود', 'ok');
   });
 }
-['el-type', 'el-rot', 'el-text', 'el-font', 'el-w', 'el-h'].forEach((id) => {
+['el-type', 'el-rot', 'el-text', 'el-font', 'el-w', 'el-h', 'el-x', 'el-y'].forEach((id) => {
   const node = $(id);
   if (!node) return;
   const evName = node.tagName === 'SELECT' ? 'change' : 'input';
@@ -1918,10 +1933,17 @@ if ($('btn-mode-elements')) {
     else if (id === 'el-font') { if (Number.isFinite(numVal) && numVal >= 6) cur.font_px = numVal; }
     else if (id === 'el-w') { if (Number.isFinite(numVal) && numVal >= 2) cur.w_mm = numVal; }
     else if (id === 'el-h') { if (Number.isFinite(numVal) && numVal >= 2) cur.h_mm = numVal; }
+    else if (id === 'el-x') { cur.x_mm = Math.max(-100, Math.min(100, Number.isFinite(numVal) ? numVal : 0)); }
+    else if (id === 'el-y') { cur.y_mm = Math.max(-100, Math.min(100, Number.isFinite(numVal) ? numVal : 0)); }
     POS.elementsEdited = true;
     if (id === 'el-font' && !POS.groupMode) $('pos-font').value = node.value;
     if (POS.data) renderPosition(POS.data);
     if (id === 'el-type' || id === 'el-text') refreshElementsPreview();
+    /* ۱.۶۶.۱۰۴: بعد از انتخاب از منو، فوکوس به صحنه برگردد تا کلیدهای جهت‌دار
+       دیگر مقدار منو را عوض نکنند و جایگاه را جابه‌جا کنند. */
+    if (evName === 'change') {
+      try { $('pos-stage').focus({ preventScroll: true }); } catch (err) { /* بی‌اهمیت */ }
+    }
   });
 });
 
@@ -3822,12 +3844,19 @@ function nudgeElement(direction, fine) {
 window.addEventListener('keydown', (event) => {
   if ($('modal-position').hidden || !POS.data) return;
   const tag = (event.target && event.target.tagName) || '';
+  /* ۱.۶۶.۱۰۴ (گزارش صاحب پروژه: «کلید چپ می‌زنم می‌ره پایین»): کلیدهای جهت‌دار
+     حق منوها و کادرهای عددی را نمی‌خورند؛ قبلاً با فوکوس روی منوی «چرخش/نوع»،
+     کلید چپ/راست مقدار منو را عوض می‌کرد و متن می‌چرخید — به‌نظر «جابه‌جایی
+     اشتباه». حالا فقط کادرهای متنی (تایپ/کرسر) کلید را برای خودشان نگه می‌دارند. */
+  const targetType = String((event.target && event.target.type) || '').toLowerCase();
+  const keepsArrows = tag === 'TEXTAREA'
+    || (tag === 'INPUT' && !['number', 'range', 'checkbox', 'radio'].includes(targetType));
   if ((event.ctrlKey || event.metaKey) && !event.shiftKey && String(event.key).toLowerCase() === 'z') {
     const textInput = tag === 'TEXTAREA' || (tag === 'INPUT' && !['number'].includes(event.target.type));
     if (!textInput && undoPositionEdit()) { event.preventDefault(); event.stopPropagation(); }
     return;
   }
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (keepsArrows) return;
   const directions = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
   const direction = directions[event.key];
   if (!direction) return;

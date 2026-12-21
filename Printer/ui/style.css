@@ -773,6 +773,7 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-group .pos-el-list{gap:6px}
 .pos-group .pos-el-editor{display:flex;flex-wrap:wrap;gap:8px}
 .pos-group .pos-el-editor>*{flex:1 1 110px;min-width:0;height:var(--ctrl-h)}
+.pos-group .pos-el-editor #el-x,.pos-group .pos-el-editor #el-y{flex:0 1 84px;text-align:center}
 .pos-group .pos-el-editor #el-text{flex:1 1 100%}
 .pos-group .pos-designer{margin:0;padding:0;border:0;background:transparent}
 .pos-group .pos-foot{width:100%;align-items:stretch;gap:6px}
@@ -952,7 +953,8 @@ tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .pos-el-editor input{height:30px;padding:0 8px;border-radius:var(--radius-sm);
   background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--text);font-family:inherit;font-size:12px}
 .pos-el-editor #el-text{flex:1;min-width:140px}
-.pos-el-editor #el-font,.pos-el-editor #el-w,.pos-el-editor #el-h{width:76px}
+.pos-el-editor #el-font,.pos-el-editor #el-w,.pos-el-editor #el-h,
+.pos-el-editor #el-x,.pos-el-editor #el-y{width:76px}
 .pos-el-item{position:absolute;transform-origin:center center;cursor:grab;user-select:none;pointer-events:auto;
   padding:1px 3px;border:1px dashed transparent;border-radius:2px;color:#000;white-space:pre}
 .pos-el-item.active{border-color:#0d9488;background:rgba(45,212,191,.14)}

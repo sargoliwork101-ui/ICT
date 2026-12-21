@@ -512,8 +512,9 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
     def test_arrow_keys_are_handled_in_capture_phase(self):
         self.assertIn("window.addEventListener('keydown'", self.js)
         key_block = self.js[self.js.index("window.addEventListener('keydown'"):]
-        self.assertIn(", true);", key_block[:900])
-        self.assertIn("nudgeLocal(", key_block[:900])
+        key_block = key_block[:key_block.index("}, true);") + len("}, true);")]
+        self.assertIn("nudgeLocal(", key_block)
+        self.assertIn("nudgeElement(", key_block)
         self.assertIn("function nudgeLocal(", self.js)
         # دیگر از مسیر سرور و «بین دکمه‌ها» جابه‌جا نمی‌شود
         self.assertNotIn("call('position_nudge'", self.js)
@@ -527,8 +528,13 @@ class TestPerBoxFontAndKeys(unittest.TestCase):
         self.assertIn("applyFontToBox(", self.js)
 
     def test_font_field_does_not_hijack_arrows(self):
-        self.assertIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
-                      self.js)
+        """۱.۶۶.۱۰۴: کلیدهای جهت‌دار فقط در کادرهای متنی برای خودِ کادر می‌مانند؛
+        منوها و کادرهای عددی دیگر جایگاه را نمی‌دزدند (گزارش «چپ می‌زنم می‌ره پایین»)."""
+        self.assertIn("const keepsArrows = tag === 'TEXTAREA'", self.js)
+        self.assertIn("['number', 'range', 'checkbox', 'radio'].includes(targetType)", self.js)
+        self.assertIn("if (keepsArrows) return;", self.js)
+        self.assertNotIn("if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;",
+                         self.js)
 
 
 class TestOffsetFontSummaryAndBarcode(unittest.TestCase):
