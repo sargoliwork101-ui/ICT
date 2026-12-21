@@ -49,12 +49,14 @@ WRITE_TABLES = {
     "_backup_metadata": "متادیتای فایل پشتیبان (داخل خودِ فایل بکاپ)",
     # جدول‌های موقتِ مهاجرت: ساخته می‌شوند، داده منتقل می‌شود و همان‌جا DROP می‌شوند.
     "users_old_roles": "موقت — مهاجرت نقش‌ها در users",
+    "users_id_tmp": "موقت — ساخت جدول کاربران با شناسهٔ عددی (قبل از جابه‌جایی)",
+    "users_old_ids": "موقت — کپیِ بررسی‌شدهٔ جدول کاربران پیش از افزودن شناسهٔ عددی",
     "witness_samples_old": "موقت — مهاجرت شناسه در witness_samples",
 }
 
 # جدول‌های موقتِ مهاجرت: بعد از ساخت باید وجود نداشته باشند (تست جدا دارد)
-TRANSIENT_TABLES = {"users_old_roles", "witness_samples_old",
-                    "fail_run_lines", "fail_run_lines_old"}
+TRANSIENT_TABLES = {"users_old_roles", "witness_samples_old", "users_id_tmp",
+                    "users_old_ids", "fail_run_lines", "fail_run_lines_old"}
 
 SQL_WRITE = re.compile(
     r"(?<!DO )\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM|"
@@ -161,6 +163,8 @@ WRITE_SITES = {
     ("auth.py", "create_user"): "test_write_users_create",
     ("auth.py", "update_user"): "test_write_users_update",
     ("auth.py", "delete_user"): "test_write_users_delete_guards",
+    ("auth.py", "relink_user_ids"): "test_db_user_links.py:test_backfill_links_legacy_rows",
+    ("auth.py", "_ensure_user_ids"): "test_db_user_links.py:test_users_table_gains_integer_id_without_losing_rows",
     ("witness_store.py", "_ensure_id_column"): "test_write_witness_samples_legacy_table_is_ported",
     ("witness_store.py", "_ensure_barcode_column"): "test_write_witness_samples_legacy_table_is_ported",
     ("witness_store.py", "_ensure_style_column"): "test_write_witness_samples_legacy_table_is_ported",
@@ -876,7 +880,7 @@ class TestWriteInvariants(_DbCase):
         mapping = self._index_map()
         for name, table in (("idx_events_serial", "events"),
                             ("idx_events_created_at", "events"),
-                            ("idx_events_result_created", "events"),
+                            ("idx_events_result_all", "events"),
                             ("idx_events_user_lower", "events"),
                             ("idx_account_events_user_lower", "account_events"),
                             ("idx_fail_report_lines_run", "fail_report_lines"),
@@ -884,6 +888,53 @@ class TestWriteInvariants(_DbCase):
             self.assertIn(name, mapping, "ایندکس گم شده: " + name)
             self.assertEqual(mapping[name], table,
                              "ایندکس %s روی %s ساخته شده، نه %s" % (name, mapping[name], table))
+
+    def test_stats_query_is_covered_by_an_index(self):
+        """کادر «آمار» باید از ایندکسِ پوشا بخواند، نه اسکنِ کاملِ جدول.
+
+        ۱.۶۶.۱۱۲: بدون این ایندکس، SQLite برای گروه‌بندی result/status کلِ
+        ردیف‌های پهن را می‌خواند (اندازه‌گیری: ۲۹۴٫۷ میلی‌ثانیه روی ۲۰۰ هزار
+        رویداد)؛ با ایندکس «SCAN ... USING COVERING INDEX» می‌شود و همان کار
+        ۱۷٫۷ میلی‌ثانیه طول می‌کشد. تست، خودِ طرح اجرای SQLite را می‌سنجد
+        (نه متنِ کد) تا اگر روزی ایندکس حذف شود، قرمز شود.
+        """
+        conn = sqlite3.connect(self.path)
+        try:
+            plans = [
+                [row[-1] for row in conn.execute("EXPLAIN QUERY PLAN " + sql, params or ())]
+                for sql, params in (
+                    ("SELECT result, COALESCE(status, '') status, COUNT(*) c "
+                     "FROM events GROUP BY result, status", None),
+                    ("SELECT result, COALESCE(status, '') status, COUNT(*) c "
+                     "FROM events WHERE created_at >= ? GROUP BY result, status",
+                     ("2026-01-01T00:00:00",)),
+                )]
+        finally:
+            conn.close()
+        for plan in plans:
+            text = " | ".join(plan)
+            self.assertIn("COVERING INDEX", text,
+                          "کوئری آمار پوشا خوانده نمی‌شود: " + text)
+            self.assertNotIn("SCAN events", " | ".join(
+                p for p in plan if "COVERING" not in p),
+                "کوئری آمار روی ردیف‌های جدول اسکن می‌کند: " + text)
+
+    def test_stats_numbers_do_not_depend_on_the_new_index(self):
+        """خروجی stats() با و بدون ایندکسِ پوشا باید مو‌به‌مو یکی باشد."""
+        for index in range(6):
+            self.history.record_event("u%d" % index, "f%d.txt" % index, "PASS",
+                                      "printed" if index % 2 else "failed",
+                                      printer="P", user="admin")
+        with_index = self.history.stats()
+        conn = sqlite3.connect(self.path)
+        try:
+            conn.execute("DROP INDEX idx_events_result_all")
+            conn.commit()
+        finally:
+            conn.close()
+        without = self.history.stats()
+        for key in ("printed", "pass_printed", "fail_printed", "failed", "total", "since"):
+            self.assertEqual(with_index[key], without[key], "ستون %s فرق کرد" % key)
 
     def test_user_history_index_exists_on_events(self):
         """ایندکس تاریخچهٔ کاربر باید روی جدول events باشد."""

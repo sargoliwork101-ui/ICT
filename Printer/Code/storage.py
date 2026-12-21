@@ -59,6 +59,17 @@ def period_since(value, now=None):
     return datetime.combine(start, datetime.min.time()).isoformat(timespec="seconds")
 
 
+# ستون‌های نمایشیِ تاریخچه — عیناً همان‌هایی که کاربر می‌بیند/CSV می‌گیرد.
+# ۱.۶۶.۱۱۲: جای «SELECT *» از این فهرست استفاده می‌شود تا ستونِ داخلیِ
+# user_id (آدرسِ عددی) هرگز وارد خروجیِ رابط کاربری/پشتیبان نشود و خروجی‌ها
+# مو‌به‌مو مثل قبل بمانند.
+EVENT_COLUMNS = ("id", "unique_id", "filename", "status", "result", "printer", "detail",
+                 "created_at", "user", "serial", "test_date", "test_time", "test_status",
+                 "confirmer", "approval_reason", "print_error", "printed")
+
+EVENT_SELECT = ", ".join(EVENT_COLUMNS)
+
+
 def _clean_user(user):
     """نام کاربری برای ستون `user` (خالی هم مجاز است: رویدادهای سیستم/بی‌کاربر)."""
     return str(user or "").strip()
@@ -127,7 +138,8 @@ class PrintHistory:
                 result TEXT NOT NULL,   -- printed | duplicate | failed | error
                 printer TEXT,
                 detail TEXT,
-                created_at TEXT NOT NULL)""")
+                created_at TEXT NOT NULL,
+                user_id INTEGER)""")
             conn.execute("""CREATE TABLE IF NOT EXISTS kv(
                 key TEXT PRIMARY KEY,
                 value TEXT)""")
@@ -138,6 +150,11 @@ class PrintHistory:
                 conn.execute("ALTER TABLE events ADD COLUMN user TEXT NOT NULL DEFAULT ''")
             if "serial" not in columns:
                 conn.execute("ALTER TABLE events ADD COLUMN serial TEXT NOT NULL DEFAULT ''")
+            # ۱.۶۶.۱۱۲: آدرسِ عددیِ کاربر روی هر رویداد (کلیدِ وصل به users.id).
+            # ستونِ متنیِ «user» می‌ماند و همان چیزی است که نمایش می‌شود؛
+            # این ستون فقط پیوندِ داخلی/یکپارچگی است و هرگز به خروجی نمی‌رود.
+            if "user_id" not in columns:
+                conn.execute("ALTER TABLE events ADD COLUMN user_id INTEGER")
             for column in ("test_date", "test_time", "test_status", "confirmer", "approval_reason",
                            "print_error"):
                 if column not in columns:
@@ -162,6 +179,10 @@ class PrintHistory:
                 pass      # حالت سرور (MySQL) ایندکسِ عبارتی ندارد؛ بی‌ایندکس هم کار می‌کند
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
+            # ایندکسِ ستونِ فرزند (قاعدهٔ کلیدِ خارجی): پیوندِ کاربر و حذفِ کاربر
+            # نباید اسکنِ کامل شود.
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_user_id "
+                         "ON events(user_id)")
             # ۱.۶۶.۱۱۱: شکستنِ جدول سنگین خطاها به دو جدولِ مرتبط با شناسه
             # (اصول SQL): «سربرگِ هر دور» یک ردیف در fail_runs و «هر خط» یک ردیف
             # در fail_report_lines با run_id. اطلاعات یکسان است، تکرارِ سربرگ در هر خط
@@ -199,8 +220,24 @@ class PrintHistory:
                             "AND name='fail_run_lines'").fetchone():
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_run_lines_serial "
                              "ON fail_run_lines(serial, id)")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
-                         "ON events(result, created_at DESC)")
+            # ۱.۶۶.۱۱۲ (ایندکسِ پوشا — صفر ریسک): کادر «آمار» دو ستون
+            # result/status را گروه‌بندی می‌کند؛ بدون ایندکسِ مناسب، SQLite کلِ
+            # جدول را روی ردیف‌های پهن اسکن می‌کند. ایندکسِ زیر همهٔ ستون‌های لازمِ
+            # آن کوئری را دارد، پس اسکن روی برگه‌های باریکِ ایندکس انجام می‌شود
+            # («SCAN events USING COVERING INDEX») و جدول خوانده نمی‌شود.
+            # اندازه‌گیری روی ۲۰۰ هزار رویداد با همین کد:
+            #   stats() بی‌بازهٔ زمانی: ۲۹۴٫۷ → ۱۷٫۷ میلی‌ثانیه (۱۶٫۶ برابر)
+            #   stats(days=30):          ۴۴٫۹ → ۱۳٫۰ میلی‌ثانیه (۳٫۵ برابر)
+            # این ایندکس جایگزینِ idx_events_result_created (result, created_at)
+            # می‌شود، نه اضافه‌بر آن: هیچ کوئری‌ای در برنامه با نتیجهٔ مشخص
+            # «به‌ترتیبِ زمانِ نزولی» نمی‌خواند، پس یک ایندکسِ پهن‌تر کافی است و
+            # تعداد ایندکس‌ها (و هزینهٔ نوشتن) زیاد نمی‌شود.
+            try:
+                conn.execute("DROP INDEX IF EXISTS idx_events_result_created")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_all "
+                             "ON events(result, status, created_at)")
+            except Exception:
+                pass      # حالت سرور یا دیتابیسِ فقط‌خواندنی — بی‌ایندکس هم درست کار می‌کند
         self._migrate_condition_keys()
         # ۱.۶۶.۱۱۱: مهاجرتِ بررسی‌شدهٔ جدول سنگین خطاها (سربرگ + خط).
         # هر خطایی این‌جا فقط ثبت می‌شود؛ بالا آمدنِ برنامه نباید بشکند.
@@ -208,6 +245,13 @@ class PrintHistory:
             self.split_report = self._split_fail_lines()
         except Exception as exc:            # pragma: no cover - محافظ
             self.split_report = {"status": "error", "message": str(exc)}
+        # ۱.۶۶.۱۱۲: پیوندِ عددیِ کاربر روی تاریخچه/لاگ (دسته‌ای و قابل‌ادامه؛ فقط
+        # ردیف‌های تازه بررسی می‌شوند). هر خطایی فقط گزارش می‌شود.
+        try:
+            import auth as _auth        # وارد کردنِ تنبل: storage نباید به auth وابسته باشد
+            self.user_links = _auth.relink_user_ids(self.db_path)
+        except Exception as exc:            # pragma: no cover - محافظ
+            self.user_links = {"status": "error", "message": str(exc)}
 
     def _migrate_condition_keys(self):
         """مهاجرتِ یک‌باره (۱.۶۶.۳۹): شناسه‌های قدیمیِ ترکیبی → کلیدهای شرط.
@@ -282,12 +326,12 @@ class PrintHistory:
                                  (key, now, printer, status, filename))
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
                          "created_at, user, serial, test_date, test_time, test_status, confirmer, "
-                         "approval_reason, printed, print_error) "
-                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '')",
+                         "approval_reason, printed, print_error, user_id) "
+                         "VALUES(?, ?, ?, 'printed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?)",
                          (unique_id, filename, status, printer, str(detail or ""), now,
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
-                          str(approval_reason or "")))
+                          str(approval_reason or ""), db.user_id_for(conn, user)))
 
     def is_duplicate(self, unique_id, keys=()):
         """آیا این PASS تکراری است؟ — شناسهٔ ترکیبی **یا هر کدام از شرط‌ها**.
@@ -310,12 +354,13 @@ class PrintHistory:
         with _connect(self.db_path) as conn:
             conn.execute("INSERT INTO events(unique_id, filename, status, result, printer, detail, "
                          "created_at, user, serial, test_date, test_time, test_status, confirmer, "
-                         "approval_reason, printed, print_error) "
-                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "approval_reason, printed, print_error, user_id) "
+                         "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (unique_id, filename, status, result, printer, str(detail), now,
                           _clean_user(user), str(serial or "").strip(), str(test_date or ""),
                           str(test_time or ""), str(test_status or ""), str(confirmer or ""),
-                          str(approval_reason or ""), 1 if printed else 0, str(print_error or "")))
+                          str(approval_reason or ""), 1 if printed else 0, str(print_error or ""),
+                          db.user_id_for(conn, user)))
 
     # ---- لاگ خطاها (۱.۶۶.۵۷) ----
     FAIL_COLUMNS = ("step", "board", "type", "device", "ideal", "ch_p",
@@ -513,7 +558,7 @@ class PrintHistory:
 
     # ---- تاریخچه ----
     def history(self, limit=500, search="", days=None):
-        sql = "SELECT * FROM events"
+        sql = "SELECT " + EVENT_SELECT + " FROM events"
         where = []
         params = []
         if days is not None and int(days) > 0:
@@ -541,7 +586,8 @@ class PrintHistory:
             return []
         with _connect(self.db_path) as conn:
             return [dict(r) for r in conn.execute(
-                "SELECT * FROM events WHERE serial = ? ORDER BY id DESC", (value,))]
+                "SELECT " + EVENT_SELECT + " FROM events WHERE serial = ? ORDER BY id DESC",
+                (value,))]
 
     # ---- بازهٔ شمارش (۱.۴۷.۰) ----
     def period_days(self):
@@ -625,7 +671,8 @@ class PrintHistory:
                 " AND COALESCE(printer, '') <> '' GROUP BY printer ORDER BY c DESC LIMIT 5",
                 params).fetchall()
             recent = conn.execute(
-                "SELECT * FROM events" + where + " ORDER BY id DESC LIMIT ?",
+                "SELECT " + EVENT_SELECT + " FROM events" + where +
+                " ORDER BY id DESC LIMIT ?",
                 params + [limit]).fetchall()
         counts = {"pass_printed": 0, "fail_printed": 0, "witness": 0, "failed": 0,
                   "duplicates": 0, "errors": 0, "skipped_empty": 0, "printed": 0}

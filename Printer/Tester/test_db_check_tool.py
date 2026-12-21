@@ -18,6 +18,7 @@ import hashlib
 import io
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -99,6 +100,32 @@ class TestCheckTool(unittest.TestCase):
         code, out = run_tool(os.path.join(self.tmp, "missing.db"))
         self.assertEqual(code, 1, out)
         self.assertIn("وجود ندارد", out)
+
+    def test_healthy_database_reports_no_broken_links(self):
+        """۱.۶۶.۱۱۲: ابزار باید صریحاً بگوید هیچ وابستگی‌ای نشکسته است."""
+        path = self._healthy()
+        code, out = run_tool(path)
+        self.assertEqual(code, 0, out)
+        self.assertIn("وابستگی‌ها: ✅", out)
+
+    def test_dangling_user_link_is_caught(self):
+        """اگر ردیفی به کاربرِ ناموجود اشاره کند، ابزار باید قرمز شود.
+
+        این همان خواستهٔ «وابستگی‌ها نباید از بین بره» است: خرابی حدس زده
+        نمی‌شود، شمرده می‌شود.
+        """
+        path = self._healthy()
+        history = storage.PrintHistory(path)
+        history.record_event("orphan1", "f.txt", "PASS", "printed", user="admin")
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute("UPDATE events SET user_id = 9999 WHERE unique_id='orphan1'")
+            conn.commit()
+        finally:
+            conn.close()
+        code, out = run_tool(path)
+        self.assertEqual(code, 2, out)
+        self.assertIn("کاربرِ ناموجود", out)
 
     def test_report_lists_tables_and_counts(self):
         path = self._healthy()

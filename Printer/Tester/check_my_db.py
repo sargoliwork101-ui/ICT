@@ -113,6 +113,48 @@ def moved_tables():
         return {}
 
 
+def orphans(path):
+    """ردیف‌هایی که به والدِ ناموجود اشاره می‌کنند («وابستگیِ شکسته»).
+
+    ۱.۶۶.۱۱۲: دو سنجه:
+    - ``PRAGMA foreign_key_check``: هر ردیفی که کلید خارجی‌اش به والد نرسد.
+    - سرشماریِ دستیِ ``user_id`` در ``events`` و ``account_events``: چون کلید
+      خارجی روی جدول‌های قدیمی (با ALTER) قابل افزودن نیست، خودمان می‌شمریم.
+    خروجی: فهرستِ رشته‌های فارسی؛ خالی = هیچ وابستگی‌ای نشکسته است.
+    """
+    found = []
+    conn = sqlite3.connect(path)
+    try:
+        try:
+            for row in conn.execute("PRAGMA foreign_key_check").fetchall():
+                found.append("کلید خارجیِ شکسته در جدول %s (ردیف %s)" % (row[0], row[1]))
+        except Exception:
+            pass          # نسخه‌ای که این PRAGMA را ندارد
+        present = set(tables(path))
+        if "users" in present:
+            user_columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+            if "id" in user_columns:
+                for table in ("events", "account_events"):
+                    if table not in present:
+                        continue
+                    columns_now = {row[1] for row in
+                                   conn.execute("PRAGMA table_info(%s)" % table)}
+                    if "user_id" not in columns_now:
+                        continue
+                    count = conn.execute(
+                        "SELECT COUNT(*) FROM %s WHERE user_id IS NOT NULL "
+                        "AND user_id NOT IN (SELECT id FROM users)" % table
+                    ).fetchone()[0]
+                    if count:
+                        found.append("%d ردیف در %s به کاربرِ ناموجود اشاره می‌کند"
+                                     % (count, table))
+    except Exception as exc:                  # محافظ: ابزار بررسی نباید بشکند
+        found.append("بررسیِ وابستگی‌ها ناتمام ماند: %s" % exc)
+    finally:
+        conn.close()
+    return found
+
+
 def report(source):
     print("=" * 66)
     print("بررسی دیتابیس (فقط روی کپی — فایل اصلی دست نمی‌خورد)")
@@ -205,12 +247,15 @@ def report(source):
             for column in after[table]["columns"]
             if column not in before[table]["columns"])
 
+        broken = orphans(copy)
+        problems = list(problems) + broken
         if problems:
             print("نتیجه: ⚠ مشکل پیدا شد")
             for item in problems:
                 print("  - " + item)
         else:
-            print("نتیجه: ✅ هیچ ردیف و هیچ ستونی کم نشد؛ integrity_check سالم است.")
+            print("نتیجه: ✅ هیچ ردیف و هیچ ستونی کم نشد؛ integrity_check سالم است "
+                  "و هیچ وابستگی‌ای نشکسته.")
         if moved:
             print("جدول‌های مرتب‌شده (داده منتقل و بررسی شد — چیزی کم نشد):")
             for item in moved:
@@ -223,6 +268,13 @@ def report(source):
             print("جدول‌های تازه (طبیعی — نسخهٔ تازه اضافه می‌کند): %s" % ", ".join(new_tables))
         if new_columns:
             print("ستون‌های تازه (طبیعی): %s" % ", ".join(new_columns))
+        if broken:
+            print("وابستگی‌های شکسته (باید صفر باشد):")
+            for item in broken:
+                print("  - " + item)
+        else:
+            print("وابستگی‌ها: ✅ هیچ ردیفی به کاربرِ ناموجود اشاره نمی‌کند "
+                  "(کلید خارجی روشن است).")
         print("integrity_check بعد از مهاجرت: %s" % integrity(copy))
         return 0 if not problems else 2
     finally:

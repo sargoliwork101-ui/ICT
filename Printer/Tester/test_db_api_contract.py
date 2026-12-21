@@ -45,7 +45,9 @@ SCHEMA = {
     "printed_ids": ["unique_id", "printed_at", "printer", "status", "filename"],
     "events": ["id", "unique_id", "filename", "status", "result", "printer", "detail",
                "created_at", "user", "serial", "test_date", "test_time", "test_status",
-               "confirmer", "approval_reason", "print_error", "printed"],
+               "confirmer", "approval_reason", "print_error", "printed",
+               # ۱.۶۶.۱۱۲ — آدرسِ عددیِ کاربر (افزودنی؛ نمایش دست نمی‌خورد)
+               "user_id"],
     "kv": ["key", "value"],
     "fail_runs": ["id", "run_key", "source_folder", "report_name", "serial", "run_date",
                   "run_time", "line_count", "created_at"],
@@ -53,9 +55,13 @@ SCHEMA = {
                           "ideal", "ch_p", "ch_n", "lc", "std", "t_p", "t_n", "meas",
                           "error_pct", "result"],
     "users": ["username", "salt", "hash", "role", "code", "created_at", "permissions",
-              "dedup_parts", "dup_quota_daily"],
+              "dedup_parts", "dup_quota_daily",
+              # ۱.۶۶.۱۱۲ — شناسهٔ عددی (کلید اصلی)
+              "id"],
     "user_meta": ["key", "value"],
-    "account_events": ["id", "username", "action", "actor", "detail", "created_at"],
+    "account_events": ["id", "username", "action", "actor", "detail", "created_at",
+                       # ۱.۶۶.۱۱۲ — آدرسِ عددیِ کاربر
+                       "user_id"],
     "witness_samples": ["id", "code", "title", "template", "font_px", "offset_x_mm",
                         "offset_y_mm", "created_at", "updated_at", "part_barcode", "style",
                         "print_on_pass", "print_on_fail", "elements", "render_mode", "copies"],
