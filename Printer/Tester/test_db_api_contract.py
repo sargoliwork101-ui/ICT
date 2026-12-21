@@ -47,10 +47,11 @@ SCHEMA = {
                "created_at", "user", "serial", "test_date", "test_time", "test_status",
                "confirmer", "approval_reason", "print_error", "printed"],
     "kv": ["key", "value"],
-    "fail_run_lines": ["id", "run_key", "source_folder", "report_name", "serial",
-                       "run_date", "run_time", "line_no", "step", "board", "type", "device",
-                       "ideal", "ch_p", "ch_n", "lc", "std", "t_p", "t_n", "meas",
-                       "error_pct", "result"],
+    "fail_runs": ["id", "run_key", "source_folder", "report_name", "serial", "run_date",
+                  "run_time", "line_count", "created_at"],
+    "fail_report_lines": ["id", "run_id", "line_no", "step", "board", "type", "device",
+                          "ideal", "ch_p", "ch_n", "lc", "std", "t_p", "t_n", "meas",
+                          "error_pct", "result"],
     "users": ["username", "salt", "hash", "role", "code", "created_at", "permissions",
               "dedup_parts", "dup_quota_daily"],
     "user_meta": ["key", "value"],
@@ -72,8 +73,9 @@ SCHEMA = {
 # ---------------------------------------------------------------------------
 MOVED_COLUMNS = {}
 
-# جدول‌هایی که ممکن است جایشان عوض شود؛ قالب: جدول قدیمی → جدول تازه
-MOVED_TABLES = {}
+# جدول‌هایی که جایشان عوض شده؛ قالب: جدول قدیمی → جدول تازه
+# ۱.۶۶.۱۱۱: جدول سنگین «هر خط با سربرگ تکرارشده» به دو جدولِ مرتبط شکسته شد.
+MOVED_TABLES = {"fail_run_lines": "fail_report_lines"}
 
 MODULE_FEATURES = {
     "storage": ['PrintHistory', 'fail_run_text', 'normalize_period', 'period_label', 'period_since'],

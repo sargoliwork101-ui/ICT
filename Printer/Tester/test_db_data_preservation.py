@@ -53,6 +53,15 @@ LEGACY_SQL = [
     """CREATE TABLE fail_lines(
         id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT,
         line_no INTEGER, text TEXT)""",
+    # جدول نسلِ قبلِ خطاها (پیش از شکستن به سربرگ + خط)
+    """CREATE TABLE fail_run_lines(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, run_key CHAR(64) NOT NULL,
+        source_folder TEXT NOT NULL DEFAULT '', report_name TEXT NOT NULL DEFAULT '',
+        serial VARCHAR(191) NOT NULL DEFAULT '', run_date TEXT NOT NULL DEFAULT '',
+        run_time TEXT NOT NULL DEFAULT '', line_no INTEGER NOT NULL DEFAULT 0,
+        step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT, ch_p TEXT, ch_n TEXT,
+        lc TEXT, std TEXT, t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
+        UNIQUE(run_key, line_no))""",
     """CREATE TABLE users(
         username TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL,
         role TEXT NOT NULL CHECK(role IN ('admin','operator')),
@@ -101,6 +110,13 @@ LEGACY_ROWS = [
       ("W-2", "", "متن سادهٔ شاهد", "", "0", "0",
        "2026-01-02 09:00:00", "2026-01-02 09:00:00")]),
     ("INSERT INTO my_notes(note) VALUES(?)", [("یادداشت کاربر",)]),
+    ("INSERT INTO fail_run_lines(run_key, source_folder, report_name, serial, run_date,"
+     " run_time, line_no, step, board, type, device, ideal, ch_p, ch_n, lc, std, t_p, t_n,"
+     " meas, error_pct, result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+     [("rk-%d" % run, "D:/legacy", "Board_%d.txt" % run, "SN-%d" % run, "01/05/26",
+       "08:00:00", index, str(index), "B3", "resistor", "R%d" % index, "10k", "1.2",
+       "-0.4", "0.8", "10%", "25C", "-5C", "9.8k", "2.1", "FAIL")
+      for run in range(2) for index in range(3)]),
 ]
 
 
@@ -186,7 +202,10 @@ class TestLegacyDataSurvives(_Base):
         before = take_snapshot(self.path)
         self.open_everything()
         after = take_snapshot(self.path)
+        from test_db_api_contract import MOVED_TABLES
         for table, old in before.items():
+            if table in MOVED_TABLES:
+                continue          # جدولِ مهاجرت‌شده جای دیگری بررسی می‌شود
             self.assertIn(table, after, "جدول حذف شد: " + table)
             new = after[table]
             missing = set(old["columns"]) - set(new["columns"])
@@ -203,7 +222,10 @@ class TestLegacyDataSurvives(_Base):
         before = {t: len(snapshot(self.path, t)["rows"]) for t in tables(self.path)}
         self.open_everything()
         after = {t: len(snapshot(self.path, t)["rows"]) for t in tables(self.path)}
+        from test_db_api_contract import MOVED_TABLES
         for table, count in before.items():
+            if table in MOVED_TABLES:
+                continue
             self.assertGreaterEqual(after[table], count,
                                     "تعداد ردیف %s از %d به %d کم شد"
                                     % (table, count, after[table]))
@@ -241,6 +263,47 @@ class TestLegacyDataSurvives(_Base):
     def test_integrity_is_ok_after_migrations(self):
         self.open_everything()
         self.assertEqual(integrity(self.path), "ok")
+
+    def test_migrated_fail_rows_carry_every_value(self):
+        """بعد از مهاجرت، هر خطِ قدیمی با همهٔ مقدارهایش در جدول‌های تازه هست."""
+        before = snapshot(self.path, "fail_run_lines")
+        columns = before["columns"]
+        old_rows = before["rows"]
+        self.assertGreater(len(old_rows), 0)
+        self.open_everything()
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        try:
+            new_rows = [dict(row) for row in conn.execute(
+                "SELECT l.id, r.run_key, r.source_folder, r.report_name, r.serial,"
+                " r.run_date, r.run_time, l.line_no, l.step, l.board, l.type, l.device,"
+                " l.ideal, l.ch_p, l.ch_n, l.lc, l.std, l.t_p, l.t_n, l.meas, l.error_pct,"
+                " l.result FROM fail_report_lines l JOIN fail_runs r ON r.id = l.run_id")]
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        self.assertEqual(len(new_rows), len(old_rows), "تعداد خط‌ها بعد از مهاجرت یکی نیست")
+        old_set = {tuple(row[columns.index(name)] for name in columns if name != "id")
+                   for row in old_rows}
+        new_set = {tuple(row[name] for name in columns if name != "id") for row in new_rows}
+        self.assertEqual(old_set, new_set, "مقدارهای خط‌ها بعد از مهاجرت عوض شد")
+        self.assertNotIn("fail_run_lines", tables, "جدول قدیمی باید مهاجرت کرده باشد")
+        self.assertIn("fail_run_lines_old", tables,
+                      "کپیِ بررسی‌شده باید یک دور بماند تا در اجرای بعد آزاد شود")
+        self.assertIn("fail_runs", tables)
+        self.assertIn("fail_report_lines", tables)
+        # اجرای بعدی: کپیِ قدیمی فقط بعد از بررسیِ دوباره آزاد می‌شود و داده سالم است
+        self.open_everything()
+        conn = sqlite3.connect(self.path)
+        try:
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            count = conn.execute("SELECT COUNT(*) FROM fail_report_lines").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertNotIn("fail_run_lines_old", tables, "کپیِ قدیمی آزاد نشد")
+        self.assertEqual(count, len(old_rows), "داده بعد از آزادسازی کم شد")
 
     def test_moved_columns_really_carry_their_values(self):
         """اگر ساختار مرتب شود و ستونی جابه‌جا شود، **همهٔ مقدارهای قبلی** باید در مقصد باشند.

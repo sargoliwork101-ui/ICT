@@ -104,6 +104,15 @@ def human(size):
         size /= 1024.0
 
 
+def moved_tables():
+    """جدول‌هایی که جایشان عوض شده (از نگهبانِ قرارداد) — اگر بود."""
+    try:
+        from test_db_api_contract import MOVED_TABLES
+        return dict(MOVED_TABLES)
+    except Exception:
+        return {}
+
+
 def report(source):
     print("=" * 66)
     print("بررسی دیتابیس (فقط روی کپی — فایل اصلی دست نمی‌خورد)")
@@ -142,9 +151,18 @@ def report(source):
         watch_job_queue.WatchJobQueue(copy)
 
         after = snapshot(copy)
-        problems, changed = [], []
+        problems, changed, moved = [], [], []
+        moved_map = moved_tables()
         for table, old in before.items():
             if table not in after:
+                target = moved_map.get(table)
+                if target:
+                    # جدولِ جابه‌جاشده: داده‌اش باید در جدول تازه باشد
+                    if target in after and len(after[target]["rows"]) >= len(old["rows"]):
+                        moved.append("%s → %s (%d ردیف)" % (table, target, len(old["rows"])))
+                        continue
+                    problems.append("دادهٔ جدول «%s» در «%s» کامل نیست" % (table, target))
+                    continue
                 problems.append("جدول «%s» حذف شد" % table)
                 continue
             gone = [c for c in old["columns"] if c not in after[table]["columns"]]
@@ -193,6 +211,10 @@ def report(source):
                 print("  - " + item)
         else:
             print("نتیجه: ✅ هیچ ردیف و هیچ ستونی کم نشد؛ integrity_check سالم است.")
+        if moved:
+            print("جدول‌های مرتب‌شده (داده منتقل و بررسی شد — چیزی کم نشد):")
+            for item in moved:
+                print("  - " + item)
         if changed:
             print("تغییرهای عمدیِ مهاجرت (داده کم نشده — فقط مقدارِ ستون‌های تازه‌تر پر شده):")
             for item in changed:

@@ -43,16 +43,23 @@ def _rows(conn, sql, params=()):
 
 
 def build_dataset(path):
-    """دادهٔ ثابت: هیچ和历史 چیزی به «الان» وابسته نیست (تاریخ‌ها قفل‌اند)."""
+    """دادهٔ ثابت: هیچ چیزی به «الان» وابسته نیست (تاریخ‌ها قفل‌اند)."""
     # ۱) ساخت ساختار با خودِ برنامه
     history = storage.PrintHistory(path)
     users = auth.UserStore(path)
     witness_store.WitnessStore(path)
     watch_job_queue.WatchJobQueue(path)
 
+    def _line(step, board, kind, device, ideal, ch_p, ch_n, lc, std, t_p, t_n, meas,
+              error_pct, result):
+        return {"step": step, "board": board, "type": kind, "device": device,
+                "ideal": ideal, "ch_p": ch_p, "ch_n": ch_n, "lc": lc, "std": std,
+                "t_p": t_p, "t_n": t_n, "meas": meas, "error_pct": error_pct,
+                "result": result}
+
+    # ۲) جدول‌های ساده با SQL مستقیم (تاریخ‌های ثابت)
     conn = sqlite3.connect(path)
     try:
-        # ۲) کاربران با نمک/هشِ ثابت (تا خروجی هر بار یکی باشد)
         conn.execute("DELETE FROM users")
         conn.executemany(
             "INSERT INTO users(username, salt, hash, role, code, permissions, dedup_parts,"
@@ -62,8 +69,6 @@ def build_dataset(path):
              ("operator", "cc", "dd", "operator", "O1", "history", "serial,date,time",
               3, "2026-01-01 08:05:00"),
              ("quality1", "ee", "ff", "quality", "Q1", "", "", 0, "2026-01-02 09:00:00")])
-
-        # ۳) تاریخچهٔ چاپ — همهٔ حالت‌های نمایشی
         events = [
             ("SN-1|01/05/26|08:00:00", "Board_1.txt", "PASS", "printed", "POSTEK C168 300s",
              "چاپ PASS", "2026-01-05 08:00:00", "admin", "SN-1"),
@@ -82,8 +87,6 @@ def build_dataset(path):
             "INSERT INTO events(unique_id, filename, status, result, printer, detail,"
             " created_at, user, serial, printed) VALUES(?,?,?,?,?,?,?,?,?,?)",
             [row + ((1 if row[3] in ("printed", "witness") else 0),) for row in events])
-
-        # ۴) کلیدهای ضدتکرار
         conn.executemany(
             "INSERT INTO printed_ids(unique_id, printed_at, printer, status, filename)"
             " VALUES(?,?,?,?,?)",
@@ -92,23 +95,27 @@ def build_dataset(path):
               "PASS", "Board_1.txt"),
              ("g:filename:Board_2.txt", "2026-01-06 09:00:00", "POSTEK C168 300s",
               "FAIL", "Board_2.txt")])
+        conn.commit()
+    finally:
+        conn.close()
 
-        # ۵) گزارش خرابی با خط‌ها
-        conn.executemany(
-            "INSERT INTO fail_run_lines(run_key, source_folder, report_name, serial, run_date,"
-            " run_time, line_no, step, board, type, device, ideal, ch_p, ch_n, lc, std, t_p,"
-            " t_n, meas, error_pct, result) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [("a" * 64, "D:/reports", "Board_2.txt", "SN-2", "01/06/26", "09:00:00", 0,
-              "1", "B3", "resistor", "R1", "10K", "1.20", "-0.40", "0.80", "10%", "25.0",
-              "-5.0", "9.81K", "1.9", "FAIL"),
-             ("a" * 64, "D:/reports", "Board_2.txt", "SN-2", "01/06/26", "09:00:00", 1,
-              "2", "B3", "capacitor", "C7", "100n", "0.10", "-0.05", "0.02", "5%", "24.0",
-              "-4.0", "104n", "4.0", "PASS"),
-             ("b" * 64, "D:/reports", "Board_4.txt", "SN-3", "02/01/26", "12:00:00", 0,
-              "5", "B7", "diode", "D2", "0.7V", "0.71", "-0.02", "0.01", "2%", "26.0",
-              "-6.0", "0.69V", "-1.4", "FAIL")])
+    # ۳) گزارش خرابی از مسیر واقعیِ نوشتن (سربرگ + خط)
+    history.record_fail_lines(
+        {"filename": "Board_2.txt", "serial": "SN-2", "date": "01/06/26",
+         "time": "09:00:00", "source_folder": "D:/reports"},
+        [_line("1", "B3", "resistor", "R1", "10K", "1.20", "-0.40", "0.80", "10%",
+               "25.0", "-5.0", "9.81K", "1.9", "FAIL"),
+         _line("2", "B3", "capacitor", "C7", "100n", "0.10", "-0.05", "0.02", "5%",
+               "24.0", "-4.0", "104n", "4.0", "PASS")])
+    history.record_fail_lines(
+        {"filename": "Board_4.txt", "serial": "SN-3", "date": "02/01/26",
+         "time": "12:00:00", "source_folder": "D:/reports"},
+        [_line("5", "B7", "diode", "D2", "0.7V", "0.71", "-0.02", "0.01", "2%",
+               "26.0", "-6.0", "0.69V", "-1.4", "FAIL")])
 
-        # ۶) لاگ ورود
+    # ۴) لاگ ورود، شاهدها، صف و تنظیمات
+    conn = sqlite3.connect(path)
+    try:
         conn.executemany(
             "INSERT INTO account_events(username, action, actor, detail, created_at)"
             " VALUES(?,?,?,?,?)",
@@ -116,8 +123,6 @@ def build_dataset(path):
              ("operator", "login_fail", "", "wrong_password", "2026-01-02 09:30:00"),
              ("admin", "user_created", "admin", "operator", "2026-01-02 09:40:00"),
              ("quality1", "login_ok", "", "", "2026-02-03 10:00:00")])
-
-        # ۷) شاهدها
         conn.executemany(
             "INSERT INTO witness_samples(id, code, title, template, font_px, offset_x_mm,"
             " offset_y_mm, part_barcode, created_at, updated_at, style, print_on_pass,"
@@ -127,8 +132,6 @@ def build_dataset(path):
               "BC-1", "2026-01-01 08:00:00", "2026-01-01 08:00:00", "bold", 1, 1, "", "text", 1),
              (2, "W-2", "", "متن ساده", "", "0", "0", "", "2026-01-02 09:00:00",
               "2026-01-02 09:00:00", "", 1, 0, "", "qr", 2)])
-
-        # ۸) صف پایش
         conn.executemany(
             "INSERT INTO watch_jobs(watch_root, path, signature, state, claim_token, detail,"
             " created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
@@ -136,8 +139,6 @@ def build_dataset(path):
               "2026-01-05 08:00:00", "2026-01-05 08:00:00"),
              ("D:/watch", "D:/watch/b.txt", "sig-2", "uncertain", None, "برق رفت",
               "2026-01-06 09:00:00", "2026-01-06 09:00:00")])
-
-        # ۹) تنظیمات
         conn.execute("DELETE FROM kv")
         conn.executemany("INSERT INTO kv(key, value) VALUES(?,?)",
                          [("printer", "POSTEK C168 300s"), ("paper_w_mm", "40"),
@@ -147,6 +148,7 @@ def build_dataset(path):
     finally:
         conn.close()
     return history, users
+
 
 
 def collect(path):

@@ -37,7 +37,10 @@ WRITE_TABLES = {
     "printed_ids": "کلید ضدتکرار هر لیبل/شرط (تا ابد)",
     "events": "تاریخچهٔ چاپ — یک ردیف برای هر رویداد",
     "kv": "تنظیمات کلید/مقدار (بازهٔ آمار، پرچم مهاجرت، آخرین کاربر…)",
-    "fail_run_lines": "خطاهای خام هر گزارش FAIL",
+    "fail_run_lines": "قدیمی — خطاهای خام (فقط مهاجرت/حذف می‌شود، نوشتن تازه ندارد)",
+    "fail_run_lines_old": "موقت — کپیِ بررسی‌شدهٔ جدول قدیمی تا لحظهٔ آزادسازی فضا",
+    "fail_runs": "سربرگ هر دور گزارش FAIL (یک ردیف برای هر گزارش)",
+    "fail_report_lines": "خط‌های هر گزارش FAIL (با run_id به سربرگ وصل است)",
     "users": "کاربران، نقش، مجوزها، سهمیهٔ تأیید تکراری",
     "user_meta": "پرچم‌های یک‌بارهٔ داخلی (مهاجرت نقش اپراتور)",
     "account_events": "لاگ ورود/خروج و تغییر حساب",
@@ -50,7 +53,8 @@ WRITE_TABLES = {
 }
 
 # جدول‌های موقتِ مهاجرت: بعد از ساخت باید وجود نداشته باشند (تست جدا دارد)
-TRANSIENT_TABLES = {"users_old_roles", "witness_samples_old"}
+TRANSIENT_TABLES = {"users_old_roles", "witness_samples_old",
+                    "fail_run_lines", "fail_run_lines_old"}
 
 SQL_WRITE = re.compile(
     r"(?<!DO )\b(INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM|"
@@ -142,7 +146,8 @@ WRITE_SITES = {
     ("storage.py", "set_kv"): "test_write_kv_upsert_and_defaults",
     ("storage.py", "record_printed"): "test_write_events_record_printed_row",
     ("storage.py", "record_event"): "test_write_events_failed_row_keeps_reason",
-    ("storage.py", "record_fail_lines"): "test_write_fail_run_lines_insert_and_replace",
+    ("storage.py", "record_fail_lines"): "test_write_fail_report_lines_and_runs",
+    ("storage.py", "_split_fail_lines"): "test_write_fail_run_lines_is_migrated_once",
     ("storage.py", "clear_history"): "test_write_events_clear_history_keeps_dedup",
     ("auth.py", "__init__"): "test_write_users_legacy_permissions_are_filled",
     ("auth.py", "remember_username"): "test_write_user_meta_remembered_username",
@@ -368,7 +373,7 @@ class TestWritesRuntime(_DbCase):
         self.assertEqual(auth.remembered_username(self.path), "admin")
         self.assertEqual(self.count("user_meta"), 1, "باید upsert باشد، نه ردیف تازه")
 
-    # ---------- fail_run_lines ----------
+    # ---------- fail_runs + fail_report_lines ----------
     def _fail_parsed(self, name="bench.txt"):
         return {"filename": name, "serial": "SN-9", "date": "01/05/26",
                 "time": "08:00:00", "source_folder": "D:/reports"}
@@ -379,18 +384,118 @@ class TestWritesRuntime(_DbCase):
                  "t_p": "25C", "t_n": "-5C", "meas": "9.8k", "error_pct": "2.1",
                  "result": result} for i in range(count)]
 
-    def test_write_fail_run_lines_insert_and_replace(self):
+    def _legacy_fail_db(self, runs=2, per_run=4):
+        import storage
+        path = os.path.join(self.tmp, "legacy_fail.db")
+        storage.PrintHistory(path)          # ساخت ساختار پایهٔ تازه
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute("""CREATE TABLE fail_run_lines(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, run_key CHAR(64) NOT NULL,
+                source_folder TEXT NOT NULL DEFAULT '', report_name TEXT NOT NULL DEFAULT '',
+                serial VARCHAR(191) NOT NULL DEFAULT '', run_date TEXT NOT NULL DEFAULT '',
+                run_time TEXT NOT NULL DEFAULT '', line_no INTEGER NOT NULL DEFAULT 0,
+                step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT, ch_p TEXT, ch_n TEXT,
+                lc TEXT, std TEXT, t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
+                UNIQUE(run_key, line_no))""")
+            for run in range(runs):
+                for index in range(per_run):
+                    conn.execute(
+                        "INSERT INTO fail_run_lines(run_key, source_folder, report_name, serial,"
+                        " run_date, run_time, line_no, step, board, type, device, ideal, ch_p,"
+                        " ch_n, lc, std, t_p, t_n, meas, error_pct, result)"
+                        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        ("run-%d" % run, "D:/r", "Board_%d.txt" % run, "SN-%d" % run,
+                         "01/05/26", "08:00:00", index, str(index), "B3", "resistor",
+                         "R%d" % index, "10k", "1.2", "-0.4", "0.8", "10%", "25C", "-5C",
+                         "9.8k", "2.1", "FAIL"))
+            conn.commit()
+        finally:
+            conn.close()
+        return path
+
+    def test_write_fail_run_lines_is_migrated_once(self):
+        """جدول قدیمی خطاها یک‌بار و با بررسی به دو جدول تازه منتقل می‌شود."""
+        import storage
+        path = self._legacy_fail_db(runs=2, per_run=4)
+        history = storage.PrintHistory(path)
+        self.assertEqual(history.split_report.get("status"), "migrated",
+                         "مهاجرت انجام نشد: %s" % history.split_report)
+        conn = sqlite3.connect(path)
+        try:
+            runs = conn.execute("SELECT COUNT(*) FROM fail_runs").fetchone()[0]
+            lines = conn.execute("SELECT COUNT(*) FROM fail_report_lines").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual((runs, lines), (2, 8))
+        self.assertEqual(len(history.fail_lines_for_serial("SN-0")), 4)
+        # اجرای دوم: کپیِ قدیمی فقط بعد از بررسیِ دوباره آزاد می‌شود
+        again = storage.PrintHistory(path)
+        self.assertEqual(again.split_report.get("status"), "verified",
+                         "بررسیِ دوم انجام نشد: %s" % again.split_report)
+        self.assertEqual(len(again.fail_lines_for_serial("SN-0")), 4, "داده بعد از آزادسازی کم شد")
+
+    def test_write_fail_run_lines_old_is_dropped_after_verification(self):
+        """کپیِ قدیمی فقط وقتی حذف می‌شود که تعدادها و متن‌ها دقیقاً یکی باشند."""
+        import storage
+        path = self._legacy_fail_db(runs=1, per_run=3)
+        storage.PrintHistory(path)
+        storage.PrintHistory(path)          # آزادسازی
+        conn = sqlite3.connect(path)
+        try:
+            names = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        self.assertNotIn("fail_run_lines", names)
+        self.assertNotIn("fail_run_lines_old", names)
+        self.assertIn("fail_runs", names)
+        self.assertIn("fail_report_lines", names)
+
+    def test_write_fail_report_lines_and_runs(self):
+        """هر دور گزارش = یک سربرگ در fail_runs + خط‌هایش در fail_report_lines."""
         parsed = self._fail_parsed()
         self.assertEqual(self.history.record_fail_lines(parsed, self._fail_lines(3)), 3)
-        self.assertEqual(self.count("fail_run_lines"), 3)
+        self.assertEqual(self.count("fail_runs"), 1, "سربرگ باید یک ردیف باشد، نه یکی per خط")
+        self.assertEqual(self.count("fail_report_lines"), 3)
         # پردازش دوبارهٔ همان دور → جایگزینی، نه ردیف تکراری
         self.history.record_fail_lines(parsed, self._fail_lines(3))
-        self.assertEqual(self.count("fail_run_lines"), 3)
-        # دور دیگر با نام فایل دیگر → ردیف‌های تازه
+        self.assertEqual(self.count("fail_runs"), 1)
+        self.assertEqual(self.count("fail_report_lines"), 3)
+        # دور دیگر با نام فایل دیگر → سربرگ و خط‌های تازه
         self.history.record_fail_lines(self._fail_parsed("other.txt"), self._fail_lines(2))
-        self.assertEqual(self.count("fail_run_lines"), 5)
+        self.assertEqual(self.count("fail_runs"), 2)
+        self.assertEqual(self.count("fail_report_lines"), 5)
         rows = self.history.fail_lines_for_serial("SN-9")
         self.assertEqual(sorted({r["line_no"] for r in rows}), [0, 1, 2])
+        # شکلِ خروجی برای نمایش: همان کلیدهای قبلی
+        for key in ("id", "run_key", "source_folder", "report_name", "serial", "run_date",
+                    "run_time", "line_no", "step", "result", "file_name"):
+            self.assertIn(key, rows[0], "کلید نمایشی گم شد: " + key)
+
+    def test_write_fail_lines_are_linked_by_run_id(self):
+        """هر خط باید به سربرگِ موجود وصل باشد و سربرگش همان دور باشد."""
+        self.history.record_fail_lines(self._fail_parsed(), self._fail_lines(3))
+        conn = sqlite3.connect(self.path)
+        try:
+            orphans = conn.execute(
+                "SELECT COUNT(*) FROM fail_report_lines l LEFT JOIN fail_runs r "
+                "ON r.id = l.run_id WHERE r.id IS NULL").fetchone()[0]
+            linked = conn.execute(
+                "SELECT COUNT(*) FROM fail_report_lines l JOIN fail_runs r ON r.id = l.run_id "
+                "WHERE r.report_name = 'bench.txt'").fetchone()[0]
+        finally:
+            conn.close()
+        self.assertEqual(orphans, 0, "خطِ بی‌سربرگ ساخته شد")
+        self.assertEqual(linked, 3)
+
+    def test_write_fail_runs_replace_deletes_previous_lines(self):
+        """جایگزینی یک دور نباید خط‌های قبلیِ همان دور را جا بگذارد."""
+        parsed = self._fail_parsed()
+        self.history.record_fail_lines(parsed, self._fail_lines(5))
+        self.assertEqual(self.count("fail_report_lines"), 5)
+        self.history.record_fail_lines(parsed, self._fail_lines(2))
+        self.assertEqual(self.count("fail_report_lines"), 2, "خط‌های دور قبلی باقی مانده‌اند")
 
     # ---------- users ----------
     def test_write_users_create(self):
@@ -774,7 +879,8 @@ class TestWriteInvariants(_DbCase):
                             ("idx_events_result_created", "events"),
                             ("idx_events_user_lower", "events"),
                             ("idx_account_events_user_lower", "account_events"),
-                            ("idx_fail_run_lines_serial", "fail_run_lines")):
+                            ("idx_fail_report_lines_run", "fail_report_lines"),
+                            ("idx_fail_runs_serial", "fail_runs")):
             self.assertIn(name, mapping, "ایندکس گم شده: " + name)
             self.assertEqual(mapping[name], table,
                              "ایندکس %s روی %s ساخته شده، نه %s" % (name, mapping[name], table))

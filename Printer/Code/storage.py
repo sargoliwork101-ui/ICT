@@ -162,27 +162,52 @@ class PrintHistory:
                 pass      # حالت سرور (MySQL) ایندکسِ عبارتی ندارد؛ بی‌ایندکس هم کار می‌کند
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_created_at "
                          "ON events(created_at DESC)")
-            # ۱.۶۶.۶۳: جدول مستقل برای رکوردهای جدید؛ جدول قدیمی fail_lines
-            # نه تغییر می‌کند، نه backfill می‌شود و نه در گزارش‌های جدید خوانده می‌شود.
-            # db.connect مسیر نوشتن/خواندن را به دیتابیس فعال (محلی یا سرور) می‌برد.
-            conn.execute("""CREATE TABLE IF NOT EXISTS fail_run_lines(
+            # ۱.۶۶.۱۱۱: شکستنِ جدول سنگین خطاها به دو جدولِ مرتبط با شناسه
+            # (اصول SQL): «سربرگِ هر دور» یک ردیف در fail_runs و «هر خط» یک ردیف
+            # در fail_report_lines با run_id. اطلاعات یکسان است، تکرارِ سربرگ در هر خط
+            # حذف می‌شود (اندازه‌گیری: ۳۱۴ → ۱۰۸ بایت برای هر خط).
+            # نام جدول خط‌ها «fail_report_lines» است نه «fail_lines»، چون در
+            # دیتابیس‌های خیلی قدیمی جدولی با همان نام fail_lines وجود دارد و
+            # نباید با آن قاطی شود (دادهٔ آن دست‌نخورده می‌ماند).
+            # جدول قدیمی fail_run_lines فقط در دیتابیس‌های قدیمی وجود دارد و
+            # پس از مهاجرتِ بررسی‌شده به fail_run_lines_old تغییر نام می‌دهد.
+            conn.execute("""CREATE TABLE IF NOT EXISTS fail_runs(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                run_key CHAR(64) NOT NULL,
+                run_key CHAR(64) NOT NULL UNIQUE,
                 source_folder TEXT NOT NULL DEFAULT '',
                 report_name TEXT NOT NULL DEFAULT '',
                 serial VARCHAR(191) NOT NULL DEFAULT '',
                 run_date TEXT NOT NULL DEFAULT '',
                 run_time TEXT NOT NULL DEFAULT '',
-                line_no INTEGER NOT NULL DEFAULT 0,
+                line_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS fail_report_lines(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id INTEGER NOT NULL,
+                line_no INTEGER NOT NULL,
                 step TEXT, board TEXT, type TEXT, device TEXT, ideal TEXT,
                 ch_p TEXT, ch_n TEXT, lc TEXT, std TEXT,
                 t_p TEXT, t_n TEXT, meas TEXT, error_pct TEXT, result TEXT,
-                UNIQUE(run_key, line_no))""")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_run_lines_serial "
-                         "ON fail_run_lines(serial, id)")
+                UNIQUE(run_id, line_no))""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_report_lines_run "
+                         "ON fail_report_lines(run_id, line_no)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_runs_serial "
+                         "ON fail_runs(serial, id)")
+            # ایندکسِ جدولِ قدیمی فقط برای دیتابیس‌هایی که هنوز آن جدول را دارند
+            # (ساخت ایندکس روی جدولِ ناموجود خطا می‌دهد، پس وجودش را می‌پرسیم).
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                            "AND name='fail_run_lines'").fetchone():
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_fail_run_lines_serial "
+                             "ON fail_run_lines(serial, id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_events_result_created "
                          "ON events(result, created_at DESC)")
         self._migrate_condition_keys()
+        # ۱.۶۶.۱۱۱: مهاجرتِ بررسی‌شدهٔ جدول سنگین خطاها (سربرگ + خط).
+        # هر خطایی این‌جا فقط ثبت می‌شود؛ بالا آمدنِ برنامه نباید بشکند.
+        try:
+            self.split_report = self._split_fail_lines()
+        except Exception as exc:            # pragma: no cover - محافظ
+            self.split_report = {"status": "error", "message": str(exc)}
 
     def _migrate_condition_keys(self):
         """مهاجرتِ یک‌باره (۱.۶۶.۳۹): شناسه‌های قدیمیِ ترکیبی → کلیدهای شرط.
@@ -297,6 +322,114 @@ class PrintHistory:
                     "ch_n", "lc", "std", "t_p", "t_n", "meas", "error_pct",
                     "result")
 
+    # ------------------------------------------------------------------
+    # ۱.۶۶.۱۱۱ — مهاجرتِ جدولِ خطاها به دو جدولِ مرتبط (فقط اگر جدول قدیمی باشد)
+    # ------------------------------------------------------------------
+    SPLIT_FLAG = "fail_split_done"
+
+    def _split_fail_lines(self, batch_runs=50):
+        """fail_run_lines → fail_runs + fail_report_lines، با بررسیِ برابری قبل از هر حذف.
+
+        خروجی: {"status": "skipped|migrated|verified|error", "runs": n, "lines": n}
+        قاعده‌ها:
+        - دسته‌ای و قابل‌ادامه است (INSERT OR IGNORE)؛ بستنِ برنامه وسط کار،
+          دفعهٔ بعد از همان‌جا ادامه می‌دهد و چیزی دوباره/نصفه نمی‌ماند.
+        - تا وقتی تعدادها و جمعِ طولِ متن‌ها یکی نباشد، جدول قدیمی **حذف/تغییر
+          نام نمی‌دهد**.
+        - بعد از تغییر نام به fail_run_lines_old، در اجرای بعدی دوباره بررسی
+          می‌شود و فقط در صورت برابریِ کامل حذف می‌شود (فضا آزاد شود).
+        """
+        report = {"status": "skipped", "runs": 0, "lines": 0}
+        with _connect(self.db_path) as conn:
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if "fail_run_lines_old" in tables:
+                # مرحلهٔ پایانی: دوباره بشمار، بعد آزاد کن (فضا به فایل برمی‌گردد)
+                if self._same_line_counts(conn, "fail_run_lines_old"):
+                    conn.execute("DROP TABLE fail_run_lines_old")
+                    report.update(status="verified")
+                else:
+                    report.update(status="kept")
+                return report
+            if "fail_run_lines" not in tables:
+                return report          # دیتابیس تازه — کاری لازم نیست
+            old_lines = int(conn.execute(
+                "SELECT COUNT(*) FROM fail_run_lines").fetchone()[0] or 0)
+            if not old_lines:
+                conn.execute("DROP TABLE fail_run_lines")
+                report.update(status="empty")
+                return report
+
+        # فاز ۱: کپیِ دسته‌ای (هر دسته یک تراکنش کوتاه)
+        offset = 0
+        copied_runs = 0
+        while True:
+            with _connect(self.db_path) as conn:
+                keys = [row[0] for row in conn.execute(
+                    "SELECT run_key FROM fail_run_lines GROUP BY run_key "
+                    "ORDER BY run_key LIMIT ? OFFSET ?", (batch_runs, offset)).fetchall()]
+                if not keys:
+                    break
+                for run_key in keys:
+                    rows = conn.execute(
+                        "SELECT * FROM fail_run_lines WHERE run_key = ? ORDER BY line_no",
+                        (run_key,)).fetchall()
+                    first = rows[0]
+                    conn.execute(
+                        "INSERT OR IGNORE INTO fail_runs(run_key, source_folder, report_name, "
+                        "serial, run_date, run_time, line_count) VALUES(?,?,?,?,?,?,?)",
+                        (run_key, first["source_folder"], first["report_name"],
+                         first["serial"], first["run_date"], first["run_time"], len(rows)))
+                    run_id = conn.execute("SELECT id FROM fail_runs WHERE run_key = ?",
+                                          (run_key,)).fetchone()[0]
+                    conn.executemany(
+                        "INSERT OR IGNORE INTO fail_report_lines(run_id, line_no, %s) "
+                        "VALUES(?, ?, %s)" % (", ".join(self.FAIL_COLUMNS),
+                                              ", ".join("?" * len(self.FAIL_COLUMNS))),
+                        [(run_id, row["line_no"],
+                          *[row[col] for col in self.FAIL_COLUMNS]) for row in rows])
+                copied_runs += len(keys)
+            offset += batch_runs
+
+        # فاز ۲: بررسیِ برابری؛ بدون آن هیچ تغییری در جدول قدیمی نمی‌دهیم
+        with _connect(self.db_path) as conn:
+            if not self._same_line_counts(conn, "fail_run_lines"):
+                report.update(status="mismatch", runs=copied_runs)
+                return report
+            lines = int(conn.execute("SELECT COUNT(*) FROM fail_report_lines").fetchone()[0] or 0)
+            conn.execute("INSERT OR REPLACE INTO kv(key, value) VALUES(?, ?)",
+                         (self.SPLIT_FLAG, str(lines)))
+            conn.execute("DROP INDEX IF EXISTS idx_fail_run_lines_serial")
+            conn.execute("ALTER TABLE fail_run_lines RENAME TO fail_run_lines_old")
+        report.update(status="migrated", runs=copied_runs, lines=lines)
+        return report
+
+    def _same_line_counts(self, conn, old_table):
+        """برابریِ کاملِ قدیم و تازه: تعداد کل، تعداد هر دور، و جمعِ طولِ متن‌ها."""
+        try:
+            old = conn.execute(
+                "SELECT COUNT(*) c, COALESCE(SUM(%s), 0) s FROM %s"
+                % (self._line_weight_sql(), old_table)).fetchone()
+            new = conn.execute(
+                "SELECT COUNT(*) c, COALESCE(SUM(%s), 0) s FROM fail_report_lines l"
+                % self._line_weight_sql("l")).fetchone()
+        except Exception:
+            return False
+        if int(old["c"]) != int(new["c"]) or int(old["s"]) != int(new["s"]):
+            return False
+        old_runs = {row[0]: int(row[1]) for row in conn.execute(
+            "SELECT run_key, COUNT(*) FROM %s GROUP BY run_key" % old_table)}
+        new_runs = {row[0]: int(row[1]) for row in conn.execute(
+            "SELECT r.run_key, COUNT(*) FROM fail_report_lines l "
+            "JOIN fail_runs r ON r.id = l.run_id GROUP BY r.run_key")}
+        return old_runs == new_runs
+
+    def _line_weight_sql(self, prefix=""):
+        """جمعِ طولِ همهٔ ستون‌های متنیِ خط — اثر انگشتِ محتوایی برای مقایسه."""
+        lead = (prefix + ".") if prefix else ""
+        parts = " + ".join("LENGTH(COALESCE(%s%s, ''))" % (lead, col) for col in self.FAIL_COLUMNS)
+        return parts + (" + LENGTH(COALESCE(%sline_no, ''))" % lead)
+
     def record_fail_lines(self, parsed, lines):
         """ذخیرهٔ هر خطای گزارش FAIL = یک رکورد جدا (کلید: نام فایلِ دور)."""
         report_name = str((parsed or {}).get("filename") or "").strip()
@@ -311,25 +444,41 @@ class PrintHistory:
                               ensure_ascii=False, separators=(",", ":"))
         run_key = hashlib.sha256(identity.encode("utf-8")).hexdigest()
         with _connect(self.db_path) as conn:
-            # پردازش دوبارهٔ همان فایل در همان پوشه/دور → جایگزینی فقط در جدول تازه.
-            conn.execute("DELETE FROM fail_run_lines WHERE run_key = ?", (run_key,))
-            for index, line in enumerate(lines):
-                conn.execute(
-                    "INSERT INTO fail_run_lines(run_key, source_folder, report_name, "
-                    "serial, run_date, run_time, line_no, step, board, type, device, ideal, "
-                    "ch_p, ch_n, lc, std, t_p, t_n, meas, error_pct, result) "
-                    "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (run_key, source_folder, report_name, serial, run_date, run_time, index,
-                     *[str(line.get(col) or "") for col in self.FAIL_COLUMNS]))
+            # پردازش دوبارهٔ همان فایل در همان پوشه/دور → جایگزینی کاملِ همان دور.
+            old = conn.execute("SELECT id FROM fail_runs WHERE run_key = ?",
+                               (run_key,)).fetchone()
+            if old is not None:
+                conn.execute("DELETE FROM fail_report_lines WHERE run_id = ?", (old["id"],))
+                conn.execute("DELETE FROM fail_runs WHERE id = ?", (old["id"],))
+            cursor = conn.execute(
+                "INSERT INTO fail_runs(run_key, source_folder, report_name, serial, "
+                "run_date, run_time, line_count) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                (run_key, source_folder, report_name, serial, run_date, run_time, len(lines)))
+            run_id = cursor.lastrowid
+            placeholders = ", ".join("?" * len(self.FAIL_COLUMNS))
+            conn.executemany(
+                "INSERT INTO fail_report_lines(run_id, line_no, %s) VALUES(?, ?, %s)"
+                % (", ".join(self.FAIL_COLUMNS), placeholders),
+                [(run_id, index, *[str(line.get(col) or "") for col in self.FAIL_COLUMNS])
+                 for index, line in enumerate(lines)])
         return len(lines)
+
+    # ستون‌های خروجیِ خطاها — عیناً همان کلیدهای جدولِ قبلی تا نمایش و پل‌ها
+    # یک ذره هم عوض نشود (نگهبان: test_db_read_api_unchanged).
+    FAIL_VIEW = ("id, run_key, source_folder, report_name, serial, run_date, run_time, "
+                 "line_no, step, board, type, device, ideal, ch_p, ch_n, lc, std, "
+                 "t_p, t_n, meas, error_pct, result")
 
     def fail_lines_for_serial(self, serial):
         """همهٔ خطاهای ثبت‌شده برای یک بارکد — مرتب‌شده به ترتیب دورها."""
         value = str(serial or "").strip()
         with _connect(self.db_path) as conn:
             rows = [dict(r) for r in conn.execute(
-                "SELECT * FROM fail_run_lines WHERE serial = ? ORDER BY id",
-                (value,)).fetchall()]
+                "SELECT l.id, r.run_key, r.source_folder, r.report_name, r.serial, "
+                "r.run_date, r.run_time, l.line_no, l.step, l.board, l.type, l.device, "
+                "l.ideal, l.ch_p, l.ch_n, l.lc, l.std, l.t_p, l.t_n, l.meas, l.error_pct, "
+                "l.result FROM fail_report_lines l JOIN fail_runs r ON r.id = l.run_id "
+                "WHERE r.serial = ? ORDER BY l.id", (value,)).fetchall()]
         # نام فایل خوانا را برای سازگاری پل‌های قبلی با کلید ``file_name`` هم می‌دهیم.
         for row in rows:
             row["file_name"] = row.get("report_name") or ""
