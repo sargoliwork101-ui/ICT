@@ -77,6 +77,60 @@ def strip_white_background(image, threshold=200):
     return image
 
 
+def clear_white_glow(image, glow_above=110):
+    """هالهٔ روشنِ نیمه‌شفافِ بیرونِ بدنه را برمی‌دارد («سفیدیِ کنارِ آیکون»).
+
+    تصویر مادر یک درخششِ روشن دورِ مربع دارد: پیکسل‌هایی با آلفای ~۹٪ و رنگِ
+    آبی‌خاکستریِ روشن، درست بیرونِ لبه. روی میزکارِ سفید دیده نمی‌شوند، ولی در
+    نوار وظیفهٔ تیره یک حلقهٔ سفید دور آیکون می‌سازند — همان چیزی که صاحب پروژه
+    «پیکسل‌های سفید کنارش» می‌نامید.
+
+    مرزِ کار **هندسی** است: هر چیزی بیرونِ مربعِ گردِ آیکون «بیرون» حساب می‌شود
+    (پس گلیفِ سفیدِ داخل و حلقهٔ نئون دست نمی‌خورند). جداسازیِ ماتِ سفید
+    (color-to-alpha): آلفای واقعی از کمینهٔ کانال‌ها به‌دست می‌آید و رنگِ اصلی از
+    همان بازسازی می‌شود؛ نتیجه: همان لبه، ولی بدونِ سفیدی.
+    """
+    from PIL import ImageDraw
+    width, height = image.size
+    solid = image.split()[3].point(lambda value: 255 if value >= 200 else 0)
+    box = solid.getbbox()
+    if not box:
+        return image
+    left, top, right, bottom = box
+    side = max(right - left, bottom - top)
+    pad = 0          # مرز دقیقاً لبهٔ خودِ مربع است؛ لبهٔ تیرهٔ آیکون به‌هرحال رد می‌شود
+    mask = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        [left - pad, top - pad, right + pad, bottom + pad],
+        radius=int(side * 0.19), fill=255)
+    inside = mask.load()
+
+    pixels = image.load()
+    for y in range(height):
+        for x in range(width):
+            if inside[x, y]:
+                continue
+            red, green, blue, alpha = pixels[x, y]
+            if not (0 < alpha < 255):
+                continue
+            if (red + green + blue) / 3 <= glow_above:
+                continue
+            if min(red, green, blue) <= 120:
+                continue
+            keep = 1.0 - min(red, green, blue) / 255.0
+            new_alpha = int(round(alpha * keep))
+            if new_alpha <= 0:
+                pixels[x, y] = (0, 0, 0, 0)
+                continue
+            base = 255.0 * (1.0 - keep)
+            channels = []
+            for value in (red, green, blue):
+                restored = (value - base) / keep if keep > 0 else 0
+                channels.append(max(0, min(255, int(round(restored)))))
+            pixels[x, y] = (channels[0], channels[1], channels[2], new_alpha)
+    return image
+
+
 def with_margin(image, ratio=MARGIN_RATIO):
     """شکل را وسط یک بومِ شفاف می‌نشاند تا حاشیهٔ تنفس داشته باشد."""
     box = image.getbbox()
@@ -264,7 +318,7 @@ def write_ico(path, master, glyph=None):
 
 def main():
     with Image.open(MASTER) as source:
-        master = with_margin(strip_white_background(source))
+        master = with_margin(clear_white_glow(strip_white_background(source)))
     master = master.resize((1024, 1024), Image.LANCZOS)
     master.save(MASTER)
     glyph = glyph_mask(master)

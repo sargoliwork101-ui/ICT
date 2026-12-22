@@ -39,6 +39,33 @@ class TestIconCorners(unittest.TestCase):
                     alpha = image.getpixel(point)[3]
                     self.assertLess(alpha, 24, f"{name}: گوشهٔ {point} سفید/تاریک مانده (alpha={alpha})")
 
+    def test_no_white_glow_outside_the_tile(self):
+        """بیرونِ مربعِ آیکون نباید درخششِ روشنِ مات بماند (هالهٔ سفید).
+
+        تصویر مادر یک درخششِ ~۹٪ روشن دورِ لبه داشت؛ روی میزکارِ سفید دیده
+        نمی‌شد ولی در نوار وظیفهٔ تیره حلقهٔ سفید می‌ساخت. الآن با جداسازیِ ماتِ
+        سفید پاک شده است: هیچ پیکسلی بیرونِ بوم با آلفای محسوس و رنگِ روشن
+        نمی‌ماند.
+        """
+        for name in PNG_FILES:
+            with Image.open(os.path.join(ASSETS, name)) as image:
+                image = image.convert("RGBA")
+                width, height = image.size
+                glow = 0
+                for y in range(height):
+                    for x in range(width):
+                        red, green, blue, alpha = image.getpixel((x, y))
+                        # هالهٔ نیمه‌شفافِ محسوس؛ لبهٔ برّاقِ خودِ آیکون (آلفای
+                        # نزدیک به ۲۵۰) طرح است و این‌جا حساب نمی‌شود
+                        if alpha < 20 or alpha > 140:
+                            continue
+                        if x > width // 6 and x < width - width // 6 \
+                                and y > height // 6 and y < height - height // 6:
+                            continue          # داخل تصویر (لبهٔ خودِ آیکون)
+                        if (red + green + blue) / 3 > 120:
+                            glow += 1
+                self.assertEqual(glow, 0, f"{name}: {glow} پیکسل هالهٔ روشن بیرونِ آیکون")
+
     def test_icon_itself_is_still_opaque(self):
         with Image.open(os.path.join(ASSETS, "icon-256.png")) as image:
             middle = image.getpixel((128, 128))
