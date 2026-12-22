@@ -7,7 +7,7 @@
 import os
 
 APP_NAME = "ICT Printer"
-APP_VERSION = "1.66.119"
+APP_VERSION = "1.66.120"
 
 # ۱.۴۸.۰: ریشهٔ پرونده‌های همراه برنامه — در اجرای معمولی «پوشهٔ Printer»، در
 # نسخهٔ exe همان پوشه‌ای که PyInstaller باز می‌کند (`sys._MEIPASS`).

@@ -105,6 +105,15 @@ class PositionBridge:
                 dev_h = max(1, int(printable_px[1]))
                 page_w_mm = max(2.0, printable_px[0] / dpi_x * 25.4)
                 page_h_mm = max(2.0, printable_px[1] / dpi_y * 25.4)
+                # ۱.۶۶.۱۲۰: خط‌چین باید همان ناحیه‌ای باشد که کار با آن ارسال
+                # می‌شود. `printing.job_paper_mm` ابعاد کار را (بزرگ‌ترینِ تنظیمات
+                # و رسانهٔ درایور) تعیین می‌کند؛ این‌جا همان را با حاشیهٔ درایور
+                # به ناحیهٔ چاپی تبدیل می‌کنیم تا خط‌چین و برشِ واقعی یکی شوند.
+                page_mm = printing.printable_page_mm(printer, paper_w, paper_h, caps=caps)
+                if page_mm:
+                    page_w_mm, page_h_mm = page_mm
+                    dev_w = max(1, int(round(page_w_mm * dpi_x / 25.4)))
+                    dev_h = max(1, int(round(page_h_mm * dpi_y / 25.4)))
                 physical = {
                     "x_mm": round(-caps["physical_offset_px"][0] / dpi_x * 25.4, 2),
                     "y_mm": round(-caps["physical_offset_px"][1] / dpi_y * 25.4, 2),
