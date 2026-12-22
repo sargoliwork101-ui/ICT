@@ -242,7 +242,7 @@ class PrinterApp:
         if self.can("view_codes"):
             self.panel_operators = operators_panel.build(
                 body, self.users, palette=_P, can_manage=self.can("manage_users"),
-                on_manage=self.open_users)
+                on_manage=self.open_users, viewer_is_admin=self.is_admin)
 
         self._build_statusbar()
 

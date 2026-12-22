@@ -9,6 +9,7 @@
 `storage.PrintHistory.stats` می‌آید.
 """
 import auth
+import users_policy
 import jalali
 import result_labels
 import storage
@@ -93,6 +94,8 @@ class LogsBridge:
                 item["created_at_text"] = jalali.format_datetime(row.get("created_at"))
                 item["action_label"] = auth.action_label(row.get("action"))
                 out.append(item)
+        # ۱.۶۶.۱۲۱: نام کاربری حساب ادمین برای غیر ادمین در لاگ ورود هم پوشانده می‌شود
+        out = self._hide_admin_names(out)
         return {
             "ok": True,
             "message": "",
@@ -105,6 +108,16 @@ class LogsBridge:
             "only_me": bool(only_me),
             "filters": self.filters(),
         }
+
+    def _hide_admin_names(self, rows):
+        """ردیف‌هایی که نام حساب ادمین در آن‌ها است، برای غیر ادمین پوشانده می‌شوند."""
+        try:
+            is_admin, _perms, _dedup_ok = users_policy.actor(self.store, self.current_user)
+            if is_admin:
+                return rows
+            return users_policy.mask_admin_mentions(rows, users_policy.hidden_usernames(self.store))
+        except Exception:                  # لاگ نباید صفحه را بشکند
+            return rows
 
     # ------------------------------------------------------------ آمار
     def stats(self):

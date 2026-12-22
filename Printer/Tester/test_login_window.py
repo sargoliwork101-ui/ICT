@@ -75,9 +75,16 @@ class LoginWindowTest(unittest.TestCase):
     # ------------------------------------------------------------ تست‌ها
     def test_username_is_remembered_after_successful_login(self):
         # ۱) یک‌بار ورود موفق؛ ۲) بار بعد فیلد نام کاربری از قبل پر است (۱.۳۴.۰)
+        self.assertTrue(self.users.create_user("sara", "pass1234", "operator")[0])
+        self.drive("sara", "pass1234")
+        self.assertEqual(self.run_login()["username"], "sara")
+        self.drive_checking_prefill("sara")
+
+    def test_admin_username_is_never_prefilled_on_the_login_window(self):
+        """۱.۶۶.۱۲۱: نام کاربری ادمین حتی روی صفحهٔ ورود هم دیده نمی‌شود."""
         self.drive("admin", "admin")
         self.assertEqual(self.run_login()["username"], "admin")
-        self.drive_checking_prefill("admin")
+        self.drive_checking_prefill("")
 
     def test_remembered_username_falls_back_to_last_successful_event(self):
         """اگر کلید kv نبود، آخرین «ورود موفق» لاگ پیدا و پیش‌پر می‌شود."""

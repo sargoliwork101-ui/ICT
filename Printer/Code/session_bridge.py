@@ -18,6 +18,7 @@ import shutil
 from datetime import datetime
 
 import auth
+import users_policy
 import backup
 import config
 import jalali
@@ -76,7 +77,9 @@ class SessionBridge:
             "ok": True,
             "message": "",
             "login_required": self.login_required,
-            "remembered": auth.remembered_username(self.db_path),
+            # ۱.۶۶.۱۲۱: نام کاربری ادمین هرگز روی صفحهٔ ورود پیش‌پر نمی‌شود
+            "remembered": users_policy.prefill_for_db(
+                self.db_path, auth.remembered_username(self.db_path)),
             "version": config.APP_VERSION,
             "app_name": config.APP_NAME,
             "db_path": self.db_path,

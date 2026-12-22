@@ -24,6 +24,7 @@ import auth
 import dedup
 import permissions as perms
 import users_search
+import users_policy
 import users_view
 
 
@@ -221,13 +222,13 @@ class UsersBridge:
         req_perms = data.get("permissions")
         dedup_parts = data.get("dedup_parts")
         if not is_admin:
-            if role == "admin":
-                return self._payload("فقط ادمین می‌تواند حساب ادمین بسازد.", False)
-            eff_req = perms.effective(role, req_perms)
-            if not eff_req.issubset(actor_perms):
-                return self._payload("فقط می‌توانید در حد دسترسی‌های خودتان مجوز تعریف کنید.", False)
-            if not can_dedup:
-                dedup_parts = list(dedup.DEFAULT)
+            # ۱.۶۶.۱۲۱: قاعدهٔ «والد و فرزند» در یک جا (users_policy) است تا
+            # پنجرهٔ Tk و رابط تازه هر دو دقیقاً یک قاعده را اجرا کنند.
+            guard = users_policy.check_create(self.store, self.current_user,
+                                              role, req_perms, dedup_parts)
+            if not guard["ok"]:
+                return self._payload(guard["message"], False)
+            dedup_parts = guard["dedup_parts"]
         ok, message = self.store.create_user(
             data.get("username", ""), data.get("password", ""), role,
             code=data.get("code", ""), permissions=req_perms,
@@ -259,24 +260,13 @@ class UsersBridge:
         req_perms = data.get("permissions")
         dedup_parts = data.get("dedup_parts")
         if not is_admin:
-            if old_name.lower() == (self.current_user or "").strip().lower():
-                return self._payload("نمی‌توانید تنظیمات حساب خودتان را تغییر دهید.", False)
-            target = self._target_user(old_name)
-            if target and target.get("role") == "admin":
-                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
-            if (role or "").strip() == "admin":
-                return self._payload("فقط ادمین می‌تواند نقش ادمین تعیین کند.", False)
-            if target:
-                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
-                if not target_perms.issubset(actor_perms):
-                    return self._payload("نمی‌توانید کاربری با دسترسی بالاتر از خودتان را ویرایش کنید.", False)
-            next_role = (role or (target.get("role") if target else "operator")).strip()
-            eff_req = perms.effective(next_role, req_perms if req_perms is not None
-                                      else (target.get("permissions") if target else None))
-            if not eff_req.issubset(actor_perms):
-                return self._payload("فقط می‌توانید در حد دسترسی‌های خودتان مجوز تعریف کنید.", False)
-            if not can_dedup and target is not None:
-                dedup_parts = target.get("dedup_parts")
+            # ۱.۶۶.۱۲۱: یک قاعده، یک پیاده‌سازی (users_policy)
+            guard = users_policy.check_update(self.store, self.current_user, old_name,
+                                              role=role, permissions=req_perms,
+                                              dedup_parts=dedup_parts)
+            if not guard["ok"]:
+                return self._payload(guard["message"], False)
+            dedup_parts = guard["dedup_parts"]
         # ۱.۶۶.۱۱۸ (درخواست صاحب پروژه: ادغام «ذخیره» و «تغییر رمز»):
         # اگر کادرهای رمز پر باشند، رمز هم با همین یک کلیک عوض می‌شود.
         # ترتیب عمدی است: اول اعتبارِ رمز سنجیده می‌شود (طول/تکرار)، بعد نوشته
@@ -335,15 +325,9 @@ class UsersBridge:
     def change_password(self, data=None):
         data = self._clean(data)
         target_name = (data.get("username") or "").strip()
-        is_admin, actor_perms, _can_dedup = self._actor()
-        if not is_admin:
-            target = self._target_user(target_name)
-            if target and target.get("role") == "admin":
-                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
-            if target and target_name.lower() != (self.current_user or "").strip().lower():
-                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
-                if not target_perms.issubset(actor_perms):
-                    return self._payload("نمی‌توانید رمز کاربری با دسترسی بالاتر از خودتان را تغییر دهید.", False)
+        guard = users_policy.check_password(self.store, self.current_user, target_name)
+        if guard:
+            return self._payload(guard, False)
         password = data.get("password", "")
         confirm = data.get("confirm", password)
         problem = auth.validate_password(password, confirm)
@@ -366,15 +350,9 @@ class UsersBridge:
     def delete_user(self, data=None):
         data = self._clean(data)
         username = (data.get("username") or "").strip()
-        is_admin, actor_perms, _can_dedup = self._actor()
-        if not is_admin:
-            target = self._target_user(username)
-            if target and target.get("role") == "admin":
-                return self._payload("دسترسی به حساب ادمین مجاز نیست.", False)
-            if target:
-                target_perms = perms.effective(target.get("role") or "", target.get("permissions"))
-                if not target_perms.issubset(actor_perms):
-                    return self._payload("نمی‌توانید کاربری با دسترسی بالاتر از خودتان را حذف کنید.", False)
+        guard = users_policy.check_delete(self.store, self.current_user, username)
+        if guard:
+            return self._payload(guard, False)
         ok, message = self.store.delete_user(username, current_user=self.current_user or None)
         if ok:
             self._log(username, "user_delete")
