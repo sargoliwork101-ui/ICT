@@ -1675,6 +1675,13 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
 /* تاریخچهٔ محلی فقط تا هنگام بستن یا ثبت پیش‌نمایش اعتبار دارد. */
 function rememberPositionEdit() {
   if (!POS.data) return;
+  /* ۱.۶۶.۱۱۹ (ریشهٔ «جایگاه را تنظیم می‌کنم ولی بعداً همان قدیمی می‌شود»):
+     پرچم `savedNow` یک‌بار پس از «ثبت جایگاه» روشن می‌شد و **هیچ‌جا خاموش
+     نمی‌شد**؛ پس هر ویرایشِ بعدی در همان نشست «ذخیره‌شده» حساب می‌شد و هنگام
+     بستن هم هشدارِ «ثبت نشد» نمی‌آمد — کاربر فکر می‌کرد ذخیره شده، در حالی
+     که آخرین تغییرش هرگز به پایتون نرسیده بود. هر ویرایش، پرچم را خاموش
+     می‌کند تا وضعیت «ذخیره‌نشده» واقعی بماند. */
+  POS.savedNow = false;
   POS.editRevision = (POS.editRevision || 0) + 1;
   const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
     selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont, copies: POS.copies,

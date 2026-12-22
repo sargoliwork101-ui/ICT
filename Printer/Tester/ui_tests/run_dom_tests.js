@@ -468,6 +468,65 @@ async function main() {
         && document.getElementById("f-confirm").value === "",
         "value=" + document.getElementById("f-password").value);
 
+  // ---- ۱.۶۶.۱۱۹) ویرایشِ بعدی باید «ذخیره‌نشده» بماند ----
+  // ریشهٔ گزارش «جایگاه را تنظیم می‌کنم ولی بعداً همان قدیمی می‌شود»: پرچم
+  // `savedNow` پس از یک‌بار «ثبت جایگاه» روشن می‌ماند و ویرایش‌های بعدیِ همان
+  // نشست «ذخیره‌شده» حساب می‌شدند؛ پس هنگام بستن هم هشداری نمی‌آمد و آخرین
+  // تغییر هرگز به پایتون نمی‌رسید. این‌جا رفتار واقعی سنجیده می‌شود.
+  const previewPayload = { ok: true, kind: "witness", label: "برگهٔ شاهد 123111",
+    offset: [0, 0], print_shift: [0, 0], room: [[-10, 10], [-10, 10], [-10, 10], [-10, 10]],
+    lines: [], render_mode: "text", code_svg: "", code_warn: "", elements: [],
+    font_mm: 3.2, font_px: 32, style: "", style_flags: {}, style_css: {}, style_text: "ساده",
+    line_step_mm: 4, off_page: false, paper_w_mm: 40, paper_h_mm: 20,
+    canvas_w_mm: 60, canvas_h_mm: 40, page_w_mm: 40, page_h_mm: 20,
+    dev_w: 320, dev_h: 160, using_driver_area: false, physical: null };
+  const posCalls = [];
+  window.pywebview = {
+    api: new Proxy({}, {
+      get: (_target, name) => (...args) => {
+        const method = String(name);
+        posCalls.push(method);
+        if (method === "position_preview") return Promise.resolve(Object.assign({}, previewPayload));
+        if (method === "position_commit") {
+          return Promise.resolve(Object.assign({}, previewPayload, {
+            offset: [Number(args[1]) || 0, Number(args[2]) || 0],
+            saved: true, message: "جایگاه ثبت شد." }));
+        }
+        if (method === "position_save_elements") {
+          return Promise.resolve({ ok: true, message: "چیدمان ذخیره شد." });
+        }
+        if (method === "position_preview_elements") {
+          return Promise.resolve({ ok: true, elements: [] });
+        }
+        return Promise.resolve({ ok: true, message: "" });
+      },
+    }),
+  };
+  window.eval("WITNESS.rows = [{ id: 7, code: '123111', title: 'نمونه', template: '{serial}',"
+    + " render_mode: 'text', copies: 1, offset_x_mm: '0', offset_y_mm: '0', elements: '' }];"
+    + " WITNESS.selected = witnessKey(WITNESS.rows[0]);");
+  await window.eval("openPosition('witness')");
+  await sleep(120);
+  check("پنجرهٔ «پیش‌نمایش و جایگاه» برای کد شاهد باز شد",
+        document.getElementById("modal-position").hidden === false,
+        "hidden=" + document.getElementById("modal-position").hidden);
+  await window.eval("commitPosition().catch(() => {})");
+  await sleep(80);
+  check("«ثبت جایگاه» جایگاه را به پایتون می‌فرستد",
+        posCalls.includes("position_commit"), posCalls.join(","));
+  check("پس از ثبتِ موفق، وضعیت «ذخیره‌شده» است",
+        window.eval("POS.savedNow") === true, String(window.eval("POS.savedNow")));
+  window.eval("POS.x = 3.5; rememberPositionEdit();");
+  check("ویرایشِ بعد از ثبت دوباره «ذخیره‌نشده» حساب می‌شود",
+        window.eval("POS.savedNow") === false, String(window.eval("POS.savedNow")));
+  window.eval("(() => { const original = toast; window.__posToasts = [];"
+    + " window.toast = (m, k) => { window.__posToasts.push(String(m)); return original(m, k); }; })()");
+  window.eval("closePosition()");
+  await sleep(60);
+  check("بستنِ پنجره با تغییرِ ثبت‌نشده هشدار می‌دهد",
+        window.eval("window.__posToasts.join(' | ')").includes("ثبت نشد"),
+        window.eval("window.__posToasts.join(' | ')"));
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();
