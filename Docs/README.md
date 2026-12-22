@@ -75,12 +75,13 @@ python -m unittest discover -s Tester -p "test_*.py"           # فرانت/اب
 node Printer/Tester/ui_tests/run_dom_tests.js                  # رابط WebView2 واقعی (jsdom)
 ```
 
-آمار فعلی: **۲۴۵۷** آزمون در `Printer/Tester` (۱۱۴ فایل) · **۲۰۴** در `Tester/` ·
+آمار فعلی: **۲۴۶۴** آزمون در `Printer/Tester` (۱۱۵ فایل) · **۲۰۴** در `Tester/` ·
 **۷۸** چک DOM.
 
 | بخش | آزمون‌های خودکارِ نگهبان | تعداد |
 |---|---|---|
 | نصب/بسته‌بندی/آفلاین | `test_packaging`, `test_offline_delivery`, `test_db_setup` | ۴۹ |
+| ابزار ساخت | `test_build_toolchain` (آیکون‌سازِ سازگار با هر Pillow، کنسولِ cp1252، `PYTHONUTF8` در bat‌ها) | ۷ |
 | آیکون | `test_icon_assets` (لبهٔ شفاف، قاب در اندازه‌های کوچک، هاله، بازتولیدپذیری ساخت، بررسی پیش از exe، bat کش) | ۱۴ |
 | ورود و نشست | `test_auth`, `test_login_window`, `test_session_bridge`, `test_recovery_token` | ۸۶ |
 | کاربران و دسترسی | `test_users_admin_window`, `test_users_admin_tk_window`, `test_users_parent_child_policy`, `test_users_password_merge`, `test_users_save_persists`, `test_user_mgmt_rules`, `test_permissions`, `test_fine_access` | ۱۶۴ |
@@ -101,7 +102,7 @@ node Printer/Tester/ui_tests/run_dom_tests.js                  # رابط WebVie
 | این سند و اکسل | `test_validation_checklist` | ۸ |
 
 > اعداد هم‌پوشانی دارند (یک فایل ممکن است چند بخش را بپوشاند)؛ جمعِ کل همان
-> ۲۴۵۷ است، نه جمع این ستون.
+> ۲۴۶۴ است، نه جمع این ستون.
 
 ---
 

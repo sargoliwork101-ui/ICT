@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------
 # Project: ICT Printer
 # Module: بررسی سلامت آیکون برنامه + ساخت پیش‌نمایش برای مقایسه
-# Version: 1.66.127
+# Version: 1.66.128
 # -------------------------------------------------------------------
 """آیکونی که exe/نصب‌کننده استفاده می‌کند را باز می‌کند و می‌گوید سالم است یا نه.
 
@@ -115,7 +115,17 @@ def write_preview(path=TARGET, out=PREVIEW):
     return out
 
 
+def use_utf8_output():
+    """کنسول ویندوز (cp1252) چاپِ فارسی را می‌شکند؛ خروجی را UTF-8 می‌کنیم."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
+    use_utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
     if not os.path.isfile(TARGET):
         print(f"[خطا] فایل آیکون پیدا نشد: {TARGET}")

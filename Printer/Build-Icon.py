@@ -220,25 +220,38 @@ def with_margin(image, ratio=MARGIN_RATIO):
 
 
 def resize_rgba(image, size):
-    """کوچک‌کردن با آلفای پیش‌ضرب‌شده تا لبه‌ها هالهٔ تیره/روشن نگیرند."""
-    from PIL import ImageMath
+    """کوچک‌کردن با آلفای پیش‌ضرب‌شده تا لبه‌ها هالهٔ تیره/روشن نگیرند.
+
+    ۱.۶۶.۱۲۸: نسخهٔ قبلی از `ImageMath.lambda_eval` با تقسیم اعشاری استفاده
+    می‌کرد و روی ویندوز (Pillow نصب‌شدهٔ کاربر) با خطای
+    «TypeError: color must be int or single-element tuple» ساخت آیکون را
+    می‌شکست. حالا فقط از `ImageChops.multiply` (ضرب ۸بیتیِ استاندارد) و یک
+    حلقهٔ سادهٔ پایتونی برای تقسیم استفاده می‌شود — روی هر نسخهٔ Pillow کار
+    می‌کند و روی اندازه‌های کوچک (حداکثر ۲۵۶×۲۵۶) هزینه‌ای ندارد.
+    """
+    from PIL import ImageChops
     red, green, blue, alpha = image.convert("RGBA").split()
-
-    def multiply(channel):
-        return ImageMath.lambda_eval(
-            lambda args: args["a"] * args["b"] / 255.0, a=channel, b=alpha).convert("L")
-
-    premultiplied = Image.merge("RGB", (multiply(red), multiply(green), multiply(blue)))
+    premultiplied = Image.merge("RGB", (ImageChops.multiply(red, alpha),
+                                        ImageChops.multiply(green, alpha),
+                                        ImageChops.multiply(blue, alpha)))
     small = premultiplied.resize((size, size), Image.LANCZOS)
     small_alpha = alpha.resize((size, size), Image.LANCZOS)
-    sr, sg, sb = small.split()
-
-    def divide(channel):
-        return ImageMath.lambda_eval(
-            lambda args: (args["b"] * 255.0 / (args["a"] if args["a"] > 0 else 1))
-            if args["a"] > 0 else 0, a=small_alpha, b=channel).convert("L")
-
-    return Image.merge("RGBA", (divide(sr), divide(sg), divide(sb), small_alpha))
+    result = Image.merge("RGBA", small.split() + (small_alpha,))
+    pixels = result.load()
+    alphas = small_alpha.load()
+    for y in range(size):
+        for x in range(size):
+            opacity = alphas[x, y]
+            if opacity == 0:
+                pixels[x, y] = (0, 0, 0, 0)
+                continue
+            red_value, green_value, blue_value = pixels[x, y][:3]
+            scale = 255.0 / opacity
+            pixels[x, y] = (min(255, int(round(red_value * scale))),
+                            min(255, int(round(green_value * scale))),
+                            min(255, int(round(blue_value * scale))),
+                            opacity)
+    return result
 
 
 def glyph_mask(image, min_light=140, max_spread=45):
@@ -394,7 +407,17 @@ def write_ico(path, master, glyph=None):
         handle.write(header + directory + b"".join(payload for _size, payload in images))
 
 
+def use_utf8_output():
+    """کنسول ویندوز خطِ فرمان را cp1252 می‌بیند و چاپ فارسی می‌شکند."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    use_utf8_output()
     source_path = SOURCE if os.path.isfile(SOURCE) else MASTER
     if source_path == MASTER:
         print("[هشدار] تصویر مادر (icon-source-1024.png) نیست؛ از خروجی قبلی استفاده می‌شود.")
