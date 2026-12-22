@@ -38,7 +38,8 @@ PNG_TARGETS = {os.path.join(ASSETS, "icon-256.png"): 256,
                os.path.join(ASSETS, "icon-64.png"): 64,
                os.path.join(ASSETS, "icon-32.png"): 32,
                os.path.join(UI, "favicon.png"): 32}
-ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+SIMPLE_SIZES = (16, 20, 24)   # این اندازه‌ها جدا کشیده می‌شوند، نه کوچک‌شدهٔ ۱۰۲۴
 PNG_LAYER = 256          # فقط بزرگ‌ترین لایه PNG است؛ بقیه BMP
 MARGIN_RATIO = 0.04      # حاشیهٔ شفاف تا آیکون به لبه نچسبد
 
@@ -108,6 +109,112 @@ def resize_rgba(image, size):
     return Image.merge("RGBA", (divide(sr), divide(sg), divide(sb), small_alpha))
 
 
+def glyph_mask(image, min_light=140, max_spread=45):
+    """نقشِ گلیف (پرینتر سفید + تیک) — پیکسل‌های روشنِ **بی‌رنگ**، نه نئون رنگی.
+
+    نوارِ نئونِ آیکون هم روشن است (فیروزه‌ای/آبی)، پس فقط «روشن بودن» کافی نیست؛
+    گلیف تقریباً بی‌رنگ است (اختلاف کانال‌ها کم) و نوار رنگی است. بزرگ‌ترین
+    تکهٔ به‌هم‌پیوسته نگه داشته می‌شود تا خرده‌نقطه‌های گوشه حذف شوند.
+    """
+    from collections import deque as _queue
+    width, height = image.size
+    pixels = image.load()
+    mask = [bytearray(width) for _ in range(height)]
+    for y in range(height):
+        row = mask[y]
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if alpha > 100 and min(red, green, blue) > min_light \
+                    and (max(red, green, blue) - min(red, green, blue)) < max_spread:
+                row[x] = 1
+
+    # گلیف از چند تکهٔ جدا تشکیل شده است (بدنه، برگه، تیک، سینی کاغذ)؛ همهٔ
+    # تکه‌های «بزرگ» نگه داشته می‌شوند و فقط خرده‌نقطه‌های تصادفی حذف می‌شوند.
+    keep_above = max(40, int(width * height * 0.0002))
+    solid = Image.new("L", (width, height), 0)
+    solid_pixels = solid.load()
+    seen = [bytearray(width) for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            if not mask[y][x] or seen[y][x]:
+                continue
+            component = []
+            queue = _queue([(x, y)])
+            seen[y][x] = 1
+            while queue:
+                cx, cy = queue.popleft()
+                component.append((cx, cy))
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < width and 0 <= ny < height and mask[ny][nx] \
+                            and not seen[ny][nx]:
+                        seen[ny][nx] = 1
+                        queue.append((nx, ny))
+            if len(component) >= keep_above:
+                for px_, py_ in component:
+                    solid_pixels[px_, py_] = 255
+    return solid
+
+
+def simple_icon(size, glyph, scale=8):
+    """آیکونِ اندازهٔ کوچک — دست‌کشیده، نه کوچک‌شدهٔ تصویر ۱۰۲۴.
+
+    ریشهٔ ایراد: در ۱۰۲۴ نوارِ نئون فقط ۱٫۵٪ عرض دارد؛ در ۱۶ پیکسل می‌شود
+    کسری از یک پیکسل و گلیفِ سفید تا لبه می‌رسد — نتیجه: یک لکهٔ سفید با قاب
+    نازک. این‌جا قاب با ضخامت واقعیِ یک پیکسل و گلیفِ کوچک‌تر (با حاشیهٔ سرمه‌ای)
+    دوباره کشیده می‌شود، بعد کوچک می‌شود؛ هیچ پیکسل سفیدی به لبه نمی‌رسد.
+    """
+    from PIL import ImageDraw
+    big = size * scale
+    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+
+    # بدنهٔ گردِ سرمه‌ای با گرادیان عمودی
+    body = Image.new("RGBA", (big, big))
+    body_pixels = body.load()
+    top, bottom = (2, 28, 82), (2, 48, 96)
+    for y in range(big):
+        ratio = y / max(1, big - 1)
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * ratio) for i in range(3))
+        for x in range(big):
+            body_pixels[x, y] = color + (255,)
+    body_mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(body_mask).rounded_rectangle([0, 0, big - 1, big - 1],
+                                                radius=int(big * 0.18), fill=255)
+    canvas.paste(body, (0, 0), body_mask)
+
+    # نوارِ نئون: یک حلقهٔ واقعاً یک‌پیکسلی (بالا فیروزه‌ای، پایین آبی)
+    inset = max(scale // 2, int(big * 0.07))
+    stroke = max(scale // 2, int(big * 0.05))
+    ring = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ring_pixels = ring.load()
+    ring_mask = Image.new("L", (big, big), 0)
+    draw_mask = ImageDraw.Draw(ring_mask)
+    draw_mask.rounded_rectangle([inset, inset, big - 1 - inset, big - 1 - inset],
+                                radius=max(1, int(big * 0.14)), outline=255,
+                                width=stroke)
+    ring_top, ring_bottom = (27, 222, 211), (30, 190, 253)
+    for y in range(big):
+        ratio = y / max(1, big - 1)
+        color = tuple(int(ring_top[i] + (ring_bottom[i] - ring_top[i]) * ratio)
+                      for i in range(3))
+        for x in range(big):
+            ring_pixels[x, y] = color + (255,)
+    canvas.paste(ring, (0, 0), ring_mask)
+
+    # گلیفِ سفید، کوچک‌تر از قاب، با حاشیهٔ سرمه‌ای در اطراف
+    if glyph is not None:
+        box = glyph.getbbox()
+        if box:
+            sprite = glyph.crop(box)
+            target_w = int(big * 0.56)
+            target_h = max(1, int(target_w * sprite.height / sprite.width))
+            white = Image.new("RGBA", (target_w, target_h), (255, 255, 255, 255))
+            sprite = sprite.resize((target_w, target_h), Image.LANCZOS)
+            canvas.paste(white, ((big - target_w) // 2, (big - target_h) // 2 - int(big * 0.02)),
+                         sprite)
+
+    return canvas.resize((size, size), Image.LANCZOS)
+
+
 def _bmp_layer(image):
     """یک لایهٔ ۳۲بیتی BMP/DIB (با ماسک AND) برای فایل ico."""
     width, height = image.size
@@ -128,12 +235,14 @@ def _bmp_layer(image):
     return header + pixels_data + mask
 
 
-def write_ico(path, master):
+def write_ico(path, master, glyph=None):
     """فایل ico با لایه‌های BMP (و ۲۵۶ به‌صورت PNG) می‌نویسد."""
     import io as _io
     images = []
     for size in ICO_SIZES:
-        small = resize_rgba(master, size)
+        # اندازه‌های کوچک دست‌کشیده‌اند (قابِ یک‌پیکسلی + گلیفِ کوچک‌تر)
+        small = simple_icon(size, glyph) if size in SIMPLE_SIZES \
+            else resize_rgba(master, size)
         if size == PNG_LAYER:
             buffer = _io.BytesIO()
             small.save(buffer, format="PNG")
@@ -156,12 +265,15 @@ def write_ico(path, master):
 def main():
     with Image.open(MASTER) as source:
         master = with_margin(strip_white_background(source))
-    master.resize((1024, 1024), Image.LANCZOS).save(MASTER)
+    master = master.resize((1024, 1024), Image.LANCZOS)
+    master.save(MASTER)
+    glyph = glyph_mask(master)
     for path, size in PNG_TARGETS.items():
         resize_rgba(master, size).save(path)
     for path in ICO_TARGETS:
-        write_ico(path, master)
-    print("آیکون‌ها ساخته شدند: گوشه‌ها شفاف، لایه‌های کوچک BMP.")
+        write_ico(path, master, glyph)
+    print("آیکون‌ها ساخته شدند: گوشه‌های شفاف، لایه‌های کوچک BMP و اندازه‌های "
+          "۱۶/۲۰/۲۴ دست‌کشیده.")
 
 
 if __name__ == "__main__":

@@ -57,19 +57,126 @@ class TestIconCorners(unittest.TestCase):
             self.assertTrue(os.path.isfile(path), path)
             with Image.open(path) as icon:
                 sizes = {size[0] for size in (icon.info.get("sizes") or {icon.size})}
-            for needed in (16, 32, 48, 256):
+            for needed in (16, 20, 24, 32, 40, 48, 64, 128, 256):
                 self.assertIn(needed, sizes,
                               f"{os.path.basename(path)}: اندازهٔ {needed}px ندارد ({sorted(sizes)})")
 
-    def test_windows_icon_has_no_white_corners(self):
-        for path in ICO_FILES:
-            with Image.open(path) as icon:
-                image = icon.convert("RGBA")
-                self.assertEqual(image.size, (256, 256), os.path.basename(path))
-                alpha = image.getpixel((0, 0))[3]
-                self.assertLess(alpha, 24,
-                                f"{os.path.basename(path)}: گوشهٔ آیکون شفاف نیست (alpha={alpha})")
+    def test_no_white_pixel_touches_the_icon_edge(self):
+        """خواستهٔ صاحب پروژه: «پیکسل‌های سفید کنارش» نباید باشد.
 
+        هر لایهٔ .ico باز می‌شود و حلقهٔ بیرونی‌اش (ردیف/ستون اول و آخر) سنجیده
+        می‌شود: هیچ پیکسلِ روشنِ مات نباید در لبه باشد. این همان چیزی است که در
+        نوار وظیفه/میان‌بر به‌شکل «سفیدیِ گوشه و کنار» دیده می‌شد.
+        """
+        for path in ICO_FILES:
+            for size, layer in ico_layers(path):
+                with self.subTest(file=os.path.basename(path), size=size):
+                    light = [point for point in edge_pixels(layer)
+                             if point[3] > 40 and sum(point[:3]) / 3 > 150]
+                    self.assertEqual(light, [],
+                                     f"{os.path.basename(path)}@{size}px: {len(light)} پیکسل روشن روی لبه")
+
+    def test_small_layers_show_the_neon_frame(self):
+        """قابِ نئون در ۱۶/۲۰/۲۴ باید واقعاً دیده شود — نه مثل قبل محو و ناپیدا.
+
+        ریشهٔ گلایهٔ صاحب پروژه: در نسخهٔ قبل این اندازه‌ها فقط کوچک‌شدهٔ تصویر
+        ۱۰۲۴ بودند و قابِ ۱٫۵٪ در ۱۶ پیکسل به کسری از پیکسل می‌رسید؛ نتیجه یک
+        لکهٔ سفید با قابِ ناپیدا. در نسخهٔ تازه قاب یک‌پیکسلیِ فیروزه‌ای کشیده
+        می‌شود. اندازه‌گیریِ واقعی روی همان .ico: قبل ۰ و ۲ پیکسل قاب در ۱۶/۲۴،
+        بعد ۴۸ و ۷۲ پیکسل. این‌جا همان سنجیده می‌شود.
+        """
+        for path in ICO_FILES:
+            for size, layer in ico_layers(path):
+                if size > 24:
+                    continue
+                with self.subTest(file=os.path.basename(path), size=size):
+                    width, height = layer.size
+                    frame = 0
+                    for y in range(height):
+                        for x in range(width):
+                            red, green, blue, alpha = layer.getpixel((x, y))
+                            if alpha > 100 and green > 140 and red < 110 and blue > 110:
+                                frame += 1
+                    ratio = frame / float(width * height)
+                    self.assertGreaterEqual(
+                        ratio, 0.08,
+                        f"{size}px: قابِ نئون فقط {ratio:.0%} پیکسل‌هاست — محو شده است")
+
+def ico_layers(path):
+    """همهٔ لایه‌های یک .ico را به‌صورت [(اندازه, تصویر RGBA)] برمی‌گرداند."""
+    import io as _io
+    import struct
+    with open(path, "rb") as handle:
+        data = handle.read()
+    _reserved, _kind, count = struct.unpack("<HHH", data[:6])
+    layers = []
+    for index in range(count):
+        start = 6 + index * 16
+        width, height, _c, _r, _p, _b, size, offset = struct.unpack(
+            "<BBBBHHII", data[start:start + 16])
+        payload = data[offset:offset + size]
+        if payload[:4] == b"\x89PNG":
+            layers.append((width or 256, Image.open(_io.BytesIO(payload)).convert("RGBA")))
+            continue
+        header = struct.unpack("<IiiHHIIiiII", payload[:40])
+        bitmap_w, bitmap_h = header[1], header[2] // 2
+        pixels = payload[40:40 + bitmap_w * bitmap_h * 4]
+        image = Image.frombytes("RGBA", (bitmap_w, bitmap_h), bytes(pixels), "raw", "BGRA")
+        layers.append((bitmap_w, image.transpose(Image.FLIP_TOP_BOTTOM)))
+    return layers
+
+
+def glyph_box(image):
+    """کادر گلیفِ سفید/بی‌رنگِ داخل آیکون — (چپ, بالا, راست, پایین) یا None."""
+    width, height = image.size
+    left = top = None
+    right = bottom = -1
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = image.getpixel((x, y))
+            if alpha > 100 and min(red, green, blue) > 150 \
+                    and (max(red, green, blue) - min(red, green, blue)) < 45:
+                left = x if left is None else min(left, x)
+                top = y if top is None else min(top, y)
+                right = max(right, x)
+                bottom = max(bottom, y)
+    if left is None:
+        return None
+    return left, top, right + 1, bottom + 1
+
+
+def edge_pixels(image):
+    width, height = image.size
+    points = [image.getpixel((x, 0)) for x in range(width)]
+    points += [image.getpixel((x, height - 1)) for x in range(width)]
+    points += [image.getpixel((0, y)) for y in range(height)]
+    points += [image.getpixel((width - 1, y)) for y in range(height)]
+    return points
+
+
+
+class TestIconCacheRefresh(unittest.TestCase):
+    """«نصب کردم و آیکون قدیمی برگشت» — ویندوز حافظهٔ آیکون را نگه می‌دارد."""
+
+    def setUp(self):
+        self.path = os.path.abspath(os.path.join(HERE, "..", "Refresh-Icon-Cache.bat"))
+        self.assertTrue(os.path.isfile(self.path), self.path)
+        with open(self.path, encoding="utf-8") as handle:
+            self.text = handle.read().lower()
+
+    def test_clears_the_windows_icon_cache(self):
+        self.assertIn("iconcache", self.text)
+        self.assertIn("iconcache.db", self.text)
+        self.assertIn('del /a /f /q', self.text)
+
+    def test_restarts_explorer_and_rebuilds_the_cache(self):
+        self.assertIn("taskkill /f /im explorer.exe", self.text)
+        self.assertIn("ie4uinit.exe -show", self.text)
+        self.assertIn("start \"\" explorer.exe", self.text)
+
+    def test_tells_the_user_about_pinned_shortcuts(self):
+        self.assertIn("unpin", self.text)
+        self.assertIn("pin", self.text)
 
 if __name__ == "__main__":
     unittest.main()
