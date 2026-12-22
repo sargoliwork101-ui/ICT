@@ -425,6 +425,49 @@ async function main() {
         /#modal-profile \.profile-card\{width:calc\(100vw - 16px\)/.test(uiCss),
         "قاعدهٔ صفحهٔ باریک پیدا نشد");
 
+  // ---- ۱.۶۶.۱۱۸) «ذخیره» و «تغییر رمز» یکی شده‌اند ----
+  // خواستهٔ صاحب پروژه: دکمهٔ جداگانهٔ «تغییر رمز» در صفحهٔ کاربران حذف شود و
+  // رمز با همان «ذخیره» نوشته شود. این‌جا رفتار واقعی سنجیده می‌شود: پلِ
+  // pywebview را جایگزین می‌کنیم، فرمِ کاربر را پر می‌کنیم، «ذخیره» را
+  // می‌زنیم و می‌بینیم چه چیزی به پایتون فرستاده می‌شود.
+  check("دکمهٔ جداگانهٔ «تغییر رمز» در صفحهٔ کاربران نیست",
+        !document.getElementById("btn-password"),
+        "btn-password حذف نشده است");
+  const sent = [];
+  window.pywebview = {
+    api: new Proxy({}, {
+      get: (_target, name) => (...args) => {
+        sent.push({ method: String(name), args });
+        if (String(name) === "list_users" || String(name) === "snapshot") {
+          return Promise.resolve({ ok: true, users: [], roles: ["admin", "operator"],
+            users_ready: true, message: "" });
+        }
+        return Promise.resolve({ ok: true, message: "ذخیره شد", users: [] });
+      },
+    }),
+  };
+  document.getElementById("tab-users")?.click?.();
+  window.showView?.("users");
+  await sleep(60);
+  // مسیرِ «ویرایش کاربرِ موجود» (همان چیزی که ادمین انجام می‌دهد)
+  window.eval("STATE.selected = 'operator';");
+  document.getElementById("f-username").value = "operator";
+  document.getElementById("f-password").value = "New1234!";
+  document.getElementById("f-confirm").value = "New1234!";
+  document.getElementById("f-role").value = "operator";
+  document.getElementById("btn-save").click();
+  await sleep(160);
+  const saveCall = sent.find((item) => item.method === "update_user" || item.method === "create_user");
+  const payload = saveCall && saveCall.args && saveCall.args[0] ? saveCall.args[0] : {};
+  check("«ذخیره» رمزِ تایپ‌شده را همراهِ تنظیمات می‌فرستد",
+        Boolean(saveCall) && saveCall.method === "update_user"
+        && payload.password === "New1234!" && payload.confirm === "New1234!",
+        saveCall ? JSON.stringify({ method: saveCall.method, password: payload.password }) : "درخواستی فرستاده نشد");
+  check("پس از ذخیرهٔ موفق، کادرهای رمز خالی می‌شوند",
+        document.getElementById("f-password").value === ""
+        && document.getElementById("f-confirm").value === "",
+        "value=" + document.getElementById("f-password").value);
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

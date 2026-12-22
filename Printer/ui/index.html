@@ -1013,8 +1013,8 @@
               <input id="f-code" placeholder="مثلاً T-11">
             </div>
             <div class="field">
-              <label for="f-password">رمز</label>
-              <input id="f-password" type="password" placeholder="حداقل ۸ کاراکتر">
+              <label for="f-password" title="اگر خالی بماند، رمزِ فعلیِ کاربر دست‌نخورده می‌ماند">رمز <em>(برای تغییر پر کنید)</em></label>
+              <input id="f-password" type="password" placeholder="حداقل ۴ کاراکتر">
             </div>
             <div class="field">
               <label for="f-confirm">تکرار رمز</label>
@@ -1026,6 +1026,10 @@
             </div>
           </div>
 
+          <p class="muted" id="f-password-note">
+            رمز همان‌جا با «ذخیره» عوض می‌شود؛ اگر کادرهای رمز خالی بمانند، رمزِ فعلیِ کاربر دست‌نخورده می‌ماند.
+          </p>
+
           <h3 class="group-title"><svg class="ico"><use href="#i-shield"/></svg><span>سطح دسترسی</span></h3>
           <div class="pills" id="perms"></div>
 
@@ -1035,9 +1039,6 @@
           <div class="form-actions">
             <button type="button" class="btn btn-primary" id="btn-save">
               <svg class="ico"><use href="#i-save"/></svg><span>ذخیره</span>
-            </button>
-            <button type="button" class="btn btn-ghost" id="btn-password">
-              <svg class="ico"><use href="#i-key"/></svg><span>تغییر رمز</span>
             </button>
             <button type="button" class="btn btn-danger" id="btn-delete">
               <svg class="ico"><use href="#i-trash"/></svg><span>حذف کاربر</span>
@@ -1294,6 +1295,7 @@
           <li>نقش‌ها: ادمین، اپراتور، تعمیرات، نت و کیفیت؛ مجوزها (چاپ، تاریخچه، تنظیمات، کاربران، نمونه‌های شاهد، خروجی CSV…) را می‌شود جدا تعیین کرد.</li>
           <li>«تشخیص تکرار PASS» در صفحهٔ کاربران تنظیم می‌شود: سریال، تاریخ، ساعت و نام فایل. هنگام پردازش گزارش فقط تیک‌های حسابِ جاری اعمال می‌شوند؛ اگر برای آن حساب هیچ گزینه‌ای تیک نخورده باشد، ضدتکرار خاموش است و لیبل هر بار چاپ می‌شود؛ وقتی تیک‌ها خورده باشند، «کد» هر برگهٔ چاپ‌شده هم قفل است.</li>
           <li>رمزها ذخیرهٔ امن (هش) می‌شوند؛ رمز جدید حداقل ۴ کاراکتر است و با تکرارش باید یکی باشد.</li>
+          <li>در صفحهٔ کاربران، «ذخیره» هم تنظیمات را می‌نویسد و هم اگر کادرهای رمز پر باشند رمز را عوض می‌کند؛ اگر خالی بمانند رمزِ فعلی دست‌نخورده می‌ماند.</li>
           <li>هر کاربر می‌تواند رمز خودش را از دکمهٔ «تغییر رمز» بنر عوض کند.</li>
           <li>مثال: کاربر ali با نقش تعمیرات و کد A12 که فقط مجوز چاپ و تاریخچه را دارد؛ روی لیبل {user} مقدار ali و {user-code} مقدار A12 می‌شود.</li>
         </ul>

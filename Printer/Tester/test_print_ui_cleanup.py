@@ -79,10 +79,17 @@ class TestPrintPanel(unittest.TestCase):
         css = (UI / 'style.css').read_text(encoding='utf-8')
         import re
         self.assertRegex(css, r'#view-users\s*\{[^}]*grid-template-columns\s*:\s*minmax\(0,\s*3fr\)\s+minmax\(0,\s*2fr\)')
-        self.assertRegex(css, r'#form\s+\.form-actions\s*\{[^}]*grid-template-columns\s*:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)')
+        # ۱.۶۶.۱۱۸ (درخواست صاحب پروژه): «تغییر رمز» در «ذخیره» ادغام شد، پس
+        # دو دکمه می‌ماند — هم‌اندازه و هم‌عرض.
+        self.assertRegex(css, r'#form\s+\.form-actions\s*\{[^}]*grid-template-columns\s*:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)')
         html = (UI / 'index.html').read_text(encoding='utf-8')
         section = html[html.index('<form id="form"'):html.index('</form>', html.index('<form id="form"'))]
-        for name in ('btn-save', 'btn-password', 'btn-delete'):
+        for name in ('btn-save', 'btn-delete'):
+            self.assertIn('id="' + name + '"', section)
+        self.assertNotIn('id="btn-password"', section,
+                         'دکمهٔ جداگانهٔ «تغییر رمز» باید حذف شده باشد')
+        # کادرهای رمز سرِ جایشان هستند؛ رمز با همان «ذخیره» نوشته می‌شود
+        for name in ('f-password', 'f-confirm', 'f-password-note'):
             self.assertIn('id="' + name + '"', section)
 
     def test_guide_has_no_extra_question_buttons(self):

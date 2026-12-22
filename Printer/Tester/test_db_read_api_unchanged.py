@@ -23,6 +23,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_DIR = os.path.abspath(os.path.join(HERE, "..", "Code"))
@@ -221,6 +222,49 @@ class TestReadApiUnchanged(unittest.TestCase):
 
         self.assertEqual(sorted(payload), sorted(expected),
                          "فهرست خروجی‌های نمایشی عوض شد")
+        # ۱.۶۶.۱۱۸ (اصلاحِ شکنندگیِ تست): «since» در «stats_days» نیمه‌شبِ
+        # **امروز** است، پس تاریخش با هر روز عوض می‌شود و در فایل مرجع
+        # نمی‌ماند. به‌جای تاریخِ ثابت، خودِ قاعده سنجیده می‌شود
+        # («نیمه‌شبِ امروز»)، بعد از مقایسه حذف می‌شود تا مرجع تاریخ‌پروف بماند.
+        # «recent_days» در پروندهٔ کاربر، هفت روزِ آخرِ **نسبت به امروز** است،
+        # پس تاریخ‌هایش هر روز جلو می‌رود. جای مقایسهٔ تاریخِ مطلق، جایگاه‌ها
+        # مقایسه می‌شوند و تاریخ‌های واقعی جداگانه سنجیده می‌شوند (۱.۶۶.۱۱۸).
+        def _flatten_recent_days(document):
+            for key, value in document.items():
+                if "user_profile" not in key or not isinstance(value, dict):
+                    continue
+                days = value.get("recent_days")
+                if not isinstance(days, list):
+                    continue
+                for index, item in enumerate(days):
+                    if isinstance(item, dict) and "date" in item:
+                        item["date"] = "D-%02d" % index
+
+        today = datetime.now().date()
+        for key in ("user_profile_admin", "user_profile_operator"):
+            profile = payload.get(key)
+            if not isinstance(profile, dict):
+                continue
+            days = profile.get("recent_days")
+            if not isinstance(days, list) or not days:
+                continue
+            dates = [item.get("date") for item in days if isinstance(item, dict)]
+            expected_dates = [(today - timedelta(days=step)).isoformat()
+                              for step in range(len(dates) - 1, -1, -1)]
+            self.assertEqual(dates, expected_dates,
+                             "هفت روزِ آخرِ پرونده باید به امروز ختم شود")
+        _flatten_recent_days(payload)
+        _flatten_recent_days(expected)
+
+        if isinstance(payload.get("stats_days"), dict):
+            midnight = datetime.now().replace(hour=0, minute=0, second=0,
+                                              microsecond=0)
+            self.assertEqual(payload["stats_days"].get("since"),
+                             midnight.isoformat(timespec="seconds"),
+                             "«since» باید نیمه‌شبِ امروز باشد")
+            payload["stats_days"].pop("since", None)
+            if isinstance(expected.get("stats_days"), dict):
+                expected["stats_days"].pop("since", None)
         for key in expected:
             self.assertEqual(payload[key], expected[key],
                              "خروجی «%s» عوض شد — نمایش نباید تغییر کند" % key)

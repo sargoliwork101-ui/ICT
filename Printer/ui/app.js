@@ -3406,24 +3406,14 @@ async function saveUser() {
   if (!result) return;
   applyPayload(result, true);
   if (result.ok) {
+    // ۱.۶۶.۱۱۸: رمز با همین «ذخیره» نوشته شد؛ کادرها خالی می‌شوند تا در
+    // ذخیرهٔ بعدی دوباره فرستاده نشوند (و کاربر فکر نکند «مانده است»).
+    $('f-password').value = '';
+    $('f-confirm').value = '';
     STATE.selected = editing ? typedUsername : null;
     if (!editing) clearForm();
     else selectUser(typedUsername);
   }
-}
-
-async function changePassword() {
-  const username = $('f-username').value.trim();
-  if (!username) { toast('اول یک کاربر را انتخاب کنید.', 'err'); return; }
-  const result = await call('change_password', {
-    username,
-    password: $('f-password').value,
-    confirm: $('f-confirm').value,
-    current: STATE.current,
-  });
-  if (!result) return;
-  applyPayload(result, true);
-  if (result.ok) { $('f-password').value = ''; $('f-confirm').value = ''; }
 }
 
 async function deleteUser() {
@@ -3486,7 +3476,6 @@ $('f-role').addEventListener('change', async (event) => {
 });
 
 $('btn-save').addEventListener('click', saveUser);
-$('btn-password').addEventListener('click', changePassword);
 $('btn-delete').addEventListener('click', deleteUser);
 $('btn-new').addEventListener('click', clearForm);
 $('btn-clear').addEventListener('click', clearForm);

@@ -134,6 +134,52 @@ class UsersBridge:
                 return _mismatch_message("dup_quota_daily", self._db_path())
         return ""
 
+    def _password_guard(self, target_name):
+        """قواعدِ تغییر رمزِ یک کاربر — همان قواعدِ دکمهٔ قدیمیِ «تغییر رمز».
+
+        خروجی: پیام فارسیِ «مجاز نیست» یا رشتهٔ خالی اگر مجاز باشد.
+        ۱.۶۶.۱۱۸: چون رمز حالا همراهِ «ذخیره» نوشته می‌شود، همین قفل‌ها هم
+        باید در همان مسیر رعایت شوند (وگرنه ادغام یک راهِ دور زدن می‌شد).
+        """
+        is_admin, actor_perms, _can_dedup = self._actor()
+        if is_admin:
+            return ""
+        target = self._target_user(target_name)
+        if target and target.get("role") == "admin":
+            return "دسترسی به حساب ادمین مجاز نیست."
+        if target and target_name.lower() != (self.current_user or "").strip().lower():
+            target_perms = perms.effective(target.get("role") or "",
+                                          target.get("permissions"))
+            if not target_perms.issubset(actor_perms):
+                return "نمی‌توانید رمز کاربری با دسترسی بالاتر از خودتان را تغییر دهید."
+        return ""
+
+    def _apply_password(self, username, password, confirm):
+        """ذخیرهٔ رمزِ تازه + آزمونِ همان لحظه؛ خروجی: پیام خطا یا رشتهٔ خالی.
+
+        اگر رمز داده نشده باشد (کادرها خالی)، هیچ کاری انجام نمی‌شود و رمزِ
+        فعلی دست‌نخورده می‌ماند — همین «خالی = تغییر نده» جلوی پاک‌شدنِ
+        ناخواستهٔ رمز را می‌گیرد.
+        """
+        typed = str(password or "")
+        if not typed.strip():
+            return ""
+        problem = auth.validate_password(typed, str(confirm if confirm is not None
+                                                   else typed))
+        if problem:
+            return problem
+        guard = self._password_guard(username)
+        if guard:
+            return guard
+        try:
+            self.store.set_password(username, typed)
+            if self.store.verify(username, typed):
+                return ""
+        except Exception:
+            logger.debug("exception swallowed (A14)", exc_info=True)
+        return ("رمز ذخیره نشد — بعد از تغییر، همان رمز تازه در دیتابیس پذیرفته نشد. "
+                "فایل دیتابیس: %s" % self._db_path())
+
     def _log_write(self, action, username, ok, message):
         """خطِ گزارشِ ذخیره (رفعِ عیب) — هرگز کار اصلی را نمی‌شکند."""
         _write_log_line(self.store, "%s | actor=%s target=%s ok=%s | %s | db=%s"
@@ -231,6 +277,19 @@ class UsersBridge:
                 return self._payload("فقط می‌توانید در حد دسترسی‌های خودتان مجوز تعریف کنید.", False)
             if not can_dedup and target is not None:
                 dedup_parts = target.get("dedup_parts")
+        # ۱.۶۶.۱۱۸ (درخواست صاحب پروژه: ادغام «ذخیره» و «تغییر رمز»):
+        # اگر کادرهای رمز پر باشند، رمز هم با همین یک کلیک عوض می‌شود.
+        # ترتیب عمدی است: اول اعتبارِ رمز سنجیده می‌شود (طول/تکرار)، بعد نوشته
+        # می‌شود، و اگر رمز نوشته نشد **هیچ‌کدام** از تنظیمات ذخیره نمی‌شود؛
+        # پس هیچ‌وقت حالتِ «نصفه» پیش نمی‌آید.
+        password = data.get("password")
+        password_note = ""
+        password_error = self._apply_password(old_name, password, data.get("confirm"))
+        if password_error:
+            self._log_write("update_user", old_name, False, password_error)
+            return self._payload(password_error, False)
+        if str(password or "").strip():
+            password_note = " · رمز هم عوض شد"
         ok, message = self.store.update_user(
             old_name, role=role, code=data.get("code"),
             permissions=req_perms, dedup_parts=dedup_parts,
@@ -248,6 +307,8 @@ class UsersBridge:
                 quota=data.get("dup_quota_daily"))
             if problem:
                 ok, message = False, problem
+        if ok and password_note:
+            message = "تغییرات و رمز جدید ذخیره شد."
         self._log_write("update_user", old_name, ok, message)
         if ok:
             shown_name = str(new_name).strip() if new_name and str(new_name).strip() else old_name
@@ -265,6 +326,10 @@ class UsersBridge:
                           dedup.summary(dedup_now),
                           quota_note,
                           rename_note))
+            if password_note:
+                # رویدادِ جداگانهٔ «تغییر رمز» حفظ می‌شود تا سابقهٔ امنیتی همان
+                # باشد که بود؛ فقط دیگر لازم نیست دکمهٔ جداگانه‌ای زده شود.
+                self._log(shown_name, "password_change", detail="همراه با ذخیرهٔ تنظیمات")
         return self._payload(message, ok)
 
     def change_password(self, data=None):

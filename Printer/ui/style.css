@@ -271,7 +271,9 @@ input,select,textarea{outline:0}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
 /* دکمه‌های فرم کاربران هم‌اندازه و در یک ردیف. */
-#form .form-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+/* ۱.۶۶.۱۱۸ (درخواست صاحب پروژه): «تغییر رمز» جدا حذف شد و در «ذخیره» ادغام شد؛
+   پس دو دکمه می‌ماند و هر دو همان اندازه و هم‌عرض‌اند. */
+#form .form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #form .form-actions .btn{width:100%;min-width:0;height:44px;justify-content:center;padding:0 4px}
 /* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
 #view-witness{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
