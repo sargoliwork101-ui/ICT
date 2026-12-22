@@ -449,6 +449,28 @@ async function main() {
   document.getElementById("tab-users")?.click?.();
   window.showView?.("users");
   await sleep(60);
+  // ---- ۱.۶۶.۱۲۲) «رمز» و «تکرار رمز» روبروی هم ----
+  // خواستهٔ صاحب پروژه: «توی تب کاربران رمز و تکرار رمز رو بزار روبروی هم باشه
+  // کادر هاش». در RTL، فرزندِ اولِ هر ردیف سمتِ راست می‌نشیند؛ پس اگر این دو
+  // کادر دو فرزندِ **پشت‌سرهم** و با اندیسِ زوج (شروعِ ردیف) در همان شبکهٔ
+  // دوستونی باشند، قطعاً در یک ردیف و روبروی هم‌اند.
+  const passField = document.getElementById("f-password").closest(".field");
+  const confirmField = document.getElementById("f-confirm").closest(".field");
+  const passGrid = passField && passField.parentElement;
+  const gridStyle = passGrid ? window.getComputedStyle(passGrid) : null;
+  const gridColumns = gridStyle ? gridStyle.gridTemplateColumns.split(" ").filter(Boolean) : [];
+  const gridKids = passGrid ? [...passGrid.children] : [];
+  const passIndex = gridKids.indexOf(passField);
+  check("کادر «رمز» و «تکرار رمز» در یک ردیف و روبروی هم‌اند",
+        Boolean(passField) && passGrid === (confirmField && confirmField.parentElement)
+        && gridKids.indexOf(confirmField) === passIndex + 1 && passIndex >= 0
+        && passIndex % 2 === 0 && gridColumns.length === 2,
+        "index=" + passIndex + " · ستون‌ها=" + gridColumns.length);
+  check("کادر «رمز» بلافاصله پس از نقش و پیش از «کد کاربر» است",
+        gridKids.indexOf(passField) === 2
+        && gridKids.indexOf(document.getElementById("f-code").closest(".field")) > passIndex + 1,
+        "index=" + passIndex);
+
   // مسیرِ «ویرایش کاربرِ موجود» (همان چیزی که ادمین انجام می‌دهد)
   window.eval("STATE.selected = 'operator';");
   document.getElementById("f-username").value = "operator";
