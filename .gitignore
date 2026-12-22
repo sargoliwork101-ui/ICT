@@ -18,6 +18,9 @@ Printer/Build-All.log
 # Skip-if-unchanged marker written by Build-All.bat after a successful build
 Printer/.build-hash
 
+# پیش‌نمایشِ ساخته‌شده توسط Printer/Check-Icon.py (خروجی، نه سورس)
+Printer/Icon-Preview.png
+
 # ابزار تست رابط (jsdom/node) — خودِ پکیج‌ها کامیت نمی‌شوند، فقط package.json و lock
 node_modules/
 npm-debug.log*

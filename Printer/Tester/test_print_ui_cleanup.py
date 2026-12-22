@@ -89,8 +89,11 @@ class TestPrintPanel(unittest.TestCase):
         self.assertNotIn('id="btn-password"', section,
                          'دکمهٔ جداگانهٔ «تغییر رمز» باید حذف شده باشد')
         # کادرهای رمز سرِ جایشان هستند؛ رمز با همان «ذخیره» نوشته می‌شود
-        for name in ('f-password', 'f-confirm', 'f-password-note'):
+        for name in ('f-password', 'f-confirm'):
             self.assertIn('id="' + name + '"', section)
+        # ۱.۶۶.۱۲۷ (خواستهٔ صاحب پروژه): خطِ توضیح زیر کادرهای رمز کلاً حذف شد
+        # («این خط رو کلا پاک کن»).
+        self.assertNotIn('id="f-password-note"', section)
 
     def test_guide_has_no_extra_question_buttons(self):
         js = (UI / 'app.js').read_text(encoding='utf-8')

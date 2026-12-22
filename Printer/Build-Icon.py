@@ -32,7 +32,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "Assets")
 UI = os.path.join(HERE, "ui")
 CODE = os.path.join(HERE, "Code")
-MASTER = os.path.join(ASSETS, "icon-1024.png")
+# ۱.۶۶.۱۲۷: تصویر مادر و خروجی از هم جدا شدند. قبلاً هر اجرا حاشیهٔ شفافِ
+# خروجی را دوباره اضافه می‌کرد و آیکون هر ساخت کمی کوچک‌تر می‌شد.
+SOURCE = os.path.join(ASSETS, "icon-source-1024.png")   # تصویر اصلی کاربر (دست‌نخورده)
+MASTER = os.path.join(ASSETS, "icon-1024.png")          # خروجی پردازش‌شده
 ICO_TARGETS = (os.path.join(ASSETS, "ICTPrinter.ico"),)   # همان که spec و config می‌خوانند
 PNG_TARGETS = {os.path.join(ASSETS, "icon-256.png"): 256,
                os.path.join(ASSETS, "icon-64.png"): 64,
@@ -42,6 +45,7 @@ ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 SIMPLE_SIZES = (16, 20, 24)   # این اندازه‌ها جدا کشیده می‌شوند، نه کوچک‌شدهٔ ۱۰۲۴
 PNG_LAYER = 256          # فقط بزرگ‌ترین لایه PNG است؛ بقیه BMP
 MARGIN_RATIO = 0.04      # حاشیهٔ شفاف تا آیکون به لبه نچسبد
+MIN_GLOW_ALPHA = 8       # آلفای کمتر از این، هالهٔ ناچیز است و پاک می‌شود
 
 
 def strip_white_background(image, threshold=200):
@@ -119,7 +123,10 @@ def clear_white_glow(image, glow_above=110):
                 continue
             keep = 1.0 - min(red, green, blue) / 255.0
             new_alpha = int(round(alpha * keep))
-            if new_alpha <= 0:
+            # ۱.۶۶.۱۲۷: آلفای ناچیز (۱ تا ۷) همان هالهٔ سفیدِ ریز است. اگر بماند،
+            # رنگش به سفیدِ کامل تقویت می‌شود و روی نوار وظیفهٔ تیره نقطه‌های
+            # روشن دیده می‌شود. پس کامل پاک می‌شود.
+            if new_alpha < MIN_GLOW_ALPHA:
                 pixels[x, y] = (0, 0, 0, 0)
                 continue
             base = 255.0 * (1.0 - keep)
@@ -128,6 +135,77 @@ def clear_white_glow(image, glow_above=110):
                 restored = (value - base) / keep if keep > 0 else 0
                 channels.append(max(0, min(255, int(round(restored)))))
             pixels[x, y] = (channels[0], channels[1], channels[2], new_alpha)
+    return image
+
+
+def bleed_edge_color(image, solid_alpha=200, passes=8):
+    """رنگِ لبهٔ نیمه‌شفاف را از بدنهٔ ماتِ مجاور می‌گیرد (ضدِ هالهٔ سفید).
+
+    مشکل: وقتی پس‌زمینهٔ سفید حذف می‌شود، لبهٔ آنتی‌الیاس‌شده رنگِ روشنِ خود را
+    نگه می‌دارد و آلفایش کم می‌شود. روی میزکارِ سفید دیده نمی‌شود، ولی روی
+    نوار وظیفهٔ تیره یک خطِ نازکِ روشن دور آیکون می‌سازد — دقیقاً همان چیزی که
+    صاحب پروژه روی لبهٔ راست و پایینِ آیکون دید.
+
+    راه‌حلِ درست: آلفا دست‌نخورده، ولی رنگِ هر پیکسلِ نیمه‌شفاف از رنگِ
+    پیکسل‌های ماتِ همسایه پر می‌شود (color bleed). این کار همان کاری است که
+    ابزارهای حرفه‌ای آیکون انجام می‌دهند تا لبه در هر پس‌زمینه‌ای تمیز بماند.
+    """
+    image = image.convert("RGBA")
+    width, height = image.size
+    pixels = image.load()
+    colors = [[None] * width for _ in range(height)]
+    alphas = [[0] * width for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            alphas[y][x] = alpha
+            if alpha >= solid_alpha:
+                colors[y][x] = (red, green, blue)
+    for _ in range(passes):
+        updates = []
+        for y in range(height):
+            row = colors[y]
+            for x in range(width):
+                if row[x] is not None or alphas[y][x] == 0:
+                    continue
+                total = [0, 0, 0]
+                count = 0
+                for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                    if 0 <= nx < width and 0 <= ny < height:
+                        neighbour = colors[ny][nx]
+                        if neighbour is not None:
+                            total[0] += neighbour[0]
+                            total[1] += neighbour[1]
+                            total[2] += neighbour[2]
+                            count += 1
+                if count:
+                    updates.append((x, y, (total[0] // count, total[1] // count,
+                                           total[2] // count)))
+        if not updates:
+            break
+        for x, y, color in updates:
+            colors[y][x] = color
+    for y in range(height):
+        for x in range(width):
+            color = colors[y][x]
+            alpha = alphas[y][x]
+            if color is None:
+                pixels[x, y] = (0, 0, 0, 0)
+            elif pixels[x, y][3] < 255:
+                pixels[x, y] = (color[0], color[1], color[2], alpha)
+    return image
+
+
+def drop_faint_alpha(image, floor=MIN_GLOW_ALPHA):
+    """هر پیکسل با آلفای ناچیز را کاملاً شفاف می‌کند (حاشیهٔ سفیدِ نامرئی)."""
+    image = image.convert("RGBA")
+    pixels = image.load()
+    width, height = image.size
+    for y in range(height):
+        for x in range(width):
+            red, green, blue, alpha = pixels[x, y]
+            if 0 < alpha < floor:
+                pixels[x, y] = (0, 0, 0, 0)
     return image
 
 
@@ -317,9 +395,17 @@ def write_ico(path, master, glyph=None):
 
 
 def main():
-    with Image.open(MASTER) as source:
-        master = with_margin(clear_white_glow(strip_white_background(source)))
+    source_path = SOURCE if os.path.isfile(SOURCE) else MASTER
+    if source_path == MASTER:
+        print("[هشدار] تصویر مادر (icon-source-1024.png) نیست؛ از خروجی قبلی استفاده می‌شود.")
+    with Image.open(source_path) as source:
+        master = with_margin(drop_faint_alpha(
+            bleed_edge_color(clear_white_glow(strip_white_background(source)))))
     master = master.resize((1024, 1024), Image.LANCZOS)
+    # ۱.۶۶.۱۲۷: کوچک‌کردنِ نهایی هم لبهٔ روشن می‌سازد (رنگِ درخششِ تصویر مادر با
+    # آلفای کم بین پیکسل‌ها پخش می‌شود). پس پاک‌سازی روی نسخهٔ نهایی هم تکرار
+    # می‌شود تا هیچ لایه‌ای هالهٔ روشن نگیرد.
+    master = drop_faint_alpha(bleed_edge_color(master, passes=3))
     master.save(MASTER)
     glyph = glyph_mask(master)
     for path, size in PNG_TARGETS.items():

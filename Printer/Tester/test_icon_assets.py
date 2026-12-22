@@ -40,31 +40,42 @@ class TestIconCorners(unittest.TestCase):
                     self.assertLess(alpha, 24, f"{name}: گوشهٔ {point} سفید/تاریک مانده (alpha={alpha})")
 
     def test_no_white_glow_outside_the_tile(self):
-        """بیرونِ مربعِ آیکون نباید درخششِ روشنِ مات بماند (هالهٔ سفید).
+        """بیرونِ بدنهٔ آیکون نباید هالهٔ روشنِ نیمه‌شفاف بماند.
 
         تصویر مادر یک درخششِ ~۹٪ روشن دورِ لبه داشت؛ روی میزکارِ سفید دیده
-        نمی‌شد ولی در نوار وظیفهٔ تیره حلقهٔ سفید می‌ساخت. الآن با جداسازیِ ماتِ
-        سفید پاک شده است: هیچ پیکسلی بیرونِ بوم با آلفای محسوس و رنگِ روشن
-        نمی‌ماند.
+        نمی‌شد، ولی روی نوار وظیفهٔ تیره حلقهٔ سفید می‌ساخت.
+
+        سنجش درست: «هاله» یعنی پیکسلِ روشنِ نیمه‌شفافی که **از بدنه جدا** است.
+        پیکسل‌های لبهٔ خودِ آیکون (که به پیکسلِ مات چسبیده‌اند) بخشی از طرح‌اند و
+        نباید شمرده شوند — وگرنه خطای مثبت می‌دهیم.
         """
         for name in PNG_FILES:
             with Image.open(os.path.join(ASSETS, name)) as image:
                 image = image.convert("RGBA")
                 width, height = image.size
+                opaque = [[image.getpixel((x, y))[3] >= 200 for x in range(width)]
+                          for y in range(height)]
+
+                def touches_body(x, y):
+                    for ny in range(max(0, y - 2), min(height, y + 3)):
+                        for nx in range(max(0, x - 2), min(width, x + 3)):
+                            if opaque[ny][nx]:
+                                return True
+                    return False
+
                 glow = 0
                 for y in range(height):
                     for x in range(width):
                         red, green, blue, alpha = image.getpixel((x, y))
-                        # هالهٔ نیمه‌شفافِ محسوس؛ لبهٔ برّاقِ خودِ آیکون (آلفای
-                        # نزدیک به ۲۵۰) طرح است و این‌جا حساب نمی‌شود
-                        if alpha < 20 or alpha > 140:
+                        if not 20 <= alpha <= 140:
                             continue
-                        if x > width // 6 and x < width - width // 6 \
-                                and y > height // 6 and y < height - height // 6:
-                            continue          # داخل تصویر (لبهٔ خودِ آیکون)
-                        if (red + green + blue) / 3 > 120:
-                            glow += 1
-                self.assertEqual(glow, 0, f"{name}: {glow} پیکسل هالهٔ روشن بیرونِ آیکون")
+                        if (red + green + blue) / 3 <= 120:
+                            continue
+                        if touches_body(x, y):
+                            continue          # لبهٔ خودِ آیکون، نه هاله
+                        glow += 1
+                self.assertEqual(glow, 0,
+                                 f"{name}: {glow} پیکسل هالهٔ روشنِ جداشده از آیکون")
 
     def test_icon_itself_is_still_opaque(self):
         with Image.open(os.path.join(ASSETS, "icon-256.png")) as image:
@@ -180,6 +191,66 @@ def edge_pixels(image):
     points += [image.getpixel((width - 1, y)) for y in range(height)]
     return points
 
+
+
+class TestIconBuildPipeline(unittest.TestCase):
+    """۱.۶۶.۱۲۷: exe هرگز نباید با آیکونِ کهنه ساخته شود.
+
+    ریشهٔ «آیکونِ مربع‌سفید روی دسکتاپ» این بود که فایلِ `.ico` قدیمی در exe
+    می‌نشست. این‌جا سه چیز سنجیده می‌شود: تصویر مادر جدا و دست‌نخورده است،
+    `Build-Icon.py` بازتولیدپذیر است (دو اجرا = یک خروجی)، و `Build-Exe.bat`
+    قبل از PyInstaller آیکون را می‌سازد و بررسی می‌کند.
+    """
+
+    def setUp(self):
+        self.source = os.path.join(ASSETS, "icon-source-1024.png")
+        self.builder = os.path.abspath(os.path.join(HERE, "..", "Build-Icon.py"))
+        self.checker = os.path.abspath(os.path.join(HERE, "..", "Check-Icon.py"))
+        self.bat = os.path.abspath(os.path.join(HERE, "..", "Build-Exe.bat"))
+
+    def test_source_artwork_is_kept_apart_from_the_output(self):
+        self.assertTrue(os.path.isfile(self.source), self.source)
+        with Image.open(self.source) as source:
+            source = source.convert("RGBA")
+            # تصویر مادر همان چیزی است که کاربر داده: پس‌زمینهٔ سفیدِ مات
+            self.assertEqual(source.getpixel((0, 0))[3], 255)
+            self.assertGreater(sum(source.getpixel((0, 0))[:3]) / 3, 200)
+        with Image.open(os.path.join(ASSETS, "icon-1024.png")) as output:
+            output = output.convert("RGBA")
+            self.assertEqual(output.getpixel((0, 0))[3], 0, "خروجی باید گوشهٔ شفاف داشته باشد")
+
+    def test_build_is_reproducible(self):
+        """اجرای دوبارهٔ سازنده نباید آیکون را کوچک‌تر/تیره‌تر کند."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_icon", self.builder)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with Image.open(os.path.join(ASSETS, "icon-256.png")) as current:
+            before = current.convert("RGBA").tobytes()
+        module.main()
+        with Image.open(os.path.join(ASSETS, "icon-256.png")) as after_image:
+            after = after_image.convert("RGBA").tobytes()
+        self.assertEqual(before, after, "خروجی دو اجرای Build-Icon.py یکسان نیست")
+
+    def test_checker_accepts_the_shipped_icon(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_icon", self.checker)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        problems, rows = module.check_icon(module.TARGET)
+        self.assertEqual(problems, [], "Check-Icon.py ایراد آیکون را گزارش کرد")
+        self.assertEqual(len(rows), 9, "همهٔ ۹ لایه باید بررسی شوند")
+
+    def test_build_exe_regenerates_and_verifies_the_icon_first(self):
+        with open(self.bat, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("python Build-Icon.py", text)
+        self.assertIn("python Check-Icon.py", text)
+        build_at = text.index("PyInstaller --noconfirm --clean")
+        self.assertLess(text.index("python Build-Icon.py"), build_at,
+                        "آیکون باید قبل از ساخت exe بازتولید شود")
+        self.assertLess(text.index("python Check-Icon.py"), build_at,
+                        "بررسی آیکون باید قبل از ساخت exe انجام شود")
 
 
 class TestIconCacheRefresh(unittest.TestCase):
