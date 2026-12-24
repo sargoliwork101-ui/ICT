@@ -1,0 +1,71 @@
+# بیلد خودکار اپ «ICT Token» با گیت‌هاب — بدون نیاز به Android Studio روی سیستم شخصی.
+# APK ساخته‌شده در تب Actions ▸ آخرین اجرا ▸ Artifacts قابل دانلود است.
+name: Token — بیلد APK
+
+on:
+  push:
+    paths:
+      - 'TokenGenerator/**'
+      - '.github/workflows/token-apk.yml'
+  pull_request:
+    paths:
+      - 'TokenGenerator/**'
+      - '.github/workflows/token-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: token-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: تست هسته + ساخت APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: دریافت کد
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: تست هستهٔ الگوریتم (بردارهای ثابت)
+        working-directory: TokenGenerator
+        run: gradle :core:jvmTest --no-daemon --console=plain
+
+      - name: ساخت APK دیباگ
+        working-directory: TokenGenerator
+        run: gradle :androidApp:assembleDebug --no-daemon --console=plain
+
+      - name: بارگذاری APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ICT-Token-APK
+          path: TokenGenerator/androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: خلاصهٔ اجرا
+        run: |
+          {
+            echo "## اپ ICT Token ساخته شد"
+            echo ""
+            echo "APK: در بخش **Artifacts** همین اجرا، فایل \`ICT-Token-APK\`."
+            echo ""
+            echo "نسخهٔ کدِ هسته با بردارهای ثابت تست شد (\`:core:jvmTest\`)."
+          } >> "$GITHUB_STEP_SUMMARY"

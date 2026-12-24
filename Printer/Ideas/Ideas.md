@@ -232,8 +232,8 @@ ICT Analyzer آماده است یا باید از صفر ساخته شود.
   (طرح‌های «فقط کلید عمومی» یا «زنجیرهٔ هش» با ۴ رقم کار نمی‌کنند). جبرانش:
   یکبارمصرف‌بودن کد در هر پنجرهٔ ۶۰ ثانیه و محدودکردن تلاش در سمت کامپیوتر.
 - الگوریتم: `code = HMAC-SHA256(key, window) mod 10000` با صفر پیشوند؛
-  `window = unix // 60`. مرجعِ پایتونی: `Printer/TokenApp/reference/token_reference.py`.
-- اپ در `Printer/TokenApp/` ساخته شد (Kotlin Multiplatform: هستهٔ مشترک + اپ
+  `window = unix // 60`. مرجعِ پایتونی: `TokenGenerator/reference/token_reference.py`.
+- اپ در پوشهٔ جدا `TokenGenerator/` (ریشهٔ مخزن) ساخته شد (Kotlin Multiplatform: هستهٔ مشترک + اپ
   اندروید). **APK در این محیط ساخته/تست نشده** (نه JDK نه Android SDK)؛ روی
   سیستم صاحب پروژه با Android Studio بیلد می‌شود.
 
