@@ -5,8 +5,8 @@
 # -------------------------------------------------------------------
 """چک‌لیست اعتبارسنجی ICT Printer را به‌صورت فایل اکسل می‌سازد.
 
-اجرا:  python Docs/Build-Validation-Checklist.py
-خروجی: Docs/Validation-Checklist.xlsx
+اجرا:  python Printer/Docs/Build-Validation-Checklist.py
+خروجی: Printer/Docs/Validation-Checklist.xlsx
 
 چرا اسکریپت و نه فایل دستی؟ این‌طور فهرستِ تست‌ها همان‌جا در مخزن می‌ماند، با
 کد بازتولید می‌شود و تست `Printer/Tester/test_validation_checklist.py` می‌تواند
@@ -463,7 +463,7 @@ def build():
         ("• آزمون‌های بخش «چاپ» و «درایور» فقط با پرینتر و کاغذ واقعی معنا دارند.", False),
         ("• آزمون‌های بخش «کاربران» را با هر دو رابط (WebView2 و Tk) انجام دهید.", False),
         ("• آزمون‌های خودکار (کد) جدا هستند: Printer/Tester و Tester؛ این فایل برای تست دستی است.", False),
-        ("• بعد از هر تغییر نسخه، این فایل را با «python Docs/Build-Validation-Checklist.py» بازتولید کنید.", False),
+        ("• بعد از هر تغییر نسخه، این فایل را با «python Printer/Docs/Build-Validation-Checklist.py» بازتولید کنید.", False),
     ]
     for index, (text, bold) in enumerate(lines, start=1):
         cell = guide.cell(row=index, column=1, value=text)

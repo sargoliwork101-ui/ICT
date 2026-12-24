@@ -16,8 +16,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-IDEAS_DIR = os.path.join(ROOT, "ایده ها")
-IDEAS_FILE = os.path.join(IDEAS_DIR, "ایده‌های تازه.md")
+# ۱.۶۶.۱۳۳: پوشه و فایل‌های ایده به نام‌های انگلیسی داخل خودِ برنامه آمدند
+# (Printer/Ideas/) تا نامِ فارسی در مسیر ویندوز و اسکریپت‌ها مشکل نسازد.
+IDEAS_DIR = os.path.abspath(os.path.join(HERE, "..", "Ideas"))
+IDEAS_FILE = os.path.join(IDEAS_DIR, "Ideas.md")
 
 STATUSES = ("پیش‌نویس", "در بررسی", "تصمیم گرفته شد", "رد شد")
 JALALI_DATE = re.compile(r"[\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9\u06F0]{4}/"
@@ -47,7 +49,7 @@ def idea_blocks(text):
 
 class IdeasLogTest(unittest.TestCase):
     def setUp(self):
-        self.assertTrue(os.path.isdir(IDEAS_DIR), "پوشهٔ «ایده ها» نیست")
+        self.assertTrue(os.path.isdir(IDEAS_DIR), "پوشهٔ Ideas نیست")
         self.assertTrue(os.path.isfile(IDEAS_FILE), IDEAS_FILE)
         self.text = read_ideas()
 

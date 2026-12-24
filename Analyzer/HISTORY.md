@@ -1120,3 +1120,10 @@
 - همهٔ ارجاع‌های مسیری به‌روز شدند: `AGENTS.md`، `WORK_RULES.md` (+ کپی `Printer/WORK_RULES.md`)، `Docs/README.md`، `Printer/README.md`، `README.md` ریشه، `Analyzer/README.md` و `Analyzer/Tester/README.md`.
 - فرمان‌های اجرا از ریشهٔ مخزن: `python Analyzer/Tester/run_all_tests.py` (آنالایزر) و `python Printer/Tester/run_all_tests.py` (پرینتر). هیچ ادعای تست یا کدی تغییر نکرد.
 - نتیجه: آنالایزر **۲۰۴ تست — همه پاس** · پرینتر **۲۴۶۴ تست + ۷۸ چک DOM — همه پاس**.
+
+## §۵۸) مرتب‌سازی نهایی ریشهٔ مخزن (ساختاری — ۲۰۲۶-۱۲-۲۰)
+
+- در ادامهٔ انتقال کد آنالایزر به `Analyzer/`، بقیهٔ پوشه‌های مربوط به برنامهٔ چاپ هم از ریشهٔ مخزن به `Printer/` رفتند: `Docs/` → `Printer/Docs/`، `ایده ها/` → `Printer/Ideas/` (با نام‌های انگلیسی `Ideas.md` و `Remaining-Work.md`) و `users-window-mockup.html` → `Printer/users-window-mockup.html`.
+- ریشهٔ مخزن حالا فقط `Analyzer/`، `Printer/`، `README.md`، `AGENTS.md` و `WORK_RULES.md` است. همهٔ انتقال‌ها با `git mv` (تاریخچه حفظ شد).
+- ارجاع‌های مسیری در `README.md` ریشه و درختِ همین README به‌روز شدند. هیچ کد یا ادعای تستی تغییر نکرد.
+- نتیجه: آنالایزر **۲۰۴ تست — همه پاس** · پرینتر **۲۴۶۴ تست + ۷۸ چک DOM — همه پاس**.

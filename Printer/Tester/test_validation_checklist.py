@@ -27,7 +27,8 @@ except Exception:                      # کتابخانه نصب نیست → ت
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-DOCS = os.path.join(ROOT, "Docs")
+# ۱.۶۶.۱۳۳: اسناد اعتبارسنجی داخل خودِ برنامه‌اند: Printer/Docs/
+DOCS = os.path.abspath(os.path.join(HERE, "..", "Docs"))
 XLSX = os.path.join(DOCS, "Validation-Checklist.xlsx")
 BUILDER = os.path.join(DOCS, "Build-Validation-Checklist.py")
 DOCS_README = os.path.join(DOCS, "README.md")

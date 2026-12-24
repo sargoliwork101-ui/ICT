@@ -1,6 +1,6 @@
 # ICT Printer — چاپ خودکار نتیجهٔ تست ICT
 
-[![Version](https://img.shields.io/badge/Version-1.66.132-green.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.66.133-green.svg)](#)
 
 
 تعداد چاپ در پیش‌نمایش PASS، FAIL و هر نمونهٔ شاهد جداگانه (۱ تا ۱۰۰، پیش‌فرض ۱) ذخیره می‌شود و در چاپ دستی و خودکار به کار می‌رود؛ «چاپ همین» مقدار موقت را بدون ذخیره اجرا می‌کند.
@@ -46,7 +46,7 @@
   تبدیل می‌کرد. سازندهٔ آیکون: `Build-Icon.py` (ICO با لایه‌های BMP و PNG ۲۵۶).
   اگر بعد از نصب آیکون قدیمی ماند، `Refresh-Icon-Cache.bat` حافظهٔ آیکون ویندوز را
   پاک می‌کند (و یادآوری می‌کند میان‌بر Pin را بردارید و دوباره بزنید).
-- **💡 دفتر ایده‌ها (۱.۶۶.۱۲۳)** — `ایده ها/ایده‌های تازه.md` با تاریخ و وضعیت هر ایده؛
+- **💡 دفتر ایده‌ها (۱.۶۶.۱۲۳)** — `Ideas/Ideas.md` با تاریخ و وضعیت هر ایده؛
   هیچ کدی از ایده‌ها بدون تصمیم صاحب پروژه ساخته نمی‌شود.
 - **🧪 اسناد اعتبارسنجی (۱.۶۶.۱۲۶)** — `Docs/Validation-Checklist.xlsx`: ۱۰۴ آزمون
   دستی در ۱۶ بخش + ۸ سناریوی سرتاسری + شیت خلاصه؛ فهرست اسناد و نگاشت تست‌های
@@ -208,12 +208,15 @@ Printer/
 │   └── index.html           # رابط مرورگری: پنجرهٔ اصلی + پنجرهٔ کاربران + لیبل زنده
 ├── Tester/                  # ۲۴۶۴ تست خودکار (۱۱۵ فایل) — بدون اینترنت/پرینتر واقعی
 │   └── sample_data/       # نمونه‌های ساخته‌شده (نه دادهٔ واقعی خط تولید)
+├── Docs/                    # اسناد اعتبارسنجی: Validation-Checklist.xlsx + فهرست + سازنده
+├── Ideas/                   # دفتر ایده‌ها (Ideas.md) + کارهای باقی‌مانده (Remaining-Work.md)
+├── users-window-mockup.html # ماکت چیدمان پنجرهٔ مدیریت کاربران
 ├── WORK_RULES.md          # همان قانون‌های پروژهٔ مرکزی (کپی عینی)
-├── HISTORY.md             # تاریخچهٔ تغییرات (۲۷۹ بخش)
+├── HISTORY.md             # تاریخچهٔ تغییرات (۲۸۰ بخش)
 └── README.md
 ```
 
-> اسناد اعتبارسنجی و تست دستی: [`../Docs/README.md`](../Docs/README.md) — چک‌لیست اکسل (`Validation-Checklist.xlsx`) و نگاشت آزمون‌های خودکار هر بخش.
+> اسناد اعتبارسنجی و تست دستی: [`Docs/README.md`](Docs/README.md) — چک‌لیست اکسل (`Validation-Checklist.xlsx`) و نگاشت آزمون‌های خودکار هر بخش.
 
 ## راهنمای پرینتر شما
 
@@ -262,7 +265,7 @@ python Printer\Tester\run_all_tests.py
 node Printer\Tester\ui_tests\run_dom_tests.js
 ```
 
-نگاشت کامل «هر بخش با چه تستی سنجیده می‌شود» در [`../Docs/README.md`](../Docs/README.md) و آزمون‌های دستی ویندوز در [`../Docs/Validation-Checklist.xlsx`](../Docs/Validation-Checklist.xlsx).
+نگاشت کامل «هر بخش با چه تستی سنجیده می‌شود» در [`Docs/README.md`](Docs/README.md) و آزمون‌های دستی ویندوز در [`Docs/Validation-Checklist.xlsx`](Docs/Validation-Checklist.xlsx).
 
 ۲۴۶۴ تست در ۱۱۵ فایل — همگی پاس (به‌علاوهٔ ۷۸ چک DOM و ۲۰۴ تست `Analyzer/Tester/`). تست‌ها از پرینتر جعلی (FakePrinter) و دیتابیس موقت استفاده می‌کنند و چیزی روی سیستم شما چاپ نمی‌کنند.
 

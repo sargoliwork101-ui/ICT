@@ -22,7 +22,7 @@ node Printer/Tester/ui_tests/run_dom_tests.js # رابط WebView2 (jsdom) — ۷
 - [`Analyzer/HISTORY.md`](Analyzer/HISTORY.md) — تاریخچهٔ تغییرات آنالایزر
 - [`Printer/README.md`](Printer/README.md) — معرفی، ساخت `exe`، نصب و عیب‌یابی پرینتر
 - [`Printer/HISTORY.md`](Printer/HISTORY.md) — تاریخچهٔ تغییرات پرینتر
-- [`Docs/README.md`](Docs/README.md) — فهرست اسناد اعتبارسنجی پرینتر و چک‌لیست دستی
+- [`Printer/Docs/README.md`](Printer/Docs/README.md) — فهرست اسناد اعتبارسنجی پرینتر و چک‌لیست دستی
 - [`WORK_RULES.md`](WORK_RULES.md) — قوانین الزامی کار (مشترک هر دو برنامه)
 - [`AGENTS.md`](AGENTS.md) — دستورهای عامل کدنویس
 
