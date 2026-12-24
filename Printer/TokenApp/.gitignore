@@ -1,0 +1,12 @@
+# بیلد Gradle / Android Studio — هیچ‌وقت کامیت نشود
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+# خروجی APK
+*.apk
+*.aab

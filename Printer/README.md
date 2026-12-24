@@ -210,9 +210,10 @@ Printer/
 │   └── sample_data/       # نمونه‌های ساخته‌شده (نه دادهٔ واقعی خط تولید)
 ├── Docs/                    # اسناد اعتبارسنجی: Validation-Checklist.xlsx + فهرست + سازنده
 ├── Ideas/                   # دفتر ایده‌ها (Ideas.md) + کارهای باقی‌مانده (Remaining-Work.md)
+├── TokenApp/                # اپ گوشی «کد ۴ رقمی ادمین» (Kotlin Multiplatform، آفلاین) — سورس، بدون APK (۱.۶۶.۱۳۴)
 ├── users-window-mockup.html # ماکت چیدمان پنجرهٔ مدیریت کاربران
 ├── WORK_RULES.md          # همان قانون‌های پروژهٔ مرکزی (کپی عینی)
-├── HISTORY.md             # تاریخچهٔ تغییرات (۲۸۰ بخش)
+├── HISTORY.md             # تاریخچهٔ تغییرات (۲۸۲ بخش)
 └── README.md
 ```
 
