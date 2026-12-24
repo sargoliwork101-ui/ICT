@@ -65,11 +65,31 @@ jobs:
 
       - name: تست هستهٔ الگوریتم (بردارهای ثابت)
         working-directory: TokenGenerator
-        run: gradle :core:jvmTest --no-daemon --console=plain
+        run: |
+          set +e
+          gradle :core:jvmTest --no-daemon --console=plain 2>&1 | tee core-test.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E "^e: |error:|FAILURE:|FAILED" core-test.log | head -25 | while IFS= read -r line; do
+              echo "::error::${line//\r/}"
+            done
+          fi
+          exit "$status"
 
       - name: ساخت APK دیباگ
         working-directory: TokenGenerator
-        run: gradle :androidApp:assembleDebug --no-daemon --console=plain
+        run: |
+          set +e
+          gradle :androidApp:assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "=== خطاهای کامپایل ==="
+            grep -E "^e: |^w: .*error|error:|FAILURE:|> Task .* FAILED|Caused by" build.log | head -25 | tee errors.txt
+            while IFS= read -r line; do
+              echo "::error::${line//\r/}"
+            done < errors.txt
+          fi
+          exit "$status"
 
       - name: بررسی کلید و آیکون داخل APK
         working-directory: TokenGenerator
