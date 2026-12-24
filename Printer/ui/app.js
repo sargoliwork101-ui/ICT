@@ -2691,6 +2691,10 @@ function applySettings(data) {
   $('set-watch-limit').value = data.watch_limit || '';
   /* ۱.۶۶.۳۶ (مورد۱): روش پایش و سیاست بازیابی از سرور می‌آید */
   if ($('set-watch-method')) $('set-watch-method').value = data.watch_method || 'queue';
+  /* ۱.۶۶.۱۳۴: ورود ادمین با کد گوشی — پیش‌فرض خاموش */
+  const adminToken = data.admin_token || {};
+  if ($('set-admin-token-mode')) $('set-admin-token-mode').value = adminToken.mode || 'off';
+  if ($('admin-token-key')) $('admin-token-key').textContent = adminToken.key_hint || '';
   if ($('set-watch-recovery')) $('set-watch-recovery').value = data.watch_recovery || 'auto';
   /* ۱.۴۷.۰: گزینه‌های بازهٔ شمارش از خودِ سرور می‌آید (بدون تکرار در JS) */
   const periodSelect = $('set-stats-period');
@@ -2784,6 +2788,7 @@ async function saveSettings(options) {
     watch_limit: $('set-watch-limit').value.trim(),
     /* ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) + سیاست بازیابی (خودکار/دستی) */
     watch_method: $('set-watch-method') ? $('set-watch-method').value : undefined,
+    admin_token_mode: $('set-admin-token-mode') ? $('set-admin-token-mode').value : undefined,
     watch_recovery: $('set-watch-recovery') ? $('set-watch-recovery').value : undefined,
     /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
     stats_period: $('set-stats-period').value,

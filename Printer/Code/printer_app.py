@@ -36,6 +36,7 @@ import datetime_text
 import theme
 import users_admin
 import operators_panel
+import token_bridge
 import witness_bridge
 import witness_store
 import permissions as perms
@@ -1231,6 +1232,21 @@ class PrinterApp:
         ttk.Checkbutton(witness_row, text="صفحهٔ «نمونه‌های شاهد» فعال باشد",
                         variable=var_witness,
                         style="Dark.TCheckbutton").pack(side="right")
+
+        # ۱.۶۶.۱۳۴: ورود ادمین با کد ۴ رقمیِ گوشی — پیش‌فرض «خاموش» (رفتار قبلی)
+        token_labels = [token_bridge.MODE_LABELS[mode] for mode in token_bridge.MODES]
+        token_current = token_bridge.MODE_LABELS.get(
+            token_bridge.mode(self.history), token_bridge.MODE_LABELS[token_bridge.MODE_OFF])
+        var_token_mode = tk.StringVar(value=token_current)
+        token_row = tk.Frame(tab_print, bg=_CARD)
+        token_row.pack(anchor="e", padx=20, pady=(10, 0))
+        ttk.Combobox(token_row, textvariable=var_token_mode, values=token_labels,
+                     state="readonly", width=36).pack(side="right", padx=(0, 8))
+        tk.Label(token_row, text="ورود ادمین:", bg=_CARD, fg=_TEXT,
+                 font=("Vazirmatn", 9)).pack(side="right", padx=(0, 6))
+        tk.Label(tab_print, text=token_bridge.key_hint(), bg=_CARD, fg=_MUTED,
+                 font=("Vazirmatn", 8), justify="right", wraplength=460,
+                 ).pack(anchor="e", padx=24, pady=(2, 0))
         tk.Label(tab_print,
                  text="اگر خاموش شود، دکمه/تب این صفحه پنهان می‌شود و چاپ برگه‌های شاهد هم "
                       "انجام نمی‌شود؛ کدهای ثبت‌شده پاک نمی‌شوند.",
@@ -1468,6 +1484,11 @@ class PrinterApp:
             self.history.set_kv("paper_w_mm", f"{w:g}")
             self.history.set_kv("paper_h_mm", f"{h:g}")
             witness_bridge.set_enabled(self.history, var_witness.get())
+            # ۱.۶۶.۱۳۴: روش ورود ادمین با کد گوشی (نقشهٔ برچسب ← مقدار)
+            for mode in token_bridge.MODES:
+                if token_bridge.MODE_LABELS[mode] == var_token_mode.get():
+                    token_bridge.set_mode(self.history, mode)
+                    break
             # ۱.۴۷.۰: بازهٔ شمارش کارت آمار
             period_days = period_map.get(var_period.get())
             if period_days is not None:
@@ -1494,7 +1515,7 @@ class PrinterApp:
             return [var_font.get().strip(), txt_test.get("1.0", "end-1c"),
                     var_pw.get().strip(), var_ph.get().strip(),
                     var_cw.get().strip(), var_ch.get().strip(),
-                    var_theme.get(), bool(var_witness.get())]
+                    var_theme.get(), bool(var_witness.get()), var_token_mode.get()]
 
         saved_sig = {"value": signature()}
 

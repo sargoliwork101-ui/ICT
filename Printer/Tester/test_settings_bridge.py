@@ -415,5 +415,47 @@ class TestStatsPeriodSetting147(SettingsBase):
         self.assertEqual(result["stats_period"], 1)
 
 
+class AdminTokenSettingsTest(SettingsBase):
+    """۱.۶۶.۱۳۴: روش ورود ادمین با کد گوشی — از مسیر واقعیِ تنظیمات."""
+
+    def test_default_is_off_and_app_behaves_as_before(self):
+        data = self.bridge.state()
+        self.assertIn("admin_token", data)
+        self.assertEqual("off", data["admin_token"]["mode"])
+        self.assertFalse(data["admin_token"]["enabled"])
+        self.assertFalse(data["admin_token"]["token_only"])
+
+    def test_saving_both_methods(self):
+        result = self.bridge.save(self.payload(admin_token_mode="both"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual("both", self.bridge.state()["admin_token"]["mode"])
+        self.assertTrue(self.bridge.state()["admin_token"]["enabled"])
+        self.assertFalse(self.bridge.state()["admin_token"]["token_only"])
+
+    def test_saving_token_only(self):
+        result = self.bridge.save(self.payload(admin_token_mode="only"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(self.bridge.state()["admin_token"]["token_only"])
+
+    def test_back_to_off(self):
+        self.bridge.save(self.payload(admin_token_mode="both"))
+        result = self.bridge.save(self.payload(admin_token_mode="off"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual("off", self.bridge.state()["admin_token"]["mode"])
+
+    def test_unknown_mode_is_rejected_not_saved(self):
+        self.bridge.save(self.payload(admin_token_mode="both"))
+        result = self.bridge.save(self.payload(admin_token_mode="چیزی دیگر"))
+        self.assertFalse(result["ok"])
+        self.assertEqual("both", self.bridge.state()["admin_token"]["mode"])
+
+    def test_option_is_optional_in_the_payload(self):
+        # نبودِ کلید یعنی «دست نزن» — رابط قدیمی هم بتواند ذخیره کند
+        self.bridge.save(self.payload(admin_token_mode="both"))
+        result = self.bridge.save(self.payload())
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual("both", self.bridge.state()["admin_token"]["mode"])
+
+
 if __name__ == "__main__":
     unittest.main()

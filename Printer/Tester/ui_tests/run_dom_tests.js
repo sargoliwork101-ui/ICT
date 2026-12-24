@@ -121,7 +121,16 @@ async function main() {
   const panel = document.getElementById("set-print");
   check("تب «چاپ و ابعاد» باز شد", panel.hidden === false);
   const groups = panel.querySelectorAll(".settings-group");
-  check("صفحهٔ چاپ و ابعاد چهار دسته دارد", groups.length === 4, groups.length + " دسته");
+  /* ۱.۶۶.۱۳۴: دستهٔ تازهٔ «ورود ادمین با کد گوشی» به همین صفحه اضافه شد (۴ → ۵) */
+  check("صفحهٔ چاپ و ابعاد پنج دسته دارد", groups.length === 5, groups.length + " دسته");
+  const tokenMode = document.getElementById("set-admin-token-mode");
+  check("دستهٔ «ورود ادمین با کد گوشی» با کلیدِ پیش‌فرض «خاموش» هست",
+        !!tokenMode && tokenMode.value === "off",
+        tokenMode ? tokenMode.value : "نبود");
+  const tokenHint = document.getElementById("admin-token-hint");
+  check("راهنمای کد گوشی: ۶۰ ثانیه و قفل بعد از ۳ خطا نوشته شده",
+        !!tokenHint && /۶۰ ثانیه/.test(tokenHint.textContent) && /۳ خطا/.test(tokenHint.textContent),
+        tokenHint ? tokenHint.textContent.trim().slice(0, 40) : "نبود");
   const inputs = Array.from(panel.querySelectorAll("input"));
   const allSized = inputs.every((input) =>
     input.closest(".unit-field") || input.classList.contains("num") || input.closest(".stepper"));

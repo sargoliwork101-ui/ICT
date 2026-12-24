@@ -24,6 +24,7 @@ import jalali
 import printing
 import storage
 import theme
+import token_bridge
 import watch_bridge
 import witness_bridge
 
@@ -228,6 +229,8 @@ class SettingsBridge:
             "themes": [{"name": name, "label": theme.theme_label(name),
                         "swatches": theme_swatches(name), "css": theme_css(name)}
                        for name in theme.theme_names()],
+            # ۱.۶۶.۱۳۴: ورود ادمین با کد ۴ رقمیِ گوشی (پیش‌فرض خاموش)
+            "admin_token": token_bridge.state(history),
             "witness_enabled": witness_bridge.is_enabled(history),
             "auto_backup_enabled": history.get_kv("auto_backup_enabled", "1") != "0",
             "auto_backup_interval_hours": self._safe_int(
@@ -336,6 +339,18 @@ class SettingsBridge:
                 return {"ok": False, "message": f"روش پایش: {exc}"}
             method_changed = new_method != watch_bridge.watch_method(history)
 
+        # ۱.۶۶.۱۳۴: روش ورود ادمین با کد گوشی — نبودِ کلید یعنی دست‌نزدن به مقدار فعلی
+        new_token_mode = None
+        token_changed = False
+        if "admin_token_mode" in payload:
+            raw = payload.get("admin_token_mode")
+            given = str(raw).strip().lower()
+            if given and given not in token_bridge.MODES:
+                return {"ok": False,
+                        "message": "روش ورود ادمین: فقط «خاموش»، «هر دو روش» یا «فقط کد گوشی» مجاز است."}
+            new_token_mode = token_bridge.normalize_mode(given)
+            token_changed = new_token_mode != token_bridge.mode(history)
+
         # ۱.۶۶.۳۶ (مورد۱): سیاست بازیابی کارهای ناتمام
         new_recovery = None
         recovery_changed = False
@@ -412,6 +427,8 @@ class SettingsBridge:
         # کلید کلی صفحهٔ «نمونه‌های شاهد» (۱.۴۲.۰) — دسترسی داخل برنامه قابل تنظیم است
         if "witness_enabled" in payload:
             witness_bridge.set_enabled(history, payload.get("witness_enabled"))
+        if new_token_mode is not None:
+            token_bridge.set_mode(history, new_token_mode)
         if "auto_backup_enabled" in payload:
             history.set_kv("auto_backup_enabled", "1" if payload.get("auto_backup_enabled") else "0")
         if "auto_backup_interval_hours" in payload:
@@ -451,6 +468,14 @@ class SettingsBridge:
                      "می‌شود")
         if period_changed:
             note += f" — کارت آمار از حالا «{storage.period_label(new_period)}» را می‌شمارد"
+        if token_changed:
+            if new_token_mode == token_bridge.MODE_OFF:
+                note += " — ورود با کد گوشی خاموش شد؛ فقط رمز ادمین کار می‌کند"
+            elif not token_bridge.has_key():
+                note += (" — روش ورود ادمین ثبت شد، ولی فایل admin_key.txt پیدا نشد؛ "
+                         "تا نگذاشتنِ آن، دکمهٔ «ورود با کد گوشی» کار نمی‌کند")
+            else:
+                note += f" — {token_bridge.MODE_LABELS.get(new_token_mode, '')}"
         data["stats_period"] = history.period_days()
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
                            + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
