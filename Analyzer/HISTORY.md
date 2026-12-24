@@ -1113,3 +1113,10 @@
 - **اصلاح مسیرها:** `AGENTS.md`، `WORK_RULES.md`، `Docs/README.md`، `Printer/README.md` و همین README به مسیرهای تازه به‌روز شدند. ارجاع‌های مسیری در بخش‌های تاریخیِ همین فایل و `Printer/HISTORY.md` عمداً دست‌نخورده ماندند (سند تاریخی‌اند).
 - **تست‌ها (بدون تغییر ادعا، فقط مسیر):** `Tester/test_docs.py` و `Tester/test_frontend_static.py` برای فایل‌های مشترکِ ریشهٔ مخزن (`WORK_RULES.md`، `.gitignore`) یک جست‌وجوی دو‌سطحی گرفتند؛ `Tester/test_code_hygiene.py` پوشهٔ `Printer/Code` را از ریشهٔ مخزن (یک سطح بالاتر) می‌خواند.
 - **نتیجه:** آنالایزر **۲۰۴ تست — همه پاس** (`python آنالایزر/Tester/run_all_tests.py`)؛ پرینتر **۲۴۶۵ تست + ۷۸ چک DOM — همه پاس**.
+
+## §۵۷) نامِ پوشهٔ آنالایزر انگلیسی شد: `Analyzer/` (ساختاری — ۲۰۲۶-۱۲-۱۹)
+
+- به خواستهٔ صاحب پروژه («نام پوشه را انگلیسی بنویس که بعداً مشکل نخورم») پوشهٔ `آنالایزر/` به `Analyzer/` تغییر نام داد؛ انتقال با `git mv` تا تاریخچه حفظ شود.
+- همهٔ ارجاع‌های مسیری به‌روز شدند: `AGENTS.md`، `WORK_RULES.md` (+ کپی `Printer/WORK_RULES.md`)، `Docs/README.md`، `Printer/README.md`، `README.md` ریشه، `Analyzer/README.md` و `Analyzer/Tester/README.md`.
+- فرمان‌های اجرا از ریشهٔ مخزن: `python Analyzer/Tester/run_all_tests.py` (آنالایزر) و `python Printer/Tester/run_all_tests.py` (پرینتر). هیچ ادعای تست یا کدی تغییر نکرد.
+- نتیجه: آنالایزر **۲۰۴ تست — همه پاس** · پرینتر **۲۴۶۴ تست + ۷۸ چک DOM — همه پاس**.

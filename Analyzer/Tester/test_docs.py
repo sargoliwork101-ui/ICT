@@ -6,7 +6,7 @@
 import os
 import unittest
 
-# ۱.۶۶.۱۳۰: اسناد خودِ آنالایزر به پوشهٔ «آنالایزر» رفتند؛ `WORK_RULES.md` تنها
+# ۱.۶۶.۱۳۲: اسناد خودِ آنالایزر در پوشهٔ `Analyzer/` هستند؛ `WORK_RULES.md` تنها
 # سندِ مشترکِ کل مخزن است و در ریشهٔ مخزن (یک سطح بالاتر) می‌ماند.
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))

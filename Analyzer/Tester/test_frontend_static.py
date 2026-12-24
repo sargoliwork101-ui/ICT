@@ -23,7 +23,7 @@ from comparator_engine import parse_pattern_content
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 # ۱.۶۶.۱۳۰: `WORK_RULES.md` و `.gitignore` سندِ مشترکِ کل مخزن‌اند و در ریشهٔ
-# مخزن (یک سطح بالاتر از پوشهٔ «آنالایزر») می‌مانند.
+# مخزن (یک سطح بالاتر از پوشهٔ `Analyzer/`) می‌مانند.
 WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))
 SHARED_FILES = ("WORK_RULES.md", ".gitignore")
 

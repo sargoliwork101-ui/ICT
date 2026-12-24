@@ -71,11 +71,11 @@ python Docs/Build-Validation-Checklist.py
 
 ```bash
 python -m unittest discover -s Printer/Tester -p "test_*.py"   # منطق ICT Printer
-python -m unittest discover -s آنالایزر/Tester -p "test_*.py"   # آنالایزر (ICT Analyzer Pro)
+python -m unittest discover -s Analyzer/Tester -p "test_*.py"   # آنالایزر (ICT Analyzer Pro)
 node Printer/Tester/ui_tests/run_dom_tests.js                  # رابط WebView2 واقعی (jsdom)
 ```
 
-آمار فعلی: **۲۴۶۴** آزمون در `Printer/Tester` (۱۱۵ فایل) · **۲۰۴** در `آنالایزر/Tester/` ·
+آمار فعلی: **۲۴۶۴** آزمون در `Printer/Tester` (۱۱۵ فایل) · **۲۰۴** در `Analyzer/Tester/` ·
 **۷۸** چک DOM.
 
 | بخش | آزمون‌های خودکارِ نگهبان | تعداد |

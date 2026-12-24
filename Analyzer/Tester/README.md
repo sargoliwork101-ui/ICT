@@ -5,7 +5,7 @@
 
 ## اجرای همه تست‌ها
 
-از داخل پوشهٔ `آنالایزر/`:
+از داخل پوشهٔ `Analyzer/`:
 
 ```bash
 python Tester/run_all_tests.py
@@ -14,7 +14,7 @@ python Tester/run_all_tests.py
 یا از ریشهٔ مخزن:
 
 ```bash
-python آنالایزر/Tester/run_all_tests.py
+python Analyzer/Tester/run_all_tests.py
 ```
 
 یا با unittest:

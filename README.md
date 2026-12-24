@@ -5,27 +5,27 @@
 
 | پوشه | برنامه | چیست | تست |
 |---|---|---|---|
-| [`آنالایزر/`](آنالایزر/) | **ICT Analyzer Pro** | سامانهٔ وب تحلیل گزارش‌های تست ICT (اسکن، داشبورد، بهینه‌ساز حدود تست، مقایسهٔ پترن) — کاملاً آفلاین | `python آنالایزر/Tester/run_all_tests.py` → ۲۰۴ تست |
+| [`Analyzer/`](Analyzer/) | **ICT Analyzer Pro** | سامانهٔ وب تحلیل گزارش‌های تست ICT (اسکن، داشبورد، بهینه‌ساز حدود تست، مقایسهٔ پترن) — کاملاً آفلاین | `python Analyzer/Tester/run_all_tests.py` → ۲۰۴ تست |
 | [`Printer/`](Printer/) | **ICT Printer** | چاپ خودکار لیبل نتیجهٔ تست ICT روی ویندوز (WebView2/Tk، بدون سرور) | `python Printer/Tester/run_all_tests.py` → ۲۴۶۵ تست + ۷۸ چک DOM |
 
 ## اجرای همهٔ تست‌ها از ریشهٔ مخزن
 
 ```bash
-python آنالایزر/Tester/run_all_tests.py       # آنالایزر — ۲۰۴ تست
+python Analyzer/Tester/run_all_tests.py       # آنالایزر — ۲۰۴ تست
 python Printer/Tester/run_all_tests.py        # پرینتر — ۲۴۶۵ تست
 node Printer/Tester/ui_tests/run_dom_tests.js # رابط WebView2 (jsdom) — ۷۸ چک
 ```
 
 ## اسناد
 
-- [`آنالایزر/README.md`](آنالایزر/README.md) — معرفی، قابلیت‌ها، ساختار و اجرای آنالایزر
-- [`آنالایزر/HISTORY.md`](آنالایزر/HISTORY.md) — تاریخچهٔ تغییرات آنالایزر
+- [`Analyzer/README.md`](Analyzer/README.md) — معرفی، قابلیت‌ها، ساختار و اجرای آنالایزر
+- [`Analyzer/HISTORY.md`](Analyzer/HISTORY.md) — تاریخچهٔ تغییرات آنالایزر
 - [`Printer/README.md`](Printer/README.md) — معرفی، ساخت `exe`، نصب و عیب‌یابی پرینتر
 - [`Printer/HISTORY.md`](Printer/HISTORY.md) — تاریخچهٔ تغییرات پرینتر
 - [`Docs/README.md`](Docs/README.md) — فهرست اسناد اعتبارسنجی پرینتر و چک‌لیست دستی
 - [`WORK_RULES.md`](WORK_RULES.md) — قوانین الزامی کار (مشترک هر دو برنامه)
 - [`AGENTS.md`](AGENTS.md) — دستورهای عامل کدنویس
 
-> **۱.۶۶.۱۳۰:** کد، تست و اسناد آنالایزر از ریشهٔ مخزن به پوشهٔ `آنالایزر/` منتقل
+> **۱.۶۶.۱۳۰:** کد، تست و اسناد آنالایزر از ریشهٔ مخزن به پوشهٔ `Analyzer/` منتقل
 > شد. ارجاع‌های مسیری در متن‌های تاریخی (`HISTORY.md`) همان مسیرهای قدیمی
 > (`Code/…`، `Tester/…`) را دارند و فقط سابقهٔ تاریخی‌اند.

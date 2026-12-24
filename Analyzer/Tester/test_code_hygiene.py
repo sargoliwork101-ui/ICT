@@ -18,8 +18,8 @@ try:
 except ImportError:
     _HAS_PYFLAKES = False
 
-# ۱.۶۶.۱۳۰: کد آنالایزر به پوشهٔ «آنالایزر» منتقل شد. REPO_ROOT همان پوشهٔ
-# آنالایزر است و پوشهٔ برنامهٔ چاپ (Printer) یک سطح بالاتر است.
+# ۱.۶۶.۱۳۲: کد آنالایزر در پوشهٔ `Analyzer/` است. REPO_ROOT همان پوشهٔ
+# Analyzer است و پوشهٔ برنامهٔ چاپ (Printer) یک سطح بالاتر است.
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))
 
