@@ -1675,6 +1675,13 @@ function renderElementsCanvas(lines, originX, originY, pageW, pageH, scale) {
 /* تاریخچهٔ محلی فقط تا هنگام بستن یا ثبت پیش‌نمایش اعتبار دارد. */
 function rememberPositionEdit() {
   if (!POS.data) return;
+  /* ۱.۶۶.۱۱۹ (ریشهٔ «جایگاه را تنظیم می‌کنم ولی بعداً همان قدیمی می‌شود»):
+     پرچم `savedNow` یک‌بار پس از «ثبت جایگاه» روشن می‌شد و **هیچ‌جا خاموش
+     نمی‌شد**؛ پس هر ویرایشِ بعدی در همان نشست «ذخیره‌شده» حساب می‌شد و هنگام
+     بستن هم هشدارِ «ثبت نشد» نمی‌آمد — کاربر فکر می‌کرد ذخیره شده، در حالی
+     که آخرین تغییرش هرگز به پایتون نرسیده بود. هر ویرایش، پرچم را خاموش
+     می‌کند تا وضعیت «ذخیره‌نشده» واقعی بماند. */
+  POS.savedNow = false;
   POS.editRevision = (POS.editRevision || 0) + 1;
   const snapshot = JSON.stringify({x: POS.x, y: POS.y, elements: POS.elements || [],
     selectedEl: POS.selectedEl, style: POS.style, labelFont: POS.labelFont, copies: POS.copies,
@@ -3406,24 +3413,14 @@ async function saveUser() {
   if (!result) return;
   applyPayload(result, true);
   if (result.ok) {
+    // ۱.۶۶.۱۱۸: رمز با همین «ذخیره» نوشته شد؛ کادرها خالی می‌شوند تا در
+    // ذخیرهٔ بعدی دوباره فرستاده نشوند (و کاربر فکر نکند «مانده است»).
+    $('f-password').value = '';
+    $('f-confirm').value = '';
     STATE.selected = editing ? typedUsername : null;
     if (!editing) clearForm();
     else selectUser(typedUsername);
   }
-}
-
-async function changePassword() {
-  const username = $('f-username').value.trim();
-  if (!username) { toast('اول یک کاربر را انتخاب کنید.', 'err'); return; }
-  const result = await call('change_password', {
-    username,
-    password: $('f-password').value,
-    confirm: $('f-confirm').value,
-    current: STATE.current,
-  });
-  if (!result) return;
-  applyPayload(result, true);
-  if (result.ok) { $('f-password').value = ''; $('f-confirm').value = ''; }
 }
 
 async function deleteUser() {
@@ -3486,7 +3483,6 @@ $('f-role').addEventListener('change', async (event) => {
 });
 
 $('btn-save').addEventListener('click', saveUser);
-$('btn-password').addEventListener('click', changePassword);
 $('btn-delete').addEventListener('click', deleteUser);
 $('btn-new').addEventListener('click', clearForm);
 $('btn-clear').addEventListener('click', clearForm);

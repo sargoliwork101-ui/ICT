@@ -1123,6 +1123,95 @@ def describe_paper_mismatch(saved_mm, driver_mm, dpi):
     return " ".join(parts)
 
 
+def _caps_media_mm(caps):
+    """رسانهٔ فیزیکی درایور (mm) از خروجی `get_physical_caps` — یا (None, None)."""
+    if not isinstance(caps, dict):
+        return None, None
+    try:
+        dpi_x, dpi_y = caps.get("dpi") or (PRINT_DPI, PRINT_DPI)
+        dpi_x = float(dpi_x or PRINT_DPI) or PRINT_DPI
+        dpi_y = float(dpi_y or PRINT_DPI) or PRINT_DPI
+        w_px, h_px = caps.get("physical_px") or (0, 0)
+        w = float(w_px) / dpi_x * 25.4
+        h = float(h_px) / dpi_y * 25.4
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None, None
+    if not (5 <= w <= 300 and 5 <= h <= 300):
+        return None, None
+    return w, h
+
+
+def job_paper_mm(printer_name, want_w_mm=None, want_h_mm=None):
+    """ابعاد کاغذی که کار با آن **ارسال** می‌شود: بزرگ‌ترینِ «تنظیمات» و «رسانهٔ درایور».
+
+    چرا (بازخورد صاحب پروژه: «چاپ رو بفرست، مهم نباشه که ابعادش چقدره»): پیش از
+    این، ابعاد کار همیشه از تنظیمات گرفته می‌شد. اگر لیبلِ واقعی از عددِ تنظیمات
+    بزرگ‌تر بود، هرچه بیرون از عددِ تنظیمات می‌افتاد روی کاغذ **بریده** می‌شد،
+    در حالی که خودِ لیبل جا داشت. حالا هیچ بُعدی کوچک‌تر از رسانهٔ درایور ارسال
+    نمی‌شود؛ فقط اگر کاربر عددِ بزرگ‌تری در تنظیمات گذاشته باشد، همان بزرگ‌تر
+    می‌ماند. هیچ‌جا محتوا کوچک یا جابه‌جا نمی‌شود.
+    """
+    media_w, media_h = _caps_media_mm(get_physical_caps(printer_name))
+    w, h = job_paper_mm_raw(want_w_mm, want_h_mm, media_w, media_h)
+    if w is None or h is None:
+        return want_w_mm, want_h_mm
+    return round(w, 1), round(h, 1)
+
+
+def printable_page_mm(printer_name, paper_w_mm=None, paper_h_mm=None, caps=None):
+    """ناحیهٔ چاپیِ همان صفحه‌ای که کار با آن ارسال می‌شود (mm) — برای خط‌چین پیش‌نمایش.
+
+    قاعده: حاشیهٔ درایور = «رسانهٔ فیزیکی منهای ناحیهٔ چاپی»؛ همان حاشیه از
+    ابعاد کار (`job_paper_mm`) کم می‌شود. نتیجه: همان مستطیلی که ویندوز به کار
+    می‌دهد، همان هم خط‌چین پیش‌نمایش می‌شود. پیش از این خط‌چین از رسانهٔ درایور
+    می‌آمد ولی کار با ابعاد تنظیمات ارسال می‌شد؛ اگر این دو عدد یکی نبودند،
+    برش روی کاغذ **جایی جز خط‌چین** اتفاق می‌افتاد.
+    """
+    if caps is None:
+        caps = get_physical_caps(printer_name)
+    if not caps:
+        return None
+    try:
+        dpi_x, dpi_y = caps.get("dpi") or (PRINT_DPI, PRINT_DPI)
+        dpi_x = float(dpi_x or PRINT_DPI) or PRINT_DPI
+        dpi_y = float(dpi_y or PRINT_DPI) or PRINT_DPI
+        pr_w, pr_h = caps.get("printable_px") or (0, 0)
+        printable_w = float(pr_w) / dpi_x * 25.4
+        printable_h = float(pr_h) / dpi_y * 25.4
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    if not (2 <= printable_w <= 300 and 2 <= printable_h <= 300):
+        return None
+    media_w, media_h = _caps_media_mm(caps)
+    job_w, job_h = job_paper_mm_raw(paper_w_mm, paper_h_mm, media_w, media_h)
+    if job_w is None or job_h is None:
+        return sanitize_page_mm(printable_w, printable_h)
+    margin_w = max(0.0, (media_w if media_w is not None else job_w) - printable_w)
+    margin_h = max(0.0, (media_h if media_h is not None else job_h) - printable_h)
+    return sanitize_page_mm(job_w - margin_w, job_h - margin_h)
+
+
+def sanitize_page_mm(w, h):
+    """جفت ابعاد صفحه را در بازهٔ سالم (۵ تا ۳۰۰ میلی‌متر) برمی‌گرداند."""
+    return (round(min(300.0, max(5.0, float(w))), 2),
+            round(min(300.0, max(5.0, float(h))), 2))
+
+
+def job_paper_mm_raw(want_w_mm=None, want_h_mm=None, media_w=None, media_h=None):
+    """هستهٔ خالصِ `job_paper_mm` (بدون تماس با درایور) — قابل تست مستقیم."""
+    def pick(want, media):
+        values = []
+        for value in (want, media):
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                continue
+            if 5 <= number <= 300:
+                values.append(number)
+        return max(values) if values else None
+    return pick(want_w_mm, media_w), pick(want_h_mm, media_h)
+
+
 def get_physical_caps(printer_name):
     """ابعاد فیزیکی/ناحیهٔ چاپی را از درایور می‌خواند ← dict یا None (بهترین تلاش، فقط ویندوز)."""
     if sys.platform != "win32":
@@ -1252,6 +1341,15 @@ def _print_label_impl(printer_name, text, box=False, job_name="ICT Printer",
         hDC = None
         devmode_keepalive = None
         if paper_width_mm is not None and paper_height_mm is not None:
+            # ۱.۶۶.۱۲۰: کار هرگز کوچک‌تر از رسانهٔ واقعیِ درایور ارسال نمی‌شود.
+            # پیش از این، ابعاد تنظیمات بی‌قید روی درایور نوشته می‌شد؛ اگر لیبلِ
+            # واقعی بزرگ‌تر بود، هرچه بیرون از عددِ تنظیمات می‌افتاد روی کاغذ
+            # بریده می‌شد در حالی که خودِ لیبل جا داشت.
+            job_w_mm, job_h_mm = job_paper_mm(printer_name, paper_width_mm, paper_height_mm)
+            if (job_w_mm, job_h_mm) != (paper_width_mm, paper_height_mm):
+                debug_log(f"ابعاد کار به اندازهٔ رسانهٔ درایور بزرگ شد — تنظیمات "
+                          f"{paper_width_mm}×{paper_height_mm}mm ← کار {job_w_mm}×{job_h_mm}mm")
+            paper_width_mm, paper_height_mm = job_w_mm, job_h_mm
             try:
                 hDC, devmode_keepalive = _create_dc_with_devmode(printer_name, paper_width_mm, paper_height_mm)
                 debug_log(f"CreateDC با DEVMODE صریح موفق — صفحه {paper_width_mm}×{paper_height_mm}mm (روش Word/Chromium)")

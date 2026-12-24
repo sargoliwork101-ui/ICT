@@ -1,0 +1,833 @@
+{
+ "action_counts": {
+  "login_fail": 1,
+  "login_ok": 2,
+  "user_created": 1
+ },
+ "count_admins": 1,
+ "count_events": 4,
+ "count_events_admin": 2,
+ "dedup_admin": [
+  "serial",
+  "date",
+  "time"
+ ],
+ "dedup_global": [
+  "serial",
+  "date",
+  "time"
+ ],
+ "events_log": [
+  {
+   "action": "login_ok",
+   "actor": "",
+   "created_at": "2026-02-03 10:00:00",
+   "detail": "",
+   "id": 4,
+   "username": "quality1"
+  },
+  {
+   "action": "user_created",
+   "actor": "admin",
+   "created_at": "2026-01-02 09:40:00",
+   "detail": "operator",
+   "id": 3,
+   "username": "admin"
+  },
+  {
+   "action": "login_fail",
+   "actor": "",
+   "created_at": "2026-01-02 09:30:00",
+   "detail": "wrong_password",
+   "id": 2,
+   "username": "operator"
+  },
+  {
+   "action": "login_ok",
+   "actor": "",
+   "created_at": "2026-01-01 08:00:00",
+   "detail": "",
+   "id": 1,
+   "username": "admin"
+  }
+ ],
+ "events_log_admin": [
+  {
+   "action": "user_created",
+   "actor": "admin",
+   "created_at": "2026-01-02 09:40:00",
+   "detail": "operator",
+   "id": 3,
+   "username": "admin"
+  },
+  {
+   "action": "login_ok",
+   "actor": "",
+   "created_at": "2026-01-01 08:00:00",
+   "detail": "",
+   "id": 1,
+   "username": "admin"
+  }
+ ],
+ "events_log_search": [
+  {
+   "action": "login_ok",
+   "actor": "",
+   "created_at": "2026-02-03 10:00:00",
+   "detail": "",
+   "id": 4,
+   "username": "quality1"
+  },
+  {
+   "action": "login_fail",
+   "actor": "",
+   "created_at": "2026-01-02 09:30:00",
+   "detail": "wrong_password",
+   "id": 2,
+   "username": "operator"
+  },
+  {
+   "action": "login_ok",
+   "actor": "",
+   "created_at": "2026-01-01 08:00:00",
+   "detail": "",
+   "id": 1,
+   "username": "admin"
+  }
+ ],
+ "fail_lines": [
+  {
+   "board": "B3",
+   "ch_n": "-0.40",
+   "ch_p": "1.20",
+   "device": "R1",
+   "error_pct": "1.9",
+   "file_name": "Board_2.txt",
+   "id": 1,
+   "ideal": "10K",
+   "lc": "0.80",
+   "line_no": 0,
+   "meas": "9.81K",
+   "report_name": "Board_2.txt",
+   "result": "FAIL",
+   "run_date": "01/06/26",
+   "run_key": "d1baab3f1824746c0ba5510f3264f63235ec347ed25a95b2b61eb0e44abc986c",
+   "run_time": "09:00:00",
+   "serial": "SN-2",
+   "source_folder": "D:/reports",
+   "std": "10%",
+   "step": "1",
+   "t_n": "-5.0",
+   "t_p": "25.0",
+   "type": "resistor"
+  },
+  {
+   "board": "B3",
+   "ch_n": "-0.05",
+   "ch_p": "0.10",
+   "device": "C7",
+   "error_pct": "4.0",
+   "file_name": "Board_2.txt",
+   "id": 2,
+   "ideal": "100n",
+   "lc": "0.02",
+   "line_no": 1,
+   "meas": "104n",
+   "report_name": "Board_2.txt",
+   "result": "PASS",
+   "run_date": "01/06/26",
+   "run_key": "d1baab3f1824746c0ba5510f3264f63235ec347ed25a95b2b61eb0e44abc986c",
+   "run_time": "09:00:00",
+   "serial": "SN-2",
+   "source_folder": "D:/reports",
+   "std": "5%",
+   "step": "2",
+   "t_n": "-4.0",
+   "t_p": "24.0",
+   "type": "capacitor"
+  }
+ ],
+ "fail_lines_unique": [
+  {
+   "board": "B3",
+   "ch_n": "-0.40",
+   "ch_p": "1.20",
+   "device": "R1",
+   "error_pct": "1.9",
+   "file_name": "Board_2.txt",
+   "id": 1,
+   "ideal": "10K",
+   "lc": "0.80",
+   "line_no": 0,
+   "meas": "9.81K",
+   "repeat_count": 1,
+   "report_name": "Board_2.txt",
+   "result": "FAIL",
+   "run_date": "01/06/26",
+   "run_key": "d1baab3f1824746c0ba5510f3264f63235ec347ed25a95b2b61eb0e44abc986c",
+   "run_time": "09:00:00",
+   "serial": "SN-2",
+   "source_folder": "D:/reports",
+   "std": "10%",
+   "step": "1",
+   "t_n": "-5.0",
+   "t_p": "25.0",
+   "type": "resistor"
+  },
+  {
+   "board": "B3",
+   "ch_n": "-0.05",
+   "ch_p": "0.10",
+   "device": "C7",
+   "error_pct": "4.0",
+   "file_name": "Board_2.txt",
+   "id": 2,
+   "ideal": "100n",
+   "lc": "0.02",
+   "line_no": 1,
+   "meas": "104n",
+   "repeat_count": 1,
+   "report_name": "Board_2.txt",
+   "result": "PASS",
+   "run_date": "01/06/26",
+   "run_key": "d1baab3f1824746c0ba5510f3264f63235ec347ed25a95b2b61eb0e44abc986c",
+   "run_time": "09:00:00",
+   "serial": "SN-2",
+   "source_folder": "D:/reports",
+   "std": "5%",
+   "step": "2",
+   "t_n": "-4.0",
+   "t_p": "24.0",
+   "type": "capacitor"
+  }
+ ],
+ "failed_items": [
+  {
+   "filename": "Board_4.txt",
+   "unique_id": "SN-3"
+  }
+ ],
+ "history": [
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-02-10 13:00:00",
+   "detail": "خطای درایور",
+   "filename": "Board_5.txt",
+   "id": 6,
+   "print_error": "",
+   "printed": 0,
+   "printer": "POSTEK C168 300s",
+   "result": "error",
+   "serial": "SN-4",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-4",
+   "user": "admin"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-02-01 12:00:00",
+   "detail": "کاغذ تمام شد",
+   "filename": "Board_4.txt",
+   "id": 5,
+   "print_error": "",
+   "printed": 0,
+   "printer": "POSTEK C168 300s",
+   "result": "failed",
+   "serial": "SN-3",
+   "status": "FAIL",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-3",
+   "user": "operator"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-08 11:00:00",
+   "detail": "تکراری",
+   "filename": "Board_1.txt",
+   "id": 4,
+   "print_error": "",
+   "printed": 0,
+   "printer": "POSTEK C168 300s",
+   "result": "duplicate",
+   "serial": "SN-1",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-1|01/05/26|08:00:00",
+   "user": "operator"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-07 10:00:00",
+   "detail": "شاهد",
+   "filename": "Board_3.txt",
+   "id": 3,
+   "print_error": "",
+   "printed": 1,
+   "printer": "POSTEK C168 300s",
+   "result": "witness",
+   "serial": "",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "W-1",
+   "user": "admin"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-06 09:00:00",
+   "detail": "",
+   "filename": "Board_2.txt",
+   "id": 2,
+   "print_error": "",
+   "printed": 1,
+   "printer": "POSTEK C168 300s",
+   "result": "printed",
+   "serial": "SN-2",
+   "status": "FAIL",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-2|01/06/26|09:00:00",
+   "user": "operator"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-05 08:00:00",
+   "detail": "چاپ PASS",
+   "filename": "Board_1.txt",
+   "id": 1,
+   "print_error": "",
+   "printed": 1,
+   "printer": "POSTEK C168 300s",
+   "result": "printed",
+   "serial": "SN-1",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-1|01/05/26|08:00:00",
+   "user": "admin"
+  }
+ ],
+ "history_days": [],
+ "history_search": [
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-06 09:00:00",
+   "detail": "",
+   "filename": "Board_2.txt",
+   "id": 2,
+   "print_error": "",
+   "printed": 1,
+   "printer": "POSTEK C168 300s",
+   "result": "printed",
+   "serial": "SN-2",
+   "status": "FAIL",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-2|01/06/26|09:00:00",
+   "user": "operator"
+  }
+ ],
+ "is_duplicate_serial": false,
+ "is_printed": true,
+ "kv_printer": "POSTEK C168 300s",
+ "last_login_admin": "2026-01-01 08:00:00",
+ "period_days": 1,
+ "permissions_operator": [
+  "history"
+ ],
+ "queue_counts": {
+  "dismissed": 0,
+  "done": 0,
+  "failed": 0,
+  "pending": 1,
+  "running": 0,
+  "uncertain": 1
+ },
+ "queue_uncertain": [
+  {
+   "claim_token": null,
+   "created_at": "2026-01-06 09:00:00",
+   "detail": "برق رفت",
+   "id": 2,
+   "path": "D:/watch/b.txt",
+   "signature": "sig-2",
+   "state": "uncertain",
+   "updated_at": "2026-01-06 09:00:00",
+   "watch_root": "D:/watch"
+  }
+ ],
+ "serial_history": [
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-08 11:00:00",
+   "detail": "تکراری",
+   "filename": "Board_1.txt",
+   "id": 4,
+   "print_error": "",
+   "printed": 0,
+   "printer": "POSTEK C168 300s",
+   "result": "duplicate",
+   "serial": "SN-1",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-1|01/05/26|08:00:00",
+   "user": "operator"
+  },
+  {
+   "approval_reason": "",
+   "confirmer": "",
+   "created_at": "2026-01-05 08:00:00",
+   "detail": "چاپ PASS",
+   "filename": "Board_1.txt",
+   "id": 1,
+   "print_error": "",
+   "printed": 1,
+   "printer": "POSTEK C168 300s",
+   "result": "printed",
+   "serial": "SN-1",
+   "status": "PASS",
+   "test_date": "",
+   "test_status": "",
+   "test_time": "",
+   "unique_id": "SN-1|01/05/26|08:00:00",
+   "user": "admin"
+  }
+ ],
+ "stats": {
+  "days": 1,
+  "duplicates": 1,
+  "errors": 1,
+  "fail_printed": 1,
+  "failed": 1,
+  "incomplete": 0,
+  "missing_field": 0,
+  "pass_printed": 1,
+  "period_label": "۱ روز — از نیمه‌شب امروز",
+  "printed": 2,
+  "since": "",
+  "skipped_empty": 0,
+  "total": 6,
+  "witness": 1
+ },
+ "stats_days": {
+  "days": 1,
+  "duplicates": 0,
+  "errors": 0,
+  "fail_printed": 0,
+  "failed": 0,
+  "incomplete": 0,
+  "missing_field": 0,
+  "pass_printed": 0,
+  "period_label": "۱ روز — از نیمه‌شب امروز",
+  "printed": 0,
+  "since": "2026-12-21T00:00:00",
+  "skipped_empty": 0,
+  "total": 0,
+  "witness": 0
+ },
+ "stats_since": {
+  "days": 1,
+  "duplicates": 0,
+  "errors": 1,
+  "fail_printed": 0,
+  "failed": 1,
+  "incomplete": 0,
+  "missing_field": 0,
+  "pass_printed": 0,
+  "period_label": "۱ روز — از نیمه‌شب امروز",
+  "printed": 0,
+  "since": "2026-02-01",
+  "skipped_empty": 0,
+  "total": 2,
+  "witness": 0
+ },
+ "user_admin": {
+  "code": "A1",
+  "created_at": "2026-01-01 08:00:00",
+  "dedup_parts": [
+   "serial",
+   "date",
+   "time"
+  ],
+  "dedup_parts_set": true,
+  "dedup_parts_text": "serial,date,time",
+  "dup_quota_daily": 0,
+  "permissions": [
+   "print",
+   "settings",
+   "history"
+  ],
+  "permissions_text": "history,print,settings",
+  "role": "admin",
+  "username": "admin"
+ },
+ "user_profile_admin": {
+  "duplicates": 0,
+  "errors": 1,
+  "fail_printed": 0,
+  "failed": 0,
+  "first_at": "2026-01-05 08:00:00",
+  "last_at": "2026-02-10 13:00:00",
+  "pass_printed": 1,
+  "printed": 1,
+  "printers": [
+   {
+    "count": 3,
+    "printer": "POSTEK C168 300s"
+   }
+  ],
+  "recent": [
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-02-10 13:00:00",
+    "detail": "خطای درایور",
+    "filename": "Board_5.txt",
+    "id": 6,
+    "print_error": "",
+    "printed": 0,
+    "printer": "POSTEK C168 300s",
+    "result": "error",
+    "serial": "SN-4",
+    "status": "PASS",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "SN-4",
+    "user": "admin"
+   },
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-01-07 10:00:00",
+    "detail": "شاهد",
+    "filename": "Board_3.txt",
+    "id": 3,
+    "print_error": "",
+    "printed": 1,
+    "printer": "POSTEK C168 300s",
+    "result": "witness",
+    "serial": "",
+    "status": "PASS",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "W-1",
+    "user": "admin"
+   },
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-01-05 08:00:00",
+    "detail": "چاپ PASS",
+    "filename": "Board_1.txt",
+    "id": 1,
+    "print_error": "",
+    "printed": 1,
+    "printer": "POSTEK C168 300s",
+    "result": "printed",
+    "serial": "SN-1",
+    "status": "PASS",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "SN-1|01/05/26|08:00:00",
+    "user": "admin"
+   }
+  ],
+  "recent_days": [
+   {
+    "count": 0,
+    "date": "2026-12-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-16"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-17"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-18"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-19"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-20"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-21"
+   }
+  ],
+  "skipped_empty": 0,
+  "tests": 1,
+  "total_events": 3,
+  "unique_ids": 3,
+  "user": "admin",
+  "witness": 1
+ },
+ "user_profile_operator": {
+  "duplicates": 1,
+  "errors": 0,
+  "fail_printed": 1,
+  "failed": 1,
+  "first_at": "2026-01-06 09:00:00",
+  "last_at": "2026-02-01 12:00:00",
+  "pass_printed": 0,
+  "printed": 1,
+  "printers": [
+   {
+    "count": 3,
+    "printer": "POSTEK C168 300s"
+   }
+  ],
+  "recent": [
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-02-01 12:00:00",
+    "detail": "کاغذ تمام شد",
+    "filename": "Board_4.txt",
+    "id": 5,
+    "print_error": "",
+    "printed": 0,
+    "printer": "POSTEK C168 300s",
+    "result": "failed",
+    "serial": "SN-3",
+    "status": "FAIL",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "SN-3",
+    "user": "operator"
+   },
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-01-08 11:00:00",
+    "detail": "تکراری",
+    "filename": "Board_1.txt",
+    "id": 4,
+    "print_error": "",
+    "printed": 0,
+    "printer": "POSTEK C168 300s",
+    "result": "duplicate",
+    "serial": "SN-1",
+    "status": "PASS",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "SN-1|01/05/26|08:00:00",
+    "user": "operator"
+   },
+   {
+    "approval_reason": "",
+    "confirmer": "",
+    "created_at": "2026-01-06 09:00:00",
+    "detail": "",
+    "filename": "Board_2.txt",
+    "id": 2,
+    "print_error": "",
+    "printed": 1,
+    "printer": "POSTEK C168 300s",
+    "result": "printed",
+    "serial": "SN-2",
+    "status": "FAIL",
+    "test_date": "",
+    "test_status": "",
+    "test_time": "",
+    "unique_id": "SN-2|01/06/26|09:00:00",
+    "user": "operator"
+   }
+  ],
+  "recent_days": [
+   {
+    "count": 0,
+    "date": "2026-12-15"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-16"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-17"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-18"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-19"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-20"
+   },
+   {
+    "count": 0,
+    "date": "2026-12-21"
+   }
+  ],
+  "skipped_empty": 0,
+  "tests": 1,
+  "total_events": 3,
+  "unique_ids": 3,
+  "user": "operator",
+  "witness": 0
+ },
+ "users_detailed": [
+  {
+   "code": "A1",
+   "created_at": "2026-01-01 08:00:00",
+   "dedup_parts": [
+    "serial",
+    "date",
+    "time"
+   ],
+   "dedup_parts_set": true,
+   "dedup_parts_text": "serial,date,time",
+   "dup_quota_daily": 0,
+   "last_login": "2026-01-01 08:00:00",
+   "permissions": [
+    "print",
+    "settings",
+    "history"
+   ],
+   "permissions_text": "history,print,settings",
+   "role": "admin",
+   "username": "admin"
+  },
+  {
+   "code": "O1",
+   "created_at": "2026-01-01 08:05:00",
+   "dedup_parts": [
+    "serial",
+    "date",
+    "time"
+   ],
+   "dedup_parts_set": true,
+   "dedup_parts_text": "serial,date,time",
+   "dup_quota_daily": 3,
+   "last_login": "",
+   "permissions": [
+    "history"
+   ],
+   "permissions_text": "history",
+   "role": "operator",
+   "username": "operator"
+  },
+  {
+   "code": "Q1",
+   "created_at": "2026-01-02 09:00:00",
+   "dedup_parts": [],
+   "dedup_parts_set": true,
+   "dedup_parts_text": "",
+   "dup_quota_daily": 0,
+   "last_login": "2026-02-03 10:00:00",
+   "permissions": [],
+   "permissions_text": "",
+   "role": "quality",
+   "username": "quality1"
+  }
+ ],
+ "users_plain": [
+  [
+   "admin",
+   "admin"
+  ],
+  [
+   "operator",
+   "operator"
+  ],
+  [
+   "quality1",
+   "quality"
+  ]
+ ],
+ "witness_by_code": {
+  "code": "W-1",
+  "copies": 1,
+  "created_at": "2026-01-01 08:00:00",
+  "elements": "",
+  "font_px": "12",
+  "id": 1,
+  "offset_x_mm": "0.5",
+  "offset_y_mm": "-0.5",
+  "part_barcode": "BC-1",
+  "print_on_fail": 1,
+  "print_on_pass": 1,
+  "render_mode": "text",
+  "style": "bold",
+  "template": "کد {code}\nتاریخ {date}",
+  "title": "نمونهٔ خط ۲",
+  "updated_at": "2026-01-01 08:00:00"
+ },
+ "witness_count": 2,
+ "witness_list": [
+  {
+   "code": "W-1",
+   "copies": 1,
+   "created_at": "2026-01-01 08:00:00",
+   "elements": "",
+   "font_px": "12",
+   "id": 1,
+   "offset_x_mm": "0.5",
+   "offset_y_mm": "-0.5",
+   "part_barcode": "BC-1",
+   "print_on_fail": 1,
+   "print_on_pass": 1,
+   "render_mode": "text",
+   "style": "bold",
+   "template": "کد {code}\nتاریخ {date}",
+   "title": "نمونهٔ خط ۲",
+   "updated_at": "2026-01-01 08:00:00"
+  },
+  {
+   "code": "W-2",
+   "copies": 2,
+   "created_at": "2026-01-02 09:00:00",
+   "elements": "",
+   "font_px": "",
+   "id": 2,
+   "offset_x_mm": "0",
+   "offset_y_mm": "0",
+   "part_barcode": "",
+   "print_on_fail": 0,
+   "print_on_pass": 1,
+   "render_mode": "qr",
+   "style": "",
+   "template": "متن ساده",
+   "title": "",
+   "updated_at": "2026-01-02 09:00:00"
+  }
+ ]
+}

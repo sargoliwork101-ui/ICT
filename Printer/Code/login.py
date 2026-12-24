@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import auth
+import users_policy
 import db
 import theme
 try:
@@ -72,7 +73,9 @@ def run_login(db_path):
     tk.Label(inner, text="نام کاربری", bg=_CARD, fg=_MUTED,
              font=("Vazirmatn", 9)).pack(anchor="e")
     # «آخرین کاربر» یادش می‌ماند (۱.۳۴.۰) — فقط نام کاربری، هرگز رمز
-    last_user = auth.remembered_username(db_path)
+    # ۱.۶۶.۱۲۱: نام کاربری ادمین هرگز روی صفحهٔ ورود پیش‌پر نمی‌شود
+    last_user = users_policy.prefill_for_db(
+        db_path, auth.remembered_username(db_path))
     var_user = tk.StringVar(value=last_user)
     ent_user = tk.Entry(inner, textvariable=var_user, font=("Vazirmatn", 11),
                         width=30, justify="right", **theme.entry_widget_kwargs(_P))

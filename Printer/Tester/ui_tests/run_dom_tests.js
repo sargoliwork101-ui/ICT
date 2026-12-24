@@ -404,6 +404,151 @@ async function main() {
         plainReadout.indexOf("\u2066X = +1.50 mm") === 0 && plainReadout.endsWith("Y = -2.00 mm\u2069"),
         plainReadout);
 
+  // ---- ۱.۶۶.۱۱۶) پنجرهٔ «پروندهٔ کاربر» ۷۰٪ عرض کل تصویر ----
+  // خواستهٔ صاحب پروژه: «عرض این صفحه پروندهٔ هر کاربر رو بزرگ‌تر کن، باید ۷۰
+  // درصد عرض کل تصویر بشه». این‌جا آبشار واقعیِ CSS سنجیده می‌شود (نه متن):
+  // قاعدهٔ برندهٔ `width`/`max-width` همین کارت باید ۷۰vw باشد و قاعدهٔ عمومیِ
+  // پایین‌ترِ فایل (که عرضِ مودال‌ها را به ۵۶۰ پیکسل می‌بُرد) نباید ببرد.
+  const profileCard = document.querySelector("#modal-profile .profile-card");
+  const profileStyle = profileCard ? window.getComputedStyle(profileCard) : null;
+  // jsdom مقدار vw را به پیکسل تبدیل می‌کند؛ پس با ۷۰٪ عرضِ پنجره مقایسه می‌شود.
+  const wanted70 = Math.round(window.innerWidth * 0.7 * 10) / 10;
+  const near = (value) => Math.abs(parseFloat(value) - wanted70) <= 1.5;
+  check("پنجرهٔ پروندهٔ کاربر ۷۰٪ عرض تصویر است",
+        !!profileStyle && near(profileStyle.width) && near(profileStyle.maxWidth),
+        profileStyle
+          ? "width=" + profileStyle.width + " max-width=" + profileStyle.maxWidth
+            + " (باید ≈" + wanted70 + "px باشد)"
+          : "کارتِ پرونده پیدا نشد");
+  const uiCss = fs.readFileSync(path.join(UI_DIR, "style.css"), "utf8");
+  check("پنجرهٔ پرونده در صفحهٔ باریک از پنجره بیرون نمی‌زند",
+        /#modal-profile \.profile-card\{width:calc\(100vw - 16px\)/.test(uiCss),
+        "قاعدهٔ صفحهٔ باریک پیدا نشد");
+
+  // ---- ۱.۶۶.۱۱۸) «ذخیره» و «تغییر رمز» یکی شده‌اند ----
+  // خواستهٔ صاحب پروژه: دکمهٔ جداگانهٔ «تغییر رمز» در صفحهٔ کاربران حذف شود و
+  // رمز با همان «ذخیره» نوشته شود. این‌جا رفتار واقعی سنجیده می‌شود: پلِ
+  // pywebview را جایگزین می‌کنیم، فرمِ کاربر را پر می‌کنیم، «ذخیره» را
+  // می‌زنیم و می‌بینیم چه چیزی به پایتون فرستاده می‌شود.
+  check("دکمهٔ جداگانهٔ «تغییر رمز» در صفحهٔ کاربران نیست",
+        !document.getElementById("btn-password"),
+        "btn-password حذف نشده است");
+  const sent = [];
+  window.pywebview = {
+    api: new Proxy({}, {
+      get: (_target, name) => (...args) => {
+        sent.push({ method: String(name), args });
+        if (String(name) === "list_users" || String(name) === "snapshot") {
+          return Promise.resolve({ ok: true, users: [], roles: ["admin", "operator"],
+            users_ready: true, message: "" });
+        }
+        return Promise.resolve({ ok: true, message: "ذخیره شد", users: [] });
+      },
+    }),
+  };
+  document.getElementById("tab-users")?.click?.();
+  window.showView?.("users");
+  await sleep(60);
+  // ---- ۱.۶۶.۱۲۲) «رمز» و «تکرار رمز» روبروی هم ----
+  // خواستهٔ صاحب پروژه: «توی تب کاربران رمز و تکرار رمز رو بزار روبروی هم باشه
+  // کادر هاش». در RTL، فرزندِ اولِ هر ردیف سمتِ راست می‌نشیند؛ پس اگر این دو
+  // کادر دو فرزندِ **پشت‌سرهم** و با اندیسِ زوج (شروعِ ردیف) در همان شبکهٔ
+  // دوستونی باشند، قطعاً در یک ردیف و روبروی هم‌اند.
+  const passField = document.getElementById("f-password").closest(".field");
+  const confirmField = document.getElementById("f-confirm").closest(".field");
+  const passGrid = passField && passField.parentElement;
+  const gridStyle = passGrid ? window.getComputedStyle(passGrid) : null;
+  const gridColumns = gridStyle ? gridStyle.gridTemplateColumns.split(" ").filter(Boolean) : [];
+  const gridKids = passGrid ? [...passGrid.children] : [];
+  const passIndex = gridKids.indexOf(passField);
+  check("کادر «رمز» و «تکرار رمز» در یک ردیف و روبروی هم‌اند",
+        Boolean(passField) && passGrid === (confirmField && confirmField.parentElement)
+        && gridKids.indexOf(confirmField) === passIndex + 1 && passIndex >= 0
+        && passIndex % 2 === 0 && gridColumns.length === 2,
+        "index=" + passIndex + " · ستون‌ها=" + gridColumns.length);
+  check("کادر «رمز» بلافاصله پس از نقش و پیش از «کد کاربر» است",
+        gridKids.indexOf(passField) === 2
+        && gridKids.indexOf(document.getElementById("f-code").closest(".field")) > passIndex + 1,
+        "index=" + passIndex);
+
+  // مسیرِ «ویرایش کاربرِ موجود» (همان چیزی که ادمین انجام می‌دهد)
+  window.eval("STATE.selected = 'operator';");
+  document.getElementById("f-username").value = "operator";
+  document.getElementById("f-password").value = "New1234!";
+  document.getElementById("f-confirm").value = "New1234!";
+  document.getElementById("f-role").value = "operator";
+  document.getElementById("btn-save").click();
+  await sleep(160);
+  const saveCall = sent.find((item) => item.method === "update_user" || item.method === "create_user");
+  const payload = saveCall && saveCall.args && saveCall.args[0] ? saveCall.args[0] : {};
+  check("«ذخیره» رمزِ تایپ‌شده را همراهِ تنظیمات می‌فرستد",
+        Boolean(saveCall) && saveCall.method === "update_user"
+        && payload.password === "New1234!" && payload.confirm === "New1234!",
+        saveCall ? JSON.stringify({ method: saveCall.method, password: payload.password }) : "درخواستی فرستاده نشد");
+  check("پس از ذخیرهٔ موفق، کادرهای رمز خالی می‌شوند",
+        document.getElementById("f-password").value === ""
+        && document.getElementById("f-confirm").value === "",
+        "value=" + document.getElementById("f-password").value);
+
+  // ---- ۱.۶۶.۱۱۹) ویرایشِ بعدی باید «ذخیره‌نشده» بماند ----
+  // ریشهٔ گزارش «جایگاه را تنظیم می‌کنم ولی بعداً همان قدیمی می‌شود»: پرچم
+  // `savedNow` پس از یک‌بار «ثبت جایگاه» روشن می‌ماند و ویرایش‌های بعدیِ همان
+  // نشست «ذخیره‌شده» حساب می‌شدند؛ پس هنگام بستن هم هشداری نمی‌آمد و آخرین
+  // تغییر هرگز به پایتون نمی‌رسید. این‌جا رفتار واقعی سنجیده می‌شود.
+  const previewPayload = { ok: true, kind: "witness", label: "برگهٔ شاهد 123111",
+    offset: [0, 0], print_shift: [0, 0], room: [[-10, 10], [-10, 10], [-10, 10], [-10, 10]],
+    lines: [], render_mode: "text", code_svg: "", code_warn: "", elements: [],
+    font_mm: 3.2, font_px: 32, style: "", style_flags: {}, style_css: {}, style_text: "ساده",
+    line_step_mm: 4, off_page: false, paper_w_mm: 40, paper_h_mm: 20,
+    canvas_w_mm: 60, canvas_h_mm: 40, page_w_mm: 40, page_h_mm: 20,
+    dev_w: 320, dev_h: 160, using_driver_area: false, physical: null };
+  const posCalls = [];
+  window.pywebview = {
+    api: new Proxy({}, {
+      get: (_target, name) => (...args) => {
+        const method = String(name);
+        posCalls.push(method);
+        if (method === "position_preview") return Promise.resolve(Object.assign({}, previewPayload));
+        if (method === "position_commit") {
+          return Promise.resolve(Object.assign({}, previewPayload, {
+            offset: [Number(args[1]) || 0, Number(args[2]) || 0],
+            saved: true, message: "جایگاه ثبت شد." }));
+        }
+        if (method === "position_save_elements") {
+          return Promise.resolve({ ok: true, message: "چیدمان ذخیره شد." });
+        }
+        if (method === "position_preview_elements") {
+          return Promise.resolve({ ok: true, elements: [] });
+        }
+        return Promise.resolve({ ok: true, message: "" });
+      },
+    }),
+  };
+  window.eval("WITNESS.rows = [{ id: 7, code: '123111', title: 'نمونه', template: '{serial}',"
+    + " render_mode: 'text', copies: 1, offset_x_mm: '0', offset_y_mm: '0', elements: '' }];"
+    + " WITNESS.selected = witnessKey(WITNESS.rows[0]);");
+  await window.eval("openPosition('witness')");
+  await sleep(120);
+  check("پنجرهٔ «پیش‌نمایش و جایگاه» برای کد شاهد باز شد",
+        document.getElementById("modal-position").hidden === false,
+        "hidden=" + document.getElementById("modal-position").hidden);
+  await window.eval("commitPosition().catch(() => {})");
+  await sleep(80);
+  check("«ثبت جایگاه» جایگاه را به پایتون می‌فرستد",
+        posCalls.includes("position_commit"), posCalls.join(","));
+  check("پس از ثبتِ موفق، وضعیت «ذخیره‌شده» است",
+        window.eval("POS.savedNow") === true, String(window.eval("POS.savedNow")));
+  window.eval("POS.x = 3.5; rememberPositionEdit();");
+  check("ویرایشِ بعد از ثبت دوباره «ذخیره‌نشده» حساب می‌شود",
+        window.eval("POS.savedNow") === false, String(window.eval("POS.savedNow")));
+  window.eval("(() => { const original = toast; window.__posToasts = [];"
+    + " window.toast = (m, k) => { window.__posToasts.push(String(m)); return original(m, k); }; })()");
+  window.eval("closePosition()");
+  await sleep(60);
+  check("بستنِ پنجره با تغییرِ ثبت‌نشده هشدار می‌دهد",
+        window.eval("window.__posToasts.join(' | ')").includes("ثبت نشد"),
+        window.eval("window.__posToasts.join(' | ')"));
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

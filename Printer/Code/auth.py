@@ -42,11 +42,19 @@ def action_label(action):
     return ACTION_LABELS.get(action, action or "")
 
 
-def _users_ddl():
-    """DDL جدول کاربران با CHECK نقش‌های فعلی (برای Migration نقش‌های تازه)."""
+def _users_ddl(name="users"):
+    """DDL جدول کاربران با CHECK نقش‌های فعلی (برای Migration نقش‌های تازه).
+
+    ۱.۶۶.۱۱۲ (آدرس‌دهیِ مدرن): کلید اصلیِ داخلی «شناسهٔ عددی» است (``id``) و
+    نام کاربری یکتا می‌ماند. چرا: طبق اصول SQL، ردیف‌های دیگر (تاریخچهٔ چاپ،
+    لاگ حساب، جمع‌های روزانه) با یک عدد کوچک به کاربر وصل می‌شوند، نه با تکرارِ
+    متنِ نام؛ و اگر روزی نام کاربری عوض شود، پیوندها سالم می‌مانند. نام کاربری
+    **حذف نمی‌شود** و همان ستونِ نمایش است (پس ظاهر و خروجی‌ها یکی است).
+    """
     roles_sql = ", ".join("'%s'" % role for role in _ROLES)
-    return f"""CREATE TABLE IF NOT EXISTS users(
-                username TEXT PRIMARY KEY,
+    return f"""CREATE TABLE IF NOT EXISTS {name}(
+                id INTEGER PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
                 role TEXT NOT NULL CHECK(role IN ({roles_sql})),
                 salt TEXT NOT NULL,
                 hash TEXT NOT NULL,
@@ -55,6 +63,120 @@ def _users_ddl():
                 dedup_parts TEXT,
                 dup_quota_daily INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL)"""
+
+
+# ---------------------------------------------------------------- پیوند عددیِ کاربر
+# ۱.۶۶.۱۱۲: تاریخچهٔ چاپ و لاگ حساب هر دو ستون ``user_id`` دارند که به
+# ``users.id`` اشاره می‌کند. دو چیز این پیوند را نگه می‌دارد:
+#   ۱) پرکردنِ یک‌باره از روی نام کاربری (``relink_user_ids``)
+#   ۲) تریگرِ زیر، که همان کارِ ``ON DELETE SET NULL`` را انجام می‌دهد:
+#      با حذف یک کاربر، هیچ ردیفی پاک نمی‌شود؛ فقط آدرسِ عددیِ آن ردیف‌ها
+#      NULL می‌شود و نمایش مثل قبل از روی نامِ متنی ادامه پیدا می‌کند.
+#      (چرا تریگر و نه کلید خارجی؟ SQLite با ALTER نمی‌تواند کلید خارجی به
+#      جدولِ موجود اضافه کند و بازسازیِ جدولِ تاریخچه وسطِ کارِ چاپ ریسک دارد.)
+USERS_UNLINK_TRIGGER = """CREATE TRIGGER IF NOT EXISTS trg_users_unlink
+AFTER DELETE ON users BEGIN
+    UPDATE events SET user_id = NULL WHERE user_id = OLD.id;
+    UPDATE account_events SET user_id = NULL WHERE user_id = OLD.id;
+END"""
+
+# آخرین شناسه‌ای که پیوندش بررسی شده — تا هر بار بالا آمدنِ برنامه کلِ جدول اسکن نشود
+USER_LINK_KEYS = {"events": "user_links_events_id",
+                  "account_events": "user_links_account_events_id"}
+
+
+def _columns(conn, table):
+    return [row["name"] for row in conn.execute("PRAGMA table_info(%s)" % table)]
+
+
+def _table_names(conn):
+    return {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def _same_users(conn, old_table):
+    """آیا نسخهٔ قدیمیِ جدول کاربران مو‌به‌مو در جدول فعلی هست؟ (قبل از آزادکردنِ فضا)"""
+    try:
+        old_rows = int(conn.execute("SELECT COUNT(*) FROM %s" % old_table).fetchone()[0] or 0)
+        new_rows = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
+        if old_rows != new_rows:
+            return False
+        bad = conn.execute(
+            "SELECT COUNT(*) FROM %s o LEFT JOIN users u "
+            "ON LOWER(u.username)=LOWER(o.username) "
+            "WHERE u.username IS NULL OR u.salt<>o.salt OR u.hash<>o.hash "
+            "OR u.role<>o.role" % old_table).fetchone()[0]
+        return int(bad or 0) == 0
+    except Exception:
+        return False
+
+
+def relink_user_ids(db_path, batch=5000):
+    """پرکردنِ ``user_id`` از روی نام کاربری (تاریخچهٔ چاپ و لاگ حساب) + ساخت تریگر.
+
+    خروجی: ``{"status": "done|skipped|server", "events": n, "account_events": n,
+    "trigger": "ok|..."}``.
+
+    قاعده‌ها:
+    - دسته‌ای (batch) و «قابل‌ادامه»: نشانگرِ آخرین شناسهٔ بررسی‌شده در جدول
+      ``kv`` می‌ماند، پس هر بار فقط ردیف‌های تازه بررسی می‌شوند (سرعتِ بالا آمدن
+      برنامه با ۲۰۰ هزار ردیف هم دست‌نخورده می‌ماند).
+    - ردیف‌هایی که نامشان به هیچ کاربری نمی‌خورد، NULL می‌مانند و **پاک نمی‌شوند**؛
+      نمایش‌شان همان نامِ متنی است.
+    - هر خطایی فقط گزارش می‌شود؛ بالا آمدنِ برنامه نباید بشکند.
+    """
+    report = {"status": "skipped", "events": 0, "account_events": 0, "trigger": ""}
+    if not db_path or db.is_server_path(str(db_path)):
+        return report          # حالت سرور: اسکیما از خودِ کد ساخته می‌شود
+    try:
+        with _connect(db_path) as conn:
+            if not isinstance(conn, sqlite3.Connection):
+                return report
+            tables = _table_names(conn)
+            if "users" not in tables or "kv" not in tables:
+                return report
+            if "id" not in _columns(conn, "users"):
+                return report      # هنوز مهاجرتِ شناسه انجام نشده
+            if {"events", "account_events"} <= tables:
+                try:
+                    conn.execute(USERS_UNLINK_TRIGGER)
+                    report["trigger"] = "ok"
+                except Exception as exc:
+                    report["trigger"] = str(exc)
+            report["status"] = "done"
+            for table, column in (("events", "user"), ("account_events", "username")):
+                if table not in tables or "user_id" not in _columns(conn, table):
+                    continue
+                key = USER_LINK_KEYS[table]
+                row = conn.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+                try:
+                    done = int(str(row["value"]).strip() or 0) if row else 0
+                except (TypeError, ValueError):
+                    done = 0
+                top = int(conn.execute(
+                    "SELECT COALESCE(MAX(id), 0) FROM %s" % table).fetchone()[0] or 0)
+                if top <= done:
+                    continue
+                start = done
+                while start < top:
+                    end = start + batch
+                    conn.execute(
+                        "UPDATE %s SET user_id = (SELECT u.id FROM users u "
+                        "WHERE LOWER(u.username) = LOWER(%s.%s)) "
+                        "WHERE id > ? AND id <= ? AND user_id IS NULL "
+                        "AND COALESCE(%s, '') <> '' "
+                        "AND EXISTS (SELECT 1 FROM users u "
+                        "WHERE LOWER(u.username) = LOWER(%s.%s))"
+                        % (table, table, column, column, table, column),
+                        (start, end))
+                    report[table] += int(conn.execute("SELECT changes()").fetchone()[0] or 0)
+                    start = end
+                conn.execute(
+                    "INSERT INTO kv(key, value) VALUES(?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (key, str(top)))
+    except Exception as exc:               # pragma: no cover - محافظ
+        report.update(status="error", message=str(exc))
+    return report
 
 # قواعد نام کاربری و «کد» (کدی که ادمین به هر کاربر می‌دهد و با {user} روی لیبل چاپ می‌شود)
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
@@ -251,6 +373,11 @@ class UserStore:
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
         with _connect(db_path) as conn:
             conn.execute(_users_ddl())
+            # ۱.۶۶.۱۱۷: «این دیتابیس از قبل نسخهٔ ۱.۶۶.۵۴ به بعد را دیده؟»
+            # اگر user_meta از قبل بوده، مجوزهای خالی را **هیچ‌وقت** پر نمی‌کنیم
+            # (پایین‌تر توضیح داده شده). این پرچم باید پیش از ساختِ user_meta
+            # خوانده شود.
+            had_user_meta = "user_meta" in _table_names(conn)
             # Migration امن: ستون «کد» برای دیتابیس‌های قدیمی (بدون پاک‌کردن داده)
             columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
             if "code" not in columns:
@@ -269,14 +396,22 @@ class UserStore:
                 conn.execute(
                     "ALTER TABLE users ADD COLUMN dup_quota_daily INTEGER NOT NULL DEFAULT 0")
             self._seed_dedup_parts(conn)
-            # هر ردیف قدیمی که خالی است، پیش‌فرض نقش خودش را می‌گیرد
-            for row in conn.execute("SELECT username, role FROM users WHERE permissions=''"):
-                conn.execute("UPDATE users SET permissions=? WHERE username=?",
-                             (perms.serialize(perms.defaults_for(row["role"])),
-                              row["username"]))
+            # ۱.۶۶.۱۱۷ (باگ «تغییرات کاربران بعد از بستنِ برنامه برمی‌گردد»):
+            # این پرکردن قبلاً در **هر** بالا آمدنِ برنامه اجرا می‌شد. نتیجه: هر
+            # کاربری که ادمین عمداً همهٔ تیک‌هایش را برداشته بود (متنِ خالی یعنی
+            # «هیچ مجوزی»، نه «تنظیم‌نشده»)، دفعهٔ بعد مجوزهای پیش‌فرضِ نقشش را
+            # پس می‌گرفت — یعنی ذخیره پس از بستن و باز کردن برمی‌گشت.
+            # قاعدهٔ تازه: فقط دیتابیسِ خیلی قدیمی (بدون user_meta) یک‌بار پر
+            # می‌شود تا هیچ‌کس بی‌دلیل دسترسی‌اش را از دست ندهد؛ بعدش دیگر
+            # هرگز — «هیچ مجوزی» یک انتخابِ معتبرِ ادمین است.
+            self._seed_default_permissions(conn, had_user_meta)
             # Migration نقش‌های تازه (۱.۳۲.۰): جدول قدیمی CHECK دو‌نقشی دارد و اجازهٔ
             # INSERT نقش‌های تعمیرات/نت/کیفیت را نمی‌دهد → بازسازی امن با حفظ همهٔ داده‌ها
             self._migrate_roles(conn)
+            # ۱.۶۶.۱۱۲: شناسهٔ عددیِ کاربران (کلید اصلی). اگر دیتابیس قدیمی باشد،
+            # جدول با همان ستون‌ها و همان ردیف‌ها بازسازی می‌شود و نسخهٔ قبلی تا
+            # تأییدِ برابری به‌عنوان users_old_ids نگه داشته می‌شود.
+            self._ensure_user_ids(conn)
             # Migration (۱.۶۶.۵۴، ریز کردن دسترسی‌ها): «چاپ» دیگر پیش‌فرض
             # اپراتور نیست — یک‌بار از همهٔ ردیف‌های موجود برداشته می‌شود؛ علامت
             # در user_meta می‌ماند (پشتیبان کامل همین جدول را می‌برد) تا بعداً
@@ -304,10 +439,35 @@ class UserStore:
                 action TEXT NOT NULL,
                 actor TEXT NOT NULL DEFAULT '',
                 detail TEXT NOT NULL DEFAULT '',
-                created_at TEXT NOT NULL)""")
-            conn.execute("""CREATE INDEX IF NOT EXISTS idx_events_user
-                            ON account_events(username, created_at)""")
+                created_at TEXT NOT NULL,
+                user_id INTEGER)""")
+            # ۱.۶۶.۱۱۲: آدرسِ عددیِ کاربر روی هر رویداد حساب (نامِ متنی می‌ماند؛
+            # نمایش هیچ تغییری نمی‌کند و خروجی‌های خواندن همان ستون‌های قبلی‌اند).
+            if "user_id" not in {row["name"] for row in
+                                 conn.execute("PRAGMA table_info(account_events)")}:
+                conn.execute("ALTER TABLE account_events ADD COLUMN user_id INTEGER")
+            try:
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_account_events_user_id "
+                             "ON account_events(user_id)")
+            except Exception:
+                pass      # حالت سرور (MySQL) — بی‌ایندکس هم درست کار می‌کند
+            # ۱.۶۶.۱۱۰ (اصلاح باگ اسم تکراری): قبلاً همین نامِ idx_events_user
+            # برای account_events درخواست می‌شد؛ چون storage.py آن را روی events
+            # ساخته بود، IF NOT EXISTS بی‌صدا رد می‌کرد و این جدول **هیچ ایندکسی
+            # نداشت** (لاگ ورود اسکن کامل می‌شد). حالا ایندکس با نام درست و روی
+            # همان عبارتِ کوئری‌ها (LOWER(username)) ساخته می‌شود — بدون تغییر منطق.
+            try:
+                conn.execute("""CREATE INDEX IF NOT EXISTS idx_account_events_user_lower
+                                ON account_events(LOWER(username), id DESC)""")
+            except Exception:
+                pass      # حالت سرور (MySQL) ایندکسِ عبارتی ندارد
         self.ensure_default_users()
+        # ۱.۶۶.۱۱۲: پرکردنِ یک‌بارهٔ آدرس‌های عددیِ کاربر روی تاریخچه و لاگ حساب.
+        # هر خطایی فقط گزارش می‌شود — ورود به برنامه نباید به‌خاطرِ این بشکند.
+        try:
+            self.links = relink_user_ids(db_path)
+        except Exception as exc:            # pragma: no cover - محافظ
+            self.links = {"status": "error", "message": str(exc)}
 
     # -- نقش‌ها و لاگ ورود ------------------------------------------------
     @staticmethod
@@ -327,6 +487,89 @@ class UserStore:
         conn.execute(f"INSERT INTO users({columns}) SELECT {columns} FROM users_old_roles")
         conn.execute("DROP TABLE users_old_roles")
         return True
+
+    @staticmethod
+    def _ensure_user_ids(conn):
+        """ستون ``id`` را با بازسازیِ امن به جدول کاربران اضافه می‌کند.
+
+        مسیرِ امن (همان الگوی آزمودهٔ ۱.۶۶.۱۱۱):
+        ۱) ساخت ``users_id_tmp`` با همان ستون‌های فعلی + ``id``
+        ۲) کپیِ همهٔ ردیف‌ها (به‌ترتیبِ ردیفِ قدیمی، تا ترتیب شناسه‌ها ثابت باشد)
+        ۳) بررسی برابریِ تعداد؛ اگر یکی نبود → برگشتِ کامل (SAVEPOINT)
+        ۴) تغییر نام users → ``users_old_ids`` و tmp → users
+        ۵) در اجرای بعدی، اگر همهٔ ردیف‌ها مو‌به‌مو سرِ جایشان باشند،
+           ``users_old_ids`` آزاد می‌شود (فضا برمی‌گردد) — هیچ ردیفی گم نمی‌شود.
+
+        خروجی برای گزارش: {"status": "present|rebuilt|empty|error|server"}.
+        """
+        if not isinstance(conn, sqlite3.Connection):
+            return {"status": "server"}      # اسکیمای سرور از خودِ کد ساخته می‌شود
+        report = {"status": "present", "rows": 0}
+        tables = _table_names(conn)
+        if "users_old_ids" in tables:
+            if _same_users(conn, "users_old_ids"):
+                conn.execute("DROP TABLE users_old_ids")
+                report["old"] = "dropped"
+            else:
+                report["old"] = "kept"       # دست نمی‌زنیم؛ اول باید یکی باشند
+        columns = _columns(conn, "users")
+        if not columns:
+            return {"status": "empty"}
+        if "id" in columns:
+            return report
+        conn.execute("SAVEPOINT user_ids")
+        try:
+            if "users_id_tmp" in _table_names(conn):
+                conn.execute("DROP TABLE users_id_tmp")      # باقی‌ماندهٔ اجرای نیمه‌کاره
+            conn.execute(_users_ddl("users_id_tmp"))
+            names = ", ".join(columns)
+            conn.execute("INSERT INTO users_id_tmp(%s) SELECT %s FROM users "
+                         "ORDER BY rowid" % (names, names))
+            before = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
+            after = int(conn.execute("SELECT COUNT(*) FROM users_id_tmp").fetchone()[0] or 0)
+            if before != after:
+                raise RuntimeError("تعداد ردیف‌های کاربران یکی نشد: %s != %s" % (before, after))
+            conn.execute("ALTER TABLE users RENAME TO users_old_ids")
+            conn.execute("ALTER TABLE users_id_tmp RENAME TO users")
+            conn.execute("RELEASE user_ids")
+            report.update(status="rebuilt", rows=after)
+        except Exception as exc:            # pragma: no cover - محافظ
+            conn.execute("ROLLBACK TO user_ids")
+            conn.execute("RELEASE user_ids")
+            report.update(status="error", message=str(exc))
+        return report
+
+    PERMS_SEEDED_KEY = "perms_defaults_seeded_v117"
+
+    @classmethod
+    def _seed_default_permissions(cls, conn, had_user_meta):
+        """پرکردنِ **یک‌بارهٔ** مجوزهای خالی با پیش‌فرضِ نقش (۱.۶۶.۱۱۷).
+
+        چرا یک‌باره؟ متنِ خالی در ستون ``permissions`` معنایش «هیچ مجوزی» است
+        (``perms.effective`` هم همین را می‌فهمد)؛ پیش‌فرضِ نقش فقط وقتی معنا
+        دارد که ستون تازه ساخته شده باشد و هنوز هیچ‌کس تیک نزده باشد. اگر این
+        پرکردن هر بار اجرا شود، برداشتنِ همهٔ تیک‌ها هیچ‌وقت ذخیره نمی‌شود.
+
+        خروجی: True اگر این اجرا چیزی پر کرد.
+        """
+        conn.execute("CREATE TABLE IF NOT EXISTS user_meta("
+                     "key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        marker = conn.execute("SELECT 1 FROM user_meta WHERE key=?",
+                              (cls.PERMS_SEEDED_KEY,)).fetchone()
+        if marker:
+            return False              # قبلاً یک‌بار انجام شده — دست نمی‌زنیم
+        seeded = False
+        if not had_user_meta:         # دیتابیسِ خیلی قدیمی: یک‌بار پیش‌فرض بده
+            rows = conn.execute(
+                "SELECT username, role FROM users WHERE permissions=''").fetchall()
+            for row in rows:
+                conn.execute("UPDATE users SET permissions=? WHERE username=?",
+                             (perms.serialize(perms.defaults_for(row["role"])),
+                              row["username"]))
+            seeded = bool(rows)
+        conn.execute("INSERT OR REPLACE INTO user_meta(key, value) VALUES(?, '1')",
+                     (cls.PERMS_SEEDED_KEY,))
+        return seeded
 
     @staticmethod
     def _seed_dedup_parts(conn):
@@ -386,10 +629,12 @@ class UserStore:
         """
         username = normalize_username(username) or (username or "").strip() or "(ناشناس)"
         with _connect(self.db_path) as conn:
-            conn.execute("""INSERT INTO account_events(username, action, actor, detail, created_at)
-                            VALUES(?,?,?,?,?)""",
+            conn.execute("""INSERT INTO account_events(username, action, actor, detail,
+                                                      created_at, user_id)
+                            VALUES(?,?,?,?,?,?)""",
                          (username, str(action), actor or "", detail or "",
-                          datetime.now().strftime("%Y-%m-%dT%H:%M:%S")))
+                          datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                          db.user_id_for(conn, username)))
         return True
 
     def clear_events(self):
@@ -416,7 +661,10 @@ class UserStore:
     def list_events(self, limit=500, username=None, search="", actions=None, offset=0):
         """رویدادهای حساب، تازه‌ترین اول. limit=None/<=0 یعنی همهٔ رکوردها بدون سقف."""
         where, params = self._event_clauses(username=username, search=search, actions=actions)
-        query = "SELECT * FROM account_events" + where + " ORDER BY id DESC"
+        # ۱.۶۶.۱۱۲: ستون‌های نمایش صریح‌اند تا ستونِ داخلیِ user_id به خروجیِ
+        # رابط کاربری/پشتیبان نشت نکند (خروجی مو‌به‌مو همان قبلی است).
+        query = ("SELECT id, username, action, actor, detail, created_at "
+                 "FROM account_events" + where + " ORDER BY id DESC")
         if limit is not None:
             lim = int(limit)
             if lim > 0:
@@ -507,8 +755,19 @@ class UserStore:
         """حذف همهٔ حساب‌ها و ساخت دوبارهٔ حساب‌های پیش‌فرض (admin/admin و operator/operator).
         فقط برای حالت «رمز ادمین فراموش شده»؛ تاریخچهٔ چاپ دست‌نخورده می‌ماند."""
         with _connect(self.db_path) as conn:
+            # ۱.۶۶.۱۱۲: تریگر «حذف کاربر» آدرس‌های عددی را NULL می‌کند (هیچ ردیفی
+            # از تاریخچه پاک نمی‌شود). بعد از ساختِ دوبارهٔ حساب‌ها، نشانگرِ پیوند
+            # صفر می‌شود تا همان تاریخچه به شناسه‌های تازه وصل شود — یعنی رفتارِ
+            # قبلی («تاریخچهٔ همان نام کاربری دیده می‌شود») عیناً حفظ می‌شود.
             conn.execute("DELETE FROM users")
+            if "kv" in _table_names(conn):
+                for key in USER_LINK_KEYS.values():
+                    conn.execute("DELETE FROM kv WHERE key=?", (key,))
         self.ensure_default_users()
+        try:
+            relink_user_ids(self.db_path)
+        except Exception:                   # pragma: no cover - محافظ
+            pass
 
     # -- خواندن ------------------------------------------------------------
     def list_users(self):
@@ -539,6 +798,19 @@ class UserStore:
             item["last_login"] = self.last_login(r["username"])
             result.append(item)
         return result
+
+    def user_id(self, username):
+        """آدرسِ عددیِ یک کاربر (``users.id``) یا ``None``.
+
+        ۱.۶۶.۱۱۲: خروجیِ ``get_user`` عمداً دست‌نخورده مانده است (همان کلیدهای
+        قبلی، چون همان دیکشنری به رابط کاربری می‌رود)؛ شناسه از این متد گرفته
+        می‌شود. هر خطایی → ``None`` (هیچ مسیری نباید به‌خاطرِ آدرس بشکند).
+        """
+        try:
+            with _connect(self.db_path) as conn:
+                return db.user_id_for(conn, username)
+        except Exception:
+            return None
 
     def get_user(self, username):
         with _connect(self.db_path) as conn:

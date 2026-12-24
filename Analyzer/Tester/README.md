@@ -1,12 +1,20 @@
 # Tester — ICT Analyzer Pro
 
 این پوشه شامل فایل‌ها و برنامه‌های پایتونی برای تست برنامه است.
-طبق [قوانین کار](../WORK_RULES.md)، برای هر تغییر اول باید فایل Tester ساخته شود، بعد تست اجرا شود تا کد خراب نشود.
+طبق [قوانین کار](../../WORK_RULES.md)، برای هر تغییر اول باید فایل Tester ساخته شود، بعد تست اجرا شود تا کد خراب نشود.
 
 ## اجرای همه تست‌ها
 
+از داخل پوشهٔ `Analyzer/`:
+
 ```bash
 python Tester/run_all_tests.py
+```
+
+یا از ریشهٔ مخزن:
+
+```bash
+python Analyzer/Tester/run_all_tests.py
 ```
 
 یا با unittest:

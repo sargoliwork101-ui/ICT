@@ -18,19 +18,21 @@ try:
 except ImportError:
     _HAS_PYFLAKES = False
 
+# ۱.۶۶.۱۳۲: کد آنالایزر در پوشهٔ `Analyzer/` است. REPO_ROOT همان پوشهٔ
+# Analyzer است و پوشهٔ برنامهٔ چاپ (Printer) یک سطح بالاتر است.
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))
 
 RUNTIME_DIRS = [
     os.path.join("Code"),
     os.path.join("Code", "api_routes"),   # پکیج شده در ماژولارسازی ۲۰۲۶-۱۲-۱۳
     os.path.join("Code", "database_modules"),
-    os.path.join("Printer", "Code"),
 ]
 
 
 def _py_files():
-    for d in RUNTIME_DIRS:
-        full = os.path.join(REPO_ROOT, d)
+    for full in [os.path.join(REPO_ROOT, d) for d in RUNTIME_DIRS] \
+            + [os.path.join(WORKSPACE_ROOT, "Printer", "Code")]:
         for name in sorted(os.listdir(full)):
             if name.endswith(".py"):
                 yield os.path.join(full, name)

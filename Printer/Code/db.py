@@ -348,10 +348,46 @@ def _server_conn(cfg=None):
 
 
 def connect(path):
-    """دروزهٔ ورودی همهٔ کدها: محلی → SQLite همیشگی؛ مسیر اصلی در حالت سرور → سرور."""
+    """دروزهٔ ورودی همهٔ کدها: محلی → SQLite همیشگی؛ مسیر اصلی در حالت سرور → سرور.
+
+    ۱.۶۶.۱۱۲: در SQLite کلید خارجی **پیش‌فرض خاموش** است و مخصوصِ هر اتصال؛
+    پس همین‌جا (تنها دروازهٔ اتصال، پیش از هر تراکنشی) روشن می‌شود تا دیتابیس
+    خودش جلوی «ردیفِ اشاره‌کننده به والدِ ناموجود» را بگیرد. اگر نسخهٔ SQLite
+    قدیمی باشد یا اتصال اجازه ندهد، بی‌صدا رد می‌شود (برنامه نباید بشکند).
+    """
     if not _FORCE_LOCAL and is_server_path(path):
         return _server_conn(load_config())
-    return sqlite3.connect(path)
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+    except Exception:            # هیچ‌وقت نباید بالا آمدنِ برنامه را بشکند
+        pass
+    return conn
+
+
+def user_id_for(conn, username):
+    """شناسهٔ عددیِ کاربر از روی نام کاربری (همان «آدرسی» که جدول‌ها با آن وصل می‌شوند).
+
+    ۱.۶۶.۱۱۲: نام کاربری متن است، ولی «آدرس» عدد است. اگر جدول `users` هنوز
+    ستونِ `id` نداشته باشد (دیتابیسِ خیلی قدیمی، پیش از مهاجرت) یا نام کاربری
+    ناشناخته باشد، ``None`` برمی‌گردد — هیچ‌وقت خطا نمی‌دهد، چون مسیرِ چاپ
+    نباید به‌خاطر یک جست‌وجوی آدرسی بشکند.
+    """
+    name = str(username or "").strip()
+    if not name:
+        return None
+    try:
+        row = conn.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(?)",
+                           (name,)).fetchone()
+    except Exception:               # جدول/ستون نیست، یا حالت سرور — بی‌آدرس ادامه بده
+        return None
+    if row is None:
+        return None
+    try:
+        value = row["id"] if hasattr(row, "keys") else row[0]
+    except Exception:
+        return None
+    return int(value) if value is not None else None
 
 
 def server_tables(cfg=None):

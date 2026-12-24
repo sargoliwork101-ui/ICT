@@ -21,6 +21,7 @@ import jalali
 import login_log
 import permissions as perms
 import theme
+import users_policy
 import users_search
 
 try:
@@ -87,6 +88,73 @@ def _center_on(parent, win, width, height):
     win.geometry(f"{width}x{height}+{max(0, x)}+{max(0, y)}")
 
 
+# ---------------------------------------------------------------- منطق عملیات
+# ۱.۶۶.۱۲۱: این توابع همان چیزی هستند که دکمه‌های پنجره صدا می‌زنند؛ جدا شده‌اند
+# تا **بدون tkinter** هم آزمودنی باشند (قانون ۲) و قواعد «والد و فرزند» و
+# «قفل ادمین» یک‌جا و در مسیر واقعیِ اجرا اعمال شوند.
+def add_user_account(users, current_username, username, password, role,
+                     code="", permissions=None, dedup_parts=None, quota=None):
+    """ساخت کاربر — خروجی: (موفق؟, پیام)."""
+    name = auth.normalize_username(username)
+    guard = users_policy.check_create(users, current_username, role, permissions, dedup_parts)
+    if not guard["ok"]:
+        return False, guard["message"]
+    ok, message = users.create_user(name, password, role, code=code or "",
+                                    permissions=permissions,
+                                    dedup_parts=guard["dedup_parts"],
+                                    dup_quota_daily=quota)
+    if ok:
+        users.log_event(name, "user_create", actor=current_username,
+                        detail=f"نقش: {auth.role_label(role)} · "
+                               f"کد: {auth.normalize_code(code) or '—'} · "
+                               f"شناسهٔ تکرار: {dedup.summary(guard['dedup_parts'] or [])}")
+    return ok, message
+
+
+def update_user_account(users, current_username, username, role, code="",
+                        permissions=None, dedup_parts=None, quota=None):
+    """ویرایش کاربر — خروجی: (موفق؟, پیام)."""
+    guard = users_policy.check_update(users, current_username, username, role=role,
+                                      permissions=permissions, dedup_parts=dedup_parts)
+    if not guard["ok"]:
+        return False, guard["message"]
+    ok, message = users.update_user(username, role=role, code=code,
+                                    permissions=permissions,
+                                    dedup_parts=guard["dedup_parts"],
+                                    dup_quota_daily=quota,
+                                    current_user=current_username)
+    if ok:
+        users.log_event(username, "user_update", actor=current_username,
+                        detail=f"نقش: {auth.role_label(role)} · "
+                               f"شناسهٔ تکرار: {dedup.summary(guard['dedup_parts'] or [])}")
+    return ok, message
+
+
+def change_user_password(users, current_username, username, password, confirm):
+    """تغییر رمز از پنجرهٔ کاربران — خروجی: (موفق؟, پیام)."""
+    problem = auth.validate_password(password, confirm)
+    if problem:
+        return False, problem
+    guard = users_policy.check_password(users, current_username, username)
+    if guard:
+        return False, guard
+    if not users.set_password(username, password):
+        return False, "تغییر رمز انجام نشد."
+    users.log_event(username, "password_change", actor=current_username)
+    return True, f"رمز «{username}» عوض شد."
+
+
+def remove_user_account(users, current_username, username):
+    """حذف کاربر از پنجرهٔ کاربران — خروجی: (موفق؟, پیام)."""
+    guard = users_policy.check_delete(users, current_username, username)
+    if guard:
+        return False, guard
+    ok, message = users.delete_user(username, current_user=current_username)
+    if ok:
+        users.log_event(username, "user_delete", actor=current_username)
+    return ok, message
+
+
 def open_users_window(parent, users, current_username, on_changed=None):
     """پنجرهٔ مدیریت کاربران را باز می‌کند.
 
@@ -102,6 +170,13 @@ def open_users_window(parent, users, current_username, on_changed=None):
     win.transient(parent)
     win.minsize(900, 620)
     _center_on(parent, win, 1040, 830)
+
+    # ۱.۶۶.۱۲۱: «والد و فرزند» — هر کس فقط در حد دسترسی خودش مجوز می‌دهد و
+    # حساب ادمین برای غیر ادمین نه دیده می‌شود و نه قابل تغییر است. منطق در
+    # `users_policy` است (منبع واحد با رابط تازه) و این‌جا فقط اعمال می‌شود.
+    actor_is_admin, actor_perms, _actor_can_dedup = users_policy.actor(users, current_username)
+    role_values = list(_ROLE_VALUES) if actor_is_admin else \
+        [role for role in _ROLE_VALUES if role != users_policy.ADMIN]
 
     # ---------------- سرصفحه (بنر هم‌رنگ خود برنامه) ----------------
     head = tk.Frame(win, bg=_BANNER, height=78)
@@ -221,7 +296,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
     ent_username = _entry(var_username, 0, 1)
     _label("نقش", 0, 2)
     cmb_role = ttk.Combobox(grid, textvariable=var_role, state="readonly",
-                            values=[_ROLE_FA[r] for r in _ROLE_VALUES], width=20,
+                            values=[_ROLE_FA[r] for r in role_values], width=20,
                             font=(_UI_FONT, 10))
     cmb_role.grid(row=0, column=3, sticky="e", padx=(0, 6), pady=5, ipady=3)
 
@@ -394,7 +469,7 @@ def open_users_window(parent, users, current_username, on_changed=None):
 
     def _refresh(select=None):
         rows.clear()
-        for user in users.list_users_detailed():
+        for user in users_policy.visible_rows(users.list_users_detailed(), actor_is_admin):
             rows[user["username"]] = user
         apply_filter()
         if select and select in rows:
@@ -463,21 +538,15 @@ def open_users_window(parent, users, current_username, on_changed=None):
     # ---------------- عملیات ----------------
     def add_user():
         username = auth.normalize_username(var_username.get())
-        password = var_password.get()
-        ok, message = users.create_user(username, password, _role_value(),
-                                        code=var_code.get(),
-                                        permissions=_selected_permissions(),
-                                        dedup_parts=_selected_parts(),
-                                        dup_quota_daily=var_quota.get())
+        ok, message = add_user_account(
+            users, current_username, username, var_password.get(), _role_value(),
+            code=var_code.get(), permissions=_selected_permissions(),
+            dedup_parts=_selected_parts(), quota=var_quota.get())
         if not ok:
             _say(message, ok=False)
             return
         var_password.set("")
         var_confirm.set("")
-        users.log_event(username, "user_create", actor=current_username,
-                        detail=f"نقش: {auth.role_label(_role_value())} · "
-                               f"کد: {auth.normalize_code(var_code.get()) or '—'} · "
-                               f"شناسهٔ تکرار: {dedup.summary(_selected_parts())}")
         _changed(f"کاربر «{username}» ساخته شد. کد: {auth.normalize_code(var_code.get()) or '—'}",
                  select=username)
 
@@ -486,18 +555,13 @@ def open_users_window(parent, users, current_username, on_changed=None):
         if not username:
             _say("اول یک کاربر را از جدول انتخاب کنید.", ok=False)
             return
-        ok, message = users.update_user(username, role=_role_value(), code=var_code.get(),
-                                        permissions=(None if _role_value() == "admin"
-                                                      else _selected_permissions()),
-                                        dedup_parts=_selected_parts(),
-                                        dup_quota_daily=var_quota.get(),
-                                        current_user=current_username)
+        ok, message = update_user_account(
+            users, current_username, username, _role_value(), code=var_code.get(),
+            permissions=(None if _role_value() == "admin" else _selected_permissions()),
+            dedup_parts=_selected_parts(), quota=var_quota.get())
         if not ok:
             _say(message, ok=False)
             return
-        users.log_event(username, "user_update", actor=current_username,
-                        detail=f"نقش: {auth.role_label(_role_value())} · "
-                               f"شناسهٔ تکرار: {dedup.summary(_selected_parts())}")
         _changed(message, select=username)
 
     def reset_password():
@@ -505,22 +569,23 @@ def open_users_window(parent, users, current_username, on_changed=None):
         if not username:
             _say("اول یک کاربر را از جدول انتخاب کنید.", ok=False)
             return
-        problem = auth.validate_password(var_password.get(), var_confirm.get())
-        if problem:
-            _say(problem, ok=False)
-            return
-        if not users.set_password(username, var_password.get()):
-            _say("تغییر رمز انجام نشد.", ok=False)
+        ok, message = change_user_password(users, current_username, username,
+                                           var_password.get(), var_confirm.get())
+        if not ok:
+            _say(message, ok=False)
             return
         var_password.set("")
         var_confirm.set("")
-        users.log_event(username, "password_change", actor=current_username)
-        _changed(f"رمز «{username}» عوض شد.", select=username)
+        _changed(message, select=username)
 
     def delete_user():
         username = _selected_username()
         if not username:
             _say("اول یک کاربر را از جدول انتخاب کنید.", ok=False)
+            return
+        guard = users_policy.check_delete(users, current_username, username)
+        if guard:
+            _say(guard, ok=False)
             return
         if not messagebox.askyesno(
                 "حذف کاربر",
@@ -528,11 +593,10 @@ def open_users_window(parent, users, current_username, on_changed=None):
                          "تاریخچهٔ چاپ و تنظیمات برنامه دست‌نخورده می‌مانند؛ فقط دسترسی این کاربر حذف می‌شود."),
                 parent=win):
             return
-        ok, message = users.delete_user(username, current_user=current_username)
+        ok, message = remove_user_account(users, current_username, username)
         if not ok:
             _say(message, ok=False)
             return
-        users.log_event(username, "user_delete", actor=current_username)
         for var in (var_username, var_code, var_password, var_confirm):
             var.set("")
         var_quota.set("0")

@@ -22,10 +22,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from comparator_engine import parse_pattern_content
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# ۱.۶۶.۱۳۰: `WORK_RULES.md` و `.gitignore` سندِ مشترکِ کل مخزن‌اند و در ریشهٔ
+# مخزن (یک سطح بالاتر از پوشهٔ `Analyzer/`) می‌مانند.
+WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))
+SHARED_FILES = ("WORK_RULES.md", ".gitignore")
 
 
 def repo_path(*parts):
-    return os.path.join(REPO_ROOT, *parts)
+    path = os.path.join(REPO_ROOT, *parts)
+    if not os.path.exists(path) and len(parts) == 1 and parts[0] in SHARED_FILES:
+        path = os.path.join(WORKSPACE_ROOT, *parts)
+    return path
 
 
 class TestProjectFilesExist(unittest.TestCase):

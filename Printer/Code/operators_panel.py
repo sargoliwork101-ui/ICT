@@ -53,8 +53,10 @@ class OperatorsPanel:
     """فهرست خواندنی کاربران با جستجو — یک ویجت قابل استفاده در هر پنجره."""
 
     def __init__(self, parent, users, palette=None, font_family="Vazirmatn",
-                 can_manage=False, on_manage=None, height=5):
+                 can_manage=False, on_manage=None, height=5, viewer_is_admin=True):
         self.users = users
+        # ۱.۶۶.۱۲۱: حساب ادمین برای غیر ادمین حتی در این فهرست هم دیده نمی‌شود
+        self.viewer_is_admin = bool(viewer_is_admin)
         self.p = palette or theme.current()
         self.font = font_family
         self.can_manage = bool(can_manage)
@@ -129,7 +131,9 @@ class OperatorsPanel:
     def refresh(self):
         """فهرست را از دیتابیس دوباره می‌خواند و فیلتر فعلی را اعمال می‌کند."""
         try:
-            self.rows = self.users.list_users_detailed()
+            import users_policy
+            self.rows = users_policy.visible_rows(self.users.list_users_detailed(),
+                                                  self.viewer_is_admin)
             self.error = ""
         except Exception as exc:            # دیتابیس قفل/خراب — پنل نباید پنجره را بشکند
             self.rows = []
@@ -194,7 +198,8 @@ class OperatorsPanel:
 
 
 def build(parent, users, palette=None, font_family="Vazirmatn",
-          can_manage=False, on_manage=None, height=5):
+          can_manage=False, on_manage=None, height=5, viewer_is_admin=True):
     """پنل را می‌سازد و برمی‌گرداند (استفاده در `printer_app._build_ui`)."""
     return OperatorsPanel(parent, users, palette=palette, font_family=font_family,
-                          can_manage=can_manage, on_manage=on_manage, height=height)
+                          can_manage=can_manage, on_manage=on_manage, height=height,
+                          viewer_is_admin=viewer_is_admin)

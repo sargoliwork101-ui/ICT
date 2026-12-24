@@ -271,7 +271,9 @@ input,select,textarea{outline:0}
 #view-users>.page-head,#view-users>.toolbar{grid-column:1/-1}
 #view-users>.page-head{padding-bottom:4px}
 /* دکمه‌های فرم کاربران هم‌اندازه و در یک ردیف. */
-#form .form-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+/* ۱.۶۶.۱۱۸ (درخواست صاحب پروژه): «تغییر رمز» جدا حذف شد و در «ذخیره» ادغام شد؛
+   پس دو دکمه می‌ماند و هر دو همان اندازه و هم‌عرض‌اند. */
+#form .form-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #form .form-actions .btn{width:100%;min-width:0;height:44px;justify-content:center;padding:0 4px}
 /* ---------- نمای نمونه‌های شاهد (۱.۴۲.۰) ---------- */
 #view-witness{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
@@ -681,7 +683,16 @@ tbody tr.static{cursor:default}
 tbody tr.profile-row{cursor:pointer}
 tbody tr.profile-row:hover{background:rgba(var(--accent-rgb),.07)}
 .user-link{color:var(--primary);font-weight:700;border-bottom:1px dashed rgba(var(--accent-rgb),.45)}
-.profile-card{width:min(920px,94vw);max-height:88vh;overflow:auto}
+/* ۱.۶۶.۱۱۶ (درخواست صاحب پروژه): «عرض این صفحه پروندهٔ هر کاربر باید ۷۰٪
+   عرض کل تصویر شود». با شناسهٔ مودال نوشته شده تا قاعدهٔ عمومیِ پایین‌ترِ همین
+   فایل (`.modal-card{max-width:min(var(--modal-w,560px),100%)}`) عرض را به ۵۶۰
+   پیکسل نبرد — همان اشکالی که یک‌بار برای پنجرهٔ جایگاه پیش آمده بود. روی صفحهٔ
+   باریک هم تمام عرضِ ممکن منهای حاشیه می‌شود تا چیزی بیرون نزند. */
+#modal-profile .profile-card{width:70vw;max-width:70vw;max-height:88vh;overflow:auto}
+@media (max-width:900px){
+  #modal-profile .profile-card{width:calc(100vw - 16px);max-width:calc(100vw - 16px);
+    max-height:calc(100vh - 16px)}
+}
 #prof-identity,#prof-account{text-align:center;margin:8px 0;padding:8px 12px;
   border-radius:var(--radius-sm);background:rgba(255,255,255,.025);border:1px solid var(--line)}
 /* ۱.۵۴.۱: نوار ابزار پروندهٔ کاربر هم‌تم با برنامه + فیلتر تاریخ و ساعت + ۸ کارت یک‌ردیفه */

@@ -1,5 +1,8 @@
 @echo off
 chcp 65001 >nul
+rem --- خروجیِ پایتون همیشه UTF-8 باشد (کنسول ویندوز cp1252 است و چاپِ فارسی می‌شکند) ---
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
 setlocal enableextensions
 cd /d "%~dp0"
 title ICT Printer - ساخت نسخهٔ exe
@@ -88,9 +91,30 @@ if errorlevel 1 (
   goto :dependency_error
 )
 
-REM ---------- ۴) آیکون ----------
+REM ---------- ۴) آیکون: همیشه از نو ساخته و بررسی می‌شود ----------
+REM ۱.۶۶.۱۲۷: ریشهٔ «آیکون با مربع سفید روی دسکتاپ» این بود که exe با فایل ico
+REM قدیمی ساخته می‌شد. حالا قبل از هر ساخت، آیکون‌ها از تصویر مادر بازتولید و
+REM سپس با Check-Icon.py بررسی می‌شوند؛ اگر معیوب باشند ساخت متوقف می‌شود.
+echo --- ساخت و بررسی آیکون برنامه ---
+if exist "Assets\icon-source-1024.png" (
+  python Build-Icon.py
+  if errorlevel 1 (
+    echo [هشدار] ساخت آیکون انجام نشد - از فایل‌های موجود استفاده می‌شود.
+  )
+) else (
+  echo [هشدار] Assets\icon-source-1024.png نیست - آیکون‌های موجود استفاده می‌شوند.
+)
 if not exist "Assets\ICTPrinter.ico" (
-  echo [هشدار] Assets\ICTPrinter.ico پیدا نشد - exe بدون آیکون ساخته می‌شود.
+  echo [خطا] Assets\ICTPrinter.ico پیدا نشد.
+  if /i not "%~1"=="--no-pause" pause
+  exit /b 1
+)
+python Check-Icon.py --no-preview
+if errorlevel 1 (
+  echo.
+  echo [خطا] آیکون برنامه سالم نیست - ساخت متوقف شد تا exe با آیکون معیوب ساخته نشود.
+  if /i not "%~1"=="--no-pause" pause
+  exit /b 1
 )
 
 REM ---------- ۵) ساخت ----------
