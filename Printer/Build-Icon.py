@@ -47,15 +47,6 @@ PNG_LAYER = 256          # فقط بزرگ‌ترین لایه PNG است؛ بق
 MARGIN_RATIO = 0.04      # حاشیهٔ شفاف تا آیکون به لبه نچسبد
 MIN_GLOW_ALPHA = 8       # آلفای کمتر از این، هالهٔ ناچیز است و پاک می‌شود
 
-# ---- طرحِ تازه (۱.۶۶.۱۲۹): آیکونِ بی‌زمینه ----
-WITH_RING = True          # قابِ نئونِ نازک دورِ گلیف (بدون پرشدن)
-RING_INSET_RATIO = 0.065  # فاصلهٔ قاب از لبهٔ بوم
-RING_STROKE_RATIO = 0.045 # ضخامت قاب
-GLYPH_RATIO = 0.66        # نسبتِ گلیف به بوم
-GLYPH_GREEN = (0, 166, 84)   # همان سبزِ تیکِ تصویر مادر
-RING_TOP = (27, 222, 211)
-RING_BOTTOM = (30, 163, 253)
-
 
 def strip_white_background(image, threshold=200):
     """پس‌زمینهٔ سفیدِ متصل به لبه را شفاف می‌کند (سفیدیِ داخل شکل دست‌نخورده می‌ماند)."""
@@ -229,9 +220,7 @@ def with_margin(image, ratio=MARGIN_RATIO):
 
 
 def resize_rgba(image, size):
-    """تغییر اندازه با آلفای پیش‌ضرب‌شده تا لبه‌ها هالهٔ تیره/روشن نگیرند.
-
-    `size` می‌تواند یک عدد (مربع) یا یک جفت `(عرض, ارتفاع)` باشد.
+    """کوچک‌کردن با آلفای پیش‌ضرب‌شده تا لبه‌ها هالهٔ تیره/روشن نگیرند.
 
     ۱.۶۶.۱۲۸: نسخهٔ قبلی از `ImageMath.lambda_eval` با تقسیم اعشاری استفاده
     می‌کرد و روی ویندوز (Pillow نصب‌شدهٔ کاربر) با خطای
@@ -241,18 +230,17 @@ def resize_rgba(image, size):
     می‌کند و روی اندازه‌های کوچک (حداکثر ۲۵۶×۲۵۶) هزینه‌ای ندارد.
     """
     from PIL import ImageChops
-    target = (size, size) if isinstance(size, int) else tuple(size)
     red, green, blue, alpha = image.convert("RGBA").split()
     premultiplied = Image.merge("RGB", (ImageChops.multiply(red, alpha),
                                         ImageChops.multiply(green, alpha),
                                         ImageChops.multiply(blue, alpha)))
-    small = premultiplied.resize(target, Image.LANCZOS)
-    small_alpha = alpha.resize(target, Image.LANCZOS)
+    small = premultiplied.resize((size, size), Image.LANCZOS)
+    small_alpha = alpha.resize((size, size), Image.LANCZOS)
     result = Image.merge("RGBA", small.split() + (small_alpha,))
     pixels = result.load()
     alphas = small_alpha.load()
-    for y in range(target[1]):
-        for x in range(target[0]):
+    for y in range(size):
+        for x in range(size):
             opacity = alphas[x, y]
             if opacity == 0:
                 pixels[x, y] = (0, 0, 0, 0)
@@ -266,23 +254,14 @@ def resize_rgba(image, size):
     return result
 
 
-def _is_plate(red, green, blue):
-    """آیا این رنگ، «زمینه»ی حذف‌شده است؟ (سرمه‌ایِ بدنه یا فیروزه‌ایِ قاب)"""
-    navy = (blue - red) > 40 and green < 130
-    teal = (blue > 130 and green > 130 and red < 120
-            and (max(red, green, blue) - min(red, green, blue)) > 60)
-    return navy or teal
+def glyph_mask(image, min_light=140, max_spread=45):
+    """نقشِ گلیف (پرینتر سفید + تیک) — پیکسل‌های روشنِ **بی‌رنگ**، نه نئون رنگی.
 
-
-def glyph_sprite(image, min_alpha=90, min_share=0.004):
-    """گلیفِ سفید + تیکِ سبز، جدا از زمینه — همان چیزی که می‌ماند.
-
-    ۱.۶۶.۱۲۹: صاحب پروژه گفت «آیکون نباید زمینه داشته باشد». بدنهٔ سرمه‌ای و
-    نوارِ فیروزه‌ایِ پشتِ گلیف حذف می‌شوند و فقط خودِ گلیف می‌ماند. برای اینکه
-    خرده‌نقطه‌های گوشه (اثرِ قاب) هم نمانند، فقط تکه‌های به‌هم‌پیوستهٔ بزرگ
-    نگه داشته می‌شوند.
+    نوارِ نئونِ آیکون هم روشن است (فیروزه‌ای/آبی)، پس فقط «روشن بودن» کافی نیست؛
+    گلیف تقریباً بی‌رنگ است (اختلاف کانال‌ها کم) و نوار رنگی است. بزرگ‌ترین
+    تکهٔ به‌هم‌پیوسته نگه داشته می‌شود تا خرده‌نقطه‌های گوشه حذف شوند.
     """
-    image = image.convert("RGBA")
+    from collections import deque as _queue
     width, height = image.size
     pixels = image.load()
     mask = [bytearray(width) for _ in range(height)]
@@ -290,19 +269,22 @@ def glyph_sprite(image, min_alpha=90, min_share=0.004):
         row = mask[y]
         for x in range(width):
             red, green, blue, alpha = pixels[x, y]
-            if alpha >= min_alpha and not _is_plate(red, green, blue):
+            if alpha > 100 and min(red, green, blue) > min_light \
+                    and (max(red, green, blue) - min(red, green, blue)) < max_spread:
                 row[x] = 1
 
-    keep_above = max(400, int(width * height * min_share))
-    sprite = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    sprite_pixels = sprite.load()
+    # گلیف از چند تکهٔ جدا تشکیل شده است (بدنه، برگه، تیک، سینی کاغذ)؛ همهٔ
+    # تکه‌های «بزرگ» نگه داشته می‌شوند و فقط خرده‌نقطه‌های تصادفی حذف می‌شوند.
+    keep_above = max(40, int(width * height * 0.0002))
+    solid = Image.new("L", (width, height), 0)
+    solid_pixels = solid.load()
     seen = [bytearray(width) for _ in range(height)]
     for y in range(height):
         for x in range(width):
             if not mask[y][x] or seen[y][x]:
                 continue
             component = []
-            queue = deque([(x, y)])
+            queue = _queue([(x, y)])
             seen[y][x] = 1
             while queue:
                 cx, cy = queue.popleft()
@@ -314,101 +296,68 @@ def glyph_sprite(image, min_alpha=90, min_share=0.004):
                         queue.append((nx, ny))
             if len(component) >= keep_above:
                 for px_, py_ in component:
-                    red, green, blue, _alpha = pixels[px_, py_]
-                    # ۱.۶۶.۱۲۹: گلیف تخت است (سفید + سبز). رنگ‌های میانی — لبهٔ
-                    # آنتی‌الیاس و سایهٔ نرمِ دورِ پرینتر — به سفیدِ خالص یا سبزِ
-                    # خالص تبدیل می‌شوند؛ وگرنه در ۱۶/۲۰ پیکسل یک هالهٔ خاکستری
-                    # دورِ گلیف می‌ماند.
-                    if green - max(red, blue) > 30:
-                        sprite_pixels[px_, py_] = GLYPH_GREEN + (255,)
-                    else:
-                        sprite_pixels[px_, py_] = (255, 255, 255, 255)
-    box = sprite.getbbox()
-    return sprite.crop(box) if box else sprite
+                    solid_pixels[px_, py_] = 255
+    return solid
 
 
-def neon_ring(size):
-    """قابِ نئونِ گرد — فقط یک حلقهٔ نازک، **بدون هیچ پرشدنی**.
+def simple_icon(size, glyph, scale=8):
+    """آیکونِ اندازهٔ کوچک — دست‌کشیده، نه کوچک‌شدهٔ تصویر ۱۰۲۴.
 
-    چون زمینه شفاف است، این حلقه تنها چیزی است که آیکون را روی پس‌زمینهٔ روشن
-    هم دیده‌شدنی می‌کند (گلیفِ سفیدِ تنها روی میزکارِ سفید محو می‌شود).
+    ریشهٔ ایراد: در ۱۰۲۴ نوارِ نئون فقط ۱٫۵٪ عرض دارد؛ در ۱۶ پیکسل می‌شود
+    کسری از یک پیکسل و گلیفِ سفید تا لبه می‌رسد — نتیجه: یک لکهٔ سفید با قاب
+    نازک. این‌جا قاب با ضخامت واقعیِ یک پیکسل و گلیفِ کوچک‌تر (با حاشیهٔ سرمه‌ای)
+    دوباره کشیده می‌شود، بعد کوچک می‌شود؛ هیچ پیکسل سفیدی به لبه نمی‌رسد.
     """
-    if not WITH_RING:
-        return Image.new("RGBA", (size, size), (0, 0, 0, 0))
     from PIL import ImageDraw
-    scale = 16 if size <= 24 else 4
     big = size * scale
-    inset = max(scale, int(big * RING_INSET_RATIO))
-    stroke = max(scale, int(big * RING_STROKE_RATIO))
-    mask = Image.new("L", (big, big), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [inset, inset, big - 1 - inset, big - 1 - inset],
-        radius=int(big * 0.22), outline=255, width=stroke)
-    column = Image.new("RGBA", (1, big))
-    column_pixels = column.load()
+    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+
+    # بدنهٔ گردِ سرمه‌ای با گرادیان عمودی
+    body = Image.new("RGBA", (big, big))
+    body_pixels = body.load()
+    top, bottom = (2, 28, 82), (2, 48, 96)
     for y in range(big):
         ratio = y / max(1, big - 1)
-        column_pixels[0, y] = tuple(
-            int(RING_TOP[i] + (RING_BOTTOM[i] - RING_TOP[i]) * ratio)
-            for i in range(3)) + (255,)
-    colors = column.resize((big, big))
+        color = tuple(int(top[i] + (bottom[i] - top[i]) * ratio) for i in range(3))
+        for x in range(big):
+            body_pixels[x, y] = color + (255,)
+    body_mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(body_mask).rounded_rectangle([0, 0, big - 1, big - 1],
+                                                radius=int(big * 0.18), fill=255)
+    canvas.paste(body, (0, 0), body_mask)
+
+    # نوارِ نئون: یک حلقهٔ واقعاً یک‌پیکسلی (بالا فیروزه‌ای، پایین آبی)
+    inset = max(scale // 2, int(big * 0.07))
+    stroke = max(scale // 2, int(big * 0.05))
     ring = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    ring.paste(colors, (0, 0), mask)
-    return resize_rgba(ring, size)
+    ring_pixels = ring.load()
+    ring_mask = Image.new("L", (big, big), 0)
+    draw_mask = ImageDraw.Draw(ring_mask)
+    draw_mask.rounded_rectangle([inset, inset, big - 1 - inset, big - 1 - inset],
+                                radius=max(1, int(big * 0.14)), outline=255,
+                                width=stroke)
+    ring_top, ring_bottom = (27, 222, 211), (30, 190, 253)
+    for y in range(big):
+        ratio = y / max(1, big - 1)
+        color = tuple(int(ring_top[i] + (ring_bottom[i] - ring_top[i]) * ratio)
+                      for i in range(3))
+        for x in range(big):
+            ring_pixels[x, y] = color + (255,)
+    canvas.paste(ring, (0, 0), ring_mask)
 
+    # گلیفِ سفید، کوچک‌تر از قاب، با حاشیهٔ سرمه‌ای در اطراف
+    if glyph is not None:
+        box = glyph.getbbox()
+        if box:
+            sprite = glyph.crop(box)
+            target_w = int(big * 0.56)
+            target_h = max(1, int(target_w * sprite.height / sprite.width))
+            white = Image.new("RGBA", (target_w, target_h), (255, 255, 255, 255))
+            sprite = sprite.resize((target_w, target_h), Image.LANCZOS)
+            canvas.paste(white, ((big - target_w) // 2, (big - target_h) // 2 - int(big * 0.02)),
+                         sprite)
 
-def simple_glyph(size, supersample=16):
-    """گلیفِ سادهٔ دست‌کشیده برای ۱۶/۲۰/۲۴ — مثل آیکون‌های واقعی ویندوز.
-
-    گلیفِ تصویر مادر جزئیاتِ ریز دارد (شکافِ بازوها، لبهٔ برگه)؛ در ۱۶ پیکسل
-    همان جزئیات به «لکهٔ خاکستری» تبدیل می‌شود. این‌جا پرینتر با چند شکلِ ساده
-    (برگه، لبه، بدنه، سینی) و یک تیکِ سبزِ ضخیم کشیده می‌شود و بعد کوچک می‌شود.
-    """
-    if not SIMPLE_SIZES or size > max(SIMPLE_SIZES):
-        return None
-    from PIL import ImageDraw
-    big = size * supersample
-
-    def unit(value):
-        return int(round(value * big))
-
-    layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    white = (255, 255, 255, 255)
-    draw.rounded_rectangle([unit(0.31), unit(0.15), unit(0.69), unit(0.50)],
-                           radius=unit(0.03), fill=white)          # برگه
-    draw.rounded_rectangle([unit(0.19), unit(0.47), unit(0.81), unit(0.57)],
-                           radius=unit(0.02), fill=white)          # لبهٔ بالای بدنه
-    draw.rounded_rectangle([unit(0.13), unit(0.62), unit(0.87), unit(0.83)],
-                           radius=unit(0.04), fill=white)          # بدنه
-    draw.rounded_rectangle([unit(0.30), unit(0.85), unit(0.70), unit(0.94)],
-                           radius=unit(0.02), fill=white)          # سینی کاغذ
-    draw.line([(unit(0.38), unit(0.30)), (unit(0.46), unit(0.38)),
-               (unit(0.63), unit(0.20))],
-              fill=GLYPH_GREEN + (255,), width=max(1, unit(0.05)), joint="curve")
-    return layer.resize((size, size), Image.LANCZOS)
-
-
-def compose_icon(sprite, size):
-    """آیکونِ نهایی: گلیف وسطِ بومِ کاملاً شفاف، با قابِ نئونِ اختیاری."""
-    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    canvas.alpha_composite(neon_ring(size))
-    simple = simple_glyph(max(1, int(round(size * GLYPH_RATIO))))
-    if simple is not None:                 # ۱۶/۲۰/۲۴: گلیفِ دست‌کشیده
-        canvas.alpha_composite(simple, ((size - simple.width) // 2,
-                                        (size - simple.height) // 2 - int(size * 0.02)))
-        return canvas
-    scale = 4
-    big = size * scale
-    target = int(big * GLYPH_RATIO)
-    ratio = target / float(max(sprite.width, sprite.height))
-    glyph_big = resize_rgba(sprite, (max(1, int(round(sprite.width * ratio))),
-                                     max(1, int(round(sprite.height * ratio)))))
-    layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    layer.alpha_composite(glyph_big, ((big - glyph_big.width) // 2,
-                                      (big - glyph_big.height) // 2))
-    canvas.alpha_composite(resize_rgba(layer, size))
-    return canvas
+    return canvas.resize((size, size), Image.LANCZOS)
 
 
 def _bmp_layer(image):
@@ -431,18 +380,20 @@ def _bmp_layer(image):
     return header + pixels_data + mask
 
 
-def write_ico(path, sprite):
-    """فایل ico را از آیکونِ بی‌زمینه می‌سازد (BMP برای همه، PNG برای ۲۵۶)."""
+def write_ico(path, master, glyph=None):
+    """فایل ico با لایه‌های BMP (و ۲۵۶ به‌صورت PNG) می‌نویسد."""
     import io as _io
     images = []
     for size in ICO_SIZES:
-        layer = compose_icon(sprite, size)
+        # اندازه‌های کوچک دست‌کشیده‌اند (قابِ یک‌پیکسلی + گلیفِ کوچک‌تر)
+        small = simple_icon(size, glyph) if size in SIMPLE_SIZES \
+            else resize_rgba(master, size)
         if size == PNG_LAYER:
             buffer = _io.BytesIO()
-            layer.save(buffer, format="PNG")
+            small.save(buffer, format="PNG")
             payload = buffer.getvalue()
         else:
-            payload = _bmp_layer(layer)
+            payload = _bmp_layer(small)
         images.append((size, payload))
     header = struct.pack("<HHH", 0, 1, len(images))
     directory = b""
@@ -471,22 +422,21 @@ def main():
     if source_path == MASTER:
         print("[هشدار] تصویر مادر (icon-source-1024.png) نیست؛ از خروجی قبلی استفاده می‌شود.")
     with Image.open(source_path) as source:
-        art = with_margin(drop_faint_alpha(
+        master = with_margin(drop_faint_alpha(
             bleed_edge_color(clear_white_glow(strip_white_background(source)))))
-    art = art.resize((1024, 1024), Image.LANCZOS)
-    # ۱.۶۶.۱۲۷: کوچک‌کردنِ نهایی هم لبهٔ روشن می‌سازد، پس پاک‌سازی تکرار می‌شود.
-    art = drop_faint_alpha(bleed_edge_color(art, passes=3))
-
-    sprite = glyph_sprite(art)
-    if sprite.getbbox() is None:
-        raise SystemExit("[خطا] گلیف در تصویر مادر پیدا نشد.")
-    compose_icon(sprite, 1024).save(MASTER)
+    master = master.resize((1024, 1024), Image.LANCZOS)
+    # ۱.۶۶.۱۲۷: کوچک‌کردنِ نهایی هم لبهٔ روشن می‌سازد (رنگِ درخششِ تصویر مادر با
+    # آلفای کم بین پیکسل‌ها پخش می‌شود). پس پاک‌سازی روی نسخهٔ نهایی هم تکرار
+    # می‌شود تا هیچ لایه‌ای هالهٔ روشن نگیرد.
+    master = drop_faint_alpha(bleed_edge_color(master, passes=3))
+    master.save(MASTER)
+    glyph = glyph_mask(master)
     for path, size in PNG_TARGETS.items():
-        compose_icon(sprite, size).save(path)
+        resize_rgba(master, size).save(path)
     for path in ICO_TARGETS:
-        write_ico(path, sprite)
-    print("آیکون‌ها ساخته شدند: بدون زمینه (شفاف)، گلیف + قابِ نئون، "
-          "اندازه‌های ۱۶ تا ۲۵۶.")
+        write_ico(path, master, glyph)
+    print("آیکون‌ها ساخته شدند: گوشه‌های شفاف، لایه‌های کوچک BMP و اندازه‌های "
+          "۱۶/۲۰/۲۴ دست‌کشیده.")
 
 
 if __name__ == "__main__":

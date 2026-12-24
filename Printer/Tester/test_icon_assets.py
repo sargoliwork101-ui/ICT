@@ -39,73 +39,49 @@ class TestIconCorners(unittest.TestCase):
                     alpha = image.getpixel(point)[3]
                     self.assertLess(alpha, 24, f"{name}: گوشهٔ {point} سفید/تاریک مانده (alpha={alpha})")
 
-    def test_nothing_bleeds_to_the_icon_edge(self):
-        """حاشیهٔ بیرونیِ آیکون باید کاملاً شفاف بماند.
+    def test_no_white_glow_outside_the_tile(self):
+        """بیرونِ بدنهٔ آیکون نباید هالهٔ روشنِ نیمه‌شفاف بماند.
 
-        ۱.۶۶.۱۲۹: زمینهٔ سرمه‌ای حذف شد و آیکون حالا «گلیف + قابِ نازک» است.
-        اگر هاله/سفیدیِ تصویر مادر یا خودِ قاب تا لبه برسد، در نوار وظیفه
-        به‌شکل «کادرِ روشن دورِ آیکون» دیده می‌شود. پس حاشیهٔ ۳٪ شفاف می‌ماند.
+        تصویر مادر یک درخششِ ~۹٪ روشن دورِ لبه داشت؛ روی میزکارِ سفید دیده
+        نمی‌شد، ولی روی نوار وظیفهٔ تیره حلقهٔ سفید می‌ساخت.
+
+        سنجش درست: «هاله» یعنی پیکسلِ روشنِ نیمه‌شفافی که **از بدنه جدا** است.
+        پیکسل‌های لبهٔ خودِ آیکون (که به پیکسلِ مات چسبیده‌اند) بخشی از طرح‌اند و
+        نباید شمرده شوند — وگرنه خطای مثبت می‌دهیم.
         """
         for name in PNG_FILES:
             with Image.open(os.path.join(ASSETS, name)) as image:
                 image = image.convert("RGBA")
                 width, height = image.size
-                margin = max(1, int(round(min(width, height) * 0.03)))
+                opaque = [[image.getpixel((x, y))[3] >= 200 for x in range(width)]
+                          for y in range(height)]
+
+                def touches_body(x, y):
+                    for ny in range(max(0, y - 2), min(height, y + 3)):
+                        for nx in range(max(0, x - 2), min(width, x + 3)):
+                            if opaque[ny][nx]:
+                                return True
+                    return False
+
+                glow = 0
                 for y in range(height):
                     for x in range(width):
-                        if margin <= x < width - margin and margin <= y < height - margin:
+                        red, green, blue, alpha = image.getpixel((x, y))
+                        if not 20 <= alpha <= 140:
                             continue
-                        alpha = image.getpixel((x, y))[3]
-                        self.assertLess(alpha, 24,
-                                        f"{name}: حاشیهٔ آیکون شفاف نیست ({x},{y}) alpha={alpha}")
+                        if (red + green + blue) / 3 <= 120:
+                            continue
+                        if touches_body(x, y):
+                            continue          # لبهٔ خودِ آیکون، نه هاله
+                        glow += 1
+                self.assertEqual(glow, 0,
+                                 f"{name}: {glow} پیکسل هالهٔ روشنِ جداشده از آیکون")
 
-    def test_icon_has_no_filled_background(self):
-        """خواستهٔ صاحب پروژه: «آیکون نباید زمینه داشته باشد».
-
-        قدیم: کلِ مربعِ گردِ سرمه‌ای پر بود. حالا فقط گلیف و قابِ نازک می‌مانند؛
-        پس بخشِ بزرگی از تصویر باید شفاف باشد و نقاطِ داخلِ قاب که گلیف آن‌جا
-        نیست هم شفاف بمانند.
-        """
-        for name in PNG_FILES:
-            with Image.open(os.path.join(ASSETS, name)) as image:
-                image = image.convert("RGBA")
-                width, height = image.size
-                total = width * height
-                opaque = 0
-                for y in range(height):
-                    for x in range(width):
-                        if image.getpixel((x, y))[3] >= 200:
-                            opaque += 1
-                self.assertLess(opaque / float(total), 0.70,
-                                f"{name}: {100 * opaque / total:.0f}٪ تصویر مات است — زمینه دارد")
-                if width < 128:
-                    continue      # در ۳۲/۶۴ پیکسل همهٔ پیکسل‌ها مرز و لبه‌اند
-                # وسطِ هر ضلع، بین قاب (۶٫۵ تا ۱۱٪) و گلیف (از ۱۷٪ شروع می‌شود)
-                points = [(int(width * 0.5), int(height * 0.14)),
-                          (int(width * 0.5), int(height * 0.86)),
-                          (int(width * 0.14), int(height * 0.5)),
-                          (int(width * 0.86), int(height * 0.5))]
-                for point in points:
-                    self.assertLess(image.getpixel(point)[3], 8,
-                                    f"{name}: نقطهٔ {point} شفاف نیست — زمینه دارد")
-
-    def test_glyph_itself_is_solid(self):
-        """خودِ گلیف (پرینتر سفید + تیک سبز) باید مات و رنگ‌دار باشد."""
+    def test_icon_itself_is_still_opaque(self):
         with Image.open(os.path.join(ASSETS, "icon-256.png")) as image:
-            image = image.convert("RGBA")
-            white = 0
-            green = 0
-            for y in range(image.height):
-                for x in range(image.width):
-                    red, green_value, blue, alpha = image.getpixel((x, y))
-                    if alpha < 200:
-                        continue
-                    if min(red, green_value, blue) > 200:
-                        white += 1
-                    elif green_value - max(red, blue) > 30:
-                        green += 1
-            self.assertGreater(white, 2000, "پرینترِ سفید در آیکون دیده نمی‌شود")
-            self.assertGreater(green, 60, "تیکِ سبز در آیکون دیده نمی‌شود")
+            middle = image.getpixel((128, 128))
+            self.assertEqual(middle[3], 255, "وسط آیکون نباید شفاف باشد")
+            self.assertGreater(sum(middle[:3]), 0, "وسط آیکون خالی است")
 
     def test_favicon_of_the_window_has_no_white_corners(self):
         path = os.path.join(UI, "favicon.png")
