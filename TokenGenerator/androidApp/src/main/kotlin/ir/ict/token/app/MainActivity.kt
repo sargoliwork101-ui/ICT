@@ -34,6 +34,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var key: String = ""
+    /** کلیدِ همراهِ اپ: همان فایل androidApp/Key/admin_key.txt که هنگام بیلد داخل APK می‌رود. */
+    private var bundledKey: String = ""
 
     private lateinit var codeView: TextView
     private lateinit var secondsView: TextView
@@ -50,7 +52,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        bundledKey = readBundledKey()
         key = prefs.getString(KEY_TEXT, "") ?: ""
+        if (key.isBlank()) key = bundledKey
         if (key.isBlank()) showSetup() else showCode()
     }
 
@@ -64,6 +68,13 @@ class MainActivity : Activity() {
         running = false
         handler.removeCallbacks(tick)
         super.onPause()
+    }
+
+    /** متنِ کلید از فایلِ داخل APK (`assets/admin_key.txt`)؛ اگر نبود، خالی. */
+    private fun readBundledKey(): String = try {
+        assets.open(ASSET_KEY).bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+    } catch (e: Exception) {
+        ""
     }
 
     // ---------------------------------------------------------------- ابزارک‌ها
@@ -109,8 +120,9 @@ class MainActivity : Activity() {
 
         root.addView(
             label(
-                "همان متنی که داخل فایلِ کلید روی کامپیوتر است را اینجا تایپ کنید.\n" +
-                    "بعد از این، هر بار فقط ۴ رقم نشان داده می‌شود.",
+                "کلید به‌طور پیش‌فرض از فایلِ داخل خودِ برنامه خوانده می‌شود " +
+                    "(androidApp/Key/admin_key.txt).\n" +
+                    "فقط اگر خواستید کلید دیگری در همین گوشی بگذارید، اینجا تایپ کنید.",
                 14f, "#5A6B8C",
             )
         )
@@ -120,7 +132,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT
             hint = "کلید"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setText(key)
+            setText(prefs.getString(KEY_TEXT, "") ?: "")
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -145,6 +157,15 @@ class MainActivity : Activity() {
             prefs.edit().putString(KEY_TEXT, key).apply()
             showCode()
         })
+
+        if (bundledKey.isNotBlank()) {
+            root.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
+            root.addView(button("استفاده از کلیدِ داخل برنامه") {
+                prefs.edit().remove(KEY_TEXT).apply()
+                key = bundledKey
+                showCode()
+            })
+        }
 
         setRoot(root)
     }
@@ -175,6 +196,8 @@ class MainActivity : Activity() {
         root.addView(secondsView)
         root.addView(View(this), LinearLayout.LayoutParams(1, dp(24)))
 
+        root.addView(label(keySourceLine(), 12f, "#8592A8"))
+        root.addView(View(this), LinearLayout.LayoutParams(1, dp(6)))
         root.addView(label("این کد فقط ۶۰ ثانیه کار می‌کند و خودش عوض می‌شود.", 13f, "#8592A8"))
         root.addView(View(this), LinearLayout.LayoutParams(1, dp(8)))
         root.addView(label("ساعت گوشی و کامپیوتر باید خودکار تنظیم شده باشد.", 13f, "#8592A8"))
@@ -184,6 +207,15 @@ class MainActivity : Activity() {
 
         setRoot(root)
         renderCode()
+    }
+
+    private fun keySourceLine(): String {
+        val manual = prefs.getString(KEY_TEXT, "") ?: ""
+        return when {
+            manual.isNotBlank() -> "کلید دستی (ذخیره‌شده در گوشی) — ${manual.trim().length} کاراکتر"
+            bundledKey.isNotBlank() -> "کلید از فایلِ برنامه — ${bundledKey.length} کاراکتر"
+            else -> "کلیدی تعریف نشده"
+        }
     }
 
     private fun renderCode() {
@@ -197,5 +229,6 @@ class MainActivity : Activity() {
 
     private companion object {
         const val KEY_TEXT = "key_text"
+        const val ASSET_KEY = "admin_key.txt"
     }
 }

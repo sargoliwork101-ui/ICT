@@ -71,6 +71,15 @@ jobs:
         working-directory: TokenGenerator
         run: gradle :androidApp:assembleDebug --no-daemon --console=plain
 
+      - name: بررسی وجود کلید در APK
+        working-directory: TokenGenerator
+        run: |
+          set -eu
+          APK="$(ls androidApp/build/outputs/apk/debug/*.apk | head -1)"
+          echo "APK: $APK"
+          unzip -l "$APK" | grep -i "assets/admin_key.txt"
+          echo "طول کلید داخل APK: $(unzip -p "$APK" assets/admin_key.txt | tr -d '\r\n' | wc -c) کاراکتر"
+
       - name: بارگذاری APK
         uses: actions/upload-artifact@v4
         with:

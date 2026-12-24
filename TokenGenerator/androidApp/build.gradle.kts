@@ -25,6 +25,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // پوشهٔ کلید در بالای خودِ androidApp است (نه توی src/main/assets) تا پیدا کردن
+    // و عوض کردنش ساده باشد؛ هنگام بیلد داخل APK می‌رود و اپ خودش می‌خواندش.
+    sourceSets.getByName("main") {
+        assets.srcDir("Key")
+    }
 }
 
 kotlin {
