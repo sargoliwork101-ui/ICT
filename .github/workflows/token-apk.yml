@@ -84,7 +84,7 @@ jobs:
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "=== خطاهای کامپایل ==="
-            grep -E "^e: |^w: .*error|error:|FAILURE:|> Task .* FAILED|Caused by" build.log | head -25 | tee errors.txt
+            grep -E -A4 "^e: |error:|FAILURE:|> Task .* FAILED|Caused by" build.log | head -60 | tee errors.txt
             while IFS= read -r line; do
               echo "::error::${line//\r/}"
             done < errors.txt

@@ -52,7 +52,7 @@ class MainActivity : Activity() {
     private val accentInk = Color.parseColor("#04222a")
     private val success = Color.parseColor("#00ff99")
     private val danger = Color.parseColor("#ff0055")
-    private val text = Color.parseColor("#f8fafc")
+    private val textColor = Color.parseColor("#f8fafc")
     private val muted = Color.parseColor("#94a3b8")
 
     private val prefs by lazy { getSharedPreferences("ict_token", Context.MODE_PRIVATE) }
@@ -161,14 +161,14 @@ class MainActivity : Activity() {
         parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
     }
 
-    private fun button(text: String, primary: Boolean, weight: Float = 0f,
+    private fun button(text: String, primary: Boolean = false, weight: Float = 0f,
                        onClick: () -> Unit): TextView =
         TextView(this).apply {
             this.text = text
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(if (primary) accentInk else text)
+            setTextColor(if (primary) accentInk else textColor)
             background = ripple(if (primary) accent else panel, 14, if (primary) accent else line)
             isClickable = true
             isFocusable = true
@@ -199,7 +199,7 @@ class MainActivity : Activity() {
             setBackgroundColor(bgDeep)
             setPadding(dp(20), dp(22), dp(20), dp(16))
         }
-        header.addView(label("جنراتور کد ادمین", 20f, text, bold = true).apply {
+        header.addView(label("جنراتور کد ادمین", 20f, textColor, bold = true).apply {
             gravity = Gravity.START
         })
         header.addView(body("کد ۴ رقمیِ ورودِ ادمین برای برنامهٔ پرینتر", 12f).apply {
@@ -286,7 +286,7 @@ class MainActivity : Activity() {
 
     private fun renderCodeTab() {
         val step1 = card()
-        step1.addView(body("۱ — کد ۴ رقمی‌ای که برنامهٔ پرینتر نشان می‌دهد", 13f, text))
+        step1.addView(body("۱ — کد ۴ رقمی‌ای که برنامهٔ پرینتر نشان می‌دهد", 13f, textColor))
         gap(step1, 12)
 
         val input = EditText(this).apply {
@@ -329,7 +329,7 @@ class MainActivity : Activity() {
         content.addView(step1)
 
         val step2 = card()
-        step2.addView(body("۲ — این کد را در برنامهٔ پرینتر وارد کنید", 13f, text))
+        step2.addView(body("۲ — این کد را در برنامهٔ پرینتر وارد کنید", 13f, textColor))
         gap(step2, 10)
 
         val resultCard = LinearLayout(this).apply {
@@ -379,7 +379,7 @@ class MainActivity : Activity() {
         val big = label(value, 58f, success, mono = true).apply { letterSpacing = 0.18f }
         cardResult.addView(big)
         gap(cardResult, 8)
-        cardResult.addView(label("این کد را در برنامهٔ پرینتر وارد کنید", 13f, text))
+        cardResult.addView(label("این کد را در برنامهٔ پرینتر وارد کنید", 13f, textColor))
         content.addView(cardResult)
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -407,7 +407,7 @@ class MainActivity : Activity() {
 
     private fun renderKeyTab() {
         val status = card()
-        status.addView(body(keySourceTitle(), 14f, text))
+        status.addView(body(keySourceTitle(), 14f, textColor))
         gap(status, 6)
         status.addView(body("طولِ کلید: ${key.trim().length} کاراکتر", 12f, muted))
         gap(status, 6)
@@ -419,14 +419,14 @@ class MainActivity : Activity() {
         content.addView(status)
 
         val manual = card()
-        manual.addView(body("کلید دستی", 14f, text))
+        manual.addView(body("کلید دستی", 14f, textColor))
         gap(manual, 8)
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT
             hint = "کلید (حداقل ۸ کاراکتر)"
             setHintTextColor(Color.parseColor("#3b4a63"))
             setText(prefs.getString(KEY_TEXT, "") ?: "")
-            setTextColor(text)
+            setTextColor(textColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
             background = fill(panel, 14, 1, line)
@@ -461,7 +461,7 @@ class MainActivity : Activity() {
         content.addView(manual)
 
         val hints = card()
-        hints.addView(body("نکته‌ها", 14f, text))
+        hints.addView(body("نکته‌ها", 14f, textColor))
         gap(hints, 6)
         hints.addView(body("• کلید در هر دو دستگاه (گوشی و کامپیوتر) باید یکی باشد."))
         hints.addView(body("• اگر خواستی کلید را برای همه عوض کنی، فایل داخل برنامه را عوض کن و پوش کن؛ گیت‌هاب APK تازه می‌سازد."))
