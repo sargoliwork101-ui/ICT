@@ -15,6 +15,13 @@
     ۲. پنجرهٔ زمانی = ثانیهٔ یونیکس // ۶۰ (هر کد ۶۰ ثانیه زنده است).
     ۳. mac = HMAC-SHA256(کلید, رشتهٔ اعشاریِ شمارهٔ پنجره)
     ۴. کد = (عددِ بزرگِ mac mod 10000) با صفرِ پیشوند تا ۴ رقم.
+
+دو نوع کد با همین کلید ساخته می‌شود و **هرگز با هم قاطی نمی‌شوند**:
+
+- ``code_at`` (کدِ زمانی): پیام = شمارهٔ پنجره (``"29440000"``).
+- ``response_for_challenge`` (کدِ ورودِ ادمین): پیام = ``"ADMIN|1234"`` که
+  ۱۲۳۴ همان چالشِ ۴ رقمیِ برنامهٔ پرینتر است. جریان: پرینتر چالش می‌دهد →
+  گوشی پاسخ می‌دهد → پاسخ در پرینتر زده می‌شود.
 """
 from __future__ import annotations
 
@@ -47,6 +54,27 @@ def seconds_left(unix_seconds: int) -> int:
     return WINDOW_SECONDS - (unix_seconds % WINDOW_SECONDS)
 
 
+CHALLENGE_PREFIX = "ADMIN|"
+
+
+def is_challenge(text: str) -> bool:
+    """آیا ورودی همان چالشِ ۴ رقمی است؟"""
+    trimmed = text.strip()
+    return len(trimmed) == 4 and trimmed.isdigit()
+
+
+def response_for_challenge(key_text: str, challenge: str) -> str:
+    """پاسخِ ۴ رقمی برای چالشِ ۴ رقمیِ برنامهٔ پرینتر (همان چیزی که اپ گوشی می‌دهد)."""
+    if not is_challenge(challenge):
+        raise ValueError("چالش باید دقیقاً ۴ رقم باشد")
+    mac = hmac.new(
+        key_bytes(key_text),
+        (CHALLENGE_PREFIX + challenge.strip()).encode("ascii"),
+        hashlib.sha256,
+    ).digest()
+    return str(int.from_bytes(mac, "big") % 10000).zfill(4)
+
+
 def key_file_bytes(path: str) -> bytes:
     """کلیدِ روی کامپیوتر: متنِ فایل؛ خطِ جدیدِ آخر و فاصله‌های دو سر حذف می‌شوند."""
     with open(path, "rb") as fh:
@@ -61,8 +89,14 @@ def main(argv: list[str]) -> int:
     key_text = argv[1]
     now = int(argv[2]) if len(argv) > 2 else int(time.time())
     print(f"پنجره: {window_of(now)}")
-    print(f"کد:    {code_at(key_text, now)}")
-    print(f"اعتبار: {seconds_left(now)} ثانیه")
+    print(f"کدِ زمانی: {code_at(key_text, now)}")
+    print(f"اعتبار:    {seconds_left(now)} ثانیه")
+    if len(argv) > 3:
+        challenge = argv[3]
+        print(f"چالش:      {challenge}")
+        print(f"کدِ ورود:  {response_for_challenge(key_text, challenge)}")
+    else:
+        print("برای کدِ ورودِ ادمین: python token_reference.py \"کلید\" <ثانیه> <چالش ۴ رقمی>")
     return 0
 
 

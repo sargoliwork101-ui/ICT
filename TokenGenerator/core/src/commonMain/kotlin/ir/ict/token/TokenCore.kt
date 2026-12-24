@@ -20,15 +20,45 @@ fun keyBytes(keyText: String): ByteArray = keyText.trim().encodeToByteArray()
 /** شمارهٔ پنجرهٔ ۶۰ ثانیه‌ای برای یک لحظهٔ یونیکس. */
 fun windowOf(unixSeconds: Long): Long = unixSeconds / WINDOW_SECONDS
 
-/** چهار رقم برای یک خمسهٔ مشخص. */
-fun codeForWindow(key: ByteArray, window: Long): String {
-    val mac = hmacSha256(key, window.toString().encodeToByteArray())
+/** ۳۲ بایت هش را به ۴ رقم (صفرِ پیشوند) تبدیل می‌کند. */
+fun digits4(mac: ByteArray): String {
     var acc = 0L
     for (b in mac) {
         acc = (acc * 256 + (b.toInt() and 0xFF)) % 10000L
     }
     return acc.toString().padStart(4, '0')
 }
+
+/** چهار رقم برای یک خمسهٔ مشخص (کدِ زمانیِ ۶۰ ثانیه‌ای). */
+fun codeForWindow(key: ByteArray, window: Long): String =
+    digits4(hmacSha256(key, window.toString().encodeToByteArray()))
+
+/**
+ * پیشوندِ دامنه: کدِ چالشی و کدِ زمانی با یک کلید ساخته می‌شوند ولی نباید
+ * هرگز با هم اشتباه شوند.
+ */
+const val CHALLENGE_PREFIX: String = "ADMIN|"
+
+/** آیا ورودی همان چالشِ ۴ رقمیِ برنامهٔ پرینتر است؟ */
+fun isChallenge(text: String): Boolean {
+    val trimmed = text.trim()
+    return trimmed.length == 4 && trimmed.all { it in '0'..'9' }
+}
+
+/**
+ * پاسخِ ۴ رقمی برای چالشی که **برنامهٔ پرینتر** نشان می‌دهد.
+ *
+ * جریان: پرینتر یک چالشِ ۴ رقمی نشان می‌دهد → در گوشی وارد می‌شود →
+ * همین تابع پاسخ را می‌دهد → پاسخ در پرینتر زده می‌شود.
+ * پرینتر خودش چالش را یکبارمصرف و ۶۰ ثانیه‌ای می‌کند.
+ */
+fun responseForChallenge(keyText: String, challenge: String): String =
+    digits4(
+        hmacSha256(
+            keyBytes(keyText),
+            (CHALLENGE_PREFIX + challenge.trim()).encodeToByteArray(),
+        )
+    )
 
 /** چهار رقم برای یک لحظهٔ یونیکس. */
 fun codeAt(keyText: String, unixSeconds: Long): String =

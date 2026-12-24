@@ -71,7 +71,7 @@ jobs:
         working-directory: TokenGenerator
         run: gradle :androidApp:assembleDebug --no-daemon --console=plain
 
-      - name: بررسی وجود کلید در APK
+      - name: بررسی کلید و آیکون داخل APK
         working-directory: TokenGenerator
         run: |
           set -eu
@@ -79,6 +79,8 @@ jobs:
           echo "APK: $APK"
           unzip -l "$APK" | grep -i "assets/admin_key.txt"
           echo "طول کلید داخل APK: $(unzip -p "$APK" assets/admin_key.txt | tr -d '\r\n' | wc -c) کاراکتر"
+          echo "آیکون‌های داخل APK:"
+          unzip -l "$APK" | grep -i "ic_launcher" || { echo "آیکون پیدا نشد"; exit 1; }
 
       - name: بارگذاری APK
         uses: actions/upload-artifact@v4

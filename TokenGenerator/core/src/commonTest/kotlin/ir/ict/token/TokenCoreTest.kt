@@ -40,6 +40,35 @@ class TokenCoreTest {
     }
 
     @Test
+    fun challengeVectors() {
+        val key = "ICT-fBXk5OqApRH0EI06dYJ0g799QEg4"
+        assertEquals("6845", responseForChallenge(key, "0000"))
+        assertEquals("4309", responseForChallenge(key, "1234"))
+        assertEquals("9021", responseForChallenge(key, "9999"))
+        assertEquals("1852", responseForChallenge(key, "4802"))
+        assertEquals("1786", responseForChallenge(key, "0001"))
+        assertEquals("0103", responseForChallenge("simplekey", "1234"))
+        assertEquals("8744", responseForChallenge("کلید فارسی من", "4321"))
+    }
+
+    @Test
+    fun challengeResponseIsNotTheTimeCode() {
+        val key = "ICT-fBXk5OqApRH0EI06dYJ0g799QEg4"
+        // پیشوندِ دامنه باعث می‌شود پاسخِ چالشی با کدِ زمانی قاطی نشود
+        assertEquals(false, responseForChallenge(key, "1234") == codeAt(key, 1234))
+    }
+
+    @Test
+    fun challengeValidation() {
+        assertEquals(true, isChallenge("1234"))
+        assertEquals(true, isChallenge(" 0000 "))
+        assertEquals(false, isChallenge("123"))
+        assertEquals(false, isChallenge("12345"))
+        assertEquals(false, isChallenge("12a4"))
+        assertEquals(false, isChallenge(""))
+    }
+
+    @Test
     fun keyIsTrimmed() {
         assertEquals(codeAt("simplekey", 1234567890), codeAt("  simplekey \r\n", 1234567890))
     }
