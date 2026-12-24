@@ -1102,3 +1102,14 @@
 
 - `Code/comparator_engine.py`: بررسی `isinstance(file_content_str, str)` در ابتدای `parse_pattern_content()` تا ورودی‌هایی مثل `None` به‌جای پذیرش خاموش به عنوان فایل خالی در `io.StringIO(None)`، خروجی `(None, None)` برگردانند و `compare_patterns()` خطای مشخص `{'error': ...}` بدهد.
 - `Tester/test_comparator.py`: حذف `except Exception: self.assertTrue(True)` در `test_invalid_input()` و بررسی صریح دیکشنری `{'error': ...}`.
+
+## §۵۶) انتقال کد، تست و اسناد آنالایزر به پوشهٔ `آنالایزر/` (ساختاری — ۲۰۲۶-۱۲-۱۹)
+
+**خواستهٔ صاحب پروژه:** «کدهای قسمت آنالایزر را کلاً بکن توی یک پوشه به نام آنالایزر و تمام تسترها و مدارکش را هم بکن توی همان پوشه.»
+
+- **چه شد (بدون هیچ تغییر رفتاری):** همهٔ اجزای آنالایزر که تا امروز در ریشهٔ مخزن بودند به پوشهٔ `آنالایزر/` منتقل شدند: `Code/`، `Tester/`، `Pattern/`، `README.md`، `HISTORY.md`، `requirements.txt` و `analyzer-theme-mockup.html`. انتقال با `git mv` انجام شد تا تاریخچهٔ هر فایل حفظ شود.
+- **در ریشهٔ مخزن ماند:** `WORK_RULES.md` و `AGENTS.md` (قانون‌های مشترک هر دو برنامه)، `Printer/` (برنامهٔ چاپ)، `Docs/` (چک‌لیست دستی پرینتر)، `ایده ها/`؛ و یک `README.md` کوتاه به‌عنوان فهرست مخزن ساخته شد که هر دو برنامه و فرمان تست‌شان را نشان می‌دهد.
+- **مسیرهای اجرا از ریشهٔ مخزن:** `python آنالایزر/Tester/run_all_tests.py` (آنالایزر) و `python Printer/Tester/run_all_tests.py` (پرینتر).
+- **اصلاح مسیرها:** `AGENTS.md`، `WORK_RULES.md`، `Docs/README.md`، `Printer/README.md` و همین README به مسیرهای تازه به‌روز شدند. ارجاع‌های مسیری در بخش‌های تاریخیِ همین فایل و `Printer/HISTORY.md` عمداً دست‌نخورده ماندند (سند تاریخی‌اند).
+- **تست‌ها (بدون تغییر ادعا، فقط مسیر):** `Tester/test_docs.py` و `Tester/test_frontend_static.py` برای فایل‌های مشترکِ ریشهٔ مخزن (`WORK_RULES.md`، `.gitignore`) یک جست‌وجوی دو‌سطحی گرفتند؛ `Tester/test_code_hygiene.py` پوشهٔ `Printer/Code` را از ریشهٔ مخزن (یک سطح بالاتر) می‌خواند.
+- **نتیجه:** آنالایزر **۲۰۴ تست — همه پاس** (`python آنالایزر/Tester/run_all_tests.py`)؛ پرینتر **۲۴۶۵ تست + ۷۸ چک DOM — همه پاس**.

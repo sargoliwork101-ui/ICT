@@ -6,11 +6,17 @@
 import os
 import unittest
 
+# ۱.۶۶.۱۳۰: اسناد خودِ آنالایزر به پوشهٔ «آنالایزر» رفتند؛ `WORK_RULES.md` تنها
+# سندِ مشترکِ کل مخزن است و در ریشهٔ مخزن (یک سطح بالاتر) می‌ماند.
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+WORKSPACE_ROOT = os.path.abspath(os.path.join(REPO_ROOT, ".."))
 
 
 def read_repo_file(name):
-    with open(os.path.join(REPO_ROOT, name), encoding="utf-8") as f:
+    path = os.path.join(REPO_ROOT, name)
+    if not os.path.isfile(path):
+        path = os.path.join(WORKSPACE_ROOT, name)   # قانون‌های مشترکِ مخزن
+    with open(path, encoding="utf-8") as f:
         return f.read()
 
 
