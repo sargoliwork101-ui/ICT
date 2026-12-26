@@ -620,6 +620,40 @@ async function main() {
         && opDoc.getElementById("set-theme").hidden === false);
   opDom.window.close();
 
+  // ---- ۲۱) ۱.۶۶.۱۴۰: حالت سبک، پایشِ باهوش و تاریخچهٔ تدریجی ----
+  const liteSelect = document.getElementById("set-ui-lite");
+  check("در «ظاهر برنامه» گزینهٔ «حالت سبک» با سه حالت هست",
+        !!liteSelect && liteSelect.options.length === 3,
+        liteSelect ? String(liteSelect.options.length) : "نبود");
+  window.eval("applyLite('on')");
+  check("حالت سبک کلاس lite را روی <html> می‌گذارد",
+        document.documentElement.classList.contains("lite"));
+  window.eval("applyLite('off')");
+  check("خاموش‌کردن حالت سبک کلاس را برمی‌دارد",
+        !document.documentElement.classList.contains("lite"));
+
+  check("پایش در نمای غیرِ چاپ درخواست نمی‌فرستد",
+        /async function refreshWatch\(\) \{\s*if \(!SESSION\.authenticated\) return;[\s\S]{0,200}document\.hidden[\s\S]{0,120}currentView !== 'print'/.test(
+          fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8")));
+
+  // تاریخچهٔ ساختگیِ ۴۰۰ ردیفی: فقط ۱۵۰ تا ساخته می‌شود و بقیه با «نمایش بیشتر»
+  const fakeRows = Array.from({ length: 400 }, (_, index) => ({
+    created_at_text: "1405/09/28 10:" + String(index).padStart(2, "0"),
+    test_date: "1405/09/28", test_time: "10:00", result: "pass", result_label: "PASS",
+    status: "PASS", serial: "S-" + index, printed: 1, print_status: "printed",
+  }));
+  window.eval("renderHistory(" + JSON.stringify({ rows: fakeRows, stats: {} }) + ")");
+  const histBody = document.getElementById("hist-rows");
+  const firstDraw = histBody.querySelectorAll("tr:not(.hist-more-row)").length;
+  check("تاریخچه اول فقط ۱۵۰ ردیف می‌سازد", firstDraw === 150, String(firstDraw));
+  const moreButton = histBody.querySelector(".hist-more");
+  check("دکمهٔ «نمایش بیشتر» با تعداد باقی‌مانده ساخته می‌شود",
+        !!moreButton && /۲۵۰/.test(moreButton.textContent),
+        moreButton ? moreButton.textContent : "نبود");
+  if (moreButton) moreButton.click();
+  const secondDraw = histBody.querySelectorAll("tr:not(.hist-more-row)").length;
+  check("«نمایش بیشتر» بقیهٔ ردیف‌ها را اضافه می‌کند", secondDraw === 300, String(secondDraw));
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

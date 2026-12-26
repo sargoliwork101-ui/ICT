@@ -219,6 +219,8 @@ class DesktopApi:
             "can": {key: True for key in perms.KEYS if key in self._permissions()} if user else {},
             "ui_zoom": settings_bridge.display_zoom(self._history, "ui_zoom", 75, 150),
             "preview_zoom": settings_bridge.display_zoom(self._history, "preview_zoom", 50, 200),
+            # ۱.۶۶.۱۴۰: حالت سبک از همان لحظهٔ ورود اعمال می‌شود
+            "ui_lite": settings_bridge.ui_lite(self._history),
             "theme": theme.current_name(),
             "theme_css": settings_bridge.theme_css(theme.current_name()),
             # کلید کلی «نمونه‌های شاهد» — تب فقط وقتی روشن باشد دیده می‌شود (۱.۴۲.۰)
@@ -349,10 +351,14 @@ class DesktopApi:
 
     @_requires("printer")
     def refresh_printers(self):
+        # ۱.۶۶.۱۴۰: «تازه‌سازی» یعنی کش را دور بریز و واقعاً از ویندوز بخوان
+        self._main.invalidate_printers()
+        self._main.printer_names(force=True)
         return dict(self._main.state(), message="فهرست پرینترها تازه شد.")
 
     @_requires("printer")
     def choose_printer(self, name):
+        self._main.invalidate_printers()
         result = self._main.choose_printer(name)
         if result.get("ok"):
             self._watch.restart()

@@ -402,6 +402,38 @@ function applyTheme(css) {
   Object.keys(css).forEach((name) => root.style.setProperty(name, css[name]));
 }
 
+/* ------------------------------------------------------- حالت سبک (۱.۶۶.۱۴۰)
+   سیستم ضعیف = هستهٔ کم یا حافظهٔ کم؛ آن‌جا افکت‌های سنگین (بلور/سایه/انیمیشن)
+   با کلاس `lite` روی <html> خاموش می‌شوند. رنگ و چیدمان دست نمی‌خورد. */
+let LITE_ACTIVE = false;
+
+function detectWeakDevice() {
+  const cores = Number(navigator.hardwareConcurrency || 0);
+  const memory = Number(navigator.deviceMemory || 0);
+  const weak = (cores > 0 && cores <= 4) || (memory > 0 && memory <= 4);
+  return weak;
+}
+
+function resolveLite(mode) {
+  const value = String(mode || 'auto').toLowerCase();
+  if (value === 'on') return true;
+  if (value === 'off') return false;
+  return detectWeakDevice();
+}
+
+function applyLite(mode) {
+  LITE_ACTIVE = resolveLite(mode);
+  document.documentElement.classList.toggle('lite', LITE_ACTIVE);
+  if (watchTimer) startWatchPolling();          // فاصلهٔ تازه (۲ یا ۴ ثانیه)
+  const hint = $('ui-lite-hint');
+  if (hint) {
+    hint.textContent = LITE_ACTIVE
+      ? 'حالت سبک روشن است: سایه/بلور/انیمیشن‌ها کم شده‌اند تا برنامه روی سیستم ضعیف روان بماند.'
+      : 'حالت سبک خاموش است (ظاهر کامل). روی سیستم ضعیف، «خودکار» روشنش می‌کند.';
+  }
+  return LITE_ACTIVE;
+}
+
 function applyPermissions() {
   const can = SESSION.can || {};
   const user = SESSION.user || {};
@@ -555,6 +587,7 @@ function showApp(state) {
 async function enterApp(state) {
   applyDisplayZoom(state.ui_zoom, state.preview_zoom);
   applyTheme(state.theme_css);
+  applyLite(state.ui_lite);
   showApp(state);
   await loadPrint();
   await refreshWatch();
@@ -622,7 +655,8 @@ function switchView(name) {
   });
   $('toolbar-users').hidden = name !== 'users';
   $('count').hidden = name !== 'users';
-  if (name === 'history') loadHistory();
+  if (name === 'print') refreshWatch();          // ۱.۶۶.۱۴۰: نمای چاپ تازه شود
+  else if (name === 'history') loadHistory();
   else if (name === 'witness') loadWitness();
   else if (name === 'settings') loadSettings();
   else if (name === 'logs') loadLogs();
@@ -1189,6 +1223,7 @@ function applyWatch(data) {
   /* ۱.۴۵.۰ (باگ پیدا‌شده در تست سرتاسری): بعد از «بازگردانی پشتیبان» یا ری‌استارت
      سرور، شمارندهٔ رویدادها از صفر شروع می‌شود. اگر با شمارندهٔ قبلی (بزرگ‌تر) درخواست
      بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
+  const previousSeq = WATCH.seq;
   const seq = Number(data.seq) || 0;
   if (seq < WATCH.seq) {
     // شمارنده برگشت (ری‌استارت/بازیابی پشتیبان) ← رویدادها از نو ساخته می‌شوند
@@ -1213,10 +1248,12 @@ function applyWatch(data) {
        تکراری». فقط همین رویداد needs_auth دارد؛ بقیهٔ نتایج دست‌نخورده‌اند. */
     fresh.filter((ev) => ev && ev.needs_auth && ev.path).forEach(queueDuplicate);
   }
-  renderWatch(data);
+  /* ۱.۶۶.۱۴۰: اگر رویداد تازه‌ای نیست، فهرست از نو ساخته نمی‌شود (فقط اعداد) */
+  renderWatch(data, { eventsChanged: Boolean(fresh.length) || seq < previousSeq });
 }
 
-function renderWatch(data) {
+function renderWatch(data, options) {
+  const opts = options || {};
   const pill = $('watch-pill');
   pill.textContent = data.watching ? 'در حال پایش' : 'متوقف';
   pill.className = 'watch-pill ' + (data.watching ? 'on' : 'off');
@@ -1244,6 +1281,9 @@ function renderWatch(data) {
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
   const shown = WATCH.events.slice(0, limit);
 
+  /* ۱.۶۶.۱۴۰: بدون رویداد تازه، فقط اعداد به‌روز شدند؛ DOM دست‌نخورده می‌ماند */
+  if (opts.eventsChanged === false && $('watch-events').childElementCount) return;
+
   const list = $('watch-events');
   list.textContent = '';
   if (!shown.length) {
@@ -1262,14 +1302,32 @@ function renderWatch(data) {
   });
 }
 
+/* ۱.۶۶.۱۴۰ (درخواست صاحب پروژه: «روی سیستم‌های ضعیف هنگ می‌کند»):
+   هر ۲ ثانیه کلِ فهرست پایش از نو ساخته می‌شد، حتی وقتی پنجره پنهان بود یا
+   کاربر در نمای دیگری بود. حالا:
+   • تب/پنجرهٔ پنهان ← هیچ درخواستی فرستاده نمی‌شود (برمی‌گردد به‌محض دیده‌شدن)
+   • نمای غیر از «چاپ» ← پایش ادامه ندارد؛ با برگشت، یک‌بار تازه می‌شود
+   • حالت سبک ← فاصلهٔ پایش دو برابر (۴ ثانیه) */
 async function refreshWatch() {
+  if (!SESSION.authenticated) return;            // پیش از ورود، درخواستی نمی‌رود
+  if (document.hidden) return;
+  if (currentView !== 'print') return;
   const data = await call('watch_events', WATCH.seq);
   if (data) applyWatch(data);
 }
 
+function watchIntervalMs() {
+  return LITE_ACTIVE ? 4000 : 2000;
+}
+
+/* ۱.۶۶.۱۴۰: پنجره که دوباره دیده شود، فوراً یک‌بار تازه می‌شود (بدون انتظار) */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && watchTimer) refreshWatch();
+});
+
 function startWatchPolling() {
   stopWatchPolling();
-  watchTimer = setInterval(refreshWatch, 2000);
+  watchTimer = setInterval(refreshWatch, watchIntervalMs());
 }
 
 function stopWatchPolling() {
@@ -1350,6 +1408,11 @@ function closeEventDetail() {
   }
 }
 
+/* ۱.۶۶.۱۴۰: تا ۵۰۰ ردیف یک‌جا ساخته می‌شد و روی سیستم ضعیف چند ثانیه هنگ می‌کرد.
+   حالا همهٔ ردیف‌ها یک‌بار ساخته می‌شوند ولی فقط ۱۵۰ تای اول به صفحه می‌روند و
+   بقیه با دکمهٔ «نمایش بیشتر» — هیچ ردیفی از قلم نمی‌افتد و آمار کامل می‌ماند. */
+const HIST_CHUNK = 150;
+
 function renderHistory(data) {
   if (!data) return;
   const body = $('hist-rows');
@@ -1359,8 +1422,8 @@ function renderHistory(data) {
   const rows = (data.rows || []).filter((row) =>
     inProfileTimeRange(row.created_at_text || row.created_at, fromKey, toKey));
   $('hist-empty').hidden = rows.length > 0;
-  const frag = document.createDocumentFragment();
-  rows.forEach((row) => {
+  /* ۱.۶۶.۱۴۰: ردیف‌ها فقط وقتی ساخته می‌شوند که به صفحه برسند (۱۵۰ تایی)  */
+  const buildRow = (row) => {
     const tr = document.createElement('tr');
     const printCell = () => {
       /* ۱.۶۶.۷۸: ستون «وضعیت چاپ» — «چاپ شد» / «چاپ نشد» + دلیل روشن
@@ -1410,9 +1473,33 @@ function renderHistory(data) {
     tr.appendChild(el('td', '', row.approval_reason || '—'));
     tr.appendChild(eventDetailCell(row));
     tr.appendChild(el('td', 'muted', row.printer || '—'));
-    frag.appendChild(tr);
-  });
-  body.appendChild(frag);
+    return tr;
+  };
+  let drawn = 0;
+  const more = document.createElement('tr');
+  more.className = 'hist-more-row';
+  const moreCell = el('td', '', '');
+  moreCell.colSpan = 12;   // ۱۲ ستونِ جدول تاریخچه
+  const moreBtn = el('button', 'btn ghost hist-more', 'نمایش بیشتر');
+  moreBtn.type = 'button';
+  moreCell.appendChild(moreBtn);
+  more.appendChild(moreCell);
+  const drawMore = () => {
+    const frag = document.createDocumentFragment();
+    const next = Math.min(drawn + HIST_CHUNK, rows.length);
+    for (let index = drawn; index < next; index += 1) frag.appendChild(buildRow(rows[index]));
+    drawn = next;
+    body.insertBefore(frag, more);
+    if (drawn >= rows.length) {
+      if (more.parentNode) more.parentNode.removeChild(more);
+    } else {
+      moreBtn.textContent = `نمایش بیشتر (${fa(rows.length - drawn)} مورد مانده)`;
+      if (!more.parentNode) body.appendChild(more);
+    }
+  };
+  moreBtn.addEventListener('click', drawMore);
+  body.appendChild(more);      // پیش از کشیدن، تا insertBefore جای درست داشته باشد
+  drawMore();
   $('hist-count').textContent = `${fa(rows.length)} رویداد`;
   const stats = data.stats || {};
   $('hist-pass').textContent = fa(stats.pass_printed || 0);
@@ -2768,6 +2855,11 @@ function applySettings(data) {
   if (versionBadge) versionBadge.textContent = 'نسخه ' + (data.version || '—');
   $('set-font').value = data.font_px;
   $('set-ui-zoom').value = data.ui_zoom == null ? 100 : data.ui_zoom;
+  /* ۱.۶۶.۱۴۰: حالت سبک — گزینه‌ها از سرور می‌آیند و انتخاب فعلی اعمال می‌شود */
+  if ($('set-ui-lite')) {
+    $('set-ui-lite').value = data.ui_lite || 'auto';
+    applyLite(data.ui_lite);
+  }
   $('set-preview-zoom').value = data.preview_zoom == null ? 100 : data.preview_zoom;
   applyDisplayZoom(data.ui_zoom, data.preview_zoom);
   $('set-test-text').value = data.test_text || '';
@@ -2884,6 +2976,7 @@ async function saveSettings(options) {
     /* ۱.۶۶.۳۶ (مورد۱): روش پایش (جدید/فعلی) + سیاست بازیابی (خودکار/دستی) */
     watch_method: $('set-watch-method') ? $('set-watch-method').value : undefined,
     admin_token_mode: $('set-admin-token-mode') ? $('set-admin-token-mode').value : undefined,
+    ui_lite: $('set-ui-lite') ? $('set-ui-lite').value : undefined,
     watch_recovery: $('set-watch-recovery') ? $('set-watch-recovery').value : undefined,
     /* ۱.۴۷.۰: بازهٔ شمارش کارت آمار (۱ روز / ۷ روز / ۳۰ روز / همه) */
     stats_period: $('set-stats-period').value,
@@ -2897,6 +2990,7 @@ async function saveSettings(options) {
   say(data.message, data.ok ? 'ok' : 'err');
   if (!data.ok) return false;
   applySettings(data);
+  applyLite(data.ui_lite);
   markSaved('settings');     // ۱.۴۶.۰: از حالا «ذخیره‌شده»
   if (opts.quiet) return true;
   await loadPrint();
@@ -4119,7 +4213,8 @@ function demoApi() {
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
                   can: {}, remembered: 'admin', version: '1.66.138 — حالت طراحی', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
-                  theme: 'analyzer', theme_css: {}, witness_enabled: true };
+                  theme: 'analyzer', theme_css: {}, witness_enabled: true,
+                  ui_zoom: 100, preview_zoom: 100, ui_lite: 'auto' };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
                   folder: 'D:/ICT/ICT Analyzer Pro/test printer',
                   templates: { pass: 'QC PASSED\nSerial: {serial}\nDate: {date}\nUser: {user}',
@@ -4189,12 +4284,14 @@ function demoApi() {
     permissions_catalog: perms.map((key) => ({ key, label: key })),
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
-  let demoUiZoom = 100, demoPreviewZoom = 100;
+  let demoUiZoom = 100, demoPreviewZoom = 100, demoUiLite = 'auto';
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.66.138 — حالت طراحی', db_path: state.db_path,
     default_templates: Object.assign({}, defaults),
-    ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
+    ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom, ui_lite: demoUiLite,
+    ui_lite_modes: [{ value: 'auto', label: 'خودکار' }, { value: 'on', label: 'روشن' },
+                    { value: 'off', label: 'خاموش' }],
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
     paper: { w: '40', h: '30', saved: true, detected: [40, 30] }, canvas: { w: '', h: '' },
     theme: 'analyzer', themes, witness_enabled: true, watch_limit: 15,
@@ -4307,6 +4404,7 @@ function demoApi() {
     settings_state: settings,
     default_templates_state: () => ({ok:true, templates:Object.assign({}, defaults)}),
     settings_save: (payload) => { demoUiZoom = Number(payload.ui_zoom) || 100; demoPreviewZoom = Number(payload.preview_zoom) || 100;
+      if (payload.ui_lite) demoUiLite = payload.ui_lite;
       defaults = Object.assign({}, payload.default_templates || defaults);
       return Object.assign(settings(), { message: 'تنظیمات ذخیره شد.' }); },
     settings_canvas_hint: () => ({ ok: true, min_w: 60, min_h: 50, canvas_w: 60, canvas_h: 50, room_x: 10,
@@ -4408,6 +4506,7 @@ async function boot() {
     if (!state) return;
     applyTheme(state.theme_css);
     applyDisplayZoom(state.ui_zoom, state.preview_zoom);
+    applyLite(state.ui_lite);
     if (state.authenticated) await enterApp(state);
     else showLogin(state);
     return;

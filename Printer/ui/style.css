@@ -1198,3 +1198,29 @@ code,#backup-db,.search-hint{overflow-wrap:anywhere}
 
 /* ۱.۶۶.۹۹: بَج نسخه در سرصفحهٔ نوار کناری — کوچک، هم‌تراز با متن‌ها */
 .brand-text .version-badge{margin-top:6px;padding:1px 8px;font-size:10.5px}
+
+/* ============================================================ ۱.۶۶.۱۴۰
+   «حالت سبک» برای سیستم‌های ضعیف (درخواست صاحب پروژه: «روی سیستم ضعیف هنگ می‌کند»)
+   فقط افکت‌های سنگینِ رندر خاموش می‌شوند — رنگ، چیدمان و همهٔ امکانات دست‌نخورده‌اند.
+   class روی <html> است تا از همان فریم اول اثر بگذارد. */
+html.lite *,
+html.lite *::before,
+html.lite *::after{
+  animation:none !important;
+  transition:none !important;
+}
+html.lite .app-card,html.lite .card,html.lite .panel,html.lite .settings-group,
+html.lite .subpanel,html.lite .stat,html.lite .status-pill,html.lite .login-card{
+  box-shadow:none !important;
+}
+html.lite .sidebar,html.lite .topbar,html.lite .modal-backdrop,html.lite .toast{
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+html.lite .login-card,html.lite .modal-card,html.lite .toast{
+  box-shadow:0 6px 18px rgba(0,0,0,.45) !important;
+}
+html.lite .brand-mark svg,html.lite .ico.chevron{filter:none !important}
+/* ردیف «نمایش بیشتر» در تاریخچه */
+.hist-more-row td{padding:10px 12px !important;text-align:center;background:transparent !important}
+.hist-more{font-size:12.5px}

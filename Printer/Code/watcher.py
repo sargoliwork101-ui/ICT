@@ -284,6 +284,11 @@ class FolderWatcher:
         self._emitted = set()              # فایل‌های قبلاً گزارش‌شده: (path, size, mtime)
         self._stop = threading.Event()
         self._thread = None
+        # ۱.۶۶.۱۴۰: علامت‌گذاری «فایل‌های موجود» روی پوشهٔ بزرگ (بازگشتی) چند ثانیه
+        # طول می‌کشد. تا تمام‌شدنش هیچ فایلی «آماده» اعلام نمی‌شود تا فایل قدیمی
+        # به‌اشتباه چاپ نشود؛ ولی خودِ ورود هم معطل نمی‌ماند (پس‌زمینه).
+        self._marked = threading.Event()
+        self._marked.set()
 
     @staticmethod
     def _txt_files(folder):
@@ -318,6 +323,8 @@ class FolderWatcher:
         ``(key, size, mtime)`` قبلاً گزارش شده ← دوباره هرگز (ضد چاپ تکراری).
         خروجی: مسیرِ آماده یا ``None``.
         """
+        if not self._marked.is_set():
+            return None                     # ۱.۶۶.۱۴۰: هنوز اسکن اولیه تمام نشده
         if (key, size, mtime) in self._emitted:
             return None
         prev = self._state.get(key)
@@ -405,6 +412,27 @@ class FolderWatcher:
             except OSError:
                 continue
             self._emitted.add((key, st.st_size, st.st_mtime))
+
+    def mark_existing_async(self):
+        """مثل ``mark_existing`` ولی در پس‌زمینه — روی پوشهٔ بزرگ ورود قفل نمی‌شود.
+
+        تا وقتی این کار تمام نشده، ``_consider`` هیچ فایلی را «آماده» اعلام نمی‌کند؛
+        پس نه فایل قدیمی چاپ می‌شود و نه فایل تازه از دست می‌رود.
+        """
+        if not self._marked.is_set():
+            return                              # اسکن قبلی هنوز در جریان است
+        self._marked.clear()
+
+        def _run():
+            try:
+                self.mark_existing()
+            except Exception:
+                logger.debug("exception swallowed (A14)", exc_info=True)
+            finally:
+                self._marked.set()
+
+        threading.Thread(target=_run, daemon=True,
+                         name="watcher-mark-existing").start()
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -503,6 +531,10 @@ class EventFolderWatcher:
 
     def mark_existing(self):
         self._inner.mark_existing()
+
+    def mark_existing_async(self):
+        """۱.۶۶.۱۴۰: همان علامت‌گذاری، در پس‌زمینه (پوشهٔ بزرگ ورود را قفل نکند)."""
+        self._inner.mark_existing_async()
 
     # -------- کنترل چرخهٔ عمر --------
     def start(self):

@@ -12,6 +12,7 @@
 
 هم‌چنین `printer_app.py` دست‌نخورده است؛ این پل مسیر موازی و آزمایشی است.
 """
+import time
 from datetime import datetime
 
 import permissions as perms
@@ -22,6 +23,10 @@ import datetime_text
 
 PASS_TEMPLATE_KEY = "pass_template"
 FAIL_TEMPLATE_KEY = "fail_template"
+
+# ۱.۶۶.۱۴۰: شمارش پرینترهای ویندوز گران است (روی سیستم ضعیف تا چند ثانیه).
+# نتیجه چند ثانیه کش می‌شود تا هر بار باز شدن صفحهٔ چاپ باعث «هنگ» نشود.
+PRINTER_CACHE_SECONDS = 10.0
 
 
 class MainBridge:
@@ -42,6 +47,10 @@ class MainBridge:
         self.folder_picker = folder_picker
         self.printer = self.history.get_kv("printer", "") or printing.get_default_printer() or ""
         self.folder = self.history.get_kv("folder", "") or ""
+        # کشِ فهرست پرینترها (۱.۶۶.۱۴۰) — با `invalidate_printers()` باطل می‌شود
+        self.printer_cache_seconds = PRINTER_CACHE_SECONDS
+        self._printer_cache = None
+        self._printer_cache_at = 0.0
 
     # ------------------------------------------------------------ کمکی
     def can(self, permission):
@@ -153,8 +162,25 @@ class MainBridge:
         return {}
 
     # ------------------------------------------------------------ خواندن
-    def state(self):
+    def invalidate_printers(self):
+        """کشِ فهرست پرینترها را دور می‌ریزد (بعد از «تازه‌سازی» یا انتخاب پرینتر)."""
+        self._printer_cache = None
+        self._printer_cache_at = 0.0
+
+    def printer_names(self, force=False):
+        """فهرست پرینترهای ویندوز — با کشِ کوتاه تا هر بار صفحهٔ چاپ سیستم را قفل نکند."""
+        now = time.monotonic()
+        cached = self._printer_cache
+        if (not force and cached is not None
+                and (now - self._printer_cache_at) < self.printer_cache_seconds):
+            return list(cached)
         names = list(printing.list_windows_printers() or [])
+        self._printer_cache = names
+        self._printer_cache_at = now
+        return list(names)
+
+    def state(self):
+        names = self.printer_names()
         default = printing.get_default_printer() or ""
         if default and default not in names:
             names.append(default)

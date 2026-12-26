@@ -308,7 +308,12 @@ class WatchBridge:
                                           recursive=recursive)
             if mark_existing:
                 # فایل‌های از قبل موجود چاپ نشوند؛ فقط فایل‌های تازه بعد از راه‌اندازی
-                self._watcher.mark_existing()
+                # ۱.۶۶.۱۴۰: در پس‌زمینه — اسکن پوشهٔ بزرگ «ورود/تازه‌سازی» را قفل نمی‌کند
+                starter = getattr(self._watcher, "mark_existing_async", None)
+                if callable(starter):
+                    starter()
+                else:
+                    self._watcher.mark_existing()
             self._watcher.start()
         except Exception as exc:
             self._watcher = None

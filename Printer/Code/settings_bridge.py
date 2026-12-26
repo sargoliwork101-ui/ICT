@@ -155,6 +155,17 @@ def parse_display_zoom(value, minimum, maximum):
     return int(raw)
 
 
+# ۱.۶۶.۱۴۰: «حالت سبک» برای سیستم‌های ضعیف — auto یعنی خودش تصمیم بگیرد
+LITE_MODES = ("auto", "on", "off")
+LITE_LABELS = {"auto": "خودکار (تشخیص سیستم)", "on": "روشن — افکت‌ها کم", "off": "خاموش"}
+
+
+def ui_lite(history):
+    """حالت سبکِ رابط: auto / on / off (نامعتبر = auto؛ هیچ‌وقت خطا نمی‌دهد)."""
+    value = str(history.get_kv("ui_lite", "auto") or "auto").strip().lower()
+    return value if value in LITE_MODES else "auto"
+
+
 def display_zoom(history, key, minimum, maximum):
     try:
         return parse_display_zoom(history.get_kv(key, "100"), minimum, maximum)
@@ -225,6 +236,10 @@ class SettingsBridge:
                             "y": _shift_value(history, printing.PRINT_SHIFT_Y_KEY)},
             "ui_zoom": display_zoom(history, "ui_zoom", 75, 150),
             "preview_zoom": display_zoom(history, "preview_zoom", 50, 200),
+            # ۱.۶۶.۱۴۰: حالت سبک (سیستم ضعیف) — auto/on/off
+            "ui_lite": ui_lite(history),
+            "ui_lite_modes": [{"value": value, "label": LITE_LABELS[value]}
+                              for value in LITE_MODES],
             "theme": current,
             "themes": [{"name": name, "label": theme.theme_label(name),
                         "swatches": theme_swatches(name), "css": theme_css(name)}
@@ -303,6 +318,16 @@ class SettingsBridge:
                     zoom_values[key] = parse_display_zoom(payload[key], low, high)
         except ValueError as exc:
             return {"ok": False, "message": str(exc)}
+        new_lite = None
+        lite_changed = False
+        if "ui_lite" in payload:
+            given = str(payload.get("ui_lite") or "").strip().lower()
+            if given and given not in LITE_MODES:
+                return {"ok": False,
+                        "message": "حالت سبک: فقط «خودکار»، «روشن» یا «خاموش» مجاز است."}
+            new_lite = given or "auto"
+            lite_changed = new_lite != ui_lite(history)
+
         new_defaults = None
         if "default_templates" in payload:
             try:
@@ -423,6 +448,8 @@ class SettingsBridge:
                 history.set_kv("default_template_" + kind, value)
         for key, value in zoom_values.items():
             history.set_kv(key, str(value))
+        if new_lite is not None:
+            history.set_kv("ui_lite", new_lite)
         history.set_kv("print_font_px", str(font_px))
         history.set_kv("test_print_text", text)
         history.set_kv("preview_canvas_w_mm", canvas[0])
@@ -494,6 +521,11 @@ class SettingsBridge:
             else:
                 note += f" — {token_bridge.MODE_LABELS.get(new_token_mode, '')}"
         data["stats_period"] = history.period_days()
+        if lite_changed:
+            note += (" — ⚡ حالت سبک روشن شد؛ افکت‌های سنگین (سایه/بلور/انیمیشن) "
+                     "همان لحظه کم می‌شوند" if new_lite in ("on", "auto")
+                     else " — حالت سبک خاموش شد")
+        data["ui_lite"] = ui_lite(history)
         data["message"] = (f"تنظیمات ذخیره شد — ابعاد لیبل {width:g}×{height:g}mm{driver_msg}"
                            + (" — 🎨 تم عوض شد و همان لحظه اعمال شد" if theme_changed else "")
                            + note)

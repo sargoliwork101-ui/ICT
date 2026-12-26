@@ -145,7 +145,9 @@ class TestHistoryTableStillWorks(unittest.TestCase):
         js = read_ui("app.js")
         cells = history_header_cells(html)
         body = js[js.index("function renderHistory"):]
-        body = body[:body.index("frag.appendChild(tr)")]
+        # ۱.۶۶.۱۴۰: ردیف‌ها حالا در تابعِ `buildRow` ساخته می‌شوند و با `return tr;`
+        # برمی‌گردند (ساخت تدریجی)؛ مرز همان نقطه است، نه `frag.appendChild(tr)`.
+        body = body[:body.index("return tr;")]
         appended = len(re.findall(r"tr\.appendChild\(", body))
         self.assertEqual(appended, len(cells),
                          f"سرستون‌ها {len(cells)} و خانه‌های ردیف {appended} — باید برابر باشند")
