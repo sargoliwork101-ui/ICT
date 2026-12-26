@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>پیش‌نمایش اپ — جنراتور کد ادمین</title>
+<title>پیش‌نمایش اپ — جنراتور کد</title>
 <!-- -------------------------------------------------------------------
  Project: ICT Token — پیش‌نمایش وبِ اپ اندروید (فقط برای دیدنِ ظاهر)
  این فایل بخشی از APK نیست: همان چیدمان/رنگ‌های MainActivity.kt را با
@@ -141,9 +141,9 @@
   <header class="app-header">
     <img class="app-icon" src="../androidApp/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
          alt="آیکون اپ" width="56" height="56">
-    <div class="app-title">جنراتور کد ادمین</div>
+    <div class="app-title">جنراتور کد</div>
     <div class="app-sub">کد ۴ رقمیِ ورودِ ادمین برای برنامهٔ پرینتر</div>
-    <div class="version-chip">نسخهٔ 1.4.2 (7)</div>
+    <div class="version-chip">نسخهٔ 1.4.3 (8)</div>
   </header>
 
   <nav class="tabs">
@@ -162,7 +162,7 @@ const COLORS = { bg:'#0b1120', card:'#0f172a', panel:'#1e293b', line:'#1b2a44',
                  accent:'#00f2ff', success:'#00ff99', danger:'#ff0055',
                  text:'#f8fafc', muted:'#94a3b8' };
 const CHALLENGE_PREFIX = "ADMIN|";
-const APP_VERSION = "نسخهٔ 1.4.2 (7)";
+const APP_VERSION = "نسخهٔ 1.4.3 (8)";
 const KEY_PATH = "../androidApp/Key/admin_key.txt";
 
 const state = { tab: "code", key: "", bundled: "", manual: "", keyFile: "" };
@@ -443,7 +443,7 @@ function renderKeyTab() {
   const update = card();
   update.appendChild(el("div", "step", "به‌روزرسانی برنامه"));
   update.appendChild(spacer("xs"));
-  update.appendChild(el("div", "note", "نسخهٔ نصب‌شده: 1.4.2"));
+  update.appendChild(el("div", "note", "نسخهٔ نصب‌شده: 1.4.3"));
   update.appendChild(el("div", "note",
     "نسخهٔ تازه از صفحهٔ Releaseهای گیت‌هاب خوانده می‌شود. برای این کار اینترنت لازم است؛ " +
     "ساختن کد و کلید همچنان کاملاً آفلاین است."));

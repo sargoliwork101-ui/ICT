@@ -39,7 +39,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * اپ «جنراتور کد ادمین» — ظاهر تیرهٔ هم‌خانوادهٔ ICT Printer / ICT Analyzer (۱.۲.۰).
+ * اپ «جنراتور کد» — ظاهر تیرهٔ هم‌خانوادهٔ ICT Printer / ICT Analyzer (۱.۲.۰).
  *
  * دو تب:
  *   ۱) «کد ورود»: چالشِ ۴ رقمیِ برنامهٔ پرینتر را می‌گیری و پاسخِ ۴ رقمی می‌دهی.
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
             setBackgroundColor(bgDeep)
             setPadding(dp(20), dp(22), dp(20), dp(16))
         }
-        header.addView(label("جنراتور کد ادمین", 20f, textColor, bold = true).apply {
+        header.addView(label("جنراتور کد", 20f, textColor, bold = true).apply {
             gravity = Gravity.START
         })
         header.addView(body("کد ۴ رقمیِ ورودِ ادمین برای برنامهٔ پرینتر", 12f).apply {
