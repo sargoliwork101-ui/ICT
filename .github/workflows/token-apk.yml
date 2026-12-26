@@ -142,7 +142,7 @@ jobs:
             *) echo "تگِ «$TAG» مربوط به این اپ نیست — رد شد."; exit 0 ;;
           esac
           APK="$(ls androidApp/build/outputs/apk/debug/*.apk | head -1)"
-          ASSET="ICT-Token-${TAG}.apk"
+          ASSET="ICT-Token-${TAG#token-v}.apk"
           cp "$APK" "$ASSET"
           NOTES="APK نسخهٔ ${TAG#token-v} — نصب: همین فایل را روی گوشی بزنید. اپ خودش این Release را برای به‌روزرسانی می‌خواند."
           if gh release view "$TAG" >/dev/null 2>&1; then
