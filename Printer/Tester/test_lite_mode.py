@@ -27,6 +27,7 @@ from test_settings_bridge import SettingsBase  # noqa: E402
 import desktop_api  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
+import watch_bridge  # noqa: E402
 import watcher  # noqa: E402
 import main_bridge  # noqa: E402
 import printing  # noqa: E402
@@ -113,9 +114,9 @@ class AsyncMarkExistingTest(unittest.TestCase):
         original = self.watcher.mark_existing
         release = threading.Event()
 
-        def slow_marking():
+        def slow_marking(since=None):
             release.wait(5.0)          # مثل پوشهٔ بزرگ: اسکن چند ثانیه طول می‌کشد
-            original()
+            original(since=since)
 
         with mock.patch.object(self.watcher, 'mark_existing', side_effect=slow_marking):
             started = time.monotonic()
@@ -151,6 +152,76 @@ class AsyncMarkExistingTest(unittest.TestCase):
         event_watcher.mark_existing_async()
         self.assertFalse(event_watcher._inner._marked.is_set())
         self.assertTrue(event_watcher._inner._marked.wait(5.0))
+
+
+class PreExistingScanTest(unittest.TestCase):
+    """۱.۶۶.۱۴۱: فایلی که *وسطِ* اسکن اولیه می‌رسد، «موجودِ قبلی» نیست و باید چاپ شود."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = self.tmp.name
+        self.old_path = os.path.join(self.folder, 'old.txt')
+        with open(self.old_path, 'w', encoding='utf-8') as handle:
+            handle.write('PASS قدیمی')
+        self.watcher = watcher.FolderWatcher(self.folder, interval=0.01, stable_polls=1)
+
+    def tearDown(self):
+        self.watcher.stop()
+        self.tmp.cleanup()
+
+    def test_file_arriving_during_scan_is_not_marked_as_existing(self):
+        started = time.time()
+        time.sleep(0.02)
+        new_path = os.path.join(self.folder, 'during_scan.txt')
+        with open(new_path, 'w', encoding='utf-8') as handle:
+            handle.write('PASS تازه')
+        self.watcher.mark_existing(since=started)
+        marked = {key for key, _size, _mtime in self.watcher._emitted}
+        self.assertIn(self.old_path, marked, 'فایل موجود باید علامت بخورد')
+        self.assertNotIn(new_path, marked, 'فایل تازه‌رسیده نباید علامت بخورد')
+
+    def test_marking_flag_is_visible(self):
+        self.assertFalse(self.watcher.marking)
+        self.watcher._marked.clear()
+        self.assertTrue(self.watcher.marking)
+        self.watcher._marked.set()
+        self.assertFalse(self.watcher.marking)
+
+
+class BusyStatusTest(unittest.TestCase):
+    """۱.۶۶.۱۴۱: وضعیت «مشغول» برای نوار «لطفاً منتظر بمانید…»."""
+
+    def _bridge(self, watcher_obj, queue):
+        bridge = watch_bridge.WatchBridge.__new__(watch_bridge.WatchBridge)
+        bridge._watcher = watcher_obj
+        bridge._queue_status = lambda: queue
+        bridge._preparing = lambda: bool(getattr(watcher_obj, 'marking', False))
+        return bridge
+
+    def test_preparing_has_wait_label(self):
+        state = mock.Mock(marking=True)
+        busy = self._bridge(state, None)._busy(None)
+        self.assertTrue(busy['active'])
+        self.assertEqual(busy['kind'], 'preparing')
+        self.assertIn('لطفاً منتظر بمانید', busy['label'])
+
+    def test_queue_running_and_pending(self):
+        idle_watcher = mock.Mock(marking=False)
+        bridge = self._bridge(idle_watcher, None)
+        self.assertFalse(bridge._busy(None)['active'])
+        running = bridge._busy({'running': 1, 'pending': 2})
+        self.assertTrue(running['active'])
+        self.assertEqual(running['kind'], 'queue')
+        self.assertIn('در حال چاپ', running['label'])
+        pending = bridge._busy({'running': 0, 'pending': 3})
+        self.assertTrue(pending['active'])
+        self.assertIn('صف چاپ', pending['label'])
+        self.assertEqual(bridge._busy({'running': 0, 'pending': 0})['active'], False)
+
+    def test_events_payload_carries_busy_and_preparing(self):
+        source = pathlib.Path(CODE_DIR, 'watch_bridge.py').read_text(encoding='utf-8')
+        self.assertIn('"preparing": self._preparing()', source)
+        self.assertIn('"busy": self._busy(queue)', source)
 
 
 class LiteSettingsTest(SettingsBase):
@@ -221,12 +292,28 @@ class LiteUiTest(unittest.TestCase):
         self.assertIn('html.lite', self.css)
         self.assertIn('backdrop-filter:none !important', self.css)
 
-    def test_watch_polling_pauses_when_hidden_or_other_view(self):
-        self.assertIn('if (document.hidden) return;', self.js)
-        self.assertIn("if (currentView !== 'print') return;", self.js)
+    def test_watch_polling_never_stops_only_slows_down(self):
+        """۱.۶۶.۱۴۱: «برنامه همیشه در بک‌گراند است» — پایش قطع نمی‌شود، کند می‌شود."""
+        self.assertIn('function watchHiddenOrOtherView()', self.js)
+        self.assertIn('if (watchHiddenOrOtherView()) return LITE_ACTIVE ? 8000 : 5000;', self.js)
+        self.assertNotIn('if (document.hidden) return;', self.js,
+                         'پایش نباید در پس‌زمینه کامل قطع شود')
         self.assertIn('function watchIntervalMs()', self.js)
         self.assertIn('LITE_ACTIVE ? 4000 : 2000', self.js)
         self.assertIn("addEventListener('visibilitychange'", self.js)
+        self.assertIn('skipList', self.js)
+
+    def test_wait_banner_exists_and_is_wired(self):
+        """۱.۶۶.۱۴۱: «لطفاً منتظر بمانید…» برای کارِ پشت‌صحنه."""
+        self.assertIn('id="busy-note"', self.html)
+        self.assertIn('id="busy-text"', self.html)
+        self.assertIn('لطفاً منتظر بمانید', self.html)
+        self.assertIn('function renderBusy(busy)', self.js)
+        self.assertIn('function showWait(label)', self.js)
+        self.assertIn('function clearWait()', self.js)
+        self.assertIn('renderBusy(data.busy)', self.js)
+        self.assertIn("$('btn-login').textContent = 'لطفاً منتظر بمانید…'", self.js)
+        self.assertIn('.busy-note', self.css)
 
     def test_watch_list_is_not_rebuilt_without_new_events(self):
         self.assertIn('eventsChanged', self.js)

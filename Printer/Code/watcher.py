@@ -403,14 +403,26 @@ class FolderWatcher:
                 ready.append(hit)
         return ready
 
-    def mark_existing(self):
+    @property
+    def marking(self):
+        """۱.۶۶.۱۴۱: اسکنِ اولیه (علامت‌گذاری فایل‌های موجود) در جریان است؟"""
+        return not self._marked.is_set()
+
+    def mark_existing(self, since=None):
         """همهٔ فایل‌های .txt موجود در پوشه را «دیده‌شده» علامت می‌زند تا در پایش
-        به‌عنوان فایل جدید چاپ نشوند. فایل‌های قدیمی فقط با دکمهٔ برنامه چاپ می‌شوند."""
+        به‌عنوان فایل جدید چاپ نشوند. فایل‌های قدیمی فقط با دکمهٔ برنامه چاپ می‌شوند.
+
+        ۱.۶۶.۱۴۱: ``since`` = لحظهٔ شروع اسکن. فایلی که **وسطِ** اسکن می‌رسد
+        «موجودِ قبلی» نیست و علامت نمی‌خورد تا از دست نرود (چاپ می‌شود).
+        """
+        cutoff = time.time() if since is None else float(since)
         for key, entry in self._scan().items():
             try:
                 st = entry.stat()
             except OSError:
                 continue
+            if st.st_mtime >= cutoff:
+                continue                     # ۱.۶۶.۱۴۱: تازه‌رسیده — نه «موجودِ قبلی»
             self._emitted.add((key, st.st_size, st.st_mtime))
 
     def mark_existing_async(self):
@@ -421,11 +433,12 @@ class FolderWatcher:
         """
         if not self._marked.is_set():
             return                              # اسکن قبلی هنوز در جریان است
+        started = time.time()                   # ۱.۶۶.۱۴۱: مرزِ «موجودِ قبلی»
         self._marked.clear()
 
         def _run():
             try:
-                self.mark_existing()
+                self.mark_existing(since=started)
             except Exception:
                 logger.debug("exception swallowed (A14)", exc_info=True)
             finally:
@@ -528,6 +541,11 @@ class EventFolderWatcher:
     # -------- همان رابطهٔ FolderWatcher (سازگار با تست‌ها و کد قدیمی) --------
     def poll_once(self):
         return self._inner.poll_once()
+
+    @property
+    def marking(self):
+        """۱.۶۶.۱۴۱: اسکنِ اولیهٔ پوشه در جریان است؟ (برای پیام «لطفاً منتظر بمانید»)"""
+        return self._inner.marking
 
     def mark_existing(self):
         self._inner.mark_existing()

@@ -1224,3 +1224,25 @@ html.lite .brand-mark svg,html.lite .ico.chevron{filter:none !important}
 /* ردیف «نمایش بیشتر» در تاریخچه */
 .hist-more-row td{padding:10px 12px !important;text-align:center;background:transparent !important}
 .hist-more{font-size:12.5px}
+
+/* ============================================================ ۱.۶۶.۱۴۱
+   نوارِ «لطفاً منتظر بمانید…» — کارِ پشت‌صحنه در جریان است (اسکن پوشه / صف چاپ).
+   درخواست صاحب پروژه: «اگر قراره چیزی چاپ نشه یا اجرا نشه، یک لطفاً منتظر بمانید
+   بیاد بالا که کاربر بدونه باید منتظر باشه». */
+.busy-note{
+  display:flex;align-items:center;gap:10px;
+  margin:10px 0 4px;padding:9px 12px;border-radius:10px;
+  background:rgba(90,140,255,.12);border:1px solid rgba(120,160,255,.35);
+  color:var(--text);font-size:12.5px;line-height:1.6;unicode-bidi:plaintext;
+}
+.busy-note[hidden]{display:none !important}
+.busy-note[data-kind="queue"]{background:rgba(255,190,90,.12);border-color:rgba(255,190,90,.35)}
+.busy-note[data-kind="local"]{background:rgba(120,200,160,.12);border-color:rgba(120,200,160,.35)}
+.busy-spinner{
+  width:13px;height:13px;flex:0 0 auto;border-radius:50%;
+  border:2px solid rgba(255,255,255,.28);border-top-color:currentColor;
+  animation:busy-spin .9s linear infinite;
+}
+/* در حالت سبک اسپینر کندتر می‌شود، نه حذف — کاربر باید بفهمد باید منتظر بماند */
+html.lite .busy-spinner{animation:busy-spin 1.8s linear infinite !important}
+@keyframes busy-spin{to{transform:rotate(360deg)}}

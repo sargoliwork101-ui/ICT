@@ -238,10 +238,52 @@ class WatchBridge:
         history = self._main.history
         return history.stats(days=history.period_days())
 
+    def _preparing(self):
+        """۱.۶۶.۱۴۱: اسکنِ اولیهٔ پوشه (علامت‌گذاری فایل‌های موجود) در جریان است؟
+
+        روشن‌بودن این پرچم یعنی هنوز هیچ فایلی «تازه» اعلام نمی‌شود؛ پس کاربر
+        باید بداند باید منتظر بماند.
+        """
+        return bool(getattr(self._watcher, "marking", False))
+
+    def _busy(self, queue=None):
+        """وضعیتِ «مشغول» برای نوارِ «لطفاً منتظر بمانید…» در رابط.
+
+        خروجی: ``{"active": bool, "kind": "preparing"|"queue"|"", "label": str,
+        "pending": int, "running": int}`` — همیشه یک شکل ثابت دارد تا تست ساده باشد.
+        """
+        idle = {"active": False, "kind": "", "label": "", "pending": 0, "running": 0}
+        if self._preparing():
+            return {"active": True, "kind": "preparing", "pending": 0, "running": 0,
+                    "label": "در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…"}
+        if not queue:
+            return idle
+        running = int(queue.get("running") or 0)
+        pending = int(queue.get("pending") or 0)
+        uncertain = int(queue.get("uncertain") or 0)
+        if running > 0:
+            return {"active": True, "kind": "queue", "pending": pending,
+                    "running": running,
+                    "label": f"در حال چاپ گزارش جدید ({running} مورد) — لطفاً منتظر بمانید…"}
+        if pending > 0:
+            return {"active": True, "kind": "queue", "pending": pending,
+                    "running": 0,
+                    "label": f"{pending} گزارش در صف چاپ است — لطفاً منتظر بمانید…"}
+        if uncertain > 0:
+            return {"active": True, "kind": "queue", "pending": pending,
+                    "running": 0,
+                    "label": f"{uncertain} کارِ نامطمئن در صف منتظر تصمیم شماست"}
+        return idle
+
     def _base(self):
+        queue = self._queue_status()
+        message = self._message
+        if self._preparing():
+            # ۱.۶۶.۱۴۱: تا اسکن تمام نشود، «در حال پایش» گمراه‌کننده است
+            message = "در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…"
         return {
             "ok": True,
-            "message": self._message,
+            "message": message,
             "watching": self._watching,
             "folder": self._main.folder or "",
             "printer": self._main.printer or "",
@@ -261,7 +303,11 @@ class WatchBridge:
             "recovery_policy": watch_recovery(self._main.history),
             "recovery_label": RECOVERY_LABELS.get(watch_recovery(self._main.history),
                                                   watch_recovery(self._main.history)),
-            "queue": self._queue_status(),
+            "queue": queue,
+            # ۱.۶۶.۱۴۱ (درخواست صاحب پروژه): «اگر قراره چیزی چاپ نشه یا اجرا نشه،
+            # یک «لطفاً منتظر بمانید» بیاید بالا که کاربر بدونه باید منتظر باشه»
+            "preparing": self._preparing(),
+            "busy": self._busy(queue),
         }
 
     def _stats_period(self):

@@ -582,6 +582,7 @@ function showApp(state) {
   renderMe();
   showView('print');
   startWatchPolling();
+  refreshWatch();          // ۱.۶۶.۱۴۱: وضعیت «لطفاً منتظر بمانید» همان لحظه بیاید
 }
 
 async function enterApp(state) {
@@ -608,8 +609,12 @@ async function submitLogin(event) {
     return;
   }
   $('btn-login').disabled = true;
+  /* ۱.۶۶.۱۴۱: کاربر بداند باید منتظر بماند */
+  const loginLabel = $('btn-login').textContent;
+  $('btn-login').textContent = 'لطفاً منتظر بمانید…';
   const result = await call('login', username, password);
   $('btn-login').disabled = false;
+  $('btn-login').textContent = loginLabel;
   if (!result) return;
   if (!result.ok) {
     setError('login-error', result.message || 'ورود ناموفق بود.');
@@ -655,12 +660,15 @@ function switchView(name) {
   });
   $('toolbar-users').hidden = name !== 'users';
   $('count').hidden = name !== 'users';
-  if (name === 'print') refreshWatch();          // ۱.۶۶.۱۴۰: نمای چاپ تازه شود
+  /* ۱.۶۶.۱۴۱: پایش هیچ‌وقت قطع نمی‌شود؛ فقط در نمای دیگر کندتر می‌شود.
+     برگشت به «چاپ» ← همان لحظه یک‌بار کامل تازه می‌شود. */
+  if (name === 'print') refreshWatch();
   else if (name === 'history') loadHistory();
   else if (name === 'witness') loadWitness();
   else if (name === 'settings') loadSettings();
   else if (name === 'logs') loadLogs();
   else if (name === 'users' && !STATE.users.length) load('');
+  if (watchTimer) startWatchPolling();           // ۱.۶۶.۱۴۱: فاصلهٔ پایش با نما هماهنگ شود
 }
 
 /* ۱.۴۵.۰ (مورد ۴): راهنمای کامل — بخش‌های آن با همین دکمه‌ها عوض می‌شوند */
@@ -1068,7 +1076,9 @@ async function printTest(kind) {
   if (!(await flushTemplateSaves())) return;
   const box = kind === 'pass' ? $('tpl-pass') : $('tpl-fail');
   const font = kind === 'pass' ? $('font-pass') : $('font-fail');
+  showWait('در حال چاپ — لطفاً منتظر بمانید…');
   const data = await call('print_test', kind, box.value, font.value.trim(), styleGet(kind));
+  clearWait();
   if (data) {
     applyPrint(data);
     tplState(data.message, data.ok !== false);
@@ -1079,7 +1089,9 @@ async function printTestText() {
   /* اگر تنظیمات هنوز خوانده نشده، مقدار خالی فرستاده نمی‌شود تا چاپ از دیتابیس بخواند */
   const text = $('set-test-text').value;
   const font = $('set-font').value.trim();
+  showWait('در حال چاپ — لطفاً منتظر بمانید…');
   const data = await call('print_test_text', text.trim() ? text : null, font || null);
+  clearWait();
   if (data) {
     applyPrint(data);
     tplState(data.message, data.ok !== false);
@@ -1219,7 +1231,8 @@ async function saveFolderModal() {
 }
 
 /* ------------------------------------------------------------ پایش خودکار */
-function applyWatch(data) {
+function applyWatch(data, options) {
+  const opts = options || {};
   /* ۱.۴۵.۰ (باگ پیدا‌شده در تست سرتاسری): بعد از «بازگردانی پشتیبان» یا ری‌استارت
      سرور، شمارندهٔ رویدادها از صفر شروع می‌شود. اگر با شمارندهٔ قبلی (بزرگ‌تر) درخواست
      بدهیم، سرور هیچ رویدادی برنمی‌گرداند و کارت پایش برای همیشه یخ می‌زند. */
@@ -1248,8 +1261,50 @@ function applyWatch(data) {
        تکراری». فقط همین رویداد needs_auth دارد؛ بقیهٔ نتایج دست‌نخورده‌اند. */
     fresh.filter((ev) => ev && ev.needs_auth && ev.path).forEach(queueDuplicate);
   }
-  /* ۱.۶۶.۱۴۰: اگر رویداد تازه‌ای نیست، فهرست از نو ساخته نمی‌شود (فقط اعداد) */
-  renderWatch(data, { eventsChanged: Boolean(fresh.length) || seq < previousSeq });
+  /* ۱.۶۶.۱۴۰: اگر رویداد تازه‌ای نیست، فهرست از نو ساخته نمی‌شود (فقط اعداد)
+     ۱.۶۶.۱۴۱: پشت صحنه/نمای دیگر ← فهرست اصلاً ساخته نمی‌شود؛ با برگشت تازه می‌شود */
+  renderWatch(data, {
+    eventsChanged: Boolean(fresh.length) || seq < previousSeq,
+    skipList: Boolean(opts.lightRender),
+  });
+}
+
+/* ۱.۶۶.۱۴۱ (درخواست صاحب پروژه): «اگر قراره چیزی چاپ نشه یا اجرا نشه باید یک
+   «لطفاً منتظر بمانید» بیاد بالا که کاربر بدونه باید منتظر باشه».
+   سرور در `busy` می‌گوید مشغول است یا نه (آماده‌سازی پوشه، صف چاپ)؛ این نوار
+   همان را نشان می‌دهد. `showWait` برای کارهای کوتاهِ خودِ رابط است. */
+let WAIT_TIMER = null;
+
+function renderBusy(busy) {
+  const note = $('busy-note');
+  if (!note) return;
+  const active = Boolean(busy && busy.active);
+  /* نوارِ کارِ خودِ رابط («در حال چاپ…») تا رسیدن پاسخش پاک نمی‌شود */
+  if (!active && note.dataset.kind === 'local' && WAIT_TIMER) return;
+  note.hidden = !active;
+  note.dataset.kind = active ? String(busy.kind || '') : '';
+  if (active) {
+    const text = $('busy-text');
+    if (text) text.textContent = busy.label || 'لطفاً منتظر بمانید…';
+  }
+}
+
+function showWait(label) {
+  const note = $('busy-note');
+  if (!note) return;
+  note.hidden = false;
+  note.dataset.kind = 'local';
+  const text = $('busy-text');
+  if (text) text.textContent = label || 'لطفاً منتظر بمانید…';
+  if (WAIT_TIMER) clearTimeout(WAIT_TIMER);
+  /* کارِ رابط کوتاه است؛ اگر پاسخ سرور نرسید، نوار خودش کنار می‌رود */
+  WAIT_TIMER = setTimeout(() => { renderBusy({ active: false }); }, 20000);
+}
+
+function clearWait() {
+  if (WAIT_TIMER) { clearTimeout(WAIT_TIMER); WAIT_TIMER = null; }
+  const note = $('busy-note');
+  if (note && note.dataset.kind === 'local') note.hidden = true;
 }
 
 function renderWatch(data, options) {
@@ -1281,7 +1336,12 @@ function renderWatch(data, options) {
   const limit = WATCH.limit || WATCH_LIMIT_DEFAULT;
   const shown = WATCH.events.slice(0, limit);
 
+  /* ۱.۶۶.۱۴۱: «لطفاً منتظر بمانید…» — کارِ پشت‌صحنه در جریان است (اسکن پوشه/صف چاپ).
+     حتی وقتی فهرست بازسازی نمی‌شود، این نوار باید به‌روز بماند. */
+  renderBusy(data.busy);
+
   /* ۱.۶۶.۱۴۰: بدون رویداد تازه، فقط اعداد به‌روز شدند؛ DOM دست‌نخورده می‌ماند */
+  if (opts.skipList) return;
   if (opts.eventsChanged === false && $('watch-events').childElementCount) return;
 
   const list = $('watch-events');
@@ -1303,26 +1363,33 @@ function renderWatch(data, options) {
 }
 
 /* ۱.۶۶.۱۴۰ (درخواست صاحب پروژه: «روی سیستم‌های ضعیف هنگ می‌کند»):
-   هر ۲ ثانیه کلِ فهرست پایش از نو ساخته می‌شد، حتی وقتی پنجره پنهان بود یا
-   کاربر در نمای دیگری بود. حالا:
-   • تب/پنجرهٔ پنهان ← هیچ درخواستی فرستاده نمی‌شود (برمی‌گردد به‌محض دیده‌شدن)
-   • نمای غیر از «چاپ» ← پایش ادامه ندارد؛ با برگشت، یک‌بار تازه می‌شود
-   • حالت سبک ← فاصلهٔ پایش دو برابر (۴ ثانیه) */
+   هر ۲ ثانیه کلِ فهرست پایش از نو ساخته می‌شد.
+   ۱.۶۶.۱۴۱ (درخواست صاحب پروژه): «این برنامه همیشه توی بک‌گراند است و باید پشت
+   صحنه کارشو انجام بده» — پس پایش **هیچ‌وقت قطع نمی‌شود**: چاپ و پردازش سمت
+   سرور است و همیشه انجام می‌شود؛ فقط وقتی پنجره پنهان است یا در نمای دیگری
+   هستیم، پرسش کندتر (۵ ثانیه) می‌شود و فهرست روی صفحه از نو ساخته نمی‌شود.
+   با برگشت به نمای «چاپ»، همان لحظه یک‌بار کامل تازه می‌شود. */
+function watchHiddenOrOtherView() {
+  return document.hidden || currentView !== 'print';
+}
+
 async function refreshWatch() {
   if (!SESSION.authenticated) return;            // پیش از ورود، درخواستی نمی‌رود
-  if (document.hidden) return;
-  if (currentView !== 'print') return;
+  const quiet = watchHiddenOrOtherView();
   const data = await call('watch_events', WATCH.seq);
-  if (data) applyWatch(data);
+  if (data) applyWatch(data, { lightRender: quiet });
 }
 
 function watchIntervalMs() {
+  if (watchHiddenOrOtherView()) return LITE_ACTIVE ? 8000 : 5000;   // پشت صحنه: کندتر
   return LITE_ACTIVE ? 4000 : 2000;
 }
 
 /* ۱.۶۶.۱۴۰: پنجره که دوباره دیده شود، فوراً یک‌بار تازه می‌شود (بدون انتظار) */
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && watchTimer) refreshWatch();
+  if (!watchTimer) return;
+  startWatchPolling();               // ۱.۶۶.۱۴۱: فاصلهٔ تازه (۲ ثانیه دیده‌شده / ۵ پنهان)
+  if (!document.hidden) refreshWatch();
 });
 
 function startWatchPolling() {
@@ -2285,9 +2352,11 @@ async function printPositionCurrent() {
   // «چاپ همین»: همان چیزی که می‌بینید چاپ می‌شود و هیچ چیز ذخیره نمی‌شود
   const target = POS.target;
   const liveEls = (POS.elements && POS.elements.length) ? POS.elements : (POS.elementsEdited ? [] : null);
+  showWait('در حال چاپ — لطفاً منتظر بمانید…');
   const data = await call('position_print', target.kind, POS.x, POS.y,
                           positionTemplate(target), target.sampleId, target.code,
                           positionFont(target), styleString(POS.style), liveEls, target.renderMode, POS.copies);
+  clearWait();
   if (!data) return;
   toast(data.message, data.ok ? 'ok' : 'err');
   say(data.message, data.ok ? 'ok' : 'err');
@@ -3684,7 +3753,9 @@ $('btn-refresh').addEventListener('click', () => load(STATE.query));
 $('form').addEventListener('submit', (event) => { event.preventDefault(); saveUser(); });
 
 $('btn-printers').addEventListener('click', async () => {
+  showWait('در حال تازه‌سازی فهرست پرینترها — لطفاً منتظر بمانید…');
   const data = await call('refresh_printers');
+  clearWait();
   if (data) applyPrint(data);
 });
 $('printer').addEventListener('change', async (event) => {
@@ -4285,6 +4356,10 @@ function demoApi() {
     dedup_catalog: [{ key: 'serial', label: 'سریال' }, { key: 'date', label: 'تاریخ' }, { key: 'time', label: 'ساعت' }, { key: 'filename', label: 'نام فایل' }],
     dedup_default: ['serial', 'date', 'time'], session: Object.assign({}, state) });
   let demoUiZoom = 100, demoPreviewZoom = 100, demoUiLite = 'auto';
+  /* ۱.۶۶.۱۴۱: برای دیدنِ نوار «لطفاً منتظر بمانید» در حالت طراحی:
+     ICT_DEMO_PREPARING=1 — یا از کنسول: demoPreparing(true) */
+  let demoPreparing = (typeof window !== 'undefined' && window.ICT_DEMO_PREPARING === '1');
+  window.demoPreparing = (value) => { demoPreparing = value !== false; return demoPreparing; };
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
   const settings = () => ({ ok: true, message: '', version: '1.66.138 — حالت طراحی', db_path: state.db_path,
@@ -4395,6 +4470,12 @@ function demoApi() {
     open_print_log: () => done('فایل لاگ باز شد.'),
     watch_events: (after) => ({ ok: true, message: 'در حال پایش خودکار پوشه: ' + print.folder, watching: true,
       folder: print.folder, printer: print.printer, stats, seq: 2,
+      /* ۱.۶۶.۱۴۱: همان شکلِ سرور — نوار «لطفاً منتظر بمانید» در حالت طراحی */
+      preparing: demoPreparing, limit: 15,
+      busy: demoPreparing
+        ? { active: true, kind: 'preparing', pending: 0, running: 0,
+            label: 'در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…' }
+        : { active: false, kind: '', pending: 0, running: 0, label: '' },
       events: Number(after) > 0 ? [] : events }),
     history_list: (query) => ({ ok: true, rows: history.filter((r) => !query || r.filename.includes(query)),
       query, count: history.length, stats }),

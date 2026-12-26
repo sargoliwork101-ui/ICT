@@ -632,8 +632,8 @@ async function main() {
   check("خاموش‌کردن حالت سبک کلاس را برمی‌دارد",
         !document.documentElement.classList.contains("lite"));
 
-  check("پایش در نمای غیرِ چاپ درخواست نمی‌فرستد",
-        /async function refreshWatch\(\) \{\s*if \(!SESSION\.authenticated\) return;[\s\S]{0,200}document\.hidden[\s\S]{0,120}currentView !== 'print'/.test(
+  check("پایش در نمای دیگر فقط سبک می‌شود (نه قطع)",
+        /function watchHiddenOrOtherView\(\) \{\s*return document\.hidden \|\| currentView !== 'print';/.test(
           fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8")));
 
   // تاریخچهٔ ساختگیِ ۴۰۰ ردیفی: فقط ۱۵۰ تا ساخته می‌شود و بقیه با «نمایش بیشتر»
@@ -653,6 +653,30 @@ async function main() {
   if (moreButton) moreButton.click();
   const secondDraw = histBody.querySelectorAll("tr:not(.hist-more-row)").length;
   check("«نمایش بیشتر» بقیهٔ ردیف‌ها را اضافه می‌کند", secondDraw === 300, String(secondDraw));
+
+  // ---- ۲۲) ۱.۶۶.۱۴۱: «لطفاً منتظر بمانید» برای کارِ پشت‌صحنه ----
+  const busyNote = document.getElementById("busy-note");
+  check("نوار «لطفاً منتظر بمانید…» در کارت پایش هست و در حالت عادی پنهان است",
+        !!busyNote && busyNote.hidden === true && !!document.getElementById("busy-text"));
+  window.eval("renderBusy({active:true, kind:'preparing', label:'در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…'})");
+  check("کارِ پشت‌صحنه نوار انتظار را نشان می‌دهد",
+        !!busyNote && busyNote.hidden === false
+        && document.getElementById("busy-text").textContent.includes("لطفاً منتظر بمانید"),
+        busyNote ? document.getElementById("busy-text").textContent : "نبود");
+  window.eval("renderBusy({active:false, kind:'', label:''})");
+  check("پایان کار، نوار انتظار را برمی‌دارد", !!busyNote && busyNote.hidden === true);
+  window.eval("showWait('در حال چاپ — لطفاً منتظر بمانید…')");
+  check("چاپ دستی هم نوار انتظار می‌گذارد",
+        busyNote.hidden === false && document.getElementById("busy-text").textContent.includes("در حال چاپ"));
+  window.eval("clearWait()");
+  check("پس از پاسخ سرور نوار انتظار پاک می‌شود", busyNote.hidden === true);
+
+  const normalInterval = window.eval("currentView = 'print'; watchIntervalMs()");
+  const otherViewInterval = window.eval("currentView = 'history'; watchIntervalMs()");
+  check("پایش در پس‌زمینه قطع نمی‌شود و فقط کندتر می‌شود",
+        normalInterval > 0 && otherViewInterval > normalInterval,
+        normalInterval + " / " + otherViewInterval);
+  window.eval("currentView = 'print'");
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
