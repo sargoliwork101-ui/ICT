@@ -289,6 +289,11 @@ class FolderWatcher:
         # به‌اشتباه چاپ نشود؛ ولی خودِ ورود هم معطل نمی‌ماند (پس‌زمینه).
         self._marked = threading.Event()
         self._marked.set()
+        # ۱.۶۶.۱۴۲: سلامتِ حلقهٔ پایش — اگر یک دور خطا بدهد، کار نمی‌ایستد و
+        # خطا این‌جا می‌ماند تا در رابط دیده شود (نه اینکه پایش بی‌صدا بمیرد).
+        self.last_error = ""
+        self.last_poll_ms = 0.0
+        self.poll_count = 0
 
     @staticmethod
     def _txt_files(folder):
@@ -457,9 +462,30 @@ class FolderWatcher:
     def stop(self):
         self._stop.set()
 
+    @property
+    def alive(self):
+        """۱.۶۶.۱۴۲: بله اگر حلقهٔ پایش هنوز زنده است (یا هنوز شروع نشده)."""
+        thread = self._thread
+        return bool(thread is None or thread.is_alive())
+
+    def safe_poll(self):
+        """یک دور پایش که هرگز استثنا بیرون نمی‌دهد؛ زمان و خطا را ثبت می‌کند."""
+        started = time.monotonic()
+        try:
+            ready = self.poll_once()
+            self.last_error = ""
+        except Exception as exc:                     # ۱.۶۶.۱۴۲: پایش نباید بمیرد
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            logger.debug("poll failed (kept alive)", exc_info=True)
+            ready = []
+        finally:
+            self.last_poll_ms = (time.monotonic() - started) * 1000.0
+            self.poll_count += 1
+        return ready
+
     def _loop(self):
         while not self._stop.is_set():
-            ready = self.poll_once()
+            ready = self.safe_poll()
             if ready and self.on_ready:
                 for path in ready:
                     try:
@@ -547,6 +573,20 @@ class EventFolderWatcher:
         """۱.۶۶.۱۴۱: اسکنِ اولیهٔ پوشه در جریان است؟ (برای پیام «لطفاً منتظر بمانید»)"""
         return self._inner.marking
 
+    @property
+    def alive(self):
+        """۱.۶۶.۱۴۲: حلقهٔ پایش زنده است؟"""
+        thread = self._thread
+        return bool(thread is None or thread.is_alive())
+
+    @property
+    def last_error(self):
+        return self._inner.last_error
+
+    @property
+    def last_poll_ms(self):
+        return self._inner.last_poll_ms
+
     def mark_existing(self):
         self._inner.mark_existing()
 
@@ -583,7 +623,7 @@ class EventFolderWatcher:
                 logger.debug("event loop failed — polling fallback", exc_info=True)
         # لایهٔ ۳: polling سبک
         while not self._stop.is_set():
-            self._emit(self._inner.poll_once())
+            self._emit(self._inner.safe_poll())      # ۱.۶۶.۱۴۲: خطا پایش را نمی‌کشد
             time.sleep(self.poll_interval)
 
     def _emit(self, ready):

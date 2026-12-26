@@ -678,6 +678,26 @@ async function main() {
         normalInterval + " / " + otherViewInterval);
   window.eval("currentView = 'print'");
 
+  // ---- ۲۳) ۱.۶۶.۱۴۲: «دو چاپ، بعد هنگ» — پایشِ بدون همپوشانی و اولویت نوار انتظار ----
+  const appSource = fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8");
+  check("پایش با setTimeout زنجیره‌ای است (درخواست‌ها روی هم تلنبار نمی‌شوند)",
+        appSource.includes("watchTimer = setTimeout(tick, watchIntervalMs())")
+        && !appSource.includes("setInterval(refreshWatch"));
+  check("نوار انتظار اولویت سرور را رعایت می‌کند",
+        appSource.includes("const server = BUSY.server && BUSY.server.active ? BUSY.server : null;"));
+  window.eval("showWait('کارِ محلی')");
+  window.eval("renderBusy({active:true, kind:'printing', label:'در حال چاپ (r1.txt) — ۱۲ ثانیه؛ لطفاً منتظر بمانید…'})");
+  check("پیام چاپِ در جریان، نوار محلی را کنار می‌زند",
+        busyNote.hidden === false
+        && document.getElementById("busy-text").textContent.includes("در حال چاپ"),
+        document.getElementById("busy-text").textContent);
+  window.eval("renderBusy({active:false, kind:'', label:''})");
+  check("پس از پایان چاپ، کارِ محلیِ در جریان دوباره دیده می‌شود",
+        busyNote.hidden === false
+        && document.getElementById("busy-text").textContent === "کارِ محلی");
+  window.eval("clearWait()");
+  check("پایان کارِ محلی، نوار را پاک می‌کند", busyNote.hidden === true);
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

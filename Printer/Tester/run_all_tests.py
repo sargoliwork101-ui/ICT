@@ -99,7 +99,10 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_preview_fill.py",
          "test_version_badge.py",
          "test_position_axes.py",
-         "test_applog.py"]
+         "test_applog.py",
+         # ۱.۶۶.۱۴۰–۱۴۲: حالت سبک، نوار انتظار و مقاوم‌سازی پایش
+         "test_lite_mode.py",
+         "test_watch_resilience.py"]
 
 def main():
     failed = 0

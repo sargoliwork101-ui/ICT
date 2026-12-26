@@ -231,12 +231,50 @@ class WatchBridge:
         self._retry_stop = threading.Event()
         self._retry_items = []          # [(due_monotonic, path, signature)]
         self._retry_thread = None
+        # ۱.۶۶.۱۴۲: «بعد از دو چاپ هنگ می‌کند» — کارِ سنگینِ دیتابیس در هر پرسشِ
+        # ۲ ثانیه‌ای تکرار می‌شد (شمارش آمار + شمارش صف) و روی سیستم ضعیف صفِ
+        # درخواست‌ها روی هم تلنبار می‌شد. حالا نتیجهٔ همین دو تا ۱٫۵ ثانیه کش
+        # می‌شود و با رسیدن رویداد تازه باطل می‌گردد.
+        self._stats_cache = (0.0, None)
+        self._queue_cache = (0.0, None)
+        self._stats_ttl = 1.5
+        # ۱.۶۶.۱۴۲: پرچمِ «الان مشغول چاپ» — اگر درایور/اسپولر گیر کند، کاربر
+        # می‌فهمد برنامه هنگ نکرده و چاپ در جریان است (با شمارش ثانیه).
+        self._print_started = None
+        self._print_job = ""
+        # نگهبانِ پایش: اگر حلقه بمیرد، خودش دوباره راهش می‌اندازد
+        self._guard_thread = None
+        self._guard_stop = threading.Event()
+        self._restarts = 0
+        self._last_guard_error = ""
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
         # ۱.۴۷.۰: شمارش در «بازهٔ کارت آمار» (پیش‌فرض: از نیمه‌شب امروز)
+        # ۱.۶۶.۱۴۲: کشِ کوتاه — پرسشِ ۲ ثانیه‌ای نباید هر بار جدول را بشمارد
+        now = time.monotonic()
+        at, cached = self._stats_cache
+        if cached is not None and (now - at) < self._stats_ttl:
+            return dict(cached)
         history = self._main.history
-        return history.stats(days=history.period_days())
+        value = history.stats(days=history.period_days())
+        self._stats_cache = (now, dict(value))
+        return dict(value)
+
+    def invalidate_caches(self):
+        """۱.۶۶.۱۴۲: باطل‌کردن کش آمار/صف (بعد از رویداد تازه یا تغییر تنظیمات)."""
+        self._stats_cache = (0.0, None)
+        self._queue_cache = (0.0, None)
+
+    def _queue_status_cached(self):
+        """۱.۶۶.۱۴۲: همان `_queue_status` با کش کوتاه (شمارش صفِ هر ۲ ثانیه)."""
+        now = time.monotonic()
+        at, cached = self._queue_cache
+        if cached is not None and (now - at) < self._stats_ttl:
+            return cached
+        value = self._queue_status()
+        self._queue_cache = (now, value)
+        return value
 
     def _preparing(self):
         """۱.۶۶.۱۴۱: اسکنِ اولیهٔ پوشه (علامت‌گذاری فایل‌های موجود) در جریان است؟
@@ -246,6 +284,25 @@ class WatchBridge:
         """
         return bool(getattr(self._watcher, "marking", False))
 
+    def _printing_state(self):
+        """۱.۶۶.۱۴۲: آیا چاپی همین حالا در جریان است و چند ثانیه طول کشیده؟
+
+        اگر بیش از ۳ ثانیه شود، پیام روشن می‌گوید «چاپ در جریان است» تا کاربر
+        فکر نکند برنامه هنگ کرده است (گیرِ اسپولر/درایور با این پیام از «هنگ»
+        قابل تفکیک می‌شود).
+        """
+        started = getattr(self, "_print_started", None)
+        if started is None:
+            return {"active": False, "seconds": 0.0, "label": ""}
+        seconds = max(0.0, time.monotonic() - started)
+        if seconds < 3.0:
+            return {"active": False, "seconds": seconds, "label": ""}
+        job_name = getattr(self, "_print_job", "") or ""
+        job = f" ({job_name})" if job_name else ""
+        return {"active": True, "seconds": seconds,
+                "label": f"در حال چاپ{job} — {int(seconds)} ثانیه؛ "
+                         f"لطفاً منتظر بمانید…"}
+
     def _busy(self, queue=None):
         """وضعیتِ «مشغول» برای نوارِ «لطفاً منتظر بمانید…» در رابط.
 
@@ -253,6 +310,10 @@ class WatchBridge:
         "pending": int, "running": int}`` — همیشه یک شکل ثابت دارد تا تست ساده باشد.
         """
         idle = {"active": False, "kind": "", "label": "", "pending": 0, "running": 0}
+        printing = self._printing_state()
+        if printing["active"]:
+            return {"active": True, "kind": "printing", "pending": 0, "running": 1,
+                    "label": printing["label"]}
         if self._preparing():
             return {"active": True, "kind": "preparing", "pending": 0, "running": 0,
                     "label": "در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…"}
@@ -261,6 +322,10 @@ class WatchBridge:
         running = int(queue.get("running") or 0)
         pending = int(queue.get("pending") or 0)
         uncertain = int(queue.get("uncertain") or 0)
+        printing = self._printing_state()
+        if printing["active"]:
+            return {"active": True, "kind": "printing", "pending": 0,
+                    "running": 1, "label": printing["label"]}
         if running > 0:
             return {"active": True, "kind": "queue", "pending": pending,
                     "running": running,
@@ -276,8 +341,15 @@ class WatchBridge:
         return idle
 
     def _base(self):
-        queue = self._queue_status()
+        queue = self._queue_status_cached()
         message = self._message
+        if self._watching and not self._preparing():
+            stuck = self._printing_state()
+            if stuck["active"]:
+                message = stuck["label"]
+            watcher_error = str(getattr(self._watcher, "last_error", "") or "")
+            if watcher_error:
+                message = f"{self._message} — آخرین خطای پایش: {watcher_error}"
         if self._preparing():
             # ۱.۶۶.۱۴۱: تا اسکن تمام نشود، «در حال پایش» گمراه‌کننده است
             message = "در حال آماده‌سازی پوشهٔ گزارش‌ها — لطفاً منتظر بمانید…"
@@ -308,6 +380,8 @@ class WatchBridge:
             # یک «لطفاً منتظر بمانید» بیاید بالا که کاربر بدونه باید منتظر باشه»
             "preparing": self._preparing(),
             "busy": self._busy(queue),
+            # ۱.۶۶.۱۴۲: سلامتِ پایش — «پایش پوشه مشکل دارد؟» از همین‌جا معلوم می‌شود
+            "health": self.health(),
         }
 
     def _stats_period(self):
@@ -316,6 +390,20 @@ class WatchBridge:
         return {"days": days, "label": storage.period_label(days),
                 "choices": [{"value": value, "label": label}
                             for value, label in storage.PERIOD_CHOICES]}
+
+    def health(self):
+        """۱.۶۶.۱۴۲: وضعیت سلامتِ پایش — زنده؟ خطای آخر؟ چند بار ری‌استارت شد؟"""
+        watcher_obj = self._watcher
+        alive = bool(getattr(watcher_obj, "alive", watcher_obj is not None))
+        return {
+            "watching": bool(self._watching),
+            "alive": alive,
+            "last_error": str(getattr(watcher_obj, "last_error", "") or ""),
+            "last_poll_ms": round(float(getattr(watcher_obj, "last_poll_ms", 0.0) or 0.0), 1),
+            "restarts": int(getattr(self, "_restarts", 0) or 0),
+            "guard_error": getattr(self, "_last_guard_error", ""),
+            "printing": self._printing_state()["active"],
+        }
 
     def status(self):
         return self._base()
@@ -371,7 +459,51 @@ class WatchBridge:
         self._message = f"در حال پایش خودکار پوشه: {folder}{where}"
         # ۱.۶۶.۳۶ (مورد۱): روش جدید ← صف + کارگرِ جدا؛ روش فعلی ← همان مسیر قدیمی
         self._start_queue()
+        self._start_guard()          # ۱.۶۶.۱۴۲: نگهبانِ پایش
         return self.status()
+
+    # ------------------------------------------------------------ نگهبانِ پایش (۱.۶۶.۱۴۲)
+    GUARD_INTERVAL_SEC = 5.0
+
+    def _start_guard(self):
+        """تردِ نگهبان: هر ۵ ثانیه یک نگاه — اگر حلقهٔ پایش مرده بود، زنده‌اش می‌کند."""
+        self._guard_stop.clear()
+        if self._guard_thread is not None and self._guard_thread.is_alive():
+            return
+        self._guard_thread = threading.Thread(target=self._guard_loop, daemon=True,
+                                              name="watch-guard")
+        self._guard_thread.start()
+
+    def _guard_loop(self):
+        while not self._guard_stop.wait(self.GUARD_INTERVAL_SEC):
+            try:
+                self._guard_tick()
+            except Exception as exc:      # نگهبان خودش نباید بمیرد
+                self._last_guard_error = f"{type(exc).__name__}: {exc}"
+                logger.debug("guard tick failed", exc_info=True)
+
+    def _guard_tick(self):
+        """یک بررسی نگهبان؛ اگر پایش مرده بود دوباره راهش می‌اندازد (بدون اسکن اولیه).
+
+        خروجی: ``True`` اگر همین حالا ری‌استارت شد.
+        """
+        watcher_obj = self._watcher
+        if not self._watching or watcher_obj is None:
+            return False
+        if bool(getattr(watcher_obj, "alive", True)):
+            return False
+        try:
+            watcher_obj.start()
+        except Exception as exc:
+            self._last_guard_error = f"{type(exc).__name__}: {exc}"
+            logger.debug("watcher restart failed", exc_info=True)
+            return False
+        self._restarts += 1
+        self._last_guard_error = ""
+        self._message = ("پایشِ پوشه از کار افتاده بود و دوباره راه‌اندازی شد "
+                         f"({self._restarts} بار) — پوشه و پرینتر را بررسی کنید")
+        self.invalidate_caches()
+        return True
 
     # ------------------------------------------------------------ روش جدید (صف)
     def _start_queue(self):
@@ -442,6 +574,11 @@ class WatchBridge:
                 "last_recovery": None}
 
     def stop(self):
+        # ۱.۶۶.۱۴۲: نگهبانِ پایش خاموش می‌شود (قبل از بقیه، تا ری‌استارت نکند)
+        self._guard_stop.set()
+        guard, self._guard_thread = self._guard_thread, None
+        if guard is not None and guard.is_alive():
+            guard.join(timeout=0.2)
         # ۱.۶۶.۸۳: زمان‌بندِ «فایل ناقص» خاموش می‌شود (تردِ daemon؛ بدون معطلی)
         self._retry_stop.set()
         self._retry_event.set()
@@ -567,6 +704,10 @@ class WatchBridge:
         username, code, parts = self._user_context()
         try:
             with self._print_lock:
+                # ۱.۶۶.۱۴۲: «چاپ در جریان است» از همین لحظه ثبت می‌شود تا اگر
+                # درایور/اسپولر گیر کند، رابط بگوید «در حال چاپ… N ثانیه» نه «هنگ».
+                self._print_started = time.monotonic()
+                self._print_job = os.path.basename(str(path))
                 result, parsed = app_core.process_report(
                     path, main.history, printer, templates["pass"], templates["fail"],
                     offsets["pass"][0], offsets["pass"][1], main._default_font_px(),
@@ -589,6 +730,11 @@ class WatchBridge:
         except Exception as exc:      # هیچ خطایی نباید ترد پایش را بخواباند
             result, parsed = app_core.RESULT_ERROR, {
                 "filename": os.path.basename(str(path)), "error": str(exc)}
+        finally:
+            # ۱.۶۶.۱۴۲: پرچمِ چاپ پاک می‌شود و آمار تازه می‌شود
+            self._print_started = None
+            self._print_job = ""
+            self._stats_cache = (0.0, None)
         return result, parsed or {}
 
     # ---- ۱.۶۶.۸۳: گزارش ناقص — یک زمان‌بندِ واحد برای همهٔ انتظارها ----
@@ -759,4 +905,7 @@ class WatchBridge:
             self._events.append(event)
             if len(self._events) > MAX_EVENTS:
                 del self._events[:-MAX_EVENTS]
+            # ۱.۶۶.۱۴۲: رویداد تازه ← آمار و صف باید از نو خوانده شوند
+            self._stats_cache = (0.0, None)
+            self._queue_cache = (0.0, None)
             return event

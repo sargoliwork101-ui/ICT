@@ -38,6 +38,9 @@ let PRINT = { printers: [], printer: '', folder: '', templates: { pass: '', fail
 /* ۱.۴۲.۴: تعداد رویدادهای نمایش از «⚙ تنظیمات» می‌آید (kv: watch_event_limit)؛
    پیش‌فرض ۱۵ — همان عددی که صاحب پروژه تأیید کرد. */
 const WATCH_LIMIT_DEFAULT = 15;
+/* ۱.۶۶.۱۴۲: آستانهٔ «کند» برای پایش — بیش از این، کاربر پیام انتظار می‌بیند */
+const WATCH_SLOW_MS = 6000;
+
 const WATCH_EVENTS_MAX = 500;      // همان سقف بافر سمت سرور — کش محلی برای تغییر سقف نمایش
 let WATCH = { seq: 0, events: [], watching: false, limit: WATCH_LIMIT_DEFAULT, last: null };
 /* ۱.۴۳.۰: پیش‌نمایش از منوی کنار برداشته شد و مودالِ هر کادر شد؛ target می‌گوید
@@ -62,6 +65,7 @@ let unsavedResolver = null;
 let currentView = 'print';
 let toastTimer = null;
 let watchTimer = null;
+let watchLooping = false;      // ۱.۶۶.۱۴۲: حلقهٔ پایش با setTimeout (بدون همپوشانی)
 let searchTimer = null;
 let logTimer = null;
 let hintTimer = null;
@@ -1273,38 +1277,47 @@ function applyWatch(data, options) {
    «لطفاً منتظر بمانید» بیاد بالا که کاربر بدونه باید منتظر باشه».
    سرور در `busy` می‌گوید مشغول است یا نه (آماده‌سازی پوشه، صف چاپ)؛ این نوار
    همان را نشان می‌دهد. `showWait` برای کارهای کوتاهِ خودِ رابط است. */
-let WAIT_TIMER = null;
+/* وضعیتِ نوار انتظار: سرور (آماده‌سازی/صف/چاپ) و کارِ کوتاهِ خود رابط.
+   سرور اولویت دارد؛ نوارِ محلی تا رسیدن پاسخِ همان کار می‌ماند. */
+const BUSY = { server: null, local: null, timer: null };
 
-function renderBusy(busy) {
+function paintBusy() {
   const note = $('busy-note');
   if (!note) return;
-  const active = Boolean(busy && busy.active);
-  /* نوارِ کارِ خودِ رابط («در حال چاپ…») تا رسیدن پاسخش پاک نمی‌شود */
-  if (!active && note.dataset.kind === 'local' && WAIT_TIMER) return;
-  note.hidden = !active;
-  note.dataset.kind = active ? String(busy.kind || '') : '';
-  if (active) {
-    const text = $('busy-text');
-    if (text) text.textContent = busy.label || 'لطفاً منتظر بمانید…';
+  const server = BUSY.server && BUSY.server.active ? BUSY.server : null;
+  const shown = server || (BUSY.local ? { kind: 'local', label: BUSY.local } : null);
+  if (!shown) {
+    note.hidden = true;
+    note.dataset.kind = '';
+    return;
   }
+  note.hidden = false;
+  note.dataset.kind = String(shown.kind || '');
+  const text = $('busy-text');
+  if (text) text.textContent = shown.label || 'لطفاً منتظر بمانید…';
+}
+
+function renderBusy(busy) {
+  BUSY.server = busy || null;
+  paintBusy();
 }
 
 function showWait(label) {
-  const note = $('busy-note');
-  if (!note) return;
-  note.hidden = false;
-  note.dataset.kind = 'local';
-  const text = $('busy-text');
-  if (text) text.textContent = label || 'لطفاً منتظر بمانید…';
-  if (WAIT_TIMER) clearTimeout(WAIT_TIMER);
+  BUSY.local = label || 'لطفاً منتظر بمانید…';
+  if (BUSY.timer) clearTimeout(BUSY.timer);
   /* کارِ رابط کوتاه است؛ اگر پاسخ سرور نرسید، نوار خودش کنار می‌رود */
-  WAIT_TIMER = setTimeout(() => { renderBusy({ active: false }); }, 20000);
+  BUSY.timer = setTimeout(() => {
+    BUSY.timer = null;
+    BUSY.local = null;
+    paintBusy();
+  }, 20000);
+  paintBusy();
 }
 
 function clearWait() {
-  if (WAIT_TIMER) { clearTimeout(WAIT_TIMER); WAIT_TIMER = null; }
-  const note = $('busy-note');
-  if (note && note.dataset.kind === 'local') note.hidden = true;
+  if (BUSY.timer) { clearTimeout(BUSY.timer); BUSY.timer = null; }
+  BUSY.local = null;
+  paintBusy();
 }
 
 function renderWatch(data, options) {
@@ -1394,11 +1407,30 @@ document.addEventListener('visibilitychange', () => {
 
 function startWatchPolling() {
   stopWatchPolling();
-  watchTimer = setInterval(refreshWatch, watchIntervalMs());
+  if (!SESSION.authenticated) return;
+  watchLooping = true;
+  const tick = async () => {
+    if (!watchLooping) return;
+    const startedAt = Date.now();
+    await refreshWatch();
+    const took = Date.now() - startedAt;
+    WATCH.lastMs = took;
+    /* ۱.۶۶.۱۴۲: پاسخِ کند ← کاربر باید بداند باید منتظر بماند (نه «هنگ») */
+    if (took >= WATCH_SLOW_MS) showWait('پاسخ سرور کند است — لطفاً منتظر بمانید…');
+    else if (took >= 300) clearWait();
+    if (!watchLooping) return;
+    watchTimer = setTimeout(tick, watchIntervalMs());
+  };
+  watchTimer = setTimeout(tick, 250);
 }
 
 function stopWatchPolling() {
-  if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
+  watchLooping = false;
+  if (watchTimer) {
+    clearTimeout(watchTimer);
+    clearInterval(watchTimer);      // پیش از ۱.۶۶.۱۴۲ شناسهٔ setInterval بود
+    watchTimer = null;
+  }
 }
 
 /* ============================================================ تاریخچه */
