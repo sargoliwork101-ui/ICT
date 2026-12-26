@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پیش‌نمایش اپ — جنراتور کد ادمین</title>
+<!-- -------------------------------------------------------------------
+ Project: ICT Token — پیش‌نمایش وبِ اپ اندروید (فقط برای دیدنِ ظاهر)
+ این فایل بخشی از APK نیست: همان چیدمان/رنگ‌های MainActivity.kt را با
+ HTML بازسازی می‌کند و الگوریتمِ واقعی (HMAC-SHA256 با «ADMIN|چالش») را
+ در مرورگر اجرا می‌کند تا بشود جریان را بدون گوشی دید.
+ کلید از ../androidApp/Key/admin_key.txt خوانده می‌شود (کپیِ دوم نداریم).
+ ------------------------------------------------------------------- -->
+<style>
+  :root{
+    --bg-deep:#020617; --bg:#0b1120; --card:#0f172a; --panel:#1e293b;
+    --line:#1b2a44; --accent:#00f2ff; --accent-ink:#04222a; --success:#00ff99;
+    --danger:#ff0055; --text:#f8fafc; --muted:#94a3b8; --placeholder:#3b4a63;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%,#122038 0%,#070c16 55%,#04070d 100%);
+    min-height:100vh;font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif;
+    display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 14px 40px;
+  }
+  .preview-note{
+    color:var(--muted);font-size:12px;text-align:center;line-height:1.9;max-width:460px;
+    border:1px solid var(--line);background:rgba(15,23,42,.65);border-radius:14px;padding:10px 14px;
+  }
+  .preview-note b{color:#e6fbff;font-weight:600}
+  /* ---------------- قاب گوشی ---------------- */
+  .phone{
+    width:392px;max-width:100%;border-radius:34px;border:1px solid #22314d;
+    background:var(--bg);box-shadow:0 30px 80px rgba(0,0,0,.65),0 0 0 6px #0a1020;
+    overflow:hidden;display:flex;flex-direction:column;min-height:720px;
+  }
+  .statusbar{
+    height:26px;background:var(--bg-deep);color:#64748b;font-size:10px;
+    display:flex;align-items:center;justify-content:space-between;padding:0 18px;
+    direction:ltr;letter-spacing:.4px;
+  }
+  /* ---------------- سربرگ ---------------- */
+  .app-header{background:var(--bg-deep);padding:22px 20px 16px;display:flex;flex-direction:column}
+  .app-title{color:var(--text);font-size:20px;font-weight:700;line-height:1.5}
+  .app-sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .version-chip{
+    margin-top:10px;align-self:flex-start;color:var(--muted);font-size:11px;
+    background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:3px 10px;
+    direction:ltr;
+  }
+  /* ---------------- تب‌ها ---------------- */
+  .tabs{
+    display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:4px;margin:0 18px 12px;
+  }
+  .tab{
+    flex:1;text-align:center;padding:11px 10px;font-size:14px;font-weight:600;color:var(--muted);
+    border-radius:12px;border:1px solid transparent;cursor:pointer;user-select:none;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  .tab:hover{color:var(--text)}
+  .tab.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  /* ---------------- محتوا ---------------- */
+  .content{padding:2px 18px 18px;display:flex;flex-direction:column;overflow-y:auto;flex:1}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:18px;
+    padding:16px 18px;margin-bottom:12px;display:flex;flex-direction:column;
+  }
+  .step{color:var(--text);font-size:13px;line-height:1.9}
+  .note{color:var(--muted);font-size:11px;line-height:1.9}
+  .sp{height:12px;flex:0 0 auto}
+  .sp.sm{height:8px}
+  .sp.xs{height:6px}
+  .code-input{
+    width:100%;text-align:center;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:10px 12px;font-family:"Cascadia Mono",Consolas,"Courier New",monospace;
+    font-size:30px;font-weight:700;color:var(--accent);letter-spacing:.22em;outline:none;
+    direction:ltr;
+  }
+  .code-input::placeholder{color:var(--placeholder)}
+  .code-input:focus{border-color:rgba(0,242,255,.45);box-shadow:0 0 0 3px rgba(0,242,255,.10)}
+  .error{color:var(--danger);font-size:12px;line-height:1.8;display:none}
+  .error.on{display:block}
+  .btn{
+    display:block;width:100%;text-align:center;font-size:15px;font-weight:600;border-radius:14px;
+    padding:13px 14px;margin-bottom:8px;cursor:pointer;user-select:none;border:1px solid var(--line);
+    background:var(--panel);color:var(--text);transition:filter .15s,transform .05s;
+  }
+  .btn:hover{filter:brightness(1.12)}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .row{display:flex;gap:8px;margin-bottom:8px}
+  .row .btn{margin-bottom:0;flex:1}
+  /* کادر نتیجه */
+  .result-box{
+    background:#0a1a2f;border:1px solid var(--accent);border-radius:16px;padding:18px 16px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .result{
+    color:var(--success);font-family:"Cascadia Mono",Consolas,"Courier New",monospace;
+    font-size:56px;font-weight:700;letter-spacing:.18em;line-height:1.1;direction:ltr;
+  }
+  .result.big{font-size:58px}
+  .center{text-align:center}
+  .key-source{
+    color:var(--muted);font-size:11px;text-align:center;padding-top:6px;line-height:1.9;
+  }
+  .key-input{
+    width:100%;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:10px 12px;color:var(--text);font-size:15px;text-align:center;outline:none;
+    direction:ltr;font-family:"Cascadia Mono",Consolas,monospace;
+  }
+  .key-input:focus{border-color:rgba(0,242,255,.45)}
+  .hint-line{color:var(--muted);font-size:12px;line-height:1.95}
+  .toast{
+    position:absolute;bottom:16px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:#0a1a2f;border:1px solid var(--accent);color:#e6fbff;font-size:12px;
+    border-radius:12px;padding:8px 16px;opacity:0;pointer-events:none;transition:all .2s;
+  }
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .phone{position:relative}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<p class="preview-note">
+  <b>این پیش‌نمایشِ اپ گوشی است، نه خودِ APK.</b>
+  همان چیدمان و رنگ‌های <code>MainActivity.kt</code> (نسخهٔ ۱.۲.۰) با HTML بازسازی شده و
+  <b>الگوریتم واقعی</b> در مرورگر اجرا می‌شود؛ کلید از
+  <code>androidApp/Key/admin_key.txt</code> خوانده می‌شود. برای نصبِ واقعی: Actions ▸
+  «Token — بیلد APK» ▸ Artifact <code>ICT-Token-APK</code>.
+</p>
+
+<div class="phone">
+  <div class="statusbar"><span>9:41</span><span>▮▮▮ ⌁ 100%</span></div>
+
+  <header class="app-header">
+    <div class="app-title">جنراتور کد ادمین</div>
+    <div class="app-sub">کد ۴ رقمیِ ورودِ ادمین برای برنامهٔ پرینتر</div>
+    <div class="version-chip">نسخهٔ 1.2.0 (3)</div>
+  </header>
+
+  <nav class="tabs">
+    <div class="tab on" id="tab-code">کد ورود</div>
+    <div class="tab" id="tab-key">کلید</div>
+  </nav>
+
+  <main class="content" id="content"></main>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+"use strict";
+/* ------------------------------------------------ پالت (همان MainActivity.kt) */
+const COLORS = { bg:'#0b1120', card:'#0f172a', panel:'#1e293b', line:'#1b2a44',
+                 accent:'#00f2ff', success:'#00ff99', danger:'#ff0055',
+                 text:'#f8fafc', muted:'#94a3b8' };
+const CHALLENGE_PREFIX = "ADMIN|";
+const APP_VERSION = "نسخهٔ 1.2.0 (3)";
+const KEY_PATH = "../androidApp/Key/admin_key.txt";
+
+const state = { tab: "code", key: "", bundled: "", manual: "", keyFile: "" };
+
+/* --------------------------------------------------------------- کمکی‌ها */
+const content = document.getElementById("content");
+const toastEl = document.getElementById("toast");
+let toastTimer = null;
+
+function toast(text) {
+  toastEl.textContent = text;
+  toastEl.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("on"), 1600);
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function spacer(kind) {
+  return el("div", "sp" + (kind ? " " + kind : ""));
+}
+
+function card() { return el("div", "card"); }
+
+function button(text, primary, onClick) {
+  const node = el("div", "btn" + (primary ? " primary" : ""), text);
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function faDigits(text) {
+  const map = { "۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9",
+                "٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9" };
+  return String(text || "").replace(/[۰-۹٠-٩]/g, (ch) => map[ch] || ch);
+}
+
+function isChallenge(value) {
+  return /^\d{4}$/.test(faDigits(value).trim());
+}
+
+function keyWarning(text) {
+  const key = String(text || "").trim();
+  if (!key) return "کلید خالی است — متنِ admin_key.txt را بگذارید.";
+  if (key.length < 8) return "کلید باید حداقل ۸ کاراکتر باشد.";
+  return null;
+}
+
+/* ------------------------------------------- الگوریتمِ واقعی (همان قرارداد) */
+async function responseForChallenge(key, challenge) {
+  const enc = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw", enc.encode(String(key).trim()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign(
+    "HMAC", cryptoKey, enc.encode(CHALLENGE_PREFIX + faDigits(challenge).trim())));
+  let value = 0n;
+  for (const byte of sig) value = (value << 8n) + BigInt(byte);
+  return String(value % 10000n).padStart(4, "0");
+}
+
+/* --------------------------------------------------------------- کلیدها */
+function keySourceTitle() {
+  if (state.keyFile) return "کلید از فایلِ گوشی: " + state.keyFile;
+  if (state.manual) return "کلید دستی (ذخیره‌شده در گوشی)";
+  if (state.bundled) return "کلید از فایلِ داخل برنامه";
+  return "کلیدی تعریف نشده";
+}
+
+function currentKey() { return state.manual || state.bundled; }
+
+async function loadKey() {
+  try {
+    const res = await fetch(KEY_PATH, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    state.bundled = (await res.text()).trim();
+  } catch (err) {
+    state.bundled = "";
+  }
+  state.manual = localStorage.getItem("ict_token_manual") || "";
+  state.keyFile = localStorage.getItem("ict_token_file") || "";
+  state.key = currentKey();
+}
+
+/* ------------------------------------------------------------ تبِ کد ورود */
+function renderCodeTab() {
+  content.textContent = "";
+
+  const step1 = card();
+  step1.appendChild(el("div", "step", "۱ — کد ۴ رقمی‌ای که برنامهٔ پرینتر نشان می‌دهد"));
+  step1.appendChild(spacer());
+
+  const input = document.createElement("input");
+  input.className = "code-input";
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.maxLength = 4;
+  input.placeholder = "----";
+  input.id = "challenge-input";
+  step1.appendChild(input);
+  step1.appendChild(spacer());
+
+  const error = el("div", "error");
+  step1.appendChild(error);
+  step1.appendChild(button("ساختن کد ورود", true, async () => {
+    const challenge = input.value;
+    if (!isChallenge(challenge)) {
+      error.textContent = "کد باید دقیقاً ۴ رقم باشد.";
+      error.classList.add("on");
+      return;
+    }
+    const problem = keyWarning(state.key);
+    if (problem) {
+      error.textContent = problem;
+      error.classList.add("on");
+      return;
+    }
+    error.classList.remove("on");
+    await renderResult(faDigits(challenge).trim());
+  }));
+  content.appendChild(step1);
+
+  const step2 = card();
+  step2.appendChild(el("div", "step", "۲ — این کد را در برنامهٔ پرینتر وارد کنید"));
+  step2.appendChild(spacer("xs"));
+  const box = el("div", "result-box");
+  box.appendChild(el("div", "result", "----"));
+  step2.appendChild(box);
+  step2.appendChild(spacer("xs"));
+  step2.appendChild(el("div", "note", "کدِ برنامهٔ پرینتر ۶۰ ثانیه معتبر است؛ بعد از آن «کد تازه» بگیرید."));
+  step2.appendChild(el("div", "note", "این کد فقط با همان چالش کار می‌کند و یک‌بارمصرف است."));
+  content.appendChild(step2);
+
+  const tools = el("div", "row");
+  tools.appendChild(button("پاک‌کردن", false, () => {
+    input.value = "";
+    box.firstChild.textContent = "----";
+    error.classList.remove("on");
+  }));
+  tools.appendChild(button("کپی کد", true, async () => {
+    const value = box.firstChild.textContent;
+    if (value !== "----") { await copy(value); toast("کد کپی شد"); }
+  }));
+  content.appendChild(tools);
+
+  content.appendChild(el("div", "key-source", keySourceTitle()));
+  setTimeout(() => input.focus(), 30);
+}
+
+async function renderResult(challenge) {
+  content.textContent = "";
+  const value = await responseForChallenge(state.key, challenge);
+
+  const result = card();
+  result.appendChild(el("div", "step", "چالشِ برنامهٔ پرینتر: " + challenge));
+  result.querySelector(".step").style.color = COLORS.muted;
+  result.querySelector(".step").style.fontSize = "12px";
+  result.appendChild(spacer("sm"));
+  const big = el("div", "result big", value);
+  result.appendChild(big);
+  result.appendChild(spacer("xs"));
+  result.appendChild(el("div", "step", "این کد را در برنامهٔ پرینتر وارد کنید"));
+  content.appendChild(result);
+
+  const actions = el("div", "row");
+  actions.appendChild(button("کپی کد", true, async () => { await copy(value); toast("کد کپی شد"); }));
+  actions.appendChild(button("چالشِ دیگر", false, () => showTab("code")));
+  content.appendChild(actions);
+
+  content.appendChild(el("div", "note",
+    "یادآوری: چالش را پرینتر می‌سازد و ۶۰ ثانیه معتبر است. اگر پرینتر پیام «منقضی» داد، " +
+    "روی پرینتر «کد تازه» را بزنید و چالشِ تازه را این‌جا وارد کنید."));
+  content.appendChild(el("div", "note",
+    "فرمول: " + CHALLENGE_PREFIX.replace("|", "") +
+    "چالش با کلیدِ شما امضا می‌شود؛ بدون گوشی کد ساخته نمی‌شود."));
+}
+
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch (err) {
+    const area = document.createElement("textarea");
+    area.value = value;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); } catch (e) { /* بی‌اهمیت */ }
+    document.body.removeChild(area);
+  }
+}
+
+/* ---------------------------------------------------------------- تبِ کلید */
+function renderKeyTab() {
+  content.textContent = "";
+
+  const status = card();
+  status.appendChild(el("div", "step", keySourceTitle()));
+  status.appendChild(spacer("xs"));
+  status.appendChild(el("div", "note", "طولِ کلید: " + state.key.trim().length + " کاراکتر"));
+  status.appendChild(spacer("xs"));
+  status.appendChild(el("div", "note",
+    "کلیدِ پیش‌فرض داخل خودِ برنامه است (androidApp/Key/admin_key.txt). " +
+    "همین متن باید در فایل admin_key.txt کنار برنامهٔ پرینتر هم باشد."));
+  content.appendChild(status);
+
+  const manual = card();
+  manual.appendChild(el("div", "step", "کلید دستی"));
+  manual.appendChild(spacer("sm"));
+
+  const keyInput = document.createElement("input");
+  keyInput.className = "key-input";
+  keyInput.placeholder = "کلید (حداقل ۸ کاراکتر)";
+  keyInput.value = state.manual;
+  manual.appendChild(keyInput);
+  manual.appendChild(spacer("sm"));
+
+  const warn = el("div", "error");
+  manual.appendChild(warn);
+  manual.appendChild(button("ذخیرهٔ کلید دستی", true, () => {
+    const problem = keyWarning(keyInput.value);
+    if (problem) { warn.textContent = problem; warn.classList.add("on"); return; }
+    state.manual = keyInput.value.trim();
+    state.keyFile = "";
+    localStorage.setItem("ict_token_manual", state.manual);
+    localStorage.removeItem("ict_token_file");
+    state.key = currentKey();
+    showTab("key");
+    toast("کلید ذخیره شد");
+  }));
+
+  const pickLabel = el("label", "btn", "انتخاب فایل کلید از گوشی (txt)");
+  const pick = document.createElement("input");
+  pick.type = "file";
+  pick.accept = "text/plain,.txt";
+  pick.className = "hidden";
+  pick.addEventListener("change", async () => {
+    const file = pick.files && pick.files[0];
+    if (!file) return;
+    const text = (await file.text()).replace(/^\uFEFF/, "");
+    const problem = keyWarning(text);
+    if (problem) { toast(problem); return; }
+    state.manual = text.trim();
+    state.keyFile = file.name;
+    localStorage.setItem("ict_token_manual", state.manual);
+    localStorage.setItem("ict_token_file", file.name);
+    state.key = currentKey();
+    showTab("key");
+    toast("کلید از «" + file.name + "» خوانده شد");
+  });
+  pickLabel.appendChild(pick);
+  manual.appendChild(pickLabel);
+
+  if (state.manual) {
+    manual.appendChild(button("استفاده از کلیدِ داخل برنامه", false, () => {
+      state.manual = "";
+      state.keyFile = "";
+      localStorage.removeItem("ict_token_manual");
+      localStorage.removeItem("ict_token_file");
+      state.key = currentKey();
+      showTab("key");
+      toast("به کلید داخل برنامه برگشت");
+    }));
+  }
+  content.appendChild(manual);
+
+  const hints = card();
+  hints.appendChild(el("div", "step", "نکته‌ها"));
+  hints.appendChild(spacer("xs"));
+  ["• کلید در هر دو دستگاه (گوشی و کامپیوتر) باید یکی باشد.",
+   "• اگر خواستی کلید را برای همه عوض کنی، فایل داخل برنامه را عوض کن و پوش کن؛ گیت‌هاب APK تازه می‌سازد.",
+   "• فایل کلید را جایی نگه دار که بقیه به آن دسترسی نداشته باشند.",
+  ].forEach((line) => hints.appendChild(el("div", "hint-line", line)));
+  content.appendChild(hints);
+
+  const about = card();
+  about.appendChild(el("div", "note", APP_VERSION));
+  about.appendChild(el("div", "note", "ICT Token — ساخت صاحب پروژهٔ ICT"));
+  content.appendChild(about);
+}
+
+/* ------------------------------------------------------------------ تب‌ها */
+function showTab(id) {
+  state.tab = id;
+  document.getElementById("tab-code").classList.toggle("on", id === "code");
+  document.getElementById("tab-key").classList.toggle("on", id === "key");
+  if (id === "code") renderCodeTab(); else renderKeyTab();
+}
+
+document.getElementById("tab-code").addEventListener("click", () => showTab("code"));
+document.getElementById("tab-key").addEventListener("click", () => showTab("key"));
+
+loadKey().then(() => showTab("code"));
+</script>
+</body>
+</html>

@@ -253,5 +253,34 @@ class NoBreakTest(unittest.TestCase):
         self.assertIn("adminToken.key_hint", js)
 
 
+class PhonePreviewTest(unittest.TestCase):
+    """پیش‌نمایشِ وبِ اپ گوشی (`TokenGenerator/preview/index.html`) — فقط دیدن."""
+
+    def setUp(self):
+        self.path = os.path.abspath(os.path.join(
+            HERE, "..", "..", "TokenGenerator", "preview", "index.html"))
+        with open(self.path, encoding="utf-8") as handle:
+            self.html = handle.read()
+
+    def test_preview_exists_and_is_not_part_of_the_apk(self):
+        self.assertTrue(os.path.isfile(self.path))
+        self.assertNotIn(os.sep + "src" + os.sep, self.path)
+        self.assertIn("<!doctype html>", self.html.lower())
+
+    def test_preview_has_both_tabs_and_the_dark_palette(self):
+        for text in ("کد ورود", "کلید", "جنراتور کد ادمین", "ساختن کد ورود"):
+            self.assertIn(text, self.html, text)
+        for color in ("#0b1120", "#0f172a", "#00f2ff", "#00ff99"):
+            self.assertIn(color, self.html, color)
+
+    def test_preview_uses_the_real_algorithm_and_bundled_key(self):
+        self.assertIn('CHALLENGE_PREFIX = "ADMIN|"', self.html)
+        self.assertIn("% 10000n", self.html)
+        self.assertIn("HMAC", self.html)
+        self.assertIn("androidApp/Key/admin_key.txt", self.html)
+        # هیچ کپیِ دومی از متن کلید داخل فایل نیست
+        self.assertNotIn("ICT-fBXk5OqApRH0EI06dYJ0g799QEg4", self.html)
+
+
 if __name__ == "__main__":
     unittest.main()
