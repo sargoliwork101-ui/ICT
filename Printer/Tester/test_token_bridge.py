@@ -14,6 +14,7 @@
 """
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -321,8 +322,8 @@ class PhoneUpdateTest(unittest.TestCase):
                        "FileProvider.getUriForFile", "ACTION_MANAGE_UNKNOWN_APP_SOURCES"):
             self.assertIn(needle, activity, needle)
         gradle = self.read("TokenGenerator", "androidApp", "build.gradle.kts")
-        self.assertIn('versionName = "1.4.0"', gradle)
-        self.assertIn('versionCode = 5', gradle)
+        self.assertIn('versionName = "1.4.1"', gradle)
+        self.assertIn('versionCode = 6', gradle)
 
     def test_workflow_publishes_a_release_with_the_apk(self):
         workflow = self.read(".github", "workflows", "token-apk.yml")
@@ -376,6 +377,48 @@ class PhoneIconTest(unittest.TestCase):
             xml = handle.read()
         self.assertIn("@color/icon_background", xml)
         self.assertIn("@mipmap/ic_launcher_foreground", xml)
+
+
+class SecretKeyTest(unittest.TestCase):
+    """۱.۴.۱: کلید ادمین در مخزنِ عمومی نمی‌ماند — Secret + فایلِ محلی."""
+
+    ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+    def test_key_files_are_not_tracked(self):
+        try:
+            out = subprocess.run(["git", "ls-files"], cwd=self.ROOT, check=True,
+                                 capture_output=True, text=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("git در دسترس نیست")
+        tracked = [line for line in out.splitlines() if "admin_key" in line]
+        self.assertEqual([], [line for line in tracked if not line.endswith(".example.txt")],
+                         "فایلِ کلید نباید کامیت شود")
+
+    def test_gitignore_covers_both_key_paths(self):
+        with open(os.path.join(self.ROOT, ".gitignore"), encoding="utf-8") as handle:
+            ignore = handle.read()
+        self.assertIn("Printer/admin_key.txt", ignore)
+        self.assertIn("TokenGenerator/androidApp/Key/admin_key.txt", ignore)
+
+    def test_workflow_builds_the_key_from_the_secret(self):
+        with open(os.path.join(self.ROOT, ".github", "workflows", "token-apk.yml"),
+                  encoding="utf-8") as handle:
+            workflow = handle.read()
+        self.assertIn("secrets.ADMIN_KEY", workflow)
+        self.assertIn("assets/admin_key.txt", workflow)
+        self.assertIn("::warning::Secret ADMIN_KEY", workflow,
+                      "نبودِ Secret باید هشدار بدهد نه سکوت")
+        self.assertNotIn("fBXk5OqApRH0EI06", workflow)
+
+    def test_example_files_exist(self):
+        for path in (("Printer", "admin_key.example.txt"),
+                     ("TokenGenerator", "androidApp", "Key", "admin_key.example.txt")):
+            full = os.path.join(self.ROOT, *path)
+            self.assertTrue(os.path.isfile(full), full)
+            with open(full, encoding="utf-8") as handle:
+                text = handle.read().strip()
+            self.assertTrue(text.startswith("ICT-"), text)
+            self.assertNotIn("fBXk5OqApRH0EI06", text, "کلیدِ بازنشسته نباید نمونه باشد")
 
 
 if __name__ == "__main__":

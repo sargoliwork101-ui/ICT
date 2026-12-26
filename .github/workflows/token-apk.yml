@@ -73,6 +73,23 @@ jobs:
           java -version
           gradle --version
 
+      # ۱.۴.۱: کلید دیگر در مخزن نیست؛ از Secret می‌آید و داخل APK می‌رود
+      - name: آماده‌سازی کلید ادمین از Secret
+        working-directory: TokenGenerator
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: |
+          set -eu
+          mkdir -p androidApp/Key
+          if [ -n "${ADMIN_KEY:-}" ]; then
+            printf '%s' "$ADMIN_KEY" > androidApp/Key/admin_key.txt
+            echo "کلید از Secret ADMIN_KEY نوشته شد (${#ADMIN_KEY} کاراکتر)."
+          else
+            printf '%s' 'ICT-example-key-replace-with-32-random-chars' > androidApp/Key/admin_key.txt
+            echo "::warning::Secret ADMIN_KEY تنظیم نشده — APK با کلیدِ نمونه ساخته می‌شود و کدِ معتبر نمی‌سازد."
+          fi
+          ls -l androidApp/Key
+
       - name: تست هستهٔ الگوریتم (بردارهای ثابت)
         working-directory: TokenGenerator
         run: |
@@ -108,7 +125,12 @@ jobs:
           APK="$(ls androidApp/build/outputs/apk/debug/*.apk | head -1)"
           echo "APK: $APK"
           unzip -l "$APK" | grep -i "assets/admin_key.txt"
-          echo "طول کلید داخل APK: $(unzip -p "$APK" assets/admin_key.txt | tr -d '\r\n' | wc -c) کاراکتر"
+          KEY_LEN="$(unzip -p "$APK" assets/admin_key.txt | tr -d '\r\n' | wc -c)"
+          echo "طول کلید داخل APK: $KEY_LEN کاراکتر"
+          if [ "$KEY_LEN" -lt 12 ]; then
+            echo "::error::کلید داخل APK خیلی کوتاه است — Secret ADMIN_KEY را بررسی کنید."
+            exit 1
+          fi
           echo "آیکون‌های داخل APK:"
           unzip -l "$APK" | grep -i "ic_launcher" || { echo "آیکون پیدا نشد"; exit 1; }
 

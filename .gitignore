@@ -25,3 +25,9 @@ Printer/Icon-Preview.png
 node_modules/
 npm-debug.log*
 yarn-error.log*
+
+# 🔑 کلید ادمین هرگز در مخزن نمی‌ماند (۱.۴.۱): ریپو عمومی می‌شود.
+# کلید روی سیستم خودت/سرور به‌صورت فایل محلی می‌ماند و در گیت‌هاب از Secret
+# ADMIN_KEY داخل APK گذاشته می‌شود. نمونهٔ همراه: admin_key.example.txt
+Printer/admin_key.txt
+TokenGenerator/androidApp/Key/admin_key.txt
