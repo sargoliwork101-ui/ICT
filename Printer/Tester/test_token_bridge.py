@@ -321,8 +321,8 @@ class PhoneUpdateTest(unittest.TestCase):
                        "FileProvider.getUriForFile", "ACTION_MANAGE_UNKNOWN_APP_SOURCES"):
             self.assertIn(needle, activity, needle)
         gradle = self.read("TokenGenerator", "androidApp", "build.gradle.kts")
-        self.assertIn('versionName = "1.3.0"', gradle)
-        self.assertIn('versionCode = 4', gradle)
+        self.assertIn('versionName = "1.4.0"', gradle)
+        self.assertIn('versionCode = 5', gradle)
 
     def test_workflow_publishes_a_release_with_the_apk(self):
         workflow = self.read(".github", "workflows", "token-apk.yml")
@@ -333,6 +333,49 @@ class PhoneUpdateTest(unittest.TestCase):
         top_level = workflow.split("jobs:")[0]
         self.assertNotIn("contents: write", top_level,
                          "دسترسی نوشتن نباید سراسری باشد")
+
+
+class PhoneIconTest(unittest.TestCase):
+    """۱.۴.۰: آیکونِ تازهٔ اپ — طرحِ «کارتِ کدِ ۴ خانه‌ای» به‌جای حلقهٔ قبلی."""
+
+    ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+    def test_builder_holds_the_new_design(self):
+        with open(os.path.join(self.ROOT, "TokenGenerator", "tools",
+                               "build_icons.py"), encoding="utf-8") as handle:
+            source = handle.read()
+        for needle in ("BG_TOP = (11, 17, 32)", "CYAN = (0, 242, 255)",
+                       "GREEN = (0, 255, 153)", "GaussianBlur", "_preview()"):
+            self.assertIn(needle, source, needle)
+        self.assertNotIn('draw.ellipse((inset, inset', source,
+                         "حلقهٔ طرحِ قبلی نباید برگردد")
+
+    def test_every_density_icon_exists_with_the_right_size(self):
+        from PIL import Image
+        sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+        for density, size in sizes.items():
+            folder = os.path.join(self.ROOT, "TokenGenerator", "androidApp", "src",
+                                  "main", "res", "mipmap-" + density)
+            for name in ("ic_launcher.png", "ic_launcher_round.png"):
+                path = os.path.join(folder, name)
+                self.assertTrue(os.path.isfile(path), path)
+                with Image.open(path) as image:
+                    self.assertEqual((size, size), image.size, path)
+        preview = os.path.join(self.ROOT, "TokenGenerator", "Icon-Preview.png")
+        self.assertTrue(os.path.isfile(preview))
+
+    def test_adaptive_icon_uses_the_app_background_colour(self):
+        values = os.path.join(self.ROOT, "TokenGenerator", "androidApp", "src",
+                              "main", "res", "values", "colors.xml")
+        with open(values, encoding="utf-8") as handle:
+            colors = handle.read()
+        self.assertIn("#0B1120", colors)
+        anydpi = os.path.join(self.ROOT, "TokenGenerator", "androidApp", "src",
+                              "main", "res", "mipmap-anydpi-v26", "ic_launcher.xml")
+        with open(anydpi, encoding="utf-8") as handle:
+            xml = handle.read()
+        self.assertIn("@color/icon_background", xml)
+        self.assertIn("@mipmap/ic_launcher_foreground", xml)
 
 
 if __name__ == "__main__":
