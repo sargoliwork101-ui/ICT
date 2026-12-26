@@ -341,26 +341,39 @@ def draw_elements_on_dc(hDC, elements, context, page_w, page_h, page_w_mm, page_
 
         # المان متنی (با پشتیبانی چرخش ۰/۹۰/۱۸۰/۲۷۰ درجه از طریق GDI escapement)
         font = None
+        previous_font = None
         if make_font_fn is not None:
             font, _errs = make_font_fn(el["font_px"], style=el["style"], escapement=rot * 10)
             if font is not None:
-                hDC.SelectObject(font)
-        lines = rendered.splitlines() or [rendered]
-        step = max(8, int(round(el["font_px"] * 1.15)))
-        for idx, line in enumerate(lines):
-            if rot == 90:
-                tx = cx + idx * step
-                ty = cy
-            elif rot == 270:
-                tx = cx - idx * step
-                ty = cy
-            elif rot == 180:
-                tx = cx
-                ty = cy - idx * step
-            else:
-                tx = cx
-                ty = cy + idx * step
-            hDC.TextOut(int(tx), int(ty), line)
+                previous_font = hDC.SelectObject(font)
+        try:
+            lines = rendered.splitlines() or [rendered]
+            step = max(8, int(round(el["font_px"] * 1.15)))
+            for idx, line in enumerate(lines):
+                if rot == 90:
+                    tx = cx + idx * step
+                    ty = cy
+                elif rot == 270:
+                    tx = cx - idx * step
+                    ty = cy
+                elif rot == 180:
+                    tx = cx
+                    ty = cy - idx * step
+                else:
+                    tx = cx
+                    ty = cy + idx * step
+                hDC.TextOut(int(tx), int(ty), line)
+        finally:
+            # ۱.۶۶.۱۴۴: فونت هر المان متنی قبلاً هرگز آزاد نمی‌شد و دستگیرهٔ GDI
+            # در هر چاپ نشت می‌کرد. اول فونت قبلی (stock) برمی‌گردد، بعد فونت حذف می‌شود
+            # (GDI اجازهٔ حذف فونتِ انتخاب‌شده را نمی‌دهد). خروجی تغییری نمی‌کند.
+            if font is not None:
+                if previous_font is not None:
+                    hDC.SelectObject(previous_font)
+                try:
+                    font.DeleteObject()
+                except Exception:
+                    logger.debug("exception swallowed (A14)", exc_info=True)
 
 
 # ------------------------------------------------------------ ۱.۶۲.۰: دستورات متنی QR{...} / BARCODE{...} / R{90}

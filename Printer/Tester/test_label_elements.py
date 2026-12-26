@@ -24,6 +24,58 @@ class FakeDC:
         self.texts.append((x, y, text))
 
 
+class TrackingFont:
+    """فونت ساختگی که ثبت می‌کند آیا DeleteObject صدا خورده است."""
+
+    def __init__(self, name):
+        self.name = name
+        self.deleted = False
+
+    def DeleteObject(self):
+        self.deleted = True
+
+
+class TrackingDC(FakeDC):
+    """DC ساختگی که فونت انتخاب‌شده و فونت قبلی (stock) را مثل GDI برمی‌گرداند."""
+
+    def __init__(self, stock_font):
+        super().__init__()
+        self.current = stock_font
+
+    def SelectObject(self, obj):
+        previous = self.current
+        self.current = obj
+        self.fonts.append(obj)
+        return previous
+
+
+class TestLabelElementFontRelease(unittest.TestCase):
+    def test_text_element_font_is_deleted_and_stock_font_restored(self):
+        stock = TrackingFont("stock")
+        dc = TrackingDC(stock)
+        made = []
+
+        def fake_make_font(px, style=None, escapement=0):
+            font = TrackingFont(f"font-{len(made)}")
+            made.append(font)
+            return font, []
+
+        raw = [
+            {"type": "text", "text": "PASS", "x_mm": 0, "y_mm": 0, "font_px": 28},
+            {"type": "text", "text": "FAIL", "x_mm": 4, "y_mm": 0, "font_px": 28},
+        ]
+        label_elements.draw_elements_on_dc(
+            dc, raw, {}, 320, 160, 40.0, 20.0, make_font_fn=fake_make_font
+        )
+        # هر فونتِ ساخته‌شده باید پس از استفاده آزاد شود (نشت دستگیره GDI نباشد)
+        self.assertEqual(len(made), 2)
+        for font in made:
+            self.assertTrue(font.deleted, f"{font.name} آزاد نشده است")
+        # DC باید به فونت اصلی خودش برگردد تا فونت حذف‌شده انتخاب نماند
+        self.assertIs(dc.current, stock)
+        self.assertEqual([t[2] for t in dc.texts], ["PASS", "FAIL"])
+
+
 class TestLabelElements(unittest.TestCase):
     def test_parse_and_serialize_roundtrip(self):
         raw = [
