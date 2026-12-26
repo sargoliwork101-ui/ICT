@@ -16,8 +16,8 @@ android {
         applicationId = "ir.ict.token"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.4.4"
+        versionCode = 10
+        versionName = "1.4.5"
     }
 
     signingConfigs {
