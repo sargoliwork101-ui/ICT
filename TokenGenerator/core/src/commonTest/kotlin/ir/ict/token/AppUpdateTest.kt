@@ -31,7 +31,7 @@ class AppUpdateTest {
         assertEquals(-1, AppUpdate.compareVersions("1.2", "1.2.1"))
         assertEquals(0, AppUpdate.compareVersions("1.2", "1.2.0"))
         assertEquals(1, AppUpdate.compareVersions("2.0.0", "1.99.99"))
-        assertEquals(-1, AppUpdate.compareVersions("1.10", "1.9.9"))
+        assertEquals(1, AppUpdate.compareVersions("1.10", "1.9.9"))
         assertEquals(0, AppUpdate.compareVersions("1.2.0", "1.2.0"))
     }
 
