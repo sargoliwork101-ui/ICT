@@ -19,6 +19,9 @@ const SVG_NS = (document.querySelector('symbol') || {}).namespaceURI
   || ['http', '://www.w3.org/2000/svg'].join('');
 
 let SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
+/* ۱.۶۶.۱۳۵: وضعیت «ورود با کد ۴ رقمیِ گوشی» (پیش‌فرض خاموش) */
+let TOKEN = { mode: 'off', enabled: false, key_found: false };
+let TOKEN_TIMER = null;
 let LAST_STATE = null;
 let STATE = {
   users: [], visible: null,
@@ -423,6 +426,90 @@ function renderMe() {
   $('me-role').textContent = user.role_label || user.role || '';
 }
 
+/* ---------------------------------------------------------- ورود با کد گوشی
+   ۱.۶۶.۱۳۵: پرینتر چالشِ ۴ رقمی می‌دهد → اپ گوشی پاسخ می‌دهد → پاسخ این‌جا زده
+   می‌شود. تا وقتی در تنظیمات روشن نشود، دکمه‌اش هم دیده نمی‌شود. */
+async function refreshTokenButton() {
+  const api = API();
+  const button = $('btn-token-login');
+  if (!button) return;
+  if (!api || typeof api.token_info !== 'function') { button.hidden = true; return; }
+  try {
+    const info = await api.token_info();
+    TOKEN = (info && info.token) || { mode: 'off', enabled: false };
+  } catch (e) {
+    TOKEN = { mode: 'off', enabled: false };
+  }
+  button.hidden = !TOKEN.enabled;
+}
+
+function stopTokenTimer() {
+  if (TOKEN_TIMER) { clearInterval(TOKEN_TIMER); TOKEN_TIMER = null; }
+}
+
+function startTokenTimer(seconds) {
+  stopTokenTimer();
+  let left = Number(seconds) || 60;
+  const tick = () => {
+    if (left <= 0) {
+      stopTokenTimer();
+      $('token-timer').textContent = 'کد منقضی شد — «کد تازه» را بزنید.';
+      return;
+    }
+    $('token-timer').textContent = `اعتبار چالش: ${left} ثانیه`;
+    left -= 1;
+  };
+  tick();
+  TOKEN_TIMER = setInterval(tick, 1000);
+}
+
+function closeTokenPanel() {
+  stopTokenTimer();
+  if ($('login-token')) $('login-token').hidden = true;
+  if ($('login-form')) $('login-form').hidden = false;
+  if ($('token-code')) $('token-code').value = '';
+  if ($('token-error')) $('token-error').hidden = true;
+}
+
+async function startTokenLogin(event) {
+  if (event) event.preventDefault();
+  const result = await call('token_challenge');
+  if (!result) return;
+  if (!result.ok) { setError('login-error', result.message || 'ورود با کد گوشی ممکن نشد.'); return; }
+  setError('login-error', '');
+  $('login-form').hidden = true;
+  $('login-token').hidden = false;
+  $('token-challenge').textContent = result.challenge;
+  $('token-code').value = '';
+  $('token-error').hidden = true;
+  startTokenTimer(result.seconds);
+  $('token-code').focus();
+}
+
+async function submitTokenLogin(event) {
+  if (event) event.preventDefault();
+  const code = $('token-code').value.trim();
+  if (!/^[0-9\u06F0-\u06F9]{4}$/.test(code)) {
+    $('token-error').textContent = 'کد باید ۴ رقم باشد.';
+    $('token-error').hidden = false;
+    return;
+  }
+  $('btn-token-ok').disabled = true;
+  const result = await call('token_login', $('token-challenge').textContent, code);
+  $('btn-token-ok').disabled = false;
+  if (!result) return;
+  if (!result.ok) {
+    $('token-error').textContent = result.message || 'کد پذیرفته نشد.';
+    $('token-error').hidden = false;
+    $('token-code').value = '';
+    $('token-code').focus();
+    return;
+  }
+  closeTokenPanel();
+  await enterApp(result.state);
+  toast(result.message, 'ok');
+}
+
 function showLogin(state) {
   stopWatchPolling();
   SESSION = { authenticated: false, user: null, can: {}, version: '', app_name: '', db_path: '' };
@@ -436,6 +523,8 @@ function showLogin(state) {
   }
   $('login-pass').value = '';
   setError('login-error', '');
+  closeTokenPanel();          /* ۱.۶۶.۱۳۵ */
+  refreshTokenButton();
   if ($('login-user').value) $('login-pass').focus(); else $('login-user').focus();
 }
 
@@ -3959,6 +4048,14 @@ $('btn-log-clear').addEventListener('click', async () => {
 });
 
 $('login-form').addEventListener('submit', submitLogin);
+/* ۱.۶۶.۱۳۵: ورود با کد گوشی */
+$('btn-token-login').addEventListener('click', startTokenLogin);
+$('btn-token-new').addEventListener('click', startTokenLogin);
+$('btn-token-ok').addEventListener('click', submitTokenLogin);
+$('btn-token-cancel').addEventListener('click', closeTokenPanel);
+$('token-code').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); submitTokenLogin(); }
+});
 $('login-show').addEventListener('change', (event) => {
   $('login-pass').type = event.target.checked ? 'text' : 'password';
   $('login-show-pill').classList.toggle('on', event.target.checked);
@@ -4141,6 +4238,10 @@ function demoApi() {
     font_px: 34 });
   return {
     app_state: () => Object.assign({}, state),
+    token_info: () => ({ ok: true, token: { mode: 'off', enabled: false, key_found: false,
+                                             key_hint: '', challenge_seconds: 60 } }),
+    token_challenge: () => ({ ok: true, challenge: '4802', seconds: 60 }),
+    token_login: () => ({ ok: false, message: 'حالت نمایش طراحی — کد پذیرفته نمی‌شود.' }),
     login: (username) => {
       state.authenticated = true; state.user = user; state.can = can;
       return { ok: true, message: 'خوش آمدید ' + username, user, state: Object.assign({}, state) };

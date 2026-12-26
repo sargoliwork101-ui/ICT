@@ -53,6 +53,21 @@ async function main() {
   const { document } = window;
   await sleep(800);   // boot() در app.js با ۴۰۰ میلی‌ثانیه تأخیر اجرا می‌شود
 
+  // ---- ۰) ۱.۶۶.۱۳۵: ورود با کد گوشی — پیش‌فرض خاموش، پس دکمه دیده نمی‌شود ----
+  const tokenButton = document.getElementById("btn-token-login");
+  const tokenPanel = document.getElementById("login-token");
+  check("دکمهٔ «ورود با کد گوشی» با تنظیمِ پیش‌فرض (خاموش) پنهان است",
+        !!tokenButton && tokenButton.hidden === true,
+        tokenButton ? String(tokenButton.hidden) : "نبود");
+  check("پنلِ کد گوشی در ابتدا بسته است و عناصر لازم را دارد",
+        !!tokenPanel && tokenPanel.hidden === true
+        && !!document.getElementById("token-challenge")
+        && !!document.getElementById("token-code")
+        && !!document.getElementById("btn-token-ok"));
+  check("ورودیِ کد گوشی فقط ۴ رقم می‌پذیرد",
+        document.getElementById("token-code").getAttribute("maxlength") === "4"
+        && document.getElementById("token-code").getAttribute("inputmode") === "numeric");
+
   // ---- ۱) ورود (حالت DEMO هر نام کاربری/رمزی را می‌پذیرد) ----
   document.getElementById("login-user").value = "admin";
   document.getElementById("login-pass").value = "admin";

@@ -81,7 +81,24 @@
       </label>
       <p class="error-text" id="login-error" hidden></p>
       <button class="btn btn-primary btn-block" id="btn-login" type="submit">ورود</button>
+      <!-- ۱.۶۶.۱۳۵: ورود ادمین با کد ۴ رقمیِ اپ گوشی — فقط وقتی در تنظیمات روشن باشد -->
+      <button class="link-btn" id="btn-token-login" type="button" hidden>ورود با کد گوشی</button>
       <button class="link-btn" id="btn-recover" type="button">فراموشی رمز؟</button>
+    </form>
+    <form class="login-token" id="login-token" hidden autocomplete="off">
+      <p class="muted">کد ۴ رقمیِ زیر را در اپ گوشی بزنید و پاسخ را این‌جا وارد کنید.</p>
+      <p class="token-challenge" id="token-challenge" dir="ltr">----</p>
+      <p class="muted" id="token-timer"></p>
+      <div class="field">
+        <label for="token-code">کد ۴ رقمیِ اپ گوشی</label>
+        <input id="token-code" inputmode="numeric" maxlength="4" dir="ltr" placeholder="----">
+      </div>
+      <p class="error-text" id="token-error" hidden></p>
+      <div class="token-actions">
+        <button class="btn btn-primary" id="btn-token-ok" type="button">تأیید و ورود</button>
+        <button class="btn btn-ghost" id="btn-token-new" type="button">کد تازه</button>
+      </div>
+      <button class="link-btn" id="btn-token-cancel" type="button">انصراف</button>
     </form>
     <p class="muted login-foot">
       <span id="login-version" dir="ltr"></span>

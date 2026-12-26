@@ -427,6 +427,16 @@ tbody tr.selected td:first-child{box-shadow:inset -3px 0 0 var(--primary)}
 .login{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:24px;
   background:var(--bg);
   background-image:radial-gradient(circle at top center,var(--panel-solid) 0%,var(--bg-deep) 80%)}
+/* ۱.۶۶.۱۳۵: پنلِ «ورود با کد گوشی» در صفحهٔ ورود — همان زبانِ ظاهری، بدون تغییر بقیه */
+.login-token{display:flex;flex-direction:column;gap:8px;align-items:stretch;padding:0 4px 6px}
+.login-token[hidden]{display:none}
+.token-challenge{font-family:Consolas,"Courier New",monospace;font-size:2.1rem;font-weight:700;
+  letter-spacing:.18em;text-align:center;color:var(--primary);margin:0;
+  background:rgba(var(--surface-rgb),.6);border:1px solid var(--line-strong);
+  border-radius:10px;padding:8px 0}
+.login-token .token-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.login-token .muted{text-align:center;font-size:.82rem;margin:0}
+
 .login-card{width:min(430px,100%);overflow:visible}
 .login-brand{display:flex;align-items:center;gap:12px;padding:22px 24px 12px}
 .login-body{display:flex;flex-direction:column;gap:12px;padding:6px 24px 10px}

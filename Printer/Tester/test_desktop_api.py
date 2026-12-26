@@ -963,6 +963,95 @@ class TestDuplicateConfirmation(ApiBase):
         res2 = self.api.duplicate_declined(outside)
         self.assertFalse(res2["ok"])
 
+class TokenLoginTest(ApiBase):
+    """۱.۶۶.۱۳۵: ورود ادمین با کد ۴ رقمیِ اپ گوشی — از مسیر واقعیِ API."""
+
+    KEY = "ICT-fBXk5OqApRH0EI06dYJ0g799QEg4"
+
+    def setUp(self):
+        super().setUp()
+        import token_bridge
+        self.token_bridge = token_bridge
+        self.patches += [
+            mock.patch.object(token_bridge, "read_key", return_value=self.KEY),
+            mock.patch.object(token_bridge, "has_key", return_value=True),
+            mock.patch.object(token_bridge, "key_path", return_value="C:/app/admin_key.txt"),
+        ]
+        for patch in self.patches[-3:]:
+            patch.start()
+
+    def tearDown(self):
+        for patch in self.patches[-3:]:
+            patch.stop()
+        super().tearDown()
+
+    def enable(self, mode="both"):
+        self.token_bridge.set_mode(self.api._history, mode)
+
+    def test_state_is_public_default_off(self):
+        info = self.api.token_info()
+        self.assertTrue(info["ok"])
+        self.assertEqual("off", info["token"]["mode"])
+        self.assertFalse(info["token"]["enabled"])
+
+    def test_challenge_refused_when_off(self):
+        result = self.api.token_challenge()
+        self.assertFalse(result["ok"])
+        self.assertIn("خاموش", result["message"])
+
+    def test_full_flow_both(self):
+        self.enable("both")
+        challenge = self.api.token_challenge()
+        self.assertTrue(challenge["ok"], challenge.get("message"))
+        code = self.token_bridge.response_for_challenge(self.KEY, challenge["challenge"])
+        result = self.api.token_login(challenge["challenge"], code)
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertTrue(result["state"]["authenticated"])
+        self.assertEqual("admin", result["user"]["role"])
+        # چالش یک‌بارمصرف است
+        again = self.api.token_login(challenge["challenge"], code)
+        self.assertFalse(again["ok"])
+
+    def test_persian_digits_are_accepted(self):
+        self.enable("both")
+        challenge = self.api.token_challenge()["challenge"]
+        code = self.token_bridge.response_for_challenge(self.KEY, challenge)
+        persian = code.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+        self.assertTrue(self.api.token_login(challenge, persian)["ok"])
+
+    def test_wrong_code_counts_and_locks(self):
+        self.enable("both")
+        for attempt in range(3):
+            challenge = self.api.token_challenge()["challenge"]
+            wrong = "0000"
+            if self.token_bridge.response_for_challenge(self.KEY, challenge) == wrong:
+                wrong = "1111"
+            result = self.api.token_login(challenge, wrong)
+            self.assertFalse(result["ok"])
+            if attempt == 2:
+                self.assertIn("قفل", result["message"])
+        # بعد از ۳ خطا، گرفتنِ چالشِ تازه هم رد می‌شود
+        self.assertFalse(self.api.token_challenge()["ok"])
+        self.assertTrue(self.token_bridge.is_locked(self.api._history))
+
+    def test_expired_challenge_is_refused(self):
+        self.enable("both")
+        challenge = self.api.token_challenge()["challenge"]
+        self.api._token_challenge["expires"] = 0
+        result = self.api.token_login(challenge, "1234")
+        self.assertFalse(result["ok"])
+        self.assertIn("منقضی", result["message"])
+
+    def test_token_only_blocks_admin_password(self):
+        self.enable("only")
+        result = self.api.login("admin", "admin")
+        self.assertFalse(result["ok"])
+        self.assertIn("کد گوشی", result["message"])
+
+    def test_off_keeps_old_password_login_working(self):
+        result = self.api.login("admin", "admin")
+        self.assertTrue(result["ok"], result.get("message"))
+
 
 if __name__ == "__main__":
     unittest.main()

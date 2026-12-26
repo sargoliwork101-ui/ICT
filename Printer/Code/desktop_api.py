@@ -20,6 +20,7 @@
 import functools
 import os
 import threading
+import time
 
 import auth
 import backup
@@ -38,6 +39,7 @@ import app_core
 import dup_auth
 import jalali
 import session_bridge
+import token_bridge
 import settings_bridge
 import storage
 import theme
@@ -132,6 +134,7 @@ class DesktopApi:
         self._duplicate_attempts = {}
         self._duplicate_window_topmost = None
         self._user = None
+        self._token_challenge = None      # ۱.۶۶.۱۳۵: چالشِ فعالِ «ورود با کد گوشی»
         self._main = None
         self._users = None
         self._watch = None
@@ -223,7 +226,84 @@ class DesktopApi:
         })
         return data
 
+    # ---------------------------------------------- ورود ادمین با کد ۴ رقمیِ گوشی
+    def _admin_username(self):
+        """نام کاربریِ حساب ادمین (بی‌صدا؛ هیچ‌جا در رابط نشان داده نمی‌شود)."""
+        try:
+            for name, role in self._store.list_users():
+                if role == "admin":
+                    return name
+        except Exception:
+            pass
+        return "admin"
+
+    def token_info(self):
+        """وضعیت «ورود با کد گوشی» — قبل از ورود هم خواندنی است (برای دکمهٔ صفحهٔ ورود)."""
+        return {"ok": True, "token": token_bridge.state(self._history)}
+
+    def token_challenge(self):
+        """ساختِ چالشِ ۴ رقمی برای اپ گوشی؛ ۶۰ ثانیه و یک‌بارمصرف."""
+        state = token_bridge.state(self._history)
+        if not state["enabled"]:
+            return {"ok": False, "message": "ورود با کد گوشی در تنظیمات خاموش است."}
+        if not state["key_found"]:
+            return {"ok": False, "message": state["key_hint"]}
+        if token_bridge.is_locked(self._history):
+            return {"ok": False,
+                    "message": "به‌خاطر تلاش‌های ناموفق، ورود با کد "
+                               f"{token_bridge.lock_remaining(self._history)} ثانیه قفل است."}
+        challenge = token_bridge.new_challenge()
+        self._token_challenge = {"value": challenge,
+                                 "expires": time.time() + token_bridge.CHALLENGE_SECONDS}
+        return {"ok": True, "challenge": challenge, "seconds": token_bridge.CHALLENGE_SECONDS,
+                "hint": "این کد را در اپ گوشی بزنید و پاسخ ۴ رقمی را این‌جا وارد کنید."}
+
+    def token_login(self, challenge, code):
+        """پذیرشِ پاسخِ اپ گوشی و بازکردنِ نشستِ ادمین."""
+        state = token_bridge.state(self._history)
+        if not state["enabled"]:
+            return {"ok": False, "message": "ورود با کد گوشی در تنظیمات خاموش است."}
+        pending = self._token_challenge
+        if not pending:
+            return {"ok": False,
+                    "message": "اول دکمهٔ «ورود با کد گوشی» را بزنید تا کدِ چالش ساخته شود."}
+        if time.time() > pending["expires"]:
+            self._token_challenge = None
+            return {"ok": False, "message": "کدِ چالش منقضی شد — دوباره بگیرید."}
+        if token_bridge.ascii_digits(challenge) != pending["value"]:
+            return {"ok": False, "message": "چالش عوض شده است — دوباره بگیرید."}
+        if token_bridge.is_locked(self._history):
+            return {"ok": False,
+                    "message": f"{token_bridge.lock_remaining(self._history)} ثانیه قفل است."}
+        key_text = token_bridge.read_key()
+        if not key_text:
+            return {"ok": False, "message": token_bridge.key_hint()}
+        if not token_bridge.verify_response(key_text, pending["value"], code):
+            count, lock = token_bridge.register_failure(self._history)
+            if lock:
+                return {"ok": False, "message": "کد اشتباه است — ورود با کد یک دقیقه قفل شد."}
+            return {"ok": False,
+                    "message": f"کد اشتباه است (خطای {count} از {token_bridge.MAX_FAILS})."}
+        token_bridge.reset_failures(self._history)
+        self._token_challenge = None
+        user = self._session.profile(self._admin_username())
+        if not user:
+            return {"ok": False, "message": "حساب ادمین پیدا نشد."}
+        self._open_session(user)
+        try:
+            self._store.log_event(user["username"], "login_ok", detail="admin token")
+        except Exception:
+            pass
+        return {"ok": True,
+                "message": f"ورود ادمین با کد گوشی — خوش آمدید {user['username']}",
+                "user": dict(self._user), "state": self.app_state()}
+
     def login(self, username, password):
+        # ۱.۶۶.۱۳۵: در حالت «فقط کد گوشی»، رمزِ ادمین بسته است (بقیهٔ کاربران عادی‌اند)
+        if token_bridge.is_token_only(self._history):
+            if auth.normalize_username(username) == auth.normalize_username(self._admin_username()):
+                return {"ok": False,
+                        "message": "ورود ادمین فقط با کد گوشی است — دکمهٔ «ورود با کد گوشی» را بزنید."}
         result = self._session.login(username, password)
         if not result.get("ok"):
             return result
