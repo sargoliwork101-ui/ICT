@@ -872,7 +872,8 @@ class TestWiringContracts(unittest.TestCase):
     def test_app_js_db_loader(self):
         src = open(os.path.join(CODE_DIR, "..", "ui", "app.js"),
                    encoding="utf-8").read()
-        self.assertIn("'theme', 'print', 'text', 'backup', 'driver', 'db'",
+        # ۱.۶۶.۱۳۷: تبِ «ورود ادمین» (security) دوم اضافه شد
+        self.assertIn("'theme', 'security', 'print', 'text', 'backup', 'driver', 'db'",
                       src)
         self.assertIn("async function loadDb(", src)
         self.assertIn("name === 'db'", src)

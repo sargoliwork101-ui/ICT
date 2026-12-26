@@ -236,6 +236,18 @@ class NoBreakTest(unittest.TestCase):
         html = read(os.path.abspath(os.path.join(HERE, "..", "ui", "index.html")))
         self.assertIn('id="set-admin-token-mode"', html)
         self.assertIn('id="admin-token-key"', html)
+
+    def test_ui_setting_has_its_own_tab(self):
+        """۱.۶۶.۱۳۷: صاحب پروژه گفت «هیچ جاییش نمی‌شود تنظیم کرد» — تبِ جدا خورد."""
+        html = read(os.path.abspath(os.path.join(HERE, "..", "ui", "index.html")))
+        self.assertIn('data-sub="security"', html)
+        self.assertIn('id="set-security"', html)
+        start = html.index('id="set-security"')
+        end = html.index('id="set-print"')
+        block = html[start:end]
+        self.assertIn('id="set-admin-token-mode"', block, "کنترل داخل تبِ خودش است")
+        js = read(os.path.abspath(os.path.join(HERE, "..", "ui", "app.js")))
+        self.assertIn("'security'", js, "showSub باید تب تازه را بشناسد")
         js = read(os.path.abspath(os.path.join(HERE, "..", "ui", "app.js")))
         self.assertIn("admin_token_mode", js)
         self.assertIn("adminToken.key_hint", js)

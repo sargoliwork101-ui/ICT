@@ -136,12 +136,24 @@ async function main() {
   const panel = document.getElementById("set-print");
   check("تب «چاپ و ابعاد» باز شد", panel.hidden === false);
   const groups = panel.querySelectorAll(".settings-group");
-  /* ۱.۶۶.۱۳۴: دستهٔ تازهٔ «ورود ادمین با کد گوشی» به همین صفحه اضافه شد (۴ → ۵) */
-  check("صفحهٔ چاپ و ابعاد پنج دسته دارد", groups.length === 5, groups.length + " دسته");
+  /* ۱.۶۶.۱۳۷: دستهٔ «ورود ادمین با کد گوشی» از این صفحه به تبِ جدا رفت (۵ → ۴) */
+  check("صفحهٔ چاپ و ابعاد چهار دسته دارد", groups.length === 4, groups.length + " دسته");
+  /* ۱.۶۶.۱۳۷: تبِ «ورود ادمین» در نوارِ تنظیمات، و کنترلش همان‌جا دیده می‌شود */
+  const securityTab = document.querySelector('#set-tabs .subtab[data-sub="security"]');
+  check("تبِ «ورود ادمین» در تنظیمات هست",
+        !!securityTab && /ورود ادمین/.test(securityTab.textContent), securityTab ? "هست" : "نبود");
+  if (securityTab) {
+    securityTab.click();
+    await sleep(80);
+  }
+  const security = document.getElementById("set-security");
+  check("تبِ «ورود ادمین» باز می‌شود و بقیه بسته می‌شوند",
+        !!security && security.hidden === false && document.getElementById("set-print").hidden === true);
   const tokenMode = document.getElementById("set-admin-token-mode");
-  check("دستهٔ «ورود ادمین با کد گوشی» با کلیدِ پیش‌فرض «خاموش» هست",
-        !!tokenMode && tokenMode.value === "off",
-        tokenMode ? tokenMode.value : "نبود");
+  const visibleInSecurity = !!tokenMode && !!security && security.contains(tokenMode);
+  check("انتخاب روش ورود ادمین داخل همین تب دیده می‌شود",
+        visibleInSecurity && tokenMode.value === "off" && tokenMode.options.length === 3,
+        tokenMode ? tokenMode.options.length + " گزینه: " + tokenMode.value : "نبود");
   const tokenHint = document.getElementById("admin-token-hint");
   check("راهنمای کد گوشی: ۶۰ ثانیه و قفل بعد از ۳ خطا نوشته شده",
         !!tokenHint && /۶۰ ثانیه/.test(tokenHint.textContent) && /۳ خطا/.test(tokenHint.textContent),

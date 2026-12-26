@@ -11,7 +11,7 @@ const API = () => (window.pywebview && window.pywebview.api) || DEMO;
 
 /* ۱.۴۵.۰: «تنظیمات درایور» تب جدا نیست — زیرتبِ همان «تنظیمات» است */
 const VIEWS = ['print', 'history', 'witness', 'settings', 'logs', 'users', 'guide'];
-const SUBS = ['theme', 'print', 'text', 'backup', 'driver', 'db'];
+const SUBS = ['theme', 'security', 'print', 'text', 'backup', 'driver', 'db'];
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 /* ۱.۴۵.۰: فضای‌نام SVG از خودِ اسپرایت خوانده می‌شود — فایل آفلاین می‌ماند (آزمون
    TestOffline هر نشانی اینترنتی در ui/ را رد می‌کند) */
@@ -4111,7 +4111,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.48.0', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.66.137 — حالت طراحی', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -4186,7 +4186,7 @@ function demoApi() {
   let demoUiZoom = 100, demoPreviewZoom = 100;
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
-  const settings = () => ({ ok: true, message: '', version: '1.48.0', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.66.137 — حالت طراحی', db_path: state.db_path,
     default_templates: Object.assign({}, defaults),
     ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
