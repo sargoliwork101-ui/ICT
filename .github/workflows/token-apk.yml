@@ -90,6 +90,30 @@ jobs:
           fi
           ls -l androidApp/Key
 
+      # ۱.۴.۲: کلید امضای ثابت از Secret (base64). بدون آن، APK با کلید دیباگ موقت
+      # ساخته می‌شود و «به‌روزرسانی از داخل اپ» روی نسخهٔ قبلی نصب نمی‌شود.
+      - name: کلید امضای ثابت از Secret
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -eu
+          if [ -z "${KS_B64:-}" ]; then
+            echo "::warning::Secret ANDROID_KEYSTORE_BASE64 تنظیم نشده — امضای موقت (دیباگ) استفاده می‌شود."
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/ict-update.jks"
+          printf '%s' "$KS_B64" | base64 -d > "$KS"
+          {
+            echo "ICT_KEYSTORE_PATH=$KS"
+            echo "ICT_KEYSTORE_PASSWORD=$KS_PASS"
+            echo "ICT_KEY_ALIAS=$KS_ALIAS"
+            echo "ICT_KEY_PASSWORD=$KEY_PASS"
+          } >> "$GITHUB_ENV"
+          echo "کلید امضای ثابت آماده شد."
+
       - name: تست هستهٔ الگوریتم (بردارهای ثابت)
         working-directory: TokenGenerator
         run: |
@@ -163,6 +187,11 @@ jobs:
             token-v*) ;;
             *) echo "تگِ «$TAG» مربوط به این اپ نیست — رد شد."; exit 0 ;;
           esac
+          # ۱.۴.۲: Release بدون امضای ثابت منتشر نمی‌شود (به‌روزرسانی روی نسخهٔ قبلی کار نمی‌کند)
+          if [ -z "${ICT_KEYSTORE_PATH:-}" ]; then
+            echo "::error::کلید امضای ثابت (Secret ANDROID_KEYSTORE_BASE64) نیست — Release منتشر نشد."
+            exit 1
+          fi
           APK="$(ls androidApp/build/outputs/apk/debug/*.apk | head -1)"
           ASSET="ICT-Token-${TAG#token-v}.apk"
           cp "$APK" "$ASSET"

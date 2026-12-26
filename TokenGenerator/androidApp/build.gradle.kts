@@ -3,6 +3,11 @@ plugins {
     kotlin("android")
 }
 
+// ۱.۴.۲: امضای ثابت برای «به‌روزرسانی از داخل اپ». اندروید فقط وقتی نسخهٔ تازه را
+// روی نسخهٔ قبلی نصب می‌کند که با یک کلید امضا شده باشد. کلید از متغیرهای محیطی
+// (Secret گیت‌هاب) می‌آید؛ اگر تنظیم نشده باشد، بیلد مثل قبل با کلید دیباگ است.
+val updateKeystorePath: String? = System.getenv("ICT_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "ir.ict.token.app"
     compileSdk = 34
@@ -11,11 +16,27 @@ android {
         applicationId = "ir.ict.token"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.4.2"
+    }
+
+    signingConfigs {
+        if (updateKeystorePath != null) {
+            create("ictUpdate") {
+                storeFile = file(updateKeystorePath)
+                storePassword = System.getenv("ICT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ICT_KEY_ALIAS")
+                keyPassword = System.getenv("ICT_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            if (updateKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("ictUpdate")
+            }
+        }
         release {
             isMinifyEnabled = false
         }
