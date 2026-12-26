@@ -101,7 +101,14 @@ jobs:
         run: |
           set -eu
           if [ -z "${KS_B64:-}" ]; then
-            echo "::warning::Secret ANDROID_KEYSTORE_BASE64 تنظیم نشده — امضای موقت (دیباگ) استفاده می‌شود."
+            # ۱.۴.۳: کلید تستیِ عمومی داخل مخزن (کلید واقعی نیست؛ بعداً با Secret عوض می‌شود)
+            echo "::warning::Secret ANDROID_KEYSTORE_BASE64 نیست — از کلید تستیِ مخزن استفاده می‌شود."
+            {
+              echo "ICT_KEYSTORE_PATH=$GITHUB_WORKSPACE/TokenGenerator/androidApp/signing/ict-test.p12"
+              echo "ICT_KEYSTORE_PASSWORD=android"
+              echo "ICT_KEY_ALIAS=ict-test"
+              echo "ICT_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
             exit 0
           fi
           KS="$RUNNER_TEMP/ict-update.jks"
