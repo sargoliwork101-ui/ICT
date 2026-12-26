@@ -1238,15 +1238,17 @@ class PrinterApp:
         token_current = token_bridge.MODE_LABELS.get(
             token_bridge.mode(self.history), token_bridge.MODE_LABELS[token_bridge.MODE_OFF])
         var_token_mode = tk.StringVar(value=token_current)
-        token_row = tk.Frame(tab_print, bg=_CARD)
-        token_row.pack(anchor="e", padx=20, pady=(10, 0))
-        ttk.Combobox(token_row, textvariable=var_token_mode, values=token_labels,
-                     state="readonly", width=36).pack(side="right", padx=(0, 8))
-        tk.Label(token_row, text="ورود ادمین:", bg=_CARD, fg=_TEXT,
-                 font=("Vazirmatn", 9)).pack(side="right", padx=(0, 6))
-        tk.Label(tab_print, text=token_bridge.key_hint(), bg=_CARD, fg=_MUTED,
-                 font=("Vazirmatn", 8), justify="right", wraplength=460,
-                 ).pack(anchor="e", padx=24, pady=(2, 0))
+        # ۱.۶۶.۱۳۸: این ردیف فقط برای حساب ادمین ساخته می‌شود
+        if self.role == "admin":
+            token_row = tk.Frame(tab_print, bg=_CARD)
+            token_row.pack(anchor="e", padx=20, pady=(10, 0))
+            ttk.Combobox(token_row, textvariable=var_token_mode, values=token_labels,
+                         state="readonly", width=36).pack(side="right", padx=(0, 8))
+            tk.Label(token_row, text="ورود ادمین:", bg=_CARD, fg=_TEXT,
+                     font=("Vazirmatn", 9)).pack(side="right", padx=(0, 6))
+            tk.Label(tab_print, text=token_bridge.key_hint(), bg=_CARD, fg=_MUTED,
+                     font=("Vazirmatn", 8), justify="right", wraplength=460,
+                     ).pack(anchor="e", padx=24, pady=(2, 0))
         tk.Label(tab_print,
                  text="اگر خاموش شود، دکمه/تب این صفحه پنهان می‌شود و چاپ برگه‌های شاهد هم "
                       "انجام نمی‌شود؛ کدهای ثبت‌شده پاک نمی‌شوند.",
@@ -1485,10 +1487,12 @@ class PrinterApp:
             self.history.set_kv("paper_h_mm", f"{h:g}")
             witness_bridge.set_enabled(self.history, var_witness.get())
             # ۱.۶۶.۱۳۴: روش ورود ادمین با کد گوشی (نقشهٔ برچسب ← مقدار)
-            for mode in token_bridge.MODES:
-                if token_bridge.MODE_LABELS[mode] == var_token_mode.get():
-                    token_bridge.set_mode(self.history, mode)
-                    break
+            # ۱.۶۶.۱۳۸: فقط ادمین اجازهٔ تغییر دارد (ردیف برای بقیه ساخته نمی‌شود)
+            if self.role == "admin":
+                for mode in token_bridge.MODES:
+                    if token_bridge.MODE_LABELS[mode] == var_token_mode.get():
+                        token_bridge.set_mode(self.history, mode)
+                        break
             # ۱.۴۷.۰: بازهٔ شمارش کارت آمار
             period_days = period_map.get(var_period.get())
             if period_days is not None:

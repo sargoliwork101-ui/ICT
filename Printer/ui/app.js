@@ -414,6 +414,10 @@ function applyPermissions() {
     if (node.dataset.view === 'witness' && SESSION.witness_enabled === false) hidden = true;
     node.hidden = hidden;
   });
+  /* ۱.۶۶.۱۳۸: «ورود ادمین» فقط برای حساب ادمین دیده می‌شود */
+  document.querySelectorAll('[data-role]').forEach((node) => {
+    node.hidden = String(node.dataset.role || '') !== String(user.role || '');
+  });
   document.querySelectorAll('[data-need]').forEach((node) => {
     const need = node.dataset.need;
     node.disabled = need === 'backup' ? !canBackup : !can[need];
@@ -646,6 +650,8 @@ function showGuide(id) {
 
 function showSub(name) {
   if (!SUBS.includes(name)) name = 'theme';
+  /* ۱.۶۶.۱۳۸: تبِ «ورود ادمین» فقط برای ادمین — غیرادمین به «ظاهر برنامه» برمی‌گردد */
+  if (name === 'security' && (!(SESSION.user) || SESSION.user.role !== 'admin')) name = 'theme';
   const subTab = document.querySelector(`#set-tabs .subtab[data-sub="${name}"]`);
   if (subTab && subTab.hidden) name = 'theme';   // ۱.۶۶.۵۴: بدون مجوز درایور → تب ظاهر
   document.querySelectorAll('#set-tabs .subtab').forEach((tab) => {
@@ -4111,7 +4117,7 @@ function demoApi() {
   const user = { username: 'admin', role: 'admin', role_label: 'ادمین', code: '00',
                  permissions: perms, last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' };
   const state = { ok: true, message: '', login_required: true, authenticated: false, user: null,
-                  can: {}, remembered: 'admin', version: '1.66.137 — حالت طراحی', app_name: 'ICT Printer',
+                  can: {}, remembered: 'admin', version: '1.66.138 — حالت طراحی', app_name: 'ICT Printer',
                   db_path: 'C:/Users/You/AppData/Roaming/ICTPrinter/ict_printer.db',
                   theme: 'analyzer', theme_css: {}, witness_enabled: true };
   const print = { ok: true, message: '', printers: ['POSTEK C168 300s'], printer: 'POSTEK C168 300s',
@@ -4186,7 +4192,7 @@ function demoApi() {
   let demoUiZoom = 100, demoPreviewZoom = 100;
   let defaults = {pass:'QR{{user-code}\n\n18\n\n{date,short}\n\n{time,short}\n\n{serial}}\n\nQC\n\nPASS',
     fail:'QC FAILED\nDate: {date}\nTime: {time}', witness:'نمونهٔ شاهد ICT\nکد: {code}\n{title}\nتاریخ: {date}'};
-  const settings = () => ({ ok: true, message: '', version: '1.66.137 — حالت طراحی', db_path: state.db_path,
+  const settings = () => ({ ok: true, message: '', version: '1.66.138 — حالت طراحی', db_path: state.db_path,
     default_templates: Object.assign({}, defaults),
     ui_zoom: demoUiZoom, preview_zoom: demoPreviewZoom,
     printer: print.printer, font_px: 34, test_text: 'ICT Printer\nچاپ آزمایشی موفق بود',
@@ -4243,8 +4249,17 @@ function demoApi() {
     token_challenge: () => ({ ok: true, challenge: '4802', seconds: 60 }),
     token_login: () => ({ ok: false, message: 'حالت نمایش طراحی — کد پذیرفته نمی‌شود.' }),
     login: (username) => {
-      state.authenticated = true; state.user = user; state.can = can;
-      return { ok: true, message: 'خوش آمدید ' + username, user, state: Object.assign({}, state) };
+      /* ۱.۶۶.۱۳۸: در حالت طراحی، «operator» نقشِ غیرادمین می‌گیرد تا پنهان‌شدنِ
+         تبِ «ورود ادمین» هم قابل دیدن/آزمودن باشد. */
+      const asOperator = /operator|supervisor|اپراتور|سرپرست/i.test(String(username || ''));
+      const who = asOperator
+        ? { username: String(username || 'operator'), role: 'operator', role_label: 'اپراتور',
+            code: '10', permissions: perms.filter((key) => key !== 'manage_users'),
+            last_login_text: '۱۴۰۵/۰۹/۱۸ — ۰۸:۱۲' }
+        : user;
+      state.authenticated = true; state.user = who; state.can = can;
+      return { ok: true, message: 'خوش آمدید ' + username, user: who,
+               state: Object.assign({}, state, { user: who }) };
     },
     logout: () => {
       state.authenticated = false; state.user = null; state.can = {};

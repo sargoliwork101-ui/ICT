@@ -1065,5 +1065,52 @@ class TokenLoginTest(ApiBase):
             self.assertTrue(result["ok"], result.get("message"))
 
 
+class AdminTokenAccessTest(ApiBase):
+    """۱.۶۶.۱۳۸: تنظیمِ «ورود ادمین با کد گوشی» فقط برای حساب ادمین است."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = auth.UserStore(self.db)
+        self.store.create_user("sara", "pass1234", "operator",
+                               permissions=["print", "settings"])
+
+    def payload(self, **over):
+        data = {"font_px": "40", "test_text": "TEST\nچاپ آزمایشی",
+                "paper_w_mm": "50", "paper_h_mm": "40",
+                "canvas_w_mm": "", "canvas_h_mm": ""}
+        data.update(over)
+        return data
+
+    def test_admin_sees_the_setting(self):
+        self.login()
+        self.assertIn("admin_token", self.api.settings_state())
+
+    def test_admin_can_change_the_method(self):
+        self.login()
+        result = self.api.settings_save(self.payload(admin_token_mode="both"))
+        self.assertTrue(result["ok"], result.get("message"))
+        self.assertEqual("both", self.api.settings_state()["admin_token"]["mode"])
+
+    def test_supervisor_never_receives_the_setting(self):
+        self.assertTrue(self.api.login("sara", "pass1234")["ok"])
+        state = self.api.settings_state()
+        self.assertTrue(state["ok"], state.get("message"))
+        self.assertNotIn("admin_token", state)
+
+    def test_supervisor_cannot_change_the_method(self):
+        self.assertTrue(self.api.login("sara", "pass1234")["ok"])
+        result = self.api.settings_save(self.payload(admin_token_mode="both"))
+        self.assertFalse(result["ok"])
+        self.assertIn("ادمین", result["message"])
+        # مقدار همچنان پیش‌فرض است
+        self.login()
+        self.assertEqual("off", self.api.settings_state()["admin_token"]["mode"])
+
+    def test_supervisor_can_still_save_other_settings(self):
+        self.assertTrue(self.api.login("sara", "pass1234")["ok"])
+        result = self.api.settings_save(self.payload(font_px="38"))
+        self.assertTrue(result["ok"], result.get("message"))
+
+
 if __name__ == "__main__":
     unittest.main()

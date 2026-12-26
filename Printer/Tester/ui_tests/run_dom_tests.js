@@ -585,6 +585,41 @@ async function main() {
         window.eval("window.__posToasts.join(' | ')").includes("ثبت نشد"),
         window.eval("window.__posToasts.join(' | ')"));
 
+  // ---- ۲۰) ۱.۶۶.۱۳۸: تبِ «ورود ادمین» فقط برای حساب ادمین ----
+  const adminTokenTab = document.querySelector('#set-tabs .subtab[data-sub="security"]');
+  check("تبِ «ورود ادمین» نشانهٔ «فقط ادمین» دارد",
+        !!adminTokenTab && adminTokenTab.dataset.role === "admin",
+        adminTokenTab ? String(adminTokenTab.dataset.role) : "نبود");
+  check("در نشستِ ادمین تبِ «ورود ادمین» دیده می‌شود",
+        !!adminTokenTab && adminTokenTab.hidden === false);
+
+  // همان صفحه با کاربرِ غیرادمین (operator) از نو بالا می‌آید
+  const opDom = new JSDOM(readHtmlWithInlineScripts(), {
+    url: "http://localhost/index.html",
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    virtualConsole,
+  });
+  const opWindow = opDom.window;
+  const opDoc = opWindow.document;
+  await sleep(800);
+  opDoc.getElementById("login-user").value = "operator";
+  opDoc.getElementById("login-pass").value = "operator";
+  opDoc.getElementById("login-form").dispatchEvent(
+    new opWindow.Event("submit", { bubbles: true, cancelable: true }));
+  await sleep(250);
+  opDoc.querySelector('[data-view="settings"]').click();
+  await sleep(150);
+  const opTab = opDoc.querySelector('#set-tabs .subtab[data-sub="security"]');
+  check("کاربرِ غیرادمین تبِ «ورود ادمین» را نمی‌بیند",
+        !!opTab && opTab.hidden === true, opTab ? "hidden=" + opTab.hidden : "نبود");
+  if (opTab) opTab.click();
+  await sleep(80);
+  check("کاربرِ غیرادمین با کلیکِ برنامه‌ای هم پنلِ کد ورود را باز نمی‌کند",
+        opDoc.getElementById("set-security").hidden === true
+        && opDoc.getElementById("set-theme").hidden === false);
+  opDom.window.close();
+
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 
   dom.window.close();

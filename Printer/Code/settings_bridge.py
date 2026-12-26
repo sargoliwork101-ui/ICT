@@ -282,10 +282,19 @@ class SettingsBridge:
         }
 
     # ------------------------------------------------------------ نوشتن
-    def save(self, payload):
-        """اعتبارسنجی کامل قبل از هر نوشتن؛ بعد ذخیره و اعمال روی درایور."""
+    def save(self, payload, role=None):
+        """اعتبارسنجی کامل قبل از هر نوشتن؛ بعد ذخیره و اعمال روی درایور.
+
+        `role` (۱.۶۶.۱۳۸): نقشِ کاربرِ نشست — تنظیمِ «ورود ادمین با کد گوشی» فقط
+        با نقش `admin` پذیرفته می‌شود. `None` یعنی بررسی نکن (پنجرهٔ Tk و تست‌ها).
+        """
         if not isinstance(payload, dict):
             return {"ok": False, "message": "اطلاعات تنظیمات نامعتبر است."}
+        if (role is not None and str(role) != "admin"
+                and "admin_token_mode" in payload):
+            return {"ok": False,
+                    "message": "تنظیمِ «ورود ادمین با کد گوشی» فقط با حساب ادمین "
+                               "قابل تغییر است."}
         history = self.history
         zoom_values = {}
         try:

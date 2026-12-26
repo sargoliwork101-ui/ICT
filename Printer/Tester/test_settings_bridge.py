@@ -450,6 +450,16 @@ class AdminTokenSettingsTest(SettingsBase):
             allowed = self.bridge.save(self.payload(admin_token_mode="both"))
             self.assertTrue(allowed["ok"], allowed.get("message"))
 
+    def test_saving_token_mode_needs_the_admin_role(self):
+        """۱.۶۶.۱۳۸: نقشِ غیرادمین نمی‌تواند روشِ ورود ادمین را عوض کند."""
+        result = self.bridge.save(self.payload(admin_token_mode="both"), role="operator")
+        self.assertFalse(result["ok"])
+        self.assertIn("ادمین", result["message"])
+        self.assertEqual("off", self.bridge.state()["admin_token"]["mode"])
+        allowed = self.bridge.save(self.payload(admin_token_mode="both"), role="admin")
+        self.assertTrue(allowed["ok"], allowed.get("message"))
+        self.assertEqual("both", self.bridge.state()["admin_token"]["mode"])
+
     def test_back_to_off(self):
         self.bridge.save(self.payload(admin_token_mode="both"))
         result = self.bridge.save(self.payload(admin_token_mode="off"))

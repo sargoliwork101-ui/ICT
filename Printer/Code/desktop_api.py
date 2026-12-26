@@ -592,13 +592,26 @@ class DesktopApi:
     def default_templates_state(self):
         return {"ok": True, "templates": default_templates.read(self._history)}
 
+    def _is_admin(self):
+        """آیا کاربرِ نشست ادمین است؟ (۱.۶۶.۱۳۸ — تنظیمِ ورود با کد فقط برای ادمین)"""
+        return (self._user or {}).get("role") == "admin"
+
     @_requires("settings")
     def settings_state(self):
-        return self._settings.state()
+        data = self._settings.state()
+        if isinstance(data, dict) and not self._is_admin():
+            data.pop("admin_token", None)
+        return data
 
     @_requires("settings")
     def settings_save(self, payload=None):
-        result = self._settings.save(payload)
+        if (isinstance(payload, dict) and "admin_token_mode" in payload
+                and not self._is_admin()):
+            return {"ok": False,
+                    "message": "تنظیمِ «ورود ادمین با کد گوشی» فقط با حساب ادمین "
+                               "قابل تغییر است."}
+        role = (self._user or {}).get("role")
+        result = self._settings.save(payload, role=role)
         # ۱.۴۶.۰: تیک «زیرپوشه‌ها» عوض شد ← پایش خودکار با تنظیم تازه از نو راه می‌افتد
         if isinstance(result, dict) and result.get("watch_restart") and self._watch is not None:
             try:
