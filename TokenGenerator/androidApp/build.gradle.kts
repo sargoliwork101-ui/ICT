@@ -11,8 +11,8 @@ android {
         applicationId = "ir.ict.token"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     buildTypes {
@@ -39,4 +39,6 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    // ۱.۳.۰: فقط برای FileProvider (دادنِ فایلِ APK دانلودشده به نصب‌کنندهٔ اندروید)
+    implementation("androidx.core:core:1.13.1")
 }

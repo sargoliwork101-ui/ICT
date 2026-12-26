@@ -282,5 +282,58 @@ class PhonePreviewTest(unittest.TestCase):
         self.assertNotIn("ICT-fBXk5OqApRH0EI06dYJ0g799QEg4", self.html)
 
 
+class PhoneUpdateTest(unittest.TestCase):
+    """۱.۳.۰: «به‌روزرسانی از داخلِ خودِ اپ» — سیم‌کشیِ اندروید و گیت‌هاب."""
+
+    ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+    def read(self, *parts):
+        with open(os.path.join(self.ROOT, *parts), encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_shared_logic_and_its_tests_exist(self):
+        logic = self.read("TokenGenerator", "core", "src", "commonMain", "kotlin",
+                          "ir", "ict", "token", "AppUpdate.kt")
+        for needle in ("releases/latest", "sargoliwork101-ui/ICT", "fun isNewer",
+                       "fun compareVersions", "fun pickApkAsset"):
+            self.assertIn(needle, logic, needle)
+        tests = self.read("TokenGenerator", "core", "src", "commonTest", "kotlin",
+                          "ir", "ict", "token", "AppUpdateTest.kt")
+        self.assertIn("class AppUpdateTest", tests)
+        self.assertIn("1.10", tests, "مقایسهٔ عددی باید تست داشته باشد")
+
+    def test_android_manifest_grants_only_what_the_updater_needs(self):
+        manifest = self.read("TokenGenerator", "androidApp", "src", "main",
+                             "AndroidManifest.xml")
+        self.assertIn("android.permission.INTERNET", manifest)
+        self.assertIn("android.permission.REQUEST_INSTALL_PACKAGES", manifest)
+        self.assertIn("androidx.core.content.FileProvider", manifest)
+        self.assertIn("${applicationId}.fileprovider", manifest)
+        paths = self.read("TokenGenerator", "androidApp", "src", "main", "res",
+                          "xml", "file_paths.xml")
+        self.assertIn('path="updates/"', paths)
+
+    def test_app_wires_the_update_card(self):
+        activity = self.read("TokenGenerator", "androidApp", "src", "main", "kotlin",
+                             "ir", "ict", "token", "app", "MainActivity.kt")
+        for needle in ("AppUpdate.LATEST_RELEASE_URL", "buildUpdateCard()",
+                       "«بررسی به‌روزرسانی»".strip("«»"), "downloadAndInstall",
+                       "FileProvider.getUriForFile", "ACTION_MANAGE_UNKNOWN_APP_SOURCES"):
+            self.assertIn(needle, activity, needle)
+        gradle = self.read("TokenGenerator", "androidApp", "build.gradle.kts")
+        self.assertIn('versionName = "1.3.0"', gradle)
+        self.assertIn('versionCode = 4', gradle)
+
+    def test_workflow_publishes_a_release_with_the_apk(self):
+        workflow = self.read(".github", "workflows", "token-apk.yml")
+        self.assertIn("publish_version", workflow)
+        self.assertIn("gh release create", workflow)
+        self.assertIn("gh release upload", workflow)
+        self.assertIn("contents: write", workflow)
+        top_level = workflow.split("jobs:")[0]
+        self.assertNotIn("contents: write", top_level,
+                         "دسترسی نوشتن نباید سراسری باشد")
+
+
 if __name__ == "__main__":
     unittest.main()

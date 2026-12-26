@@ -11,7 +11,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
@@ -24,10 +26,17 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.FileProvider
+import ir.ict.token.AppUpdate
 import ir.ict.token.CHALLENGE_PREFIX
 import ir.ict.token.isChallenge
 import ir.ict.token.keyWarning
 import ir.ict.token.responseForChallenge
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * اپ «جنراتور کد ادمین» — ظاهر تیرهٔ هم‌خانوادهٔ ICT Printer / ICT Analyzer (۱.۲.۰).
@@ -63,6 +72,15 @@ class MainActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var tabCode: TextView
     private lateinit var tabKey: TextView
+
+    /* ------------------------------------------------ به‌روزرسانی از داخلِ اپ (۱.۳.۰)
+       همه‌چیزِ شبکه فقط با فشردنِ دکمه توسط خودِ کاربر اجرا می‌شود؛ اپ هیچ‌وقت
+       خودش چیزی را دانلود یا نصب نمی‌کند. */
+    private var updateNote: String = ""
+    private var updateBusy: Boolean = false
+    private var pendingVersion: String = ""
+    private var pendingUrl: String = ""
+    private var downloadPercent: Int = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -468,10 +486,244 @@ class MainActivity : Activity() {
         hints.addView(body("• فایل کلید را جایی نگه دار که بقیه به آن دسترسی نداشته باشند."))
         content.addView(hints)
 
+        content.addView(buildUpdateCard())
+
         val about = card()
         about.addView(body(appVersion(), 12f, muted))
         about.addView(body("ICT Token — ساخت صاحب پروژهٔ ICT", 11f, muted))
         content.addView(about)
+    }
+
+    // ------------------------------------------------------- به‌روزرسانی اپ (۱.۳.۰)
+
+    private fun currentVersionName(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
+    /** کارتِ «به‌روزرسانی» در تبِ «کلید» — فقط بررسی و اطلاع؛ نصب با تأییدِ کاربر. */
+    private fun buildUpdateCard(): LinearLayout {
+        val box = card()
+        box.addView(body("به‌روزرسانی برنامه", 14f, textColor))
+        gap(box, 6)
+        box.addView(body(
+            "نسخهٔ نصب‌شده: " + (currentVersionName().ifBlank { "نامعلوم" }),
+            12f,
+            muted,
+        ))
+        gap(box, 6)
+        box.addView(body(
+            "آخرین نسخه از صفحهٔ Releaseهای گیت‌هاب خوانده می‌شود. برای این کار اینترنت " +
+                "لازم است؛ ساختن کد و کلید همچنان کاملاً آفلاین است.",
+            11f,
+        ))
+
+        val note = updateNote.ifBlank {
+            when {
+                downloadPercent in 0..99 -> "در حال دانلود… $downloadPercent٪"
+                else -> ""
+            }
+        }
+        if (note.isNotBlank()) {
+            gap(box, 6)
+            box.addView(label(note, 12f, if (pendingVersion.isBlank()) muted else success))
+        }
+
+        gap(box, 8)
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val checkLabel = if (updateBusy) "در حال بررسی…" else "بررسی به‌روزرسانی"
+        buttons.addView(button(checkLabel, primary = pendingVersion.isBlank(), weight = 1f) {
+            if (!updateBusy) checkForUpdate()
+        })
+        if (pendingVersion.isNotBlank()) {
+            val action = if (downloadPercent >= 0) "دانلودِ نسخهٔ $pendingVersion…"
+            else "دانلود و نصب $pendingVersion"
+            buttons.addView(button(action, primary = true, weight = 1f) {
+                if (!updateBusy) downloadAndInstall()
+            })
+        }
+        box.addView(buttons)
+        return box
+    }
+
+    private fun checkForUpdate() {
+        updateBusy = true
+        updateNote = "در حال بررسی نسخهٔ تازه…"
+        pendingVersion = ""
+        pendingUrl = ""
+        downloadPercent = -1
+        showTab(TAB_KEY)
+
+        Thread {
+            var note = ""
+            var version = ""
+            var url = ""
+            var connection: HttpURLConnection? = null
+            try {
+                val conn = (URL(AppUpdate.LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 12000
+                    readTimeout = 12000
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "ICT-Token-Updater")
+                }
+                connection = conn
+                val code = conn.responseCode
+                if (code == 404) {
+                    note = "هنوز هیچ نسخه‌ای در صفحهٔ Releaseها منتشر نشده است. " +
+                        "بعد از انتشارِ نخستین Release، همین دکمه نسخهٔ تازه را نشان می‌دهد."
+                } else if (code != 200) {
+                    note = "گیت‌هاب پاسخِ $code داد — بعداً دوباره امتحان کنید."
+                } else {
+                    val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = JSONObject(text)
+                    val tag = json.optString("tag_name", "")
+                    val names = mutableListOf<String>()
+                    val urls = mutableListOf<String>()
+                    val assets = json.optJSONArray("assets")
+                    if (assets != null) {
+                        for (index in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(index) ?: continue
+                            if (asset.optString("state", "uploaded") != "uploaded") continue
+                            names.add(asset.optString("name", ""))
+                            urls.add(asset.optString("browser_download_url", ""))
+                        }
+                    }
+                    val apk = AppUpdate.pickApkAsset(names, urls)
+                    val remote = AppUpdate.cleanVersion(tag)
+                    when {
+                        remote.isBlank() -> note = "نسخهٔ منتشرشده قابل خواندن نبود."
+                        apk == null -> note = "نسخهٔ «$remote» منتشر شده ولی فایل APK ندارد."
+                        AppUpdate.isNewer(remote, currentVersionName()) -> {
+                            version = remote
+                            url = apk.second
+                            note = "نسخهٔ تازه $remote آماده است — با دکمهٔ «دانلود و نصب» می‌گیرید."
+                        }
+                        else -> note = "نسخهٔ نصب‌شده به‌روز است ($remote منتشر شده)."
+                    }
+                }
+            } catch (e: Exception) {
+                note = "اتصال به گیت‌هاب برقرار نشد — اینترنت را بررسی کنید و دوباره بزنید."
+            } finally {
+                try { connection?.disconnect() } catch (e: Exception) { /* بی‌اهمیت */ }
+            }
+            runOnUiThread {
+                updateBusy = false
+                updateNote = note
+                pendingVersion = version
+                pendingUrl = url
+                showTab(TAB_KEY)
+            }
+        }.start()
+    }
+
+    private fun updateFile(): File {
+        val folder = getExternalFilesDir("updates") ?: File(filesDir, "updates")
+        if (!folder.exists()) folder.mkdirs()
+        return File(folder, "ict-token-update.apk")
+    }
+
+    private fun downloadAndInstall() {
+        val url = pendingUrl
+        if (url.isBlank()) return
+        updateBusy = true
+        downloadPercent = 0
+        updateNote = "در حال دانلود نسخهٔ $pendingVersion…"
+        showTab(TAB_KEY)
+
+        Thread {
+            var note = ""
+            val target = updateFile()
+            var connection: HttpURLConnection? = null
+            try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    instanceFollowRedirects = true
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "ICT-Token-Updater")
+                }
+                connection = conn
+                if (conn.responseCode != 200) {
+                    throw IllegalStateException("HTTP " + conn.responseCode)
+                }
+                val total = conn.contentLength.toLong()
+                conn.inputStream.use { input ->
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var written = 0L
+                        var read = input.read(buffer)
+                        while (read > 0) {
+                            output.write(buffer, 0, read)
+                            written += read
+                            if (total > 0) {
+                                val percent = (written * 100 / total).toInt().coerceIn(0, 99)
+                                // هر ۵٪ یک‌بار بازسازیِ صفحه — نه هر بایت
+                                if (percent >= downloadPercent + 5) {
+                                    downloadPercent = percent
+                                    runOnUiThread { if (activeTab == TAB_KEY) showTab(TAB_KEY) }
+                                }
+                            }
+                            read = input.read(buffer)
+                        }
+                        output.flush()
+                    }
+                }
+                downloadPercent = 100
+                note = "دانلود کامل شد — پنجرهٔ نصب باز می‌شود."
+            } catch (e: Exception) {
+                downloadPercent = -1
+                note = "دانلود انجام نشد — اتصال را بررسی کنید و دوباره بزنید."
+            } finally {
+                try { connection?.disconnect() } catch (e: Exception) { /* بی‌اهمیت */ }
+            }
+            runOnUiThread {
+                updateBusy = false
+                updateNote = note
+                if (downloadPercent == 100 && target.exists() && target.length() > 0) {
+                    installApk(target)
+                }
+                showTab(TAB_KEY)
+            }
+        }.start()
+    }
+
+    /** نصبِ APK دانلودشده: اگر اجازهٔ «نصب از منابع ناشناس» نباشد، اول همان صفحه باز می‌شود. */
+    private fun installApk(file: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                updateNote = "برای نصب، اجازهٔ «نصب برنامه‌های ناشناس» را برای این اپ روشن کنید و دوباره بزنید."
+                Toast.makeText(this, "اجازهٔ نصب را روشن کنید", Toast.LENGTH_LONG).show()
+                openUnknownSourcesSettings()
+                return
+            }
+            val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            updateNote = "باز کردنِ پنجرهٔ نصب ممکن نشد — APK در پوشهٔ اپ ذخیره شد: " +
+                file.absolutePath
+            Toast.makeText(this, "نصب خودکار ممکن نشد", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openUnknownSourcesSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startActivity(Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName"),
+                ))
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "این تنظیم روی این گوشی پیدا نشد.", Toast.LENGTH_LONG).show()
+        }
     }
 
     // ------------------------------------------------------------ فایلِ کلید
