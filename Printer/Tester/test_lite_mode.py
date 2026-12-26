@@ -292,14 +292,15 @@ class LiteUiTest(unittest.TestCase):
         self.assertIn('html.lite', self.css)
         self.assertIn('backdrop-filter:none !important', self.css)
 
-    def test_watch_polling_never_stops_only_slows_down(self):
-        """۱.۶۶.۱۴۱: «برنامه همیشه در بک‌گراند است» — پایش قطع نمی‌شود، کند می‌شود."""
+    def test_watch_polling_never_stops_and_never_slows(self):
+        """۱.۶۶.۱۴۱/۱۴۳: پایش قطع نمی‌شود و تأخیر هم اضافه نمی‌شود (همیشه ۲ ثانیه)."""
         self.assertIn('function watchHiddenOrOtherView()', self.js)
-        self.assertIn('if (watchHiddenOrOtherView()) return LITE_ACTIVE ? 8000 : 5000;', self.js)
         self.assertNotIn('if (document.hidden) return;', self.js,
                          'پایش نباید در پس‌زمینه کامل قطع شود')
         self.assertIn('function watchIntervalMs()', self.js)
-        self.assertIn('LITE_ACTIVE ? 4000 : 2000', self.js)
+        self.assertIn('return 2000;', self.js)
+        self.assertNotIn('8000 : 5000', self.js, 'کندکردنِ پایش ممنوع است')
+        self.assertNotIn('LITE_ACTIVE ? 4000 : 2000', self.js, 'حالت سبک نباید پایش را کند کند')
         self.assertIn("addEventListener('visibilitychange'", self.js)
         self.assertIn('skipList', self.js)
 

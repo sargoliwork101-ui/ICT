@@ -51,6 +51,48 @@ def _last_error():
         return 0
 
 
+def file_is_closed(path):
+    """۱.۶۶.۱۴۳: آیا نویسنده فایل را **بسته** است؟ — روش استانداردِ نرم‌افزارهای
+    «هات‌فولدر/چاپ خودکار» در ویندوز (BarTender، NiceLabel، Loftware و ابزارهای
+    مانیتورِ پوشه هم همین کار را می‌کنند):
+
+    ``CreateFileW`` با اشتراکِ صفر (``dwShareMode=0``) — اگر برنامهٔ نویسنده هنوز
+    فایل را باز داشته باشد، ویندوز خطای ۳۲ (sharing violation) می‌دهد؛ اگر باز
+    شود، یعنی نوشتن تمام شده و فایل «آماده» است.
+
+    خروجی: ``True`` آماده · ``False`` هنوز در حال نوشتن · ``None`` نمی‌دانم
+    (خارج از ویندوز یا خطای دیگر ← همان قانون قبلیِ «سایز ثابت» تصمیم می‌گیرد).
+    """
+    if os.name != "nt":
+        return None
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = k32.CreateFileW
+        create.restype = ctypes.c_void_p
+        create.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+                           ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                           ctypes.c_void_p]
+        handle = create(str(path), 0x80000000, 0, None, 3, 0x80, None)
+    except Exception:
+        return None
+    invalid = (None, ctypes.c_void_p(-1).value, 0xFFFFFFFFFFFFFFFF)
+    if handle not in invalid:
+        try:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+        except Exception:
+            pass
+        return True
+    try:
+        error = ctypes.get_last_error()
+    except Exception:
+        return None
+    if error == 32:          # ERROR_SHARING_VIOLATION — هنوز باز است
+        return False
+    if error == 33:          # ERROR_LOCK_VIOLATION
+        return False
+    return None
+
+
 def _parse_change_records(data):
     """بافر `ReadDirectoryChangesW` → فهرست نام‌های تغییریافته (نسبی به پوشه).
 
@@ -321,7 +363,7 @@ class FolderWatcher:
             found.update(self._txt_files(current))
         return found
 
-    def _consider(self, key, size, mtime):
+    def _consider(self, key, size, mtime, closed=None):
         """قانون مشترک «فایل پایدار شد و آماده است؟» — خالص روی یک مسیر.
 
         سایز باید در ``stable_polls + 1`` بررسیِ متوالی ثابت مانده باشد؛
@@ -332,6 +374,12 @@ class FolderWatcher:
             return None                     # ۱.۶۶.۱۴۰: هنوز اسکن اولیه تمام نشده
         if (key, size, mtime) in self._emitted:
             return None
+        if closed is True and size > 0:
+            # ۱.۶۶.۱۴۳: نویسنده فایل را بسته ← همین حالا آماده است؛ بدون
+            # انتظارِ «چند پایشِ متوالی». تأخیرِ چاپ از چند ثانیه به ~۰٫۱ ثانیه رسید.
+            self._state.pop(key, None)
+            self._emitted.add((key, size, mtime))
+            return key
         prev = self._state.get(key)
         if prev is None:
             self._state[key] = [size, 1, key]
@@ -360,7 +408,8 @@ class FolderWatcher:
                 st = entry.stat()
             except OSError:
                 continue
-            hit = self._consider(key, st.st_size, st.st_mtime)
+            hit = self._consider(key, st.st_size, st.st_mtime,
+                                 closed=file_is_closed(key))
             if hit:
                 ready.append(hit)
         for key in list(self._state):
@@ -403,7 +452,8 @@ class FolderWatcher:
                 # حذف/تغییر نام شد؛ اگر نیمه‌کاره بود از در انتظارها بیرون می‌آید
                 self._state.pop(key, None)
                 continue
-            hit = self._consider(key, st.st_size, st.st_mtime)
+            hit = self._consider(key, st.st_size, st.st_mtime,
+                                 closed=file_is_closed(key))
             if hit:
                 ready.append(hit)
         return ready

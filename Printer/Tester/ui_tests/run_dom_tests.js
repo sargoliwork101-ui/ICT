@@ -632,7 +632,7 @@ async function main() {
   check("خاموش‌کردن حالت سبک کلاس را برمی‌دارد",
         !document.documentElement.classList.contains("lite"));
 
-  check("پایش در نمای دیگر فقط سبک می‌شود (نه قطع)",
+  check("نمای دیگر فقط رندر را سبک می‌کند (نه قطعِ پایش)",
         /function watchHiddenOrOtherView\(\) \{\s*return document\.hidden \|\| currentView !== 'print';/.test(
           fs.readFileSync(path.join(UI_DIR, "app.js"), "utf8")));
 
@@ -673,8 +673,8 @@ async function main() {
 
   const normalInterval = window.eval("currentView = 'print'; watchIntervalMs()");
   const otherViewInterval = window.eval("currentView = 'history'; watchIntervalMs()");
-  check("پایش در پس‌زمینه قطع نمی‌شود و فقط کندتر می‌شود",
-        normalInterval > 0 && otherViewInterval > normalInterval,
+  check("پایش در پس‌زمینه قطع نمی‌شود و کند هم نمی‌شود (همیشه ۲ ثانیه)",
+        normalInterval === 2000 && otherViewInterval === 2000,
         normalInterval + " / " + otherViewInterval);
   window.eval("currentView = 'print'");
 
@@ -697,6 +697,14 @@ async function main() {
         && document.getElementById("busy-text").textContent === "کارِ محلی");
   window.eval("clearWait()");
   check("پایان کارِ محلی، نوار را پاک می‌کند", busyNote.hidden === true);
+
+  // ---- ۲۴) ۱.۶۶.۱۴۳: آمادگیِ فوری فایل + نمایش تأخیر ----
+  window.eval("applyWatch({ok:true, watching:true, stats:{}, seq:9, events:[], latency_ms:180, busy:{active:false,kind:'',label:''}})",
+    "x");
+  const latencyEl = document.getElementById("watch-latency");
+  check("تأخیر آخرین رویداد نمایش داده می‌شود",
+        !!latencyEl && latencyEl.hidden === false && /ثانیه/.test(latencyEl.textContent),
+        latencyEl ? latencyEl.textContent : "نبود");
 
   check("هیچ خطای جاوااسکریپت رخ نداد", consoleErrors.length === 0, consoleErrors.join(" / "));
 

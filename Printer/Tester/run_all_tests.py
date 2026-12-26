@@ -102,7 +102,8 @@ TESTS = ["test_parser.py", "test_templates.py", "test_storage.py",
          "test_applog.py",
          # ۱.۶۶.۱۴۰–۱۴۲: حالت سبک، نوار انتظار و مقاوم‌سازی پایش
          "test_lite_mode.py",
-         "test_watch_resilience.py"]
+         "test_watch_resilience.py",
+         "test_watch_latency.py"]
 
 def main():
     failed = 0

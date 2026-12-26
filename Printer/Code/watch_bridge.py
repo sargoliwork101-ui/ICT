@@ -247,6 +247,8 @@ class WatchBridge:
         self._guard_stop = threading.Event()
         self._restarts = 0
         self._last_guard_error = ""
+        # ۱.۶۶.۱۴۳: تأخیر واقعیِ «فایل کامل شد ← پردازش/چاپ» برای نمایش در کارت
+        self._last_latency_ms = 0.0
 
     # ------------------------------------------------------------ وضعیت
     def _stats(self):
@@ -382,6 +384,8 @@ class WatchBridge:
             "busy": self._busy(queue),
             # ۱.۶۶.۱۴۲: سلامتِ پایش — «پایش پوشه مشکل دارد؟» از همین‌جا معلوم می‌شود
             "health": self.health(),
+            # ۱.۶۶.۱۴۳: تأخیرِ آخرین رویداد (میلی‌ثانیه) — پایش سریع، نه با انتظار
+            "latency_ms": round(float(getattr(self, "_last_latency_ms", 0.0) or 0.0), 1),
         }
 
     def _stats_period(self):
@@ -830,6 +834,12 @@ class WatchBridge:
 
     def _push(self, result, parsed, path=""):
         filename = parsed.get("filename") or os.path.basename(str(path))
+        # ۱.۶۶.۱۴۳: فاصلهٔ «آخرین نوشتنِ فایل» تا «پردازش» — عددی که نشان می‌دهد
+        # پایش تنبل نیست. در حالت عادی چند صد میلی‌ثانیه است.
+        try:
+            self._last_latency_ms = max(0.0, (time.time() - os.path.getmtime(str(path))) * 1000.0)
+        except (OSError, TypeError, ValueError):
+            pass
         if result == app_core.RESULT_WITNESS:
             # ۱.۴۴.۰: «این برد نمونهٔ شاهد است» — از بارکد روی برد شناخته شد
             witness_code = parsed.get("witness_code", "")

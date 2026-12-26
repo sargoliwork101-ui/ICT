@@ -1246,3 +1246,6 @@ html.lite .brand-mark svg,html.lite .ico.chevron{filter:none !important}
 /* در حالت سبک اسپینر کندتر می‌شود، نه حذف — کاربر باید بفهمد باید منتظر بماند */
 html.lite .busy-spinner{animation:busy-spin 1.8s linear infinite !important}
 @keyframes busy-spin{to{transform:rotate(360deg)}}
+
+/* ۱.۶۶.۱۴۳: تأخیرِ آخرین رویداد — عدد کوچک و آرام زیر پیام وضعیت */
+.watch-latency{margin:2px 0 0;font-size:11.5px;opacity:.82}
