@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE = os.path.abspath(os.path.join(HERE, "..", "Code"))
@@ -114,6 +115,15 @@ class ModeTest(unittest.TestCase):
         self.assertTrue(token_bridge.is_token_only(history))
         token_bridge.set_mode(history, token_bridge.MODE_OFF)
         self.assertFalse(token_bridge.is_enabled(history))
+
+    def test_token_only_needs_the_key_to_take_effect(self):
+        """۱.۶۶.۱۳۶: بدون کلید، «فقط کد گوشی» ادمین را قفل نمی‌کند."""
+        history = FakeHistory({"admin_token_mode": "only"})
+        with mock.patch.object(token_bridge, "has_key", return_value=False):
+            self.assertFalse(token_bridge.is_token_only(history))
+            self.assertFalse(token_bridge.state(history)["token_only"])
+        with mock.patch.object(token_bridge, "has_key", return_value=True):
+            self.assertTrue(token_bridge.is_token_only(history))
 
     def test_labels_cover_all_modes(self):
         for mode in token_bridge.MODES:

@@ -1052,6 +1052,18 @@ class TokenLoginTest(ApiBase):
         result = self.api.login("admin", "admin")
         self.assertTrue(result["ok"], result.get("message"))
 
+    def test_token_only_without_key_falls_back_to_password(self):
+        """۱.۶۶.۱۳۶: کلید نباشد، «فقط کد گوشی» ادمین را قفل نمی‌کند."""
+        self.enable("only")
+        with mock.patch.object(self.token_bridge, "has_key", return_value=False), \
+             mock.patch.object(self.token_bridge, "read_key", return_value=""):
+            state = self.api.token_info()["token"]
+            self.assertEqual("only", state["mode"])
+            self.assertFalse(state["token_only"])
+            self.assertFalse(state["key_found"])
+            result = self.api.login("admin", "admin")
+            self.assertTrue(result["ok"], result.get("message"))
+
 
 if __name__ == "__main__":
     unittest.main()

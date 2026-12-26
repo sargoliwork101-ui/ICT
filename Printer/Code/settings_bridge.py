@@ -349,6 +349,14 @@ class SettingsBridge:
                 return {"ok": False,
                         "message": "روش ورود ادمین: فقط «خاموش»، «هر دو روش» یا «فقط کد گوشی» مجاز است."}
             new_token_mode = token_bridge.normalize_mode(given)
+            # ۱.۶۶.۱۳۶: «فقط کد گوشی» بدون کلید یعنی قفل‌شدنِ ادمین — اجازه نده
+            if (new_token_mode == token_bridge.MODE_ONLY
+                    and not token_bridge.has_key()):
+                return {"ok": False,
+                        "message": "حالت «فقط کد گوشی» وقتی فایل admin_key.txt پیدا نشده "
+                                   "ذخیره نمی‌شود (وگرنه ورود ادمین قفل می‌شد) — اول کلید "
+                                   "را کنار برنامه بگذارید یا «هر دو روش» را انتخاب کنید. "
+                                   + token_bridge.key_hint()}
             token_changed = new_token_mode != token_bridge.mode(history)
 
         # ۱.۶۶.۳۶ (مورد۱): سیاست بازیابی کارهای ناتمام

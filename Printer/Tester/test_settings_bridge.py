@@ -437,6 +437,19 @@ class AdminTokenSettingsTest(SettingsBase):
         self.assertTrue(result["ok"], result.get("message"))
         self.assertTrue(self.bridge.state()["admin_token"]["token_only"])
 
+    def test_token_only_is_refused_without_key(self):
+        """۱.۶۶.۱۳۶: بدون کلید، حالت «فقط کد گوشی» ذخیره نمی‌شود (خطر قفل‌شدن)."""
+        import token_bridge
+        with mock.patch.object(token_bridge, "has_key", return_value=False), \
+             mock.patch.object(token_bridge, "read_key", return_value=""), \
+             mock.patch.object(token_bridge, "key_path", return_value=None):
+            result = self.bridge.save(self.payload(admin_token_mode="only"))
+            self.assertFalse(result["ok"])
+            self.assertIn("admin_key.txt", result["message"])
+            self.assertEqual("off", self.bridge.state()["admin_token"]["mode"])
+            allowed = self.bridge.save(self.payload(admin_token_mode="both"))
+            self.assertTrue(allowed["ok"], allowed.get("message"))
+
     def test_back_to_off(self):
         self.bridge.save(self.payload(admin_token_mode="both"))
         result = self.bridge.save(self.payload(admin_token_mode="off"))
